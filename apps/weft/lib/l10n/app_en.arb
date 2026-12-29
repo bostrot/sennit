@@ -5029,6 +5029,14 @@
   "@modelsCohereNanoDescription": {
     "description": "Description on the Cohere Nano model card in Local models. 'Cohere Nano' and 'Whisper' are model names and are never translated. Keep under ~140 chars."
   },
+  "modelsWhisperSmallDescription": "Transcribes voice messages on this device in nearly every language, including those Cohere Nano does not know.",
+  "@modelsWhisperSmallDescription": {
+    "description": "Description on the Whisper Small model card in Local models. 'Cohere Nano' is a model name and is never translated. Keep under ~140 chars."
+  },
+  "modelsRecommended": "Recommended",
+  "@modelsRecommended": {
+    "description": "Small badge on the speech model card that suits the reader's language best. Under ~14 chars."
+  },
   "modelsUseForSearchTitle": "Use for search",
   "@modelsUseForSearchTitle": {
     "description": "Toggle on an installed embedding model's card. Keep under ~24 chars."

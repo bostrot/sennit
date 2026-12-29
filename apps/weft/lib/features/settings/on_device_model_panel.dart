@@ -18,7 +18,8 @@ import '../../services/ai/on_device/on_device_llm.dart';
 import '../../services/ai/on_device/on_device_models.dart';
 import '../../services/ai/on_device/qwen_chat_template.dart';
 import '../../services/models/model_installer.dart';
-import 'models_screen.dart' show ModelCard, modelInstallerProvider;
+import 'models_screen.dart'
+    show ModelCard, modelDescription, modelInstallerProvider;
 
 /// The chat models on the local models screen: their downloads, the memory
 /// check, which one writes the AI features' answers, its context window and
@@ -83,13 +84,6 @@ class _OnDeviceModelPanelState extends ConsumerState<OnDeviceModelPanel> {
               model: spec.id,
             ).contextTokens?.toString() ??
             '';
-
-  String _description(BuildContext context, OnDeviceLlmSpec spec) {
-    final l10n = context.l10n;
-    return spec.id == OnDeviceLlmSpec.ternaryBonsai2b.id
-        ? l10n.endpointsOnDeviceSmallModel
-        : l10n.endpointsOnDeviceLargeModel;
-  }
 
   /// Stores the window typed for [spec], and the most this device's memory
   /// holds as the detected one: the budgets take the smaller.
@@ -207,7 +201,7 @@ class _OnDeviceModelPanelState extends ConsumerState<OnDeviceModelPanel> {
             key: ValueKey('model-${spec.id}'),
             spec: spec.model,
             state: installer.stateOf(spec.model),
-            description: _description(context, spec),
+            description: modelDescription(context, spec.model),
             memoryWarning: switch (ramFitFor(spec, ram)) {
               OnDeviceRamFit.tooLittle => l10n.endpointsOnDeviceRamTooLittle,
               OnDeviceRamFit.tight => l10n.endpointsOnDeviceRamTight,

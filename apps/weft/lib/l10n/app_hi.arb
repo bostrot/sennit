@@ -850,6 +850,8 @@
   "modelsUseForVoiceTitle": "वॉइस मैसेज के लिए इस्तेमाल करें",
   "modelsUseForVoiceSubtitle": "आपके एंडपॉइंट की जगह इसी डिवाइस पर ट्रांसक्राइब करता है।",
   "modelsCohereNanoDescription": "इसी डिवाइस पर वॉइस मैसेज ट्रांसक्राइब करता है। 14 भाषाओं में Whisper से ज़्यादा सटीक; बाकी भाषाएँ इंस्टॉल किया हुआ Whisper मॉडल संभालता है।",
+  "modelsWhisperSmallDescription": "इसी डिवाइस पर लगभग हर भाषा के वॉइस मैसेज ट्रांसक्राइब करता है, वे भाषाएँ भी जो Cohere Nano नहीं जानता।",
+  "modelsRecommended": "सुझाया गया",
   "modelsUseForSearchTitle": "खोज के लिए इस्तेमाल करें",
   "modelsUseForSearchSubtitle": "आपके एंडपॉइंट की जगह इसी डिवाइस पर एम्बेड करता है। बदलने पर हर मैसेज इस मॉडल के लिए फिर से इंडेक्स होता है।",
   "modelsFailedLive": "{model} डाउनलोड नहीं हो सका। {error}",

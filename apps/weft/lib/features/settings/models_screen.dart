@@ -13,6 +13,7 @@ import '../../services/ai/on_device/on_device_models.dart';
 import '../../services/models/model_catalog.dart';
 import '../../services/models/model_installer.dart';
 import '../../services/transcription/local_cohere.dart';
+import '../../services/transcription/on_device_speech.dart';
 import 'on_device_model_panel.dart';
 import 'settings_section.dart';
 
@@ -94,10 +95,38 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
     setState(() {});
   }
 
+  /// The languages voice messages are likely to be in: the one set for them,
+  /// or else the app's and the device's.
+  List<String> _spokenLanguages(BuildContext context) {
+    final set = ref
+        .read(storesProvider)
+        .settings
+        .getString(WeftSettings.transcriptionLanguage);
+    if (set != null && set.isNotEmpty) return [set];
+    return [
+      Localizations.localeOf(context).languageCode,
+      View.of(context).platformDispatcher.locale.languageCode,
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final installer = ref.watch(modelInstallerProvider);
     ref.watch(settingsRevisionProvider);
+    final recommended = recommendedSpeechModel(
+      languages: _spokenLanguages(context),
+      cohereRuntimeAvailable: LocalCohereProvider.runtimeAvailable,
+    );
+    final offered = [
+      ...ModelCatalog.withCapability(ModelCapability.embedding),
+      ...offeredSpeechModels(
+        recommended: recommended,
+        inUse: (spec) =>
+            _selectedVoiceModel == spec.id ||
+            installer.stateOf(spec).phase != ModelPhase.notInstalled,
+        cohereRuntimeAvailable: LocalCohereProvider.runtimeAvailable,
+      ),
+    ];
 
     return Scaffold(
       appBar: WeftAppBar(title: Text(context.l10n.modelsTitle)),
@@ -126,55 +155,60 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
                 subtitle: context.l10n.modelsSearchVoiceSubtitle,
               ),
             ],
-            for (final spec in ModelCatalog.all)
-              // A build without the Cohere runtime (the web, a 32-bit phone)
-              // offers no model it could download and never run.
-              if (spec.speechRuntime != SpeechRuntime.cohere ||
-                  LocalCohereProvider.runtimeAvailable)
-                ModelCard(
-                  spec: spec,
-                  state: installer.stateOf(spec),
-                  description: spec.speechRuntime == SpeechRuntime.cohere
-                      ? context.l10n.modelsCohereNanoDescription
-                      : spec.description,
-                  onInstall: () => installer.install(spec),
-                  onCancel: () => installer.cancel(spec),
-                  onDelete: () async {
-                    if (_selectedVoiceModel == spec.id) _useForVoice(null);
-                    if (_selectedSearchModel == spec.id) _useForSearch(null);
-                    await installer.delete(spec);
-                  },
-                  toggles: [
-                    if (spec.capability == ModelCapability.speechToText)
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: Text(context.l10n.modelsUseForVoiceTitle),
-                        subtitle: Text(context.l10n.modelsUseForVoiceSubtitle),
-                        value: _selectedVoiceModel == spec.id,
-                        onChanged: (_) => _useForVoice(
-                          _selectedVoiceModel == spec.id ? null : spec.id,
-                        ),
+            for (final spec in offered)
+              ModelCard(
+                spec: spec,
+                state: installer.stateOf(spec),
+                recommended: spec.id == recommended.id,
+                description: modelDescription(context, spec),
+                onInstall: () => installer.install(spec),
+                onCancel: () => installer.cancel(spec),
+                onDelete: () async {
+                  if (_selectedVoiceModel == spec.id) _useForVoice(null);
+                  if (_selectedSearchModel == spec.id) _useForSearch(null);
+                  await installer.delete(spec);
+                },
+                toggles: [
+                  if (spec.capability == ModelCapability.speechToText)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: Text(context.l10n.modelsUseForVoiceTitle),
+                      subtitle: Text(context.l10n.modelsUseForVoiceSubtitle),
+                      value: _selectedVoiceModel == spec.id,
+                      onChanged: (_) => _useForVoice(
+                        _selectedVoiceModel == spec.id ? null : spec.id,
                       ),
-                    if (spec.capability == ModelCapability.embedding)
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: Text(context.l10n.modelsUseForSearchTitle),
-                        subtitle: Text(context.l10n.modelsUseForSearchSubtitle),
-                        value: _selectedSearchModel == spec.id,
-                        onChanged: (_) => _useForSearch(
-                          _selectedSearchModel == spec.id ? null : spec.id,
-                        ),
+                    ),
+                  if (spec.capability == ModelCapability.embedding)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: Text(context.l10n.modelsUseForSearchTitle),
+                      subtitle: Text(context.l10n.modelsUseForSearchSubtitle),
+                      value: _selectedSearchModel == spec.id,
+                      onChanged: (_) => _useForSearch(
+                        _selectedSearchModel == spec.id ? null : spec.id,
                       ),
-                  ],
-                ),
+                    ),
+                ],
+              ),
           ],
         ),
       ),
     );
   }
 }
+
+/// What a model is, in the reader's language where the app has words for it.
+String modelDescription(BuildContext context, ModelSpec spec) =>
+    switch (spec.text) {
+      ModelText.cohereNano => context.l10n.modelsCohereNanoDescription,
+      ModelText.whisperSmall => context.l10n.modelsWhisperSmallDescription,
+      ModelText.largeChat => context.l10n.endpointsOnDeviceLargeModel,
+      ModelText.smallChat => context.l10n.endpointsOnDeviceSmallModel,
+      null => spec.description,
+    };
 
 /// A model's size in the unit that reads best: megabytes up to a gigabyte.
 String modelSizeLabel(int bytes) {
@@ -201,6 +235,7 @@ class ModelCard extends StatelessWidget {
     this.memoryWarning,
     this.memoryWarningIsLoud = false,
     this.waitsForWifi = false,
+    this.recommended = false,
     this.toggles = const [],
   });
 
@@ -218,6 +253,9 @@ class ModelCard extends StatelessWidget {
 
   /// Whether a download that has not started is waiting for Wi-Fi.
   final bool waitsForWifi;
+
+  /// Whether this is the model to take when in doubt.
+  final bool recommended;
 
   /// What the installed model is used for.
   final List<Widget> toggles;
@@ -273,6 +311,22 @@ class ModelCard extends StatelessWidget {
                 Text(modelSizeLabel(total), style: muted),
               ],
             ),
+            if (recommended) ...[
+              const SizedBox(height: WeftSpace.xs),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: context.colors.primaryContainer,
+                  borderRadius: WeftRadius.allSm,
+                ),
+                child: Text(
+                  l10n.modelsRecommended,
+                  style: context.text.labelSmall?.copyWith(
+                    color: context.colors.onPrimaryContainer,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: WeftSpace.xs),
             Text(description, style: context.text.bodySmall),
             const SizedBox(height: WeftSpace.xs),

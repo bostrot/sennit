@@ -850,6 +850,8 @@
   "modelsUseForVoiceTitle": "Für Sprachnachrichten verwenden",
   "modelsUseForVoiceSubtitle": "Transkribiert auf diesem Gerät statt auf deinem Endpunkt.",
   "modelsCohereNanoDescription": "Transkribiert Sprachnachrichten auf diesem Gerät. In 14 Sprachen genauer als Whisper; andere übernimmt ein installiertes Whisper-Modell.",
+  "modelsWhisperSmallDescription": "Transkribiert Sprachnachrichten auf diesem Gerät in fast allen Sprachen, auch in denen, die Cohere Nano nicht kann.",
+  "modelsRecommended": "Empfohlen",
   "modelsUseForSearchTitle": "Für die Suche verwenden",
   "modelsUseForSearchSubtitle": "Erzeugt Embeddings auf diesem Gerät statt auf deinem Endpunkt. Ein Wechsel indexiert jede Nachricht für dieses Modell neu.",
   "modelsFailedLive": "{model} konnte nicht geladen werden. {error}",

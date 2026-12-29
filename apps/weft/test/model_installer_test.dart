@@ -41,7 +41,8 @@ class _ScriptedTransport implements ModelDownloadTransport {
   }) async {
     requests.add((url: url, wifiOnly: requiresWiFi));
     await target.parent.create(recursive: true);
-    for (var i = 1; i <= chunks; i++) {
+    final done = target.existsSync() ? target.lengthSync() ~/ 10 : 0;
+    for (var i = done + 1; i <= chunks; i++) {
       if (i == chunks) {
         if (!held.isCompleted) held.complete();
         await hold?.future;
@@ -59,7 +60,29 @@ class _ScriptedTransport implements ModelDownloadTransport {
   void dispose() {}
 }
 
-const _spec = ModelCatalog.ternaryBonsai2b;
+/// What the scripted transport writes: ten 1s, ten 2s, ten 3s, ten 4s.
+final _written = [for (var i = 1; i <= 4; i++) ...List.filled(10, i)];
+
+/// A model of the catalogue, by id, with one small file of digest [digest].
+ModelSpec _specWith(String digest) => ModelSpec(
+  id: ModelCatalog.ternaryBonsai2b.id,
+  displayName: 'Small',
+  description: '',
+  maker: 'Someone',
+  repo: 'someone/small',
+  revision: '0123456789abcdef0123456789abcdef01234567',
+  capability: ModelCapability.chat,
+  memoryBytes: 0,
+  files: [
+    ModelFile(
+      path: ModelCatalog.ternaryBonsai2b.files.single.name,
+      sizeBytes: _written.length,
+      sha256: digest,
+    ),
+  ],
+);
+
+final _spec = _specWith(sha256.convert(_written).toString());
 
 void main() {
   late Directory root;
@@ -96,7 +119,11 @@ void main() {
     expect(await models.isInstalled(_spec), isTrue);
     expect(progress.where((b) => b > 0), isNotEmpty);
     expect(progress.reduce((a, b) => a > b ? a : b), _spec.totalBytes);
-    expect(transport.requests.single.url.toString(), _spec.files.single.url);
+    expect(
+      transport.requests.single.url.toString(),
+      'https://huggingface.co/someone/small/resolve/'
+      '0123456789abcdef0123456789abcdef01234567/${_spec.files.single.name}',
+    );
   });
 
   test('Wi-Fi only reaches the transport, and is off unless asked', () async {
@@ -172,27 +199,8 @@ void main() {
   });
 
   group('a pinned digest', () {
-    // What the scripted transport writes: ten 1s, ten 2s, ten 3s, ten 4s.
-    final written = [for (var i = 1; i <= 4; i++) ...List.filled(10, i)];
-
-    ModelSpec pinned(String digest) => ModelSpec(
-      id: _spec.id,
-      displayName: 'Pinned',
-      description: '',
-      capability: ModelCapability.speechToText,
-      memoryBytes: 0,
-      files: [
-        ModelFile(
-          name: 'model.gguf',
-          url: 'https://example.com/model.gguf',
-          sizeBytes: written.length,
-          sha256: digest,
-        ),
-      ],
-    );
-
     test('that matches installs the model', () async {
-      final spec = pinned(sha256.convert(written).toString());
+      final spec = _spec;
       final (models, _) = await installer(_ScriptedTransport());
       await models.install(spec);
       expect(models.stateOf(spec).phase, ModelPhase.installed);
@@ -200,27 +208,50 @@ void main() {
     });
 
     test('that does not match fails and removes the file', () async {
-      final spec = pinned(sha256.convert([0]).toString());
+      final spec = _specWith(sha256.convert([0]).toString());
       final (models, _) = await installer(_ScriptedTransport());
       await models.install(spec);
       expect(models.stateOf(spec).phase, ModelPhase.failed);
       // No English text of its own: the card shows its localised failure.
       expect(models.stateOf(spec).error, isNull);
       expect(await models.isInstalled(spec), isFalse);
-      expect((await models.fileFor(spec, 'model.gguf')).existsSync(), isFalse);
+      expect(
+        (await models.fileFor(spec, spec.files.single.name)).existsSync(),
+        isFalse,
+      );
     });
   });
 
-  test('the device models are pinned, sized and offered separately', () {
-    for (final spec in ModelCatalog.chat) {
-      expect(spec.capability, ModelCapability.chat);
-      expect(spec.licence, 'Apache-2.0');
-      final url = spec.files.single.url;
-      expect(url, matches(RegExp(r'/resolve/[0-9a-f]{40}/')));
-      expect(url, endsWith('.gguf'));
+  test('every model is pinned to a commit and a digest', () {
+    for (final spec in ModelCatalog.all) {
+      expect(spec.repo, matches(RegExp(r'^[\w.-]+/[\w.-]+$')));
+      expect(spec.revision, matches(RegExp(r'^[0-9a-f]{40}$')));
+      expect(spec.maker, isNotEmpty);
+      expect(spec.licence, isNotNull);
+      for (final file in spec.files) {
+        expect(file.sha256, matches(RegExp(r'^[0-9a-f]{64}$')));
+        expect(file.sizeBytes, greaterThan(0));
+      }
       expect(ModelCatalog.byId(spec.id), same(spec));
-      expect(ModelCatalog.all, isNot(contains(spec)));
     }
     expect(ModelCatalog.bonsai8b.totalBytes, 1158654496);
+  });
+
+  test('models installed by earlier versions are still found', () {
+    // The folder is the id and the file its name: neither may change.
+    expect(
+      {
+        for (final spec in ModelCatalog.all)
+          spec.id: [for (final file in spec.files) file.name],
+      },
+      {
+        'minilm-l6-v2': ['model_quantized.onnx', 'vocab.txt'],
+        'cohere-transcribe-2-nano-q5k': ['cohere-transcribe-2-nano-q5_k.gguf'],
+        'whisper-small-q5': ['ggml-small-q5_1.bin'],
+        'whisper-base-q5': ['ggml-base-q5_1.bin'],
+        'bonsai-8b-q1': ['Bonsai-8B-Q1_0.gguf'],
+        'ternary-bonsai-2-2b-q2': ['Ternary-Bonsai-2-2B-Q2_0.gguf'],
+      },
+    );
   });
 }
