@@ -238,6 +238,49 @@ class SmsTextsTest {
         assertFalse(report.isAbout(mapOf("id" to "7", "timestamp" to 2000L)))
     }
 
+    private class PartNotes : SmsParts.Notes {
+        val kept = mutableMapOf<String, Set<Int>>()
+        override fun get(key: String) = kept[key] ?: emptySet()
+        override fun set(key: String, parts: Set<Int>) = kept.set(key, parts)
+        override fun remove(key: String) {
+            kept.remove(key)
+        }
+    }
+
+    @Test
+    fun `a long text is through when every part is, in any order`() {
+        val notes = PartNotes()
+        val text = SmsReport(rowId = 7, writtenAtMs = 1000, part = 0, parts = 3)
+        assertFalse(SmsParts.isWhole(notes, "sent", text.copy(part = 2)))
+        // The same part twice, another step and another text do not count.
+        assertFalse(SmsParts.isWhole(notes, "sent", text.copy(part = 2)))
+        assertFalse(SmsParts.isWhole(notes, "delivered", text.copy(part = 1)))
+        assertFalse(SmsParts.isWhole(notes, "sent", text.copy(rowId = 8, part = 1)))
+        assertFalse(SmsParts.isWhole(notes, "sent", text.copy(part = 0)))
+        assertTrue(SmsParts.isWhole(notes, "sent", text.copy(part = 1)))
+        assertEquals(setOf("delivered/7/1000", "sent/8/1000"), notes.kept.keys)
+    }
+
+    @Test
+    fun `a text whose first part failed is never through`() {
+        val notes = PartNotes()
+        val text = SmsReport(rowId = 7, writtenAtMs = 1000, part = 0, parts = 3)
+        // Part 0 failed, and is not noted.
+        assertFalse(SmsParts.isWhole(notes, "sent", text.copy(part = 1)))
+        assertFalse(SmsParts.isWhole(notes, "sent", text.copy(part = 2)))
+        // What is left of it goes after a while.
+        assertEquals(emptyList<String>(), SmsParts.outdated(notes.kept.keys, 2000))
+        assertEquals(listOf("sent/7/1000"), SmsParts.outdated(notes.kept.keys, 1_000_000_000))
+    }
+
+    @Test
+    fun `a short text needs no notes`() {
+        val notes = PartNotes()
+        val text = SmsReport(rowId = 7, writtenAtMs = 1000, part = 0, parts = 1)
+        assertTrue(SmsParts.isWhole(notes, "sent", text))
+        assertTrue(notes.kept.isEmpty())
+    }
+
     @Test
     fun `a missing card is said once per conversation`() {
         assertTrue(SmsOtherCard.isNews(said = -1, gone = 7))

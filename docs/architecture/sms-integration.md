@@ -454,16 +454,18 @@ sequenceDiagram
   S->>P: writeOutbox → MESSAGE_TYPE_OUTBOX
   Note over P: DeliveryState.sending
   S->>R: sendMultipartTextMessage(parts, sentIntents, deliveryIntents)
-  R-->>B: ACTION_SENT (last part only)
+  R-->>B: ACTION_SENT (once per part)
   B->>P: type = sent | failed
   R-->>B: ACTION_DELIVERED (if the carrier reports at all)
   B->>P: status = STATUS_COMPLETE | STATUS_FAILED
   Note over P: DeliveryState.delivered
 ```
 
-Only the **last** segment's PendingIntent reports, so a three-segment message
-yields one outcome; a status receiver that moved the row to "sent" on part one
-would be overwriting its own later failure. `STATUS_NONE` is `-1` and
+Every segment reports for itself. One that fails marks the text as failed;
+"sent" and "delivered" are written when all segments are through (`SmsParts`
+keeps count, since each report may start the process anew). Which text and
+segment a report is about is in the intent's data (`SmsReport`), with the time
+the text was written: the store reuses a deleted row's number. `STATUS_NONE` is `-1` and
 `STATUS_COMPLETE` is `0`, so a status column defaulted to zero is a delivery
 tick nobody earned — there is a test for exactly that.
 

@@ -265,11 +265,7 @@ object SmsSender {
 /// itself in under a second, while a delivery report can take minutes.
 class SmsStatusReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        // Only the last part decides the message's state; the earlier ones are
-        // received and dropped so that a three-segment message does not report
-        // three outcomes for one bubble.
         val report = SmsReport.decode(intent.data?.schemeSpecificPart) ?: return
-        if (report.part != report.parts - 1) return
         val app = context.applicationContext
         val sent = resultCode == Activity.RESULT_OK
         SmsWork.run(this) { update(app, intent, report, sent) }
@@ -278,34 +274,38 @@ class SmsStatusReceiver : BroadcastReceiver() {
     private fun update(context: Context, intent: Intent, report: SmsReport, sent: Boolean) {
         val uri = ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, report.rowId)
         // Deleted since, or another text in its place.
-        if (SmsProvider.messageAt(context, uri)?.let(report::isAbout) != true) return
-        var notSent = false
-        when (intent.action) {
-            ACTION_SENT -> {
-                notSent = !sent
-                SmsProvider.updateType(
-                    context,
-                    uri,
-                    if (sent) Telephony.Sms.MESSAGE_TYPE_SENT else Telephony.Sms.MESSAGE_TYPE_FAILED,
-                )
-            }
-            ACTION_DELIVERED -> {
-                // A report arrives whether it says delivered or not, and the
-                // distinction is in the PDU's status byte. Anything that fails
-                // to parse is treated as delivered rather than failed: the
-                // report only exists because the network acknowledged the
-                // message, and inventing a failure from an unreadable PDU is
-                // worse than the missing detail.
-                notSent = deliveryFailed(intent)
-                SmsProvider.updateStatus(
-                    context,
-                    uri,
-                    if (notSent) Telephony.Sms.STATUS_FAILED else Telephony.Sms.STATUS_COMPLETE,
-                    failed = notSent,
-                )
-            }
+        val before = SmsProvider.messageAt(context, uri)?.takeIf(report::isAbout) ?: return
+        val step = intent.action ?: return
+        val failed = when (step) {
+            ACTION_SENT -> !sent
+            // A report arrives whether it says delivered or not, and the
+            // distinction is in the PDU's status byte. Anything that fails
+            // to parse is treated as delivered rather than failed: the
+            // report only exists because the network acknowledged the
+            // message, and inventing a failure from an unreadable PDU is
+            // worse than the missing detail.
+            ACTION_DELIVERED -> deliveryFailed(intent)
             else -> return
         }
+        // One part missing is a text nobody can read, so a failed part fails
+        // the text at once; well is only said when every part is through.
+        if (!failed && !SmsParts.isWhole(SmsParts.notes(context), step, report)) return
+        if (step == ACTION_SENT) {
+            SmsProvider.updateType(
+                context,
+                uri,
+                if (failed) Telephony.Sms.MESSAGE_TYPE_FAILED else Telephony.Sms.MESSAGE_TYPE_SENT,
+            )
+        } else {
+            SmsProvider.updateStatus(
+                context,
+                uri,
+                if (failed) Telephony.Sms.STATUS_FAILED else Telephony.Sms.STATUS_COMPLETE,
+                failed = failed,
+            )
+        }
+        // Said once, however many parts fail.
+        val notSent = failed && before["type"] != Telephony.Sms.MESSAGE_TYPE_FAILED
 
         val row = SmsProvider.messageAt(context, uri) ?: return
         SmsBridge.deliverStatus(row)
