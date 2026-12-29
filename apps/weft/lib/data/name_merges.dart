@@ -31,6 +31,35 @@ class NameMerge {
   final List<MergeDecision> decisions;
 }
 
+/// What a [NameMergeSource] needs to take back an answer.
+class NameMergeUndo {
+  NameMergeUndo(this.decisions, {this.pairs = const {}});
+
+  /// The verdicts as they were.
+  final List<MergeDecision> decisions;
+
+  /// Those that came apart.
+  final Set<String> pairs;
+
+  /// The rooms of the chats that left.
+  final Set<String> rooms = {};
+
+  /// The settings that were changed for that, each with what it was before
+  /// and what it is since.
+  final Map<String, ({String? before, String? after})> settings = {};
+
+  void note(Map<String, String> before, Map<String, String> after) {
+    for (final key in {...before.keys, ...after.keys}) {
+      if (before[key] == after[key]) continue;
+      final known = settings[key];
+      settings[key] = (
+        before: known == null ? before[key] : known.before,
+        after: after[key],
+      );
+    }
+  }
+}
+
 /// Every [NameMerge], and whether that is all of them: while the homeserver is
 /// still being asked about some, or the address book is being read, it is not.
 typedef NameMerges = ({List<NameMerge> merges, bool complete});
@@ -41,10 +70,16 @@ abstract interface class NameMergeSource {
   NameMerges get nameMerges;
 
   /// They are one person: as if the user had merged them.
-  void keepNameMerge(NameMerge merge);
+  NameMergeUndo keepNameMerge(NameMerge merge);
 
-  /// They are not. Returns what [restoreNameMerge] needs to take that back.
-  List<MergeDecision> separateNameMerge(NameMerge merge);
+  /// Those of [leaving] do not belong to the contact, each with its part of
+  /// [NameMerge.parts]. What was the contact's goes from their chats, and the
+  /// rest stays together. Without any the user cannot say who it is: then all
+  /// parts come apart, and nothing is taken from anybody.
+  NameMergeUndo separateNameMerge(
+    NameMerge merge, {
+    Set<NetworkHandle> leaving = const {},
+  });
 
   /// The newest message in [chat] alone.
   WeftMessage? lastMessageIn(NetworkHandle chat);
@@ -54,5 +89,5 @@ abstract interface class NameMergeSource {
   Future<String?> usernameOf(NetworkHandle chat);
 
   /// Takes back an answer, so that the contact is up for one again.
-  void restoreNameMerge(List<MergeDecision> before);
+  void restoreNameMerge(NameMergeUndo answer);
 }

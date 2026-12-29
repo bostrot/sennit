@@ -1,12 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart' as sdk;
+import 'package:weft/app/broadcast_lists.dart';
+import 'package:weft/app/occasion_providers.dart';
+import 'package:weft/data/chat_nicknames.dart';
 import 'package:weft/data/chat_repository.dart';
 import 'package:weft/data/direct_peer.dart' show isBridgedChatWith;
 import 'package:weft/data/matrix_chat_repository.dart';
+import 'package:weft/data/name_merges.dart';
 import 'package:weft/data/sms_chat_repository.dart';
 import 'package:weft/services/contacts/contact_book.dart';
 import 'package:weft/services/contacts/separated_chats.dart';
+import 'package:weft/services/occasions/occasions.dart';
 import 'package:weft/services/sms/sms_platform.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart' show kAutoReplyKey;
@@ -1076,35 +1081,248 @@ void main() {
     test('Keep makes it the user’s own', () async {
       await before(say: answered);
       final repository = await settled();
-      final merge = repository.nameMerges.merges.single;
-      repository.keepNameMerge(merge);
+      final undo = repository.keepNameMerge(
+        repository.nameMerges.merges.single,
+      );
       expect(repository.nameMerges.merges, isEmpty);
       expect(roomsOf(repository, maraWhatsAppRoom), both);
       expect(store.loadDecisions().single.source, 'user');
 
-      repository.restoreNameMerge(merge.decisions);
+      repository.restoreNameMerge(undo);
       expect(repository.nameMerges.merges, hasLength(1));
       expect(store.loadDecisions().single.source, 'auto');
     });
 
-    test('Separate takes it apart for good', () async {
-      await before(say: answered);
-      final repository = await settled();
-      final undo = repository.separateNameMerge(
-        repository.nameMerges.merges.single,
+    group('Separate', () {
+      const telegram = '@telegram_424242:example.org';
+      const telegramRoom = '!dm-telegram:example.org';
+      const nickname = ChatNicknames.namePrefix;
+      const listKey = '${WeftSettings.broadcastListPrefix}friends';
+      const everywhere = [maraSignalRoom, maraWhatsAppRoom, telegramRoom];
+
+      /// [before], with a third chat, and with all that a contact can have.
+      Future<MatrixChatRepository> three({bool settingsCurrent = true}) async {
+        await before(say: answered);
+        await known(account.bridged(telegramRoom, telegram, name));
+        store.upsertHandle(
+          const NetworkHandle(
+            id: telegram,
+            network: ChatNetwork.telegram,
+            remoteId: '424242',
+            matrixUserId: telegram,
+            roomId: telegramRoom,
+            displayName: name,
+            unifiedContactId: 'contact_mia',
+          ),
+        );
+        decided(maraSignal, telegram, MergeDecisionSource.auto);
+        for (final id in ['merged:contact_mia', ...everywhere]) {
+          settings.setString('$nickname$id', 'Mimi');
+        }
+        settings
+          ..setString('draft.merged:contact_mia', 'see you at')
+          ..setString(
+            listKey,
+            BroadcastList(
+              id: 'friends',
+              name: 'Friends',
+              members: const [BroadcastMember(name: 'Mimi', rooms: everywhere)],
+              updatedAt: DateTime.utc(2026, 12),
+            ).encode(),
+          )
+          ..setJson(
+            kOccasionSettingsKey,
+            const OccasionSettings(autoSend: true).toJson(),
+          );
+        final repository = await account.repository(
+          store: store,
+          settings: settings,
+          settingsCurrent: settingsCurrent,
+        );
+        open.add(repository);
+        await settle(repository);
+        await settle(repository);
+        expect(roomsOf(repository, telegramRoom), everywhere.toSet());
+        return repository;
+      }
+
+      Set<NetworkHandle> who(NameMerge merge, Set<String> ids) => {
+        for (final chat in merge.chats)
+          if (ids.contains(chat.id)) chat,
+      };
+
+      NameMergeUndo separate(
+        MatrixChatRepository repository, [
+        Set<String> ids = const {},
+      ]) {
+        final merge = repository.nameMerges.merges.single;
+        return repository.separateNameMerge(merge, leaving: who(merge, ids));
+      }
+
+      BroadcastMember member() =>
+          readBroadcastLists(settings).single.members.single;
+      Set<String> named() => {
+        for (final room in everywhere)
+          if (settings.getString('$nickname$room') != null) room,
+      };
+      bool greets(String room) => OccasionSettings.fromJson(
+        settings.getJson(kOccasionSettingsKey),
+      ).sendsAutomatically(room);
+
+      test(
+        'the picked chat leaves, and what was the contact’s stays',
+        () async {
+          final repository = await three();
+          separate(repository, {maraWhatsApp});
+          const rest = {maraSignalRoom, telegramRoom};
+          expect(roomsOf(repository, maraWhatsAppRoom), {maraWhatsAppRoom});
+          expect(roomsOf(repository, telegramRoom), rest);
+          expect(
+            repository.chatForRoom(telegramRoom)!.id,
+            'merged:contact_mia',
+          );
+          expect(settings.getString('draft.merged:contact_mia'), 'see you at');
+          expect(named(), rest);
+          expect(member().rooms, [maraSignalRoom, telegramRoom]);
+          expect(member().undecided, isFalse);
+          expect(greets(maraWhatsAppRoom), isFalse);
+          expect(greets(telegramRoom), isTrue);
+          expect(SeparatedChats(settings).held, {maraWhatsAppRoom});
+          // The user knows: they did it.
+          expect(SeparatedChats(settings).all, isEmpty);
+          expect(repository.identityGraph.suggestions(), isEmpty);
+          // Of the other two nobody has said anything yet.
+          expect(repository.nameMerges.merges.single.chats, hasLength(2));
+
+          separate(repository, {telegram});
+          expect(repository.nameMerges.merges, isEmpty);
+          expect(settings.getString('draft.$maraSignalRoom'), 'see you at');
+          expect(named(), {maraSignalRoom});
+          final again = await settled();
+          for (final room in everywhere) {
+            expect(roomsOf(again, room), {room});
+          }
+          expect(again.identityGraph.suggestions(), isEmpty);
+        },
       );
-      expect(roomsOf(repository, maraWhatsAppRoom), {maraWhatsAppRoom});
-      expect(repository.nameMerges.merges, isEmpty);
-      expect(repository.identityGraph.suggestions(), isEmpty);
 
-      repository.restoreNameMerge(undo);
-      expect(roomsOf(repository, maraWhatsAppRoom), both);
-      expect(repository.nameMerges.merges, hasLength(1));
+      test('the rest stays together without who held it together', () async {
+        final repository = await three();
+        separate(repository, {maraSignal});
+        const rest = {maraWhatsAppRoom, telegramRoom};
+        expect(roomsOf(repository, maraSignalRoom), {maraSignalRoom});
+        expect(roomsOf(repository, telegramRoom), rest);
+        expect(named(), rest);
+        expect(repository.nameMerges.merges.single.chats, hasLength(2));
+      });
 
-      repository.separateNameMerge(repository.nameMerges.merges.single);
-      final again = await settled();
-      expect(roomsOf(again, maraWhatsAppRoom), {maraWhatsAppRoom});
-      expect(again.identityGraph.suggestions(), isEmpty);
+      test('several can leave', () async {
+        final repository = await three();
+        separate(repository, {maraWhatsApp, telegram});
+        for (final room in everywhere) {
+          expect(roomsOf(repository, room), {room});
+        }
+        expect(named(), {maraSignalRoom});
+        expect(member().rooms, [maraSignalRoom]);
+        expect(repository.nameMerges.merges, isEmpty);
+        expect(repository.identityGraph.suggestions(), isEmpty);
+      });
+
+      test('not sure: all come apart, and nothing is removed', () async {
+        final repository = await three();
+        separate(repository);
+        for (final room in everywhere) {
+          expect(roomsOf(repository, room), {room});
+          expect(greets(room), isFalse);
+        }
+        expect(named(), everywhere.toSet());
+        expect(SeparatedChats(settings).held, everywhere.toSet());
+        expect(
+          settings.all().values.where((value) => value == 'see you at'),
+          hasLength(1),
+        );
+        // Nobody on the list gets anything until the user says which it is.
+        final chats = [
+          for (final room in everywhere) repository.chatForRoom(room)!,
+        ];
+        expect(member().rooms, everywhere);
+        expect(resolveMember(member(), chats), isNull);
+        expect(openChoices(member(), chats), hasLength(3));
+        final picked = BroadcastMember.ofChat(chats.first);
+        expect(resolveMember(picked, chats), chats.first);
+        expect(repository.nameMerges.merges, isEmpty);
+        expect(repository.identityGraph.suggestions(), isEmpty);
+      });
+
+      for (final (what, ids) in [
+        ('a picked chat', {maraWhatsApp}),
+        ('not being sure', <String>{}),
+      ]) {
+        test('Undo puts back everything after $what', () async {
+          final repository = await three();
+          final was = settings.all();
+          final undo = separate(repository, ids);
+          expect(settings.all(), isNot(was));
+          // Newer than the answer, and the user's own.
+          settings.setString('$nickname!somebody:example.org', 'Ben');
+          repository.restoreNameMerge(undo);
+          expect(roomsOf(repository, telegramRoom), everywhere.toSet());
+          expect(repository.nameMerges.merges, hasLength(1));
+          settings.remove('$nickname!somebody:example.org');
+          expect(settings.all(), was);
+
+          // And the next answer counts as the first did.
+          separate(repository, {maraWhatsApp});
+          expect(named(), {maraSignalRoom, telegramRoom});
+          final again = await settled();
+          expect(roomsOf(again, telegramRoom), {maraSignalRoom, telegramRoom});
+        });
+      }
+
+      test('Undo also before the other devices were heard', () async {
+        final repository = await three(settingsCurrent: false);
+        final undo = separate(repository, {maraWhatsApp});
+        expect(named(), everywhere.toSet());
+        expect(SeparatedChats(settings).held, {maraWhatsAppRoom});
+        repository
+          ..restoreNameMerge(undo)
+          ..settingsAreCurrent()
+          ..debugRebuild();
+        expect(named(), everywhere.toSet());
+        expect(SeparatedChats(settings).held, isEmpty);
+
+        separate(repository, {maraWhatsApp});
+        expect(named(), {maraSignalRoom, telegramRoom});
+      });
+
+      test('another device holds back what it would send', () async {
+        final repository = await three();
+        separate(repository, {maraWhatsApp});
+        // The other one has its own list of what it has done.
+        settings
+          ..remove(WeftSettings.separatedDone)
+          ..remove(WeftSettings.separatedHeld)
+          ..setString('$nickname$maraWhatsAppRoom', 'Mimi');
+        await settled();
+        expect(SeparatedChats(settings).held, {maraWhatsAppRoom});
+        // Given again since: that is not taken away a second time.
+        expect(named(), contains(maraWhatsAppRoom));
+      });
+
+      test('merged by hand since, it comes apart as it is', () async {
+        final repository = await three();
+        separate(repository, {maraWhatsApp});
+        await repository.mergeHandles(maraSignal, maraWhatsApp);
+        settings
+          ..setString('$nickname$maraWhatsAppRoom', 'Mimi')
+          ..remove(WeftSettings.separatedHeld);
+        repository.reloadSyncedPreferences();
+        await repository.unmergeHandle(maraWhatsApp);
+        repository.reloadSyncedPreferences();
+        expect(roomsOf(repository, maraWhatsAppRoom), {maraWhatsAppRoom});
+        expect(named(), everywhere.toSet());
+        expect(SeparatedChats(settings).held, isEmpty);
+      });
     });
   });
 

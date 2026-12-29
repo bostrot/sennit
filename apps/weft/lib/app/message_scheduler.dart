@@ -89,17 +89,42 @@ class MessageScheduler extends Notifier<List<ScheduledMessage>>
     ];
   }
 
+  /// Each message as it was before it was held back, and since.
+  final Map<String, (ScheduledMessage, ScheduledMessage)> _heldBack = {};
+
+  /// Lets go what was held back from [rooms], unless the user has seen to it.
+  void _release(Set<String> rooms) {
+    state = [
+      for (final m in state)
+        switch (_heldBack[m.id]) {
+          (final before, final since)
+              when identical(m, since) &&
+                  before.waiting.any((p) => rooms.contains(p.key)) =>
+            before,
+          _ => m,
+        },
+    ];
+    _persist();
+  }
+
   /// Holds back what was meant for a contact and would now go to a chat that
   /// was taken out of it, and says so once.
   void _holdSeparated() {
     final settings = storesOrNull(ref)?.settings;
     if (settings == null) return;
     final chats = SeparatedChats(settings);
+    if (chats.released case final released when released.isNotEmpty) {
+      _release(released);
+      chats.released = const {};
+    }
     final rooms = chats.held;
     if (rooms.isEmpty) return;
     final next = [for (final m in state) m.heldBackFrom(rooms)];
     final holds = !listEquals(next, state);
     if (holds) {
+      for (final (i, m) in state.indexed) {
+        if (!identical(m, next[i])) _heldBack[m.id] = (m, next[i]);
+      }
       state = next;
       _persist();
     }

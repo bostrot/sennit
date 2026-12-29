@@ -106,6 +106,15 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
       takeBackFromSeparated(stores.settings, separated);
       settingsChanged();
     },
+    onSeparatedUnsure: (separated) {
+      askAboutSeparated(stores.settings, separated);
+      settingsChanged();
+    },
+    onRestored: (rooms) {
+      final chats = SeparatedChats(stores.settings);
+      chats.released = {...chats.released, ...rooms};
+      settingsChanged();
+    },
     settingsCurrent: ref.read(settingsCurrentProvider),
     commandPrefixFor: ref.watch(bridgeCommandPrefixProvider),
     nicknames: ref.read(chatNicknamesProvider),

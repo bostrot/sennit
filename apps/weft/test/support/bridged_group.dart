@@ -521,6 +521,9 @@ class BridgedGroup {
       onSeparatedHere: settings == null || !tidies
           ? null
           : (separated) => takeBackFromSeparated(settings, separated),
+      onSeparatedUnsure: settings == null || !tidies
+          ? null
+          : (separated) => askAboutSeparated(settings, separated),
       settingsCurrent: settingsCurrent,
     );
     await settle();

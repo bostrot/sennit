@@ -72,6 +72,46 @@ void takeBackFromSeparated(SettingsStore settings, List<Separation> separated) {
   }
 }
 
+/// The chats in [separated] came apart, and the user could not say which of
+/// them is the contact. Nothing is taken from any: a place on a broadcast list
+/// waits until the user has picked one of them, and none gets a greeting
+/// without asking.
+void askAboutSeparated(SettingsStore settings, List<Separation> separated) {
+  final chats = [for (final chat in separated) chat.rooms];
+  bool isOpen(BroadcastMember member) =>
+      chats.where((rooms) => member.rooms.any(rooms.contains)).length > 1;
+  for (final list in readBroadcastLists(settings)) {
+    if (!list.members.any(isOpen)) continue;
+    settings.setString(
+      WeftSettings.broadcastListPrefix + list.id,
+      list
+          .copyWith(
+            members: [
+              for (final member in list.members)
+                isOpen(member) ? member.copyWith(undecided: true) : member,
+            ],
+            updatedAt: clock.now(),
+          )
+          .encode(),
+    );
+  }
+
+  if (settings.getJson(kOccasionSettingsKey) case final json?) {
+    final occasions = OccasionSettings.fromJson(json);
+    settings.setJson(
+      kOccasionSettingsKey,
+      occasions
+          .copyWith(
+            manualOnlyChats: {
+              ...occasions.manualOnlyChats,
+              for (final rooms in chats) ...rooms,
+            },
+          )
+          .toJson(),
+    );
+  }
+}
+
 /// What every device does for itself with the chats in [separated]: nothing
 /// already scheduled goes there by itself, and what was typed into the merged
 /// chat goes on with the contact.

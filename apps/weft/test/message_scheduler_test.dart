@@ -91,6 +91,38 @@ void main() {
     expect(again.repository.sent.map((m) => m.chat), ['!anna']);
   });
 
+  test('what was held back goes again once the chat is back', () async {
+    final world = await open();
+    world.scheduler
+      ..schedule(toAnna(world))
+      ..schedule(toBoth(world));
+    final was = world.scheduled;
+    final anna = person(world, '!anna').roomId;
+    void hold() => SeparatedChats(world.stores.settings).held = {anna};
+    hold();
+    await withClock(
+      Clock.fixed(due.subtract(const Duration(hours: 1))),
+      world.scheduler.tick,
+    );
+    expect(world.scheduled.any((m) => m.separated), isTrue);
+    // Of another chat nothing is let go.
+    SeparatedChats(world.stores.settings).released = {'!other'};
+    await withClock(
+      Clock.fixed(due.subtract(const Duration(hours: 1))),
+      world.scheduler.tick,
+    );
+    expect(world.scheduled.any((m) => m.separated), isTrue);
+    SeparatedChats(world.stores.settings).released = {anna};
+    await withClock(
+      Clock.fixed(due.subtract(const Duration(hours: 1))),
+      world.scheduler.tick,
+    );
+    expect(world.scheduled, was);
+    expect(SeparatedChats(world.stores.settings).released, isEmpty);
+    await tick(world);
+    expect(world.repository.sent, hasLength(3));
+  });
+
   test('held back while the ones before it are being sent', () async {
     final world = await open();
     world.scheduler.schedule(toBoth(world));

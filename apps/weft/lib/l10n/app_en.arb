@@ -469,6 +469,40 @@
   "@nameMergesUnchecked": {
     "description": "In place of the list when nothing is left on it, but the server has not yet answered about some of them. Not 'everything is checked'."
   },
+  "nameMergesWhich": "Which chat does not belong to {name}?",
+  "@nameMergesWhich": {
+    "description": "Heading of the question after Separate. The chats to pick from follow. {name} is the contact.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesWhichHint": "Pick one or more. At least one chat stays.",
+  "@nameMergesWhichHint": {
+    "description": "Under that heading. Picking all of them is not possible. Two short sentences."
+  },
+  "nameMergesUnsure": "I am not sure",
+  "@nameMergesUnsure": {
+    "description": "Second button of that question: the user cannot say which chat it is. Short.",
+    "maxLength": 28
+  },
+  "nameMergesUnsureHint": "Takes all of them apart and removes nothing. Scheduled messages and broadcast lists wait for you.",
+  "@nameMergesUnsureHint": {
+    "description": "Over that button: what it does. 'Scheduled messages' are the ones to send later; 'broadcast lists' as in broadcastListsTitle."
+  },
+  "nameMergesTakenOut": "{count, plural, =1{1 chat no longer belongs to {name}.} other{{count} chats no longer belong to {name}.}}",
+  "@nameMergesTakenOut": {
+    "description": "Shown for a moment after picking those chats, with Undo.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "nameMergesDone": "Everything is checked.",
   "@nameMergesDone": {
     "description": "In place of the list when nothing is left on it."
@@ -1593,6 +1627,20 @@
   "@broadcastListAddPeople": {
     "description": "Button and screen title: choose chats to put on a broadcast list. Keep under ~18 chars.",
     "maxLength": 24
+  },
+  "broadcastListPickChat": "Pick the right chat",
+  "@broadcastListPickChat": {
+    "description": "Under a person on a broadcast list whose chats came apart, and title of what opens with a tap: the user picks which of them is that person's. Keep under ~28 chars.",
+    "maxLength": 32
+  },
+  "broadcastListUndecidedMembers": "{count, plural, =1{1 person is left out until you pick the right chat} other{{count} people are left out until you pick the right chats}}",
+  "@broadcastListUndecidedMembers": {
+    "description": "Toast after picking a broadcast list on which some people wait for broadcastListPickChat.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "broadcastListMemberMissing": "Not found on this device",
   "@broadcastListMemberMissing": {

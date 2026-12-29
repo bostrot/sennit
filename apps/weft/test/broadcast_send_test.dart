@@ -148,6 +148,33 @@ void main() {
     });
   });
 
+  testWidgets('somebody whose chat is yet to be picked gets nothing', (
+    tester,
+  ) async {
+    await withClock(Clock.fixed(shareNow), () async {
+      final open = family.copyWith(
+        members: const [
+          BroadcastMember(name: 'Ada', rooms: ['a/matrix']),
+          BroadcastMember(
+            name: 'Somebody',
+            rooms: ['a/matrix', 'k/whatsapp'],
+            undecided: true,
+          ),
+        ],
+      );
+      await pump(tester, lists: [open]);
+      await tester.tap(find.widgetWithText(ActionChip, 'Family'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.text('1 person is left out until you pick the right chat'),
+        findsOneWidget,
+      );
+      expect(find.text('1 chat selected'), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+  });
+
   testWidgets('opened from a list, its people are already ticked', (
     tester,
   ) async {

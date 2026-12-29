@@ -74,7 +74,10 @@ class SeparatedChats {
   }
 
   /// The pairs this device took apart itself and whose shared settings it has
-  /// yet to tidy up: who left, by `pairKey`.
+  /// yet to tidy up: who left, by `pairKey`. With [unsure] among them the user
+  /// has not said who does not belong.
+  static const String unsure = '?';
+
   Map<String, Set<String>> get own => {
     for (final MapEntry(:key, :value)
         in (_settings.getJson(WeftSettings.separatedOwn) ?? const {}).entries)
@@ -109,6 +112,22 @@ class SeparatedChats {
   /// The rooms nothing scheduled may go to before the user says so again.
   Set<String> get held => _strings(WeftSettings.separatedHeld);
   set held(Set<String> rooms) => _set(WeftSettings.separatedHeld, rooms);
+
+  /// The rooms for which that was taken back.
+  Set<String> get released => _strings(WeftSettings.separatedReleased);
+  set released(Set<String> rooms) =>
+      _set(WeftSettings.separatedReleased, rooms);
+
+  /// Takes back that [pairs] were taken apart, or that they ever were.
+  void forget(Set<String> pairs) {
+    for (final pair in pairs) {
+      if (leftBy(pair) != null) setLeftBy(pair, null);
+    }
+    if (pairs.any(own.containsKey)) {
+      own = {...own}..removeWhere((pair, _) => pairs.contains(pair));
+    }
+    if (pairs.any(done.contains)) done = done.difference(pairs);
+  }
 
   Set<String> _strings(String key) => switch (_settings.getJson(key)?['ids']) {
     final List<Object?> ids => {...ids.whereType<String>()},

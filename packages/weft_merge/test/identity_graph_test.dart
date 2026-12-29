@@ -693,6 +693,39 @@ void main() {
       expect(graph.suggestions(), isEmpty);
     });
 
+    test('let the picked ones go, and the rest stay one contact', () {
+      final graph = merged();
+      final contact = graph.contactIdOf('a')!;
+      final all = pairs(graph).toSet();
+      final parts = graph.partsWithout(contact, all);
+      expect(parts, hasLength(3));
+      for (final who in ['a', 'b', 'c']) {
+        final graph = merged();
+        final taken = graph.takeOut(contact, who: {who}, pairs: all);
+        final rest = {'a', 'b', 'c'}..remove(who);
+        expect(taken.apart, {for (final other in rest) (who, other)});
+        expect({for (final id in rest) graph.contactIdOf(id)}, {contact});
+        expect(graph.contactIdOf(who), isNot(contact));
+        expect(graph.autoMerges, hasLength(1));
+        expect(graph.suggestions(), isEmpty);
+        graph.restore(taken.before);
+        expect(graph.contacts().single.handles, hasLength(3));
+      }
+    });
+
+    test('let nobody go when all or none are picked', () {
+      for (final who in [
+        <String>{},
+        {'a', 'b', 'c'},
+      ]) {
+        final graph = merged();
+        final contact = graph.contactIdOf('a')!;
+        final all = pairs(graph).toSet();
+        expect(graph.takeOut(contact, who: who, pairs: all).apart, isEmpty);
+        expect(graph.contacts(), hasLength(1));
+      }
+    });
+
     test('are the user’s own once confirmed', () {
       final graph = merged();
       graph.confirmMerges(pairs(graph));

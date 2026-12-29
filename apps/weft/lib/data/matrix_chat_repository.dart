@@ -120,6 +120,8 @@ class MatrixChatRepository
     void Function(List<UploadTask> tasks)? onUploads,
     void Function(List<Separation> separated)? onSeparated,
     void Function(List<Separation> separated)? onSeparatedHere,
+    void Function(List<Separation> separated)? onSeparatedUnsure,
+    void Function(Set<String> rooms)? onRestored,
     bool settingsCurrent = true,
     BridgeCommandPrefixLookup? commandPrefixFor,
     ChatNicknames nicknames = const ChatNicknames(),
@@ -138,6 +140,8 @@ class MatrixChatRepository
        _onUploads = onUploads,
        _onSeparated = onSeparated,
        _onSeparatedHere = onSeparatedHere,
+       _onSeparatedUnsure = onSeparatedUnsure,
+       _onRestored = onRestored,
        _settingsCurrent = settingsCurrent,
        _commandPrefixFor = commandPrefixFor,
        _activity = RoomActivityLog(settings: settings),
@@ -250,6 +254,13 @@ class MatrixChatRepository
   /// Told about those this device took out, to tidy up the settings the
   /// devices share: once for all of them.
   final void Function(List<Separation> separated)? _onSeparatedHere;
+
+  /// Told instead of [_onSeparatedHere] about those of which the user could
+  /// not say which does not belong.
+  final void Function(List<Separation> separated)? _onSeparatedUnsure;
+
+  /// Told the rooms of chats that were put back.
+  final void Function(Set<String> rooms)? _onRestored;
 
   /// Whether the shared settings are what the other devices last made them.
   /// Before that, this one may be about to do again what another has done.
@@ -3299,6 +3310,14 @@ class MatrixChatRepository
 
   @override
   Future<void> unmergeHandle(String handleId) async {
+    final contact = _graph.contactIdOf(handleId);
+    if (_settings case final settings? when contact != null) {
+      // From the last time; by hand, what the chat has stays with it.
+      SeparatedChats(settings).forget({
+        for (final other in _graph.handlesInContact(contact))
+          if (other.id != handleId) pairKey(handleId, other.id),
+      });
+    }
     _graph.unmerge(handleId);
     _nameMergesDirty = true;
     _invalidateTimelines();
@@ -6216,24 +6235,70 @@ class MatrixChatRepository
   }
 
   @override
-  void keepNameMerge(NameMerge merge) {
+  NameMergeUndo keepNameMerge(NameMerge merge) {
     _graph.confirmMerges([for (final d in merge.decisions) d.pair]);
     _mergesChanged();
+    return NameMergeUndo(merge.decisions);
   }
 
   @override
-  List<MergeDecision> separateNameMerge(NameMerge merge) {
-    final before = _graph.separateMerges([
-      for (final d in merge.decisions) d.pair,
-    ]);
+  NameMergeUndo separateNameMerge(
+    NameMerge merge, {
+    Set<NetworkHandle> leaving = const {},
+  }) {
+    final pairs = {for (final d in merge.decisions) d.pair};
+    final contactId = _graph.contactIdOf(merge.chats.first.id)!;
+    final List<MergeDecision> before;
+    final left = <String, Set<String>>{};
+    if (leaving.isEmpty) {
+      final parts = _graph.partsWithout(contactId, pairs);
+      before = _graph.separateMerges(pairs);
+      for (final (i, part) in parts.indexed) {
+        for (final a in part) {
+          for (final b in parts.skip(i + 1).expand((other) => other)) {
+            left[pairKey(a, b)] = {a, b, SeparatedChats.unsure};
+          }
+        }
+      }
+    } else {
+      final taken = _graph.takeOut(
+        contactId,
+        who: {for (final handle in leaving) handle.id},
+        pairs: pairs,
+      );
+      before = taken.before;
+      for (final (gone, stayed) in taken.apart) {
+        left[pairKey(gone, stayed)] = {gone};
+      }
+    }
+    if (_settings case final settings?) {
+      final chats = SeparatedChats(settings)..forget(left.keys.toSet());
+      chats.own = {...chats.own, ...left};
+    }
+    final undo = _undo = NameMergeUndo(before, pairs: left.keys.toSet());
+    _separationsDirty = true;
     _mergesChanged();
-    return before;
+    return undo;
   }
 
+  /// The last answer that can be taken back, and what was tidied up for it.
+  NameMergeUndo? _undo;
+
   @override
-  void restoreNameMerge(List<MergeDecision> before) {
-    _graph.restore(before);
+  void restoreNameMerge(NameMergeUndo answer) {
+    _graph.restore(answer.decisions);
+    if (identical(answer, _undo)) _undo = null;
+    if (_settings case final settings? when answer.pairs.isNotEmpty) {
+      SeparatedChats(settings).forget(answer.pairs);
+      for (final MapEntry(:key, value: (:before, :after))
+          in answer.settings.entries) {
+        // Something newer stays.
+        if (settings.getString(key) != after) continue;
+        before == null ? settings.remove(key) : settings.setString(key, before);
+      }
+    }
     _mergesChanged();
+    if (answer.pairs.isNotEmpty) _onRestored?.call(answer.rooms);
   }
 
   void _mergesChanged() {
@@ -6448,38 +6513,43 @@ class MatrixChatRepository
   /// Hands every chat that was taken out of a contact to [_onSeparated], once
   /// on each device: also one that another device took out, or this one while
   /// nobody could tidy up after it. Those this device took out also go to
-  /// [_onSeparatedHere], unless another has seen to them.
+  /// [_onSeparatedHere] or [_onSeparatedUnsure], unless another has seen to
+  /// them.
   void _tidySeparated() {
     final settings = _settings;
     final report = _onSeparated;
     if (!_separationsDirty || settings == null || report == null) return;
     _separationsDirty = false;
+    final chats = SeparatedChats(settings);
+    final own = chats.own;
     final apart = {
       for (final decision in _graph.decisions)
         if (decision.verdict == MergeVerdict.rejected &&
-            decision.source == MergeDecisionSource.auto)
+            // By hand, only what was merged by itself.
+            (decision.source == MergeDecisionSource.auto ||
+                own.containsKey(decision.pair) ||
+                chats.leftBy(decision.pair) != null))
           decision.pair,
     };
-    final chats = SeparatedChats(settings);
-    final own = chats.own;
     final before = chats.done;
     if (apart.isEmpty && before.isEmpty && own.isEmpty) return;
 
     final done = before.intersection(apart);
-    final separated = <Separation>[];
+    final separated = <String, List<Separation>>{};
     for (final pair in apart.difference(done)) {
       final found = _separationsOf(pair, chats.leftBy(pair) ?? own[pair]);
       // One of the rooms may still be on its way here.
       if (found == null) continue;
-      separated.addAll(found);
+      separated[pair] = found;
       done.add(pair);
     }
-    if (separated.isNotEmpty) report(separated);
+    _handOver(separated, report);
     if (!setEquals(done, before)) chats.done = done;
 
     final reportHere = _onSeparatedHere;
     if (own.isEmpty || !_settingsCurrent || reportHere == null) return;
-    final here = <Separation>[];
+    final here = <String, List<Separation>>{};
+    final unsure = <String, List<Separation>>{};
     final waiting = <String, Set<String>>{};
     for (final MapEntry(key: pair, value: left) in own.entries) {
       if (!apart.contains(pair) || chats.leftBy(pair) != null) continue;
@@ -6488,11 +6558,37 @@ class MatrixChatRepository
         waiting[pair] = left;
         continue;
       }
-      here.addAll(found);
-      chats.setLeftBy(pair, left);
+      final who = left.difference(const {SeparatedChats.unsure});
+      (who.length < left.length ? unsure : here)[pair] = found;
+      chats.setLeftBy(pair, who);
     }
-    if (here.isNotEmpty) reportHere(here);
+    _handOver(here, reportHere);
+    if (_onSeparatedUnsure case final report?) _handOver(unsure, report);
     chats.own = waiting;
+  }
+
+  /// Hands [found], by pair, to [report], and keeps what that changes for
+  /// those the user may still take back.
+  void _handOver(
+    Map<String, List<Separation>> found,
+    void Function(List<Separation> separated) report,
+  ) {
+    final undo = _undo;
+    final settings = _settings;
+    final undoable = <Separation>[];
+    final others = <Separation>[];
+    for (final MapEntry(key: pair, :value) in found.entries) {
+      (undo != null && undo.pairs.contains(pair) ? undoable : others).addAll(
+        value,
+      );
+    }
+    if (others.isNotEmpty) report(others);
+    if (undoable.isEmpty || undo == null || settings == null) return;
+    final before = settings.all();
+    report(undoable);
+    undo
+      ..note(before, settings.all())
+      ..rooms.addAll([for (final chat in undoable) ...chat.rooms]);
   }
 
   /// Which chats left a contact when [pair] was taken apart: those of [left],

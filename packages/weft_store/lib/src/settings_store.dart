@@ -709,6 +709,10 @@ abstract final class WeftSettings {
   /// yet to be held back from.
   static const String separatedHeld = 'rooms.separated_held';
 
+  /// The rooms put back into a contact again, whose messages to send later
+  /// have yet to be let go.
+  static const String separatedReleased = 'rooms.separated_released';
+
   /// The connected accounts whose sign-in the network ended, what each bridge
   /// last said, and which the user was told about. This device's own.
   static const String lostSignIns = 'bridges.lost_sign_ins';

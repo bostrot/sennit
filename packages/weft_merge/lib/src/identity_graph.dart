@@ -453,7 +453,68 @@ class IdentityGraph {
     return before.values.toList();
   }
 
-  /// Puts back [decisions] as [separateMerges] or [autoMerges] gave them.
+  /// The user said that [who] do not belong to [contactId], whose [pairs] were
+  /// merged without asking. Whoever something else holds together with one of
+  /// them goes along. The rest stays one contact, also where it was only held
+  /// together by those who go.
+  ///
+  /// Returns the verdicts to [restore] to take that back, and each pair that
+  /// is apart now: who left, and who stayed.
+  ({List<MergeDecision> before, List<(String, String)> apart}) takeOut(
+    String contactId, {
+    required Set<String> who,
+    required Set<String> pairs,
+    DateTime? now,
+  }) {
+    final parts = partsWithout(contactId, pairs);
+    final leaving = [
+      for (final part in parts)
+        if (part.any(who.contains)) part,
+    ];
+    final staying = [
+      for (final part in parts)
+        if (!part.any(who.contains)) part,
+    ];
+    if (leaving.isEmpty || staying.isEmpty) {
+      return (before: const [], apart: const []);
+    }
+    final rest = [for (final part in staying) ...part];
+    final apart = [
+      for (final part in leaving)
+        for (final a in part)
+          for (final b in rest) (a, b),
+    ];
+    final split = {
+      for (final (a, b) in apart) pairKey(a, b),
+      for (final (i, part) in leaving.indexed)
+        for (final other in leaving.skip(i + 1))
+          for (final a in part)
+            for (final b in other) pairKey(a, b),
+    };
+    final at = now ?? DateTime.now();
+    MergeDecision auto(String pair) => MergeDecision(
+      pair: pair,
+      verdict: MergeVerdict.merged,
+      source: MergeDecisionSource.auto,
+      decidedAt: at,
+    );
+    final before = [for (final pair in split) _decisions[pair] ?? auto(pair)];
+    _decide(split, MergeVerdict.rejected, at);
+    // Nobody has said yet whether those are one person, so it is asked again.
+    for (final part in _components(rest).skip(1)) {
+      final pair = [
+        for (final a in part)
+          for (final b in rest)
+            if (!part.contains(b) && _decisions[pairKey(a, b)] == null)
+              pairKey(a, b),
+      ].firstOrNull;
+      if (pair != null) _decisions[pair] = auto(pair);
+    }
+    _splitUnmerged([...rest, for (final part in leaving) ...part]);
+    return (before: before, apart: apart);
+  }
+
+  /// Puts back [decisions] as [separateMerges], [takeOut] or [autoMerges] gave them.
   void restore(Iterable<MergeDecision> decisions) {
     for (final decision in decisions) {
       _decisions[decision.pair] = decision;

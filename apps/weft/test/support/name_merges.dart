@@ -35,18 +35,29 @@ class NameMergeRepository extends DemoChatRepository
   Future<String?> usernameOf(NetworkHandle chat) async => usernames[chat.id];
 
   @override
-  void keepNameMerge(NameMerge merge) => _then(() => kept.add(merge));
+  NameMergeUndo keepNameMerge(NameMerge merge) {
+    _then(() => kept.add(merge));
+    return NameMergeUndo(merge.decisions);
+  }
+
+  /// Who was picked the last time; empty for not sure.
+  Set<NetworkHandle>? picked;
 
   @override
-  List<MergeDecision> separateNameMerge(NameMerge merge) {
+  NameMergeUndo separateNameMerge(
+    NameMerge merge, {
+    Set<NetworkHandle> leaving = const {},
+  }) {
+    picked = leaving;
     _then(() => separated.add(merge));
-    return merge.decisions;
+    return NameMergeUndo(merge.decisions);
   }
 
   @override
-  void restoreNameMerge(List<MergeDecision> before) => _then(() {
-    kept.removeWhere((merge) => identical(merge.decisions, before));
-    separated.removeWhere((merge) => identical(merge.decisions, before));
+  void restoreNameMerge(NameMergeUndo answer) => _then(() {
+    bool same(NameMerge merge) => identical(merge.decisions, answer.decisions);
+    kept.removeWhere(same);
+    separated.removeWhere(same);
   });
 
   /// The chat list is told, as the app's own repository does.

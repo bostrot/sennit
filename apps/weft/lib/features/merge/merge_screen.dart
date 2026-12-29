@@ -9,8 +9,8 @@ import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../app/phone_search.dart';
 import '../../app/providers.dart';
+import '../../app/single_chat.dart';
 import '../../data/chat_repository.dart';
-import '../../data/direct_peer.dart' show isBridgeAccount;
 import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 import 'name_merges_screen.dart';
 
@@ -499,20 +499,6 @@ String handleLabel(AppL10n l10n, NetworkHandle handle) => l10n.mergeHandleLabel(
   handle.displayName ?? handle.remoteId,
   handle.network.label,
 );
-
-/// The full address of [handle] when it is an ordinary Matrix account, whose
-/// name anybody could have chosen: neither one the bridge on the user's own
-/// server made nor a number of this phone's SMS.
-String? addressToShow(NetworkHandle handle, {required String? ownId}) =>
-    handle.id.startsWith('@') &&
-        !isBridgeAccount(
-          handle.matrixUserId,
-          handle.network,
-          ownId: ownId,
-          bot: false,
-        )
-    ? handle.matrixUserId
-    : null;
 
 /// The suggestion as one sentence: who, how sure, and on what evidence.
 String _proposalLabel(

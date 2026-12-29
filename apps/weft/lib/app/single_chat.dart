@@ -1,6 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_merge/weft_merge.dart' show KnownPhone;
+
+import '../data/direct_peer.dart' show isBridgeAccount;
+import 'phone_search.dart';
 
 /// One room of a merged chat, and whose it is on its own network.
 @immutable
@@ -23,6 +27,30 @@ class SingleChat {
   /// Their number or id.
   final String address;
   final String? avatarUrl;
+}
+
+/// The full address of [handle] when it is an ordinary Matrix account, whose
+/// name anybody could have chosen: neither one the bridge on the user's own
+/// server made nor a number of this phone's SMS.
+String? addressToShow(NetworkHandle handle, {required String? ownId}) =>
+    handle.id.startsWith('@') &&
+        !isBridgeAccount(
+          handle.matrixUserId,
+          handle.network,
+          ownId: ownId,
+          bot: false,
+        )
+    ? handle.matrixUserId
+    : null;
+
+/// The number behind [chat], or else its address: what tells two people of one
+/// name apart.
+String accountAddress(NetworkHandle chat, {required String? ownId}) {
+  if (handlePhone(chat) case final number?) {
+    return isolatedNumber(KnownPhone.international(number));
+  }
+  // l10n-ignore: an account's address, kept left to right.
+  return '\u2066${addressToShow(chat, ownId: ownId) ?? chat.remoteId}\u2069';
 }
 
 /// The network and the number or id there: what a name anybody can choose is

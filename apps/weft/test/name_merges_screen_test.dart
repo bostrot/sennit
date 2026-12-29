@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +11,7 @@ import 'package:weft/features/chat/message_bubble.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/inbox/name_merges_note.dart';
 import 'package:weft/features/merge/merge_screen.dart';
+import 'package:weft/features/merge/name_merge_question.dart';
 import 'package:weft/features/merge/name_merges_screen.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -276,8 +279,43 @@ void main() {
 
     await tester.tap(find.text('Separate').first);
     await tester.pumpAndSettle();
+    expect(find.text('Which chat does not belong to Ben Sample?'), findsOne);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(repository.nameMerges.merges, hasLength(3));
+
+    await tester.tap(find.text('Separate').first);
+    await tester.pumpAndSettle();
+    final button = find.byKey(NameMergeQuestion.separateKey);
+    bool enabled() => tester.widget<ButtonStyleButton>(button).enabled;
+    // Nothing is picked for the user, and one always stays.
+    expect(enabled(), isFalse);
+    await tester.tap(find.textContaining('Discord · '));
+    await tester.pumpAndSettle();
+    expect(enabled(), isTrue);
+    await tester.tap(find.textContaining('WhatsApp · '));
+    await tester.pumpAndSettle();
+    expect(enabled(), isFalse);
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
     expect(repository.separated.single.name, 'Ben Sample');
-    expect(repository.nameMerges.merges, hasLength(2));
+    expect(repository.picked!.single.network, ChatNetwork.discord);
+    expect(find.text('1 chat no longer belongs to Ben Sample.'), findsOne);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(repository.nameMerges.merges, hasLength(3));
+  });
+
+  testWidgets('who is not sure takes all apart', (tester) async {
+    await pump(tester, const NameMergesScreen());
+    await tester.tap(find.text('Separate').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(NameMergeQuestion.unsureKey));
+    await tester.pumpAndSettle();
+    expect(repository.separated.single.name, 'Ben Sample');
+    expect(repository.picked, isEmpty);
   });
 
   testWidgets('does not say so while some could not be checked', (
@@ -323,15 +361,35 @@ void main() {
         errors.clear();
         await tester.pumpAndSettle();
         expect(find.byType(BackButton), findsOneWidget);
-        cut.addAll([
+        void look(Type screen) => cut.addAll([
           for (final text in tester.renderObjectList<RenderParagraph>(
             find.descendant(
-              of: find.byType(NameMergesScreen),
+              of: find.byType(screen),
               matching: find.byType(RichText),
             ),
           ))
             if (text.didExceedMaxLines) text.text.toPlainText(),
         ]);
+        look(NameMergesScreen);
+        unawaited(
+          askWhoDoesNotBelong(
+            tester.element(find.byType(NameMergesScreen)),
+            sampleNameMerges()[1],
+            name: 'Mia Sample',
+          ),
+        );
+        await tester.pumpAndSettle();
+        look(NameMergeQuestion);
+        final end = find.byKey(NameMergeQuestion.unsureKey);
+        await tester.scrollUntilVisible(
+          end,
+          200,
+          scrollable: find.descendant(
+            of: find.byType(NameMergeQuestion),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        look(NameMergeQuestion);
         FlutterError.onError = before;
         expect(errors.map((e) => '$e'), isEmpty);
         expect(cut, isEmpty);
