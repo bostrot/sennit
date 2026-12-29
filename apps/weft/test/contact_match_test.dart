@@ -91,9 +91,9 @@ void main() {
       account.direct(hiddenRoom, hidden, 'Robin Sample (WA)');
       await start();
       expect(handle().phoneE164, isNull);
-      expect(nativeAppLink(handle()), isNull);
+      expect(nativeAppLink(handle(), ownId: me), isNull);
       expect(
-        PhoneContactDraft.fromHandles('Robin', [handle()]).phones,
+        PhoneContactDraft.fromHandles('Robin', [handle()], ownId: me).phones,
         isEmpty,
       );
       expect(
@@ -101,6 +101,7 @@ void main() {
           lookupAppL10n(const Locale('en')),
           chat(),
           repository.identityGraph.contacts().single,
+          ownId: me,
         ),
         isNull,
       );
@@ -116,7 +117,7 @@ void main() {
   group('a hidden id whose number the bridge states', () {
     test('in the profile is that person', () async {
       account
-        ..direct(hiddenRoom, hidden, 'Robin Sample (WA)')
+        ..bridged(hiddenRoom, hidden, 'Robin Sample (WA)')
         ..identifiers[hidden] = ['tel:$savedNumber'];
       await start();
       expect(handle().phoneE164, savedNumber);
@@ -216,7 +217,7 @@ void main() {
 
     test('a stated number is known before it is asked for again', () async {
       store.upsertHandle(stored(savedNumber));
-      account.direct(hiddenRoom, hidden, 'Robin Sample (WA)');
+      account.bridged(hiddenRoom, hidden, 'Robin Sample (WA)');
       await start(store: store);
       expect(chat().title, saved);
     });

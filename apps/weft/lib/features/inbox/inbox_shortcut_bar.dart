@@ -26,6 +26,10 @@ import 'inbox_layout.dart';
 import 'inbox_menu_badges.dart';
 import 'inbox_shell.dart' show InboxHeaderPreview;
 
+/// Opens the contacts merged by name alone.
+void openNameMerges(BuildContext context) =>
+    MergeScreen.openNameMerges(context);
+
 /// The width one shortcut takes in the header: a standard icon button, whose
 /// 48-point square is also the smallest target a finger should be given.
 const double kInboxShortcutExtent = 48;

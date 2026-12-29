@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../data/direct_peer.dart' show isNamedByNetwork;
+
 /// What Sennit knows about a person that belongs in a phone's address book.
 ///
 /// Built from the person's handles: every number and address a bridge told
@@ -19,19 +21,26 @@ class PhoneContactDraft {
   });
 
   /// [name] and what [handles] carry, each value once.
+  ///
+  /// What an account is called counts only where [ownId]'s own bridge, or this
+  /// phone, named it.
   factory PhoneContactDraft.fromHandles(
     String name,
-    Iterable<NetworkHandle> handles,
-  ) {
+    Iterable<NetworkHandle> handles, {
+    required String? ownId,
+  }) {
     final phones = <String>{};
     final emails = <String>{};
     final profiles = <String, ({String service, String username})>{};
     for (final handle in handles) {
-      final phone = handle.phoneE164 ?? _phoneOf(handle);
+      final named = isNamedByNetwork(handle, ownId: ownId);
+      final phone = handle.phoneE164 ?? (named ? _phoneOf(handle) : null);
       if (phone != null) phones.add(phone);
-      final email = handle.email ?? _emailOf(handle);
+      final email = handle.email ?? (named ? _emailOf(handle) : null);
       if (email != null) emails.add(email.toLowerCase());
-      final username = _usernameOf(handle);
+      final username = named || handle.network == ChatNetwork.matrix
+          ? _usernameOf(handle)
+          : null;
       if (username != null) {
         profiles['${handle.network.id}:$username'] = (
           service: handle.network.label,

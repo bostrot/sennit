@@ -648,4 +648,179 @@ void main() {
     graph.merge('@signal_1:hs', '@whatsapp_1:hs');
     expect(graph.contacts().single.displayName, 'Mara S.');
   });
+
+  group('merges by itself the user looks through', () {
+    IdentityGraph merged() {
+      final graph = IdentityGraph(
+        handles: [
+          for (final (id, network) in const [
+            ('a', ChatNetwork.whatsapp),
+            ('b', ChatNetwork.signal),
+            ('c', ChatNetwork.telegram),
+          ])
+            handle(id, network, displayName: 'Anna Maven'),
+        ],
+        idFactory: counterIds(),
+      );
+      graph
+        ..merge('a', 'b', source: MergeDecisionSource.auto)
+        ..merge('b', 'c', source: MergeDecisionSource.auto);
+      return graph;
+    }
+
+    List<String> pairs(IdentityGraph graph) => [
+      for (final decision in graph.autoMerges) decision.pair,
+    ];
+
+    test('come apart entirely, and can be put back', () {
+      final graph = merged();
+      final before = graph.separateMerges(pairs(graph));
+      expect(graph.contacts(), hasLength(3));
+      // Also the two that were only merged by way of the third.
+      expect(graph.suggestions(), isEmpty);
+      expect(graph.autoMerges, isEmpty);
+
+      graph.restore(before);
+      expect(graph.contacts().single.handles, hasLength(3));
+      expect(graph.autoMerges, isNotEmpty);
+    });
+
+    test('leave what something else holds together', () {
+      final graph = merged()..merge('a', 'b');
+      graph.separateMerges(pairs(graph));
+      expect(graph.contactIdOf('a'), graph.contactIdOf('b'));
+      expect(graph.contactIdOf('c'), isNot(graph.contactIdOf('b')));
+      expect(graph.suggestions(), isEmpty);
+    });
+
+    test('let the picked ones go, and the rest stay one contact', () {
+      final graph = merged();
+      final contact = graph.contactIdOf('a')!;
+      final all = pairs(graph).toSet();
+      final parts = graph.partsWithout(contact, all);
+      expect(parts, hasLength(3));
+      for (final who in ['a', 'b', 'c']) {
+        final graph = merged();
+        final taken = graph.takeOut(contact, who: {who}, pairs: all);
+        final rest = {'a', 'b', 'c'}..remove(who);
+        expect(taken.apart, {for (final other in rest) (who, other)});
+        expect({for (final id in rest) graph.contactIdOf(id)}, {contact});
+        expect(graph.contactIdOf(who), isNot(contact));
+        expect(graph.autoMerges, hasLength(1));
+        expect(graph.suggestions(), isEmpty);
+        graph.restore(taken.before);
+        expect(graph.contacts().single.handles, hasLength(3));
+      }
+    });
+
+    test('let nobody go when all or none are picked', () {
+      for (final who in [
+        <String>{},
+        {'a', 'b', 'c'},
+      ]) {
+        final graph = merged();
+        final contact = graph.contactIdOf('a')!;
+        final all = pairs(graph).toSet();
+        expect(graph.takeOut(contact, who: who, pairs: all).apart, isEmpty);
+        expect(graph.contacts(), hasLength(1));
+      }
+    });
+
+    test('are the user’s own once confirmed', () {
+      final graph = merged();
+      graph.confirmMerges(pairs(graph));
+      expect(graph.autoMerges, isEmpty);
+      expect(graph.mergedByUser(), {'a', 'b', 'c'});
+      expect(graph.contacts(), hasLength(1));
+    });
+  });
+
+  group('automatic merges taken apart', () {
+    IdentityGraph graphOf(
+      Map<(String, String), MergeDecisionSource> merges, {
+      String contact = 'mia',
+    }) => IdentityGraph(
+      handles: [
+        for (final (id, network) in const [
+          ('a', ChatNetwork.whatsapp),
+          ('b', ChatNetwork.signal),
+          ('x', ChatNetwork.matrix),
+        ])
+          handle(
+            id,
+            network,
+            displayName: 'Mia Sample',
+          ).copyWith(unifiedContactId: contact),
+      ],
+      decisions: [
+        for (final MapEntry(key: (a, b), value: source) in merges.entries)
+          MergeDecision(
+            pair: pairKey(a, b),
+            verdict: MergeVerdict.merged,
+            source: source,
+            decidedAt: DateTime.utc(2026, 12),
+          ),
+      ],
+      scorer: const MergeScorer(
+        config: MergeScoringConfig(autoMergeOnIdentitySignal: true),
+      ),
+      idFactory: counterIds(),
+    );
+
+    List<(NetworkHandle, NetworkHandle)> separate(IdentityGraph graph) =>
+        graph.separateAutoMerges(
+          keep: (a, b) => a.id != 'x' && b.id != 'x',
+          first: (handle) => handle.id != 'x',
+        );
+
+    test('the rest keeps the contact, whatever joined it', () {
+      // The other two were only joined through the one that goes.
+      final graph = graphOf({
+        ('x', 'a'): MergeDecisionSource.auto,
+        ('x', 'b'): MergeDecisionSource.auto,
+      });
+      expect(separate(graph), hasLength(2));
+      expect(graph.contactIdOf('x'), isNot('mia'));
+      expect(graph.contactIdOf('a'), 'mia');
+      graph.applyAutoMerges(may: (c) => c.a.id != 'x' && c.b.id != 'x');
+      expect(graph.contactIdOf('b'), graph.contactIdOf('a'));
+      expect(graph.contactIdOf('x'), isNot(graph.contactIdOf('a')));
+    });
+
+    test('what the user or a bridge merged stays', () {
+      for (final source in [
+        MergeDecisionSource.user,
+        MergeDecisionSource.bridge,
+      ]) {
+        final graph = graphOf({
+          ('a', 'b'): MergeDecisionSource.auto,
+          ('a', 'x'): source,
+          ('b', 'x'): MergeDecisionSource.auto,
+        });
+        separate(graph);
+        expect(graph.handlesInContact('mia'), hasLength(3), reason: '$source');
+      }
+    });
+
+    test('they may be suggested again, until the user says no', () {
+      final graph = graphOf({
+        ('a', 'b'): MergeDecisionSource.auto,
+        ('a', 'x'): MergeDecisionSource.auto,
+      });
+      separate(graph);
+      expect(separate(graph), isEmpty);
+      expect(
+        graph.suggestions().map((c) => pairKey(c.a.id, c.b.id)),
+        unorderedEquals(['a|x', 'b|x']),
+      );
+      graph.reject('a', 'x');
+      expect(graph.suggestions(), isEmpty);
+    });
+
+    test('a source of a later version counts as the user', () {
+      expect(MergeDecisionSource.fromName('auto'), MergeDecisionSource.auto);
+      expect(MergeDecisionSource.fromName('new'), MergeDecisionSource.user);
+      expect(MergeDecisionSource.fromName(null), MergeDecisionSource.user);
+    });
+  });
 }

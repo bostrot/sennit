@@ -352,6 +352,165 @@
   "@settingsKeepArchivedSubtitle": {
     "description": "Subtitle under the 'Keep chats archived' switch: what it does when on, then what happens when it is off. 'Silent' means no notification. Two or three lines."
   },
+  "separatedNoteTitle": "{count, plural, =1{1 chat is separate again} other{{count} chats are separate again}}",
+  "@separatedNoteTitle": {
+    "description": "Title of a note at the top of the inbox, shown once: this many chats had been merged into a contact automatically and are separate chats again. One line if possible.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "separatedNoteBody": "Were merged automatically: {chats}. Check who it is before you answer. They are no longer on your broadcast lists, and a nickname may have to be set again. You can merge them again yourself.",
+  "@separatedNoteBody": {
+    "description": "Under 'N chats are separate again': which chats, by name and Matrix address, and that the user should look who it is before answering. {chats} is a list such as 'Anna Maven (@anna:example.org)'. The button below opens the merged-chats screen, where they can be merged by hand. The chats were taken off the broadcast lists the contact is on, and lost a nickname the user had given the contact.",
+    "placeholders": {
+      "chats": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesTitle": "Check chats",
+  "@nameMergesTitle": {
+    "description": "Title of the screen, and of the entry in Merged chats that opens it, listing contacts whose chats Sennit merged on its own because the names were equal. Short: it sits in an app bar.",
+    "maxLength": 18
+  },
+  "nameMergesIntro": "These chats were merged by name alone. Keep those that belong to one person.",
+  "@nameMergesIntro": {
+    "description": "One or two short sentences at the top of that screen: why these are listed and what to do."
+  },
+  "nameMergesCount": "{count, plural, =1{1 contact merged by name alone} other{{count} contacts merged by name alone}}",
+  "@nameMergesCount": {
+    "description": "How many contacts that is: title of a note at the top of the inbox, and second line of the entry in Merged chats.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nameMergesNoteBody": "Make sure each of them is one person. You will also find this under Merged chats.",
+  "@nameMergesNoteBody": {
+    "description": "Under it in the inbox note. 'Merged chats' is the screen named by commonMergedChats."
+  },
+  "nameMergesCheck": "Check",
+  "@nameMergesCheck": {
+    "description": "Button of the inbox note; opens the screen. One word.",
+    "maxLength": 16
+  },
+  "nameMergesKeep": "Keep",
+  "@nameMergesKeep": {
+    "description": "Button on a contact: the chats belong to one person and stay merged. One word.",
+    "maxLength": 16
+  },
+  "nameMergesSeparate": "Separate",
+  "@nameMergesSeparate": {
+    "description": "Button on a contact: they are different people; take the chats apart. One word.",
+    "maxLength": 16
+  },
+  "nameMergesKeepSemantics": "Keep the chats with {name} merged",
+  "@nameMergesKeepSemantics": {
+    "description": "What a screen reader says for the Keep button.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesSeparateSemantics": "Separate the chats with {name}",
+  "@nameMergesSeparateSemantics": {
+    "description": "What a screen reader says for the Separate button.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesLater": "Later",
+  "@nameMergesLater": {
+    "description": "Button at the bottom of the screen: leave without deciding about the rest. One word.",
+    "maxLength": 16
+  },
+  "nameMergesLaterHint": "You will find this under Merged chats.",
+  "@nameMergesLaterHint": {
+    "description": "Shown for a moment after Later. 'Merged chats' is the screen named by commonMergedChats."
+  },
+  "nameMergesNeverAnswered": "You never answered this chat.",
+  "@nameMergesNeverAnswered": {
+    "description": "On one chat of a contact in the list of merged chats to check: the user has never written in it. One short line."
+  },
+  "nameMergesRenamed": "Renamed: was “{name}” when you first answered.",
+  "@nameMergesRenamed": {
+    "description": "On a chat whose account has another name now than when the user first answered it. {name} is the earlier name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesKept": "{name} stays one contact.",
+  "@nameMergesKept": {
+    "description": "Shown for a moment after Keep, with Undo.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesSeparated": "The chats with {name} are separate again.",
+  "@nameMergesSeparated": {
+    "description": "Shown for a moment after Separate, with Undo.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesUndo": "Undo",
+  "@nameMergesUndo": {
+    "description": "Takes back Keep or Separate. One word."
+  },
+  "nameMergesUnchecked": "Some could not be checked yet.",
+  "@nameMergesUnchecked": {
+    "description": "In place of the list when nothing is left on it, but the server has not yet answered about some of them. Not 'everything is checked'."
+  },
+  "nameMergesWhich": "Which chat does not belong to {name}?",
+  "@nameMergesWhich": {
+    "description": "Heading of the question after Separate. The chats to pick from follow. {name} is the contact.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesWhichHint": "Pick one or more. At least one chat stays.",
+  "@nameMergesWhichHint": {
+    "description": "Under that heading. Picking all of them is not possible. Two short sentences."
+  },
+  "nameMergesUnsure": "I am not sure",
+  "@nameMergesUnsure": {
+    "description": "Second button of that question: the user cannot say which chat it is. Short.",
+    "maxLength": 28
+  },
+  "nameMergesUnsureHint": "Takes all of them apart and removes nothing. Scheduled messages and broadcast lists wait for you.",
+  "@nameMergesUnsureHint": {
+    "description": "Under that button: what it does. 'Scheduled messages' are the ones to send later; 'broadcast lists' as in broadcastListsTitle."
+  },
+  "nameMergesTakenOut": "{count, plural, =1{1 chat no longer belongs to {name}.} other{{count} chats no longer belong to {name}.}}",
+  "@nameMergesTakenOut": {
+    "description": "Shown for a moment after picking those chats, with Undo.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesDone": "Everything is checked.",
+  "@nameMergesDone": {
+    "description": "In place of the list when nothing is left on it."
+  },
   "archiveNoteTitle": "{count, plural, =1{1 chat moved to the archive} other{{count} chats moved to the archive}}",
   "@archiveNoteTitle": {
     "description": "Title of a note at the top of the inbox, shown once after an update: this many chats left the inbox because they had been archived earlier. One line if possible.",
@@ -1524,6 +1683,20 @@
   "@broadcastListAddPeople": {
     "description": "Button and screen title: choose chats to put on a broadcast list. Keep under ~18 chars.",
     "maxLength": 24
+  },
+  "broadcastListPickChat": "Pick the right chat",
+  "@broadcastListPickChat": {
+    "description": "Under a person on a broadcast list whose chats came apart, and title of what opens with a tap: the user picks which of them is that person's. Keep under ~28 chars.",
+    "maxLength": 32
+  },
+  "broadcastListUndecidedMembers": "{count, plural, =1{1 person is left out until you pick the right chat} other{{count} people are left out until you pick the right chats}}",
+  "@broadcastListUndecidedMembers": {
+    "description": "Toast after picking a broadcast list on which some people wait for broadcastListPickChat.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "broadcastListMemberMissing": "Not found on this device",
   "@broadcastListMemberMissing": {
@@ -19238,6 +19411,10 @@
   "scheduledUnsure": "May already have been sent. Check the chat first.",
   "@scheduledUnsure": {
     "description": "The same when nobody knows whether it went out, e.g. the app was closed while it was being sent."
+  },
+  "scheduledSeparated": "Not sent by itself: this chat is no longer part of the contact. Check who it is first.",
+  "@scheduledSeparated": {
+    "description": "In the list of scheduled messages: held back because the chat it goes to had been merged into a contact automatically and is a separate chat again. The user sends, moves or deletes it."
   },
   "scheduledPartly": "{sent} of {total} sent",
   "@scheduledPartly": {

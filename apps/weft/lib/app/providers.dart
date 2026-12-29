@@ -16,10 +16,13 @@ import 'package:weft_sms/weft_sms.dart';
 import '../data/chat_repository.dart';
 import '../data/demo_repository.dart';
 import '../data/matrix_chat_repository.dart';
+import '../data/name_merges.dart';
 import '../data/send_queue_source.dart';
 import '../data/sms_chat_repository.dart';
 import '../services/attachments/media_shrinker.dart';
 import '../services/background/background_work.dart';
+import '../services/contacts/separated_chats.dart';
+import 'separated_cleanup.dart';
 import '../services/sms/sms_platform.dart';
 
 import 'package:weft_store/weft_store.dart';
@@ -82,6 +85,10 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   }
 
   final stores = ref.watch(storesProvider);
+  // After this rebuild, which may be part of another provider's.
+  void settingsChanged() => scheduleMicrotask(() {
+    if (ref.mounted) ref.read(settingsRevisionProvider.notifier).bump();
+  });
   final repository = MatrixChatRepository(
     ref.watch(matrixSessionProvider),
     store: stores.identity,
@@ -91,6 +98,24 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     shrinker: ref.watch(mediaShrinkerProvider),
     sms: ref.watch(smsRepositoryProvider),
     onUploads: ref.watch(backgroundWorkProvider).reflectUploads,
+    onSeparated: (separated) {
+      holdBackFromSeparated(stores.settings, separated);
+      settingsChanged();
+    },
+    onSeparatedHere: (separated) {
+      takeBackFromSeparated(stores.settings, separated);
+      settingsChanged();
+    },
+    onSeparatedUnsure: (separated) {
+      askAboutSeparated(stores.settings, separated);
+      settingsChanged();
+    },
+    onRestored: (rooms) {
+      final chats = SeparatedChats(stores.settings);
+      chats.released = {...chats.released, ...rooms};
+      settingsChanged();
+    },
+    settingsCurrent: ref.read(settingsCurrentProvider),
     commandPrefixFor: ref.watch(bridgeCommandPrefixProvider),
     nicknames: ref.read(chatNicknamesProvider),
   );
@@ -98,9 +123,27 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     chatNicknamesProvider,
     (_, nicknames) => repository.setNicknames(nicknames),
   );
+  ref.listen(settingsCurrentProvider, (_, current) {
+    if (current) repository.settingsAreCurrent();
+  });
   ref.onDispose(repository.dispose);
   return repository;
 });
+
+/// Whether the settings the devices share are up to date on this one: always
+/// without device sync, and with it once a round has gone through that began
+/// after this run heard from the homeserver.
+class SettingsCurrent extends Notifier<bool> {
+  @override
+  bool build() =>
+      !ref.watch(storesProvider).settings.getBool(WeftSettings.syncEnabled);
+
+  void caughtUp() => state = true;
+}
+
+final settingsCurrentProvider = NotifierProvider<SettingsCurrent, bool>(
+  SettingsCurrent.new,
+);
 
 /// SMS as one more source in the merged inbox, on the platforms that have it:
 /// Android, and an iPhone on iOS 26 or later where the user picked Sennit as
@@ -1017,6 +1060,64 @@ final archiveNoteCountProvider = Provider<int>((ref) {
             (c.networks.isEmpty || !c.networks.every(hidden.contains)),
       )
       .length;
+});
+
+/// The chats the note about separated chats names: those not merged again
+/// since.
+final separatedChatsProvider = Provider<List<SeparatedChat>>((ref) {
+  ref
+    ..watch(settingsRevisionProvider)
+    ..watch(chatsProvider);
+  final settings = storesOrNull(ref)?.settings;
+  if (settings == null) return const [];
+  final chats = SeparatedChats(settings).all;
+  if (chats.isEmpty) return const [];
+  final graph = ref.watch(chatRepositoryProvider).identityGraph;
+  return [
+    for (final chat in chats)
+      if (graph.contactIdOf(chat.id) != graph.contactIdOf(chat.from)) chat,
+  ];
+});
+
+/// The contacts merged by name alone; nothing where the repository does not
+/// merge by itself.
+final nameMergesProvider = Provider<NameMerges>((ref) {
+  ref.watch(chatsProvider);
+  return switch (ref.watch(chatRepositoryProvider)) {
+    final NameMergeSource source => source.nameMerges,
+    _ => (merges: const [], complete: true),
+  };
+});
+
+/// The newest message in one of the chats in them.
+final nameMergeLastMessageProvider = Provider.autoDispose
+    .family<WeftMessage?, NetworkHandle>((ref, chat) {
+      ref.watch(chatsProvider);
+      return switch (ref.watch(chatRepositoryProvider)) {
+        final NameMergeSource source => source.lastMessageIn(chat),
+        _ => null,
+      };
+    });
+
+/// The user name of an account in one of them, where it is known.
+final nameMergeUsernameProvider = FutureProvider.autoDispose
+    .family<String?, NetworkHandle>(
+      (ref, chat) => switch (ref.watch(chatRepositoryProvider)) {
+        final NameMergeSource source => source.usernameOf(chat),
+        _ => Future.value(),
+      },
+    );
+
+/// Whether to ask the user to look through them: once, on one device, and when
+/// it is known which they are.
+final nameMergesNoteProvider = Provider<bool>((ref) {
+  ref.watch(settingsRevisionProvider);
+  final settings = storesOrNull(ref)?.settings;
+  if (settings == null || settings.getBool(WeftSettings.nameMergesClosed)) {
+    return false;
+  }
+  final (:merges, :complete) = ref.watch(nameMergesProvider);
+  return complete && merges.isNotEmpty;
 });
 
 /// Unread totals per network, for the rail badges.

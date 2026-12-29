@@ -1067,7 +1067,19 @@ def appstore_preview(token, app, best, candidate, steps, versions, listings):
                         f'{declaration["attributes"] if declaration else ""}')
     if any(s[0] == 'whats_new' for s in steps):
         notes = release_notes(candidate.sha, candidate.version, '--store')
-        log('appstore', f'  "What\'s New":\n{notes}')
+        for locale in (l for _, apple in LOCALES.values() for l in apple):
+            log('appstore', f'  "What\'s New" {locale}:\n'
+                            f'{appstore_whats_new(candidate.version, locale, notes)}')
+
+
+def appstore_whats_new(version, locale, notes):
+    """The "What's New" of `version` in one App Store language. `notes` are
+    release_notes.py's `--store` text, for en-US; the others get the version's
+    Play text in their language, or a generic line (listings.py). Either way
+    without the lines about other platforms (build_notes.py)."""
+    language = next((lang for lang, (_, apple) in LOCALES.items() if locale in apple), 'en')
+    text = notes if locale == 'en-US' else whats_new(language, locale, version)
+    return store_text(text) or WHATS_NEW[language]
 
 
 def appstore_apply(token, app, best, candidate, steps, listings):
@@ -1097,15 +1109,10 @@ def appstore_apply(token, app, best, candidate, steps, listings):
             if not any(l['attributes'].get('locale') == 'en-US' for l in localizations):
                 raise ApiError(f'version {candidate.version} has no en-US localization')
             # Apple wants "What's New" in every language of an update, and a new
-            # version starts with the previous one's: each gets this version's
-            # Play text in its language, or a generic line (listings.py).
+            # version starts with the previous one's.
             for loc in localizations:
-                locale = loc['attributes'].get('locale')
-                language = next((lang for lang, (_, apple) in LOCALES.items()
-                                 if locale in apple), 'en')
-                text = notes if locale == 'en-US' else whats_new(
-                    language, locale, candidate.version)
-                text = store_text(text) or WHATS_NEW[language]
+                text = appstore_whats_new(candidate.version, loc['attributes'].get('locale'),
+                                          notes)
                 call('PATCH', f'{ASC}/v1/appStoreVersionLocalizations/{loc["id"]}', token,
                      body={'data': {'type': 'appStoreVersionLocalizations', 'id': loc['id'],
                                     'attributes': {'whatsNew': text}}})

@@ -247,12 +247,15 @@ void _writeCache(SettingsStore settings, ContactBook book) {
     ..remove(kContactBirthdaysCacheKey);
 }
 
-/// The names and photos of the last read, without anything else.
-ContactBook _cached(SettingsStore settings) => ContactBook.fromCache(
-  settings.getJson(kContactNamesCacheKey),
-  settings.getJson(kContactPhotosCacheKey),
-  defaultCountryCode: _countryCode(settings),
-);
+/// The names and photos of the last read, without anything else. With
+/// [isComplete] nothing better will come: the address book cannot be read.
+ContactBook _cached(SettingsStore settings, {required bool isComplete}) =>
+    ContactBook.fromCache(
+      settings.getJson(kContactNamesCacheKey),
+      settings.getJson(kContactPhotosCacheKey),
+      defaultCountryCode: _countryCode(settings),
+      isComplete: isComplete,
+    );
 
 /// Reads the address book without asking for it. Replaced in tests.
 final deviceContactsReaderProvider =
@@ -381,7 +384,7 @@ class _ContactsWatch {
       _writeCache(settings, book);
     }
     fresh = book;
-    repository?.setDeviceContacts(book ?? _cached(settings));
+    repository?.setDeviceContacts(book ?? _cached(settings, isComplete: true));
     // Last: greetings wait for this, and go by what was read.
     _ref.read(deviceContactsAccessProvider.notifier)._ended(access);
   }
@@ -420,13 +423,15 @@ final contactNamesSyncProvider = Provider<void>((ref) {
 
   final countryCode = _countryCode(settings);
   final fresh = watch.fresh;
-  repository.setDeviceContacts(fresh ?? _cached(settings));
+  final access = ref.read(deviceContactsAccessProvider);
+  final isRefused = access != null && access != ContactsAccess.granted;
+  repository.setDeviceContacts(
+    fresh ?? _cached(settings, isComplete: isRefused),
+  );
   watch.start();
   // The numbers are read against another country now, or the permission may
   // have come since the last read.
-  final access = ref.read(deviceContactsAccessProvider);
-  if ((fresh != null && fresh.defaultCountryCode != countryCode) ||
-      (access != null && access != ContactsAccess.granted)) {
+  if ((fresh != null && fresh.defaultCountryCode != countryCode) || isRefused) {
     watch.refresh();
   }
 });

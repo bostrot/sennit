@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Puts a build's release notes into App Store Connect.
 
-    build_notes.py <version> <build number> <notes file>
+    build_notes.py <version> <build number> <notes file> [--dry-run]
 
-Run by deploy_testflight.yml once the upload has finished. Two places:
+Run by deploy_testflight.yml once the upload has finished, and by
+testflight_notes.yml to correct a build that is already there. `--dry-run`
+prints the text and changes nothing. Two places:
 
 - the build's TestFlight "What to Test" (en-US), which testers see. The build
   appears in the API a few minutes after the upload, so this waits for it;
@@ -48,19 +50,31 @@ GENERIC = 'Bug fixes and improvements.'
 
 # Other platforms, which App Review refuses in "What's New" (guideline
 # 2.3.10; 1.0.34 was rejected for "Calls ring when Sennit is closed on
-# Android"). A line naming one is left out of the App Store's text; the
-# release notes themselves keep it for Play, GitHub and the app.
+# Android"), and a computer's keyring, in every language the Play texts have:
+# Sennit is on the App Store for iPhone and iPad only. A line naming one is
+# left out of the App Store's text; the release notes themselves keep it for
+# GitHub and the app. No \b: Chinese, Hindi and Arabic put letters of their
+# own right next to a name.
 OTHER_PLATFORMS = re.compile(
-    r'\b(Android|Wear ?OS|Google Play|Play Store|Windows|Linux|Chromebook|ChromeOS)\b',
+    r'(?<![a-z0-9])(?:Android|Wear ?OS|Google Play|Play Store|Windows|Linux|Chromebook|ChromeOS'
+    r'|macOS|OS ?X|i?Macs?|MacBooks?|keyrings?'
+    r'|Schlüsselbund\w*|llaveros?|trousseaux?|chaveiros?)(?![a-z0-9])'
+    r'|密钥环|कीरिंग|سلسلة (?:ال)?مفاتيح',
     re.IGNORECASE)
 
 
 def apple_only(notes):
-    """[notes] without the lines that name another platform, and without a
-    heading whose every line went with them."""
+    """[notes] without the lines that name another platform, without the
+    whole section under a heading that names one, and without a heading
+    whose every line went."""
+    # A heading right under the bullets of the section before starts its own.
+    notes = re.sub(r'(?m)^([ \t]*•.*)\n(?=[^\s•])', r'\1\n\n', notes)
     blocks = []
-    for block in re.split(r'\n[ \t]*\n', notes):
+    for block in re.split(r'\n[ \t]*\n', notes.strip()):
         lines = block.split('\n')
+        heading = lines[0] if not lines[0].lstrip().startswith('•') else ''
+        if len(lines) > 1 and OTHER_PLATFORMS.search(heading):
+            continue
         kept = [l for l in lines if not OTHER_PLATFORMS.search(l)]
         if len(kept) < len(lines) and not any(l.lstrip().startswith('•') for l in kept):
             continue
@@ -151,6 +165,8 @@ def whats_new(app, version, notes):
 
 
 def main(argv):
+    dry_run = '--dry-run' in argv
+    argv = [a for a in argv if a != '--dry-run']
     if len(argv) != 3:
         sys.exit(__doc__)
     version, build, path = argv
@@ -161,6 +177,10 @@ def main(argv):
         return
     # Notes that were only about other platforms still say something.
     notes = store_text(raw).strip() or GENERIC
+    print(f'the text for {version} ({build}):\n{notes}')
+    if dry_run:
+        print('dry run: nothing changed')
+        return
     try:
         app = own_app(
             call('GET', f'{ASC}/v1/apps?filter[bundleId]={PACKAGE}', asc_token())['data'])

@@ -21,9 +21,11 @@ import '../services/attachments/attachment_picker.dart'
 import '../services/attachments/background_upload.dart';
 import '../services/attachments/media_shrinker.dart';
 import '../services/attachments/video_poster.dart';
+import 'accepted_name.dart';
 import 'archive_returns.dart';
 import 'attachment_preparer.dart';
 import 'auto_reply_transport.dart';
+import 'name_merges.dart';
 import 'calendar_file_sender.dart';
 import '../services/contacts/contact_book.dart'
     show ContactIdentity, contactAccount;
@@ -55,6 +57,7 @@ import 'sms_chat_repository.dart';
 import 'thread_activity.dart';
 import 'thread_reader.dart';
 import 'timely_sender.dart';
+import '../services/contacts/separated_chats.dart';
 import '../services/diagnostics/log_scrubber.dart';
 import '../services/messenger_link/messenger_link.dart';
 import '../services/occasions/occasions.dart' show YearlyDate;
@@ -93,6 +96,7 @@ class MatrixChatRepository
     implements
         ChatRepository,
         AutoReplyTransport,
+        NameMergeSource,
         AttachmentPreparer,
         MediaSender,
         StoryReplyTransport,
@@ -124,6 +128,11 @@ class MatrixChatRepository
     MediaShrinker? shrinker,
     SmsChatRepository? sms,
     void Function(List<UploadTask> tasks)? onUploads,
+    void Function(List<Separation> separated)? onSeparated,
+    void Function(List<Separation> separated)? onSeparatedHere,
+    void Function(List<Separation> separated)? onSeparatedUnsure,
+    void Function(Set<String> rooms)? onRestored,
+    bool settingsCurrent = true,
     BridgeCommandPrefixLookup? commandPrefixFor,
     ChatNicknames nicknames = const ChatNicknames(),
     this.archiveNoteDelay = const Duration(seconds: 5),
@@ -139,6 +148,11 @@ class MatrixChatRepository
        _shrinker = shrinker ?? MediaShrinker(),
        _sms = sms,
        _onUploads = onUploads,
+       _onSeparated = onSeparated,
+       _onSeparatedHere = onSeparatedHere,
+       _onSeparatedUnsure = onSeparatedUnsure,
+       _onRestored = onRestored,
+       _settingsCurrent = settingsCurrent,
        _commandPrefixFor = commandPrefixFor,
        _activity = RoomActivityLog(settings: settings),
        _notes = notesToSelf ?? NoteToSelfRooms(_session.client) {
@@ -241,6 +255,34 @@ class MatrixChatRepository
   /// uploads running — with their progress in a notification — after the user
   /// leaves it.
   final void Function(List<UploadTask> tasks)? _onUploads;
+
+  /// Takes back what the user gave a contact from the chats that turned out
+  /// not to be theirs, before anybody sees those chats on their own.
+  /// Told about every chat taken out of a contact, once on each device.
+  final void Function(List<Separation> separated)? _onSeparated;
+
+  /// Told about those this device took out, to tidy up the settings the
+  /// devices share: once for all of them.
+  final void Function(List<Separation> separated)? _onSeparatedHere;
+
+  /// Told instead of [_onSeparatedHere] about those of which the user could
+  /// not say which does not belong.
+  final void Function(List<Separation> separated)? _onSeparatedUnsure;
+
+  /// Told the rooms of chats that were put back.
+  final void Function(Set<String> rooms)? _onRestored;
+
+  /// Whether the shared settings are what the other devices last made them.
+  /// Before that, this one may be about to do again what another has done.
+  bool _settingsCurrent;
+
+  /// Device sync has caught up, or has nothing to catch up with.
+  void settingsAreCurrent() {
+    if (_settingsCurrent) return;
+    _settingsCurrent = true;
+    _separationsDirty = true;
+    _scheduleRebuild();
+  }
 
   late IdentityGraph _graph;
   StreamSubscription<sdk.SyncUpdate>? _syncSub;
@@ -502,7 +544,7 @@ class MatrixChatRepository
         ),
       ),
       handles: [
-        ...storedHandles,
+        for (final handle in storedHandles) _withCheckedPhone(handle),
         for (final id in accounts) _accountHandle(id),
       ],
       decisions: [
@@ -512,15 +554,32 @@ class MatrixChatRepository
             verdict: d.verdict == MergeVerdict.merged.name
                 ? MergeVerdict.merged
                 : MergeVerdict.rejected,
-            source: d.source == MergeDecisionSource.auto.name
-                ? MergeDecisionSource.auto
-                : MergeDecisionSource.user,
+            source: MergeDecisionSource.fromName(d.source),
             decidedAt: d.decidedAt,
           ),
       ],
       idFactory: _idFactory(),
     );
   }
+
+  /// [handle] without its number when nobody but the account itself could have
+  /// said so. Rows of older versions, and of chats that are gone, may have one.
+  NetworkHandle _withCheckedPhone(NetworkHandle handle) =>
+      handle.phoneE164 == null ||
+          isNamedByNetwork(handle, ownId: _client.userID)
+      ? handle
+      : NetworkHandle(
+          id: handle.id,
+          network: handle.network,
+          remoteId: handle.remoteId,
+          matrixUserId: handle.matrixUserId,
+          roomId: handle.roomId,
+          displayName: handle.displayName,
+          avatarUrl: handle.avatarUrl,
+          email: handle.email,
+          avatarDHash: handle.avatarDHash,
+          unifiedContactId: handle.unifiedContactId,
+        );
 
   /// Re-reads the merge verdicts and send networks another device wrote into
   /// the store through device sync, and redraws the inbox with them.
@@ -537,14 +596,21 @@ class MatrixChatRepository
     for (final stored in store.loadHandles()) {
       current.putIfAbsent(stored.id, () => stored);
     }
+    // The bridges' own chats first: where a contact comes apart, the first
+    // keeps its id, and with it the chat that is open.
     _graph = _loadGraph([
-      for (final h in current.values)
-        h.copyWith(unifiedContactId: _graph.contactIdOf(h.id)),
+      for (final filed in [true, false])
+        for (final h in current.values)
+          if (_filed.contains(h.id) == filed)
+            h.copyWith(unifiedContactId: _graph.contactIdOf(h.id)),
     ]);
     _sendNetworks
       ..clear()
       ..addAll(store.loadSendNetworks());
     _reloadAccepted();
+    _separationsDirty = true;
+    // What another device merged by itself has to pass here as well.
+    _handlesDirty = true;
     _invalidateTimelines();
     _persistGraph();
     _rebuild();
@@ -602,12 +668,14 @@ class MatrixChatRepository
   Chat? _chatForMergedId(String id) {
     if (!id.startsWith(_mergedPrefix)) return null;
     if (_chatById[id] case final chat?) return chat;
+    // Who still has the id before who only once had: a chat that is open must
+    // not turn into the one that was taken out of it.
     final rooms = [
-      ...?_formerRooms[id],
       for (final handle in _graph.handlesInContact(
         id.substring(_mergedPrefix.length),
       ))
         ?handle.roomId,
+      ...?_formerRooms[id],
     ];
     for (final room in rooms) {
       if (_chatByRoomId[room] case final chat?) return chat;
@@ -2099,7 +2167,13 @@ class MatrixChatRepository
     for (final user in users) {
       if (accounts.contains(user.id)) _lookUpName(room, user);
     }
-    if (bot == null || !network.allowsAutoMerge) return;
+    // Only the user's own bridge knows whose account is whose.
+    if (bot == null ||
+        !network.allowsAutoMerge ||
+        !isBridgeAccount(bot, network, ownId: _client.userID) ||
+        !_bridgeWroteIn(room, network)) {
+      return;
+    }
 
     _swapLookups++;
     _profileLane.add(() async {
@@ -2205,6 +2279,14 @@ class MatrixChatRepository
   /// Joins [account] to the contact [standIn] belongs to, unless the user has
   /// said otherwise. Answers whether that changed anything.
   bool _join(String account, StandIn standIn, ChatNetwork network) {
+    if (!isBridgeAccount(
+      standIn.userId,
+      network,
+      ownId: _client.userID,
+      bot: false,
+    )) {
+      return false;
+    }
     final has = _graph.contactIdForUser(account);
     final gets = _graph.contactIdForUser(standIn.userId);
     if (has != null && has == gets) return false;
@@ -2221,7 +2303,7 @@ class MatrixChatRepository
     // Two merged contacts are the user's own doing.
     if (mine.length > 1 && theirs.length > 1) return false;
     for (final decision in _graph.decisions) {
-      if (decision.verdict != MergeVerdict.rejected) continue;
+      if (!decision.isRejectedByUser) continue;
       final ids = decision.pair.split('|');
       if (ids.any(mine.contains) && ids.any(theirs.contains)) return false;
     }
@@ -2242,7 +2324,7 @@ class MatrixChatRepository
         ),
       );
     }
-    _graph.merge(standIn.userId, account, source: MergeDecisionSource.auto);
+    _graph.merge(standIn.userId, account, source: MergeDecisionSource.bridge);
     return true;
   }
 
@@ -2486,11 +2568,24 @@ class MatrixChatRepository
     // SMS titles come from the same book, and an SMS repository told about it
     // rebuilds whether or not anything here changed.
     _sms?.setContacts(contacts);
-    if (contacts == _contacts) return;
-    final sameNames = contacts.namesLike(_contacts);
+    if (identical(contacts, _contacts)) return;
+    final isSame =
+        contacts == _contacts && contacts.isComplete == _contacts.isComplete;
+    if (isSame && (contacts.isEmpty || !contacts.isComplete)) return;
+    // The stored copy no longer knows which numbers are one entry's: the book
+    // just read is not given up for it.
+    if (_contacts.isComplete &&
+        !contacts.isComplete &&
+        !contacts.isEmpty &&
+        contacts.namesLike(_contacts)) {
+      return;
+    }
     _contacts = contacts;
-    if (!sameNames) _scheduleRebuild();
-    _contactChanges.value++;
+    // Also when all names are the same: which numbers are one entry's decides
+    // what merges by itself.
+    _handlesDirty = true;
+    _scheduleRebuild();
+    if (!isSame) _contactChanges.value++;
   }
 
   final ValueNotifier<int> _contactChanges = ValueNotifier(0);
@@ -2653,6 +2748,27 @@ class MatrixChatRepository
       if (phone != null) _numbers[peerId] = phone;
       if (phone != null || _numbersOpen.isEmpty) _tellNumbers();
     });
+  }
+
+  /// Who the address book says [peerId] is in [room]: by the number of a chat
+  /// the bridge filed, or for somebody the user merged by hand by the numbers
+  /// of that contact.
+  DeviceContact? _contactIn(sdk.Room room, String peerId) {
+    if (_contacts.isEmpty) return null;
+    final handle = _graph.handleFor(peerId);
+    if (handle == null) return null;
+    if (_isFiled(room, peerId)) return _contacts.lookup(handle.phoneE164);
+    if (handle.roomId != room.id ||
+        room.membership == sdk.Membership.invite ||
+        !_mergedByHand.contains(handle.id)) {
+      return null;
+    }
+    return _contacts.lookupAny([
+      for (final other in _graph.handlesInContact(
+        _graph.contactIdOf(handle.id)!,
+      ))
+        other.phoneE164,
+    ]);
   }
 
   /// The address-book name for any of [phones], or null.
@@ -3609,6 +3725,7 @@ class MatrixChatRepository
     _knowAccount(handleIdA);
     _knowAccount(handleIdB);
     _graph.merge(handleIdA, handleIdB);
+    _nameMergesDirty = true;
     _invalidateTimelines();
     _persistGraph();
     _rebuild();
@@ -3616,7 +3733,16 @@ class MatrixChatRepository
 
   @override
   Future<void> unmergeHandle(String handleId) async {
+    final contact = _graph.contactIdOf(handleId);
+    if (_settings case final settings? when contact != null) {
+      // From the last time; by hand, what the chat has stays with it.
+      SeparatedChats(settings).forget({
+        for (final other in _graph.handlesInContact(contact))
+          if (other.id != handleId) pairKey(handleId, other.id),
+      });
+    }
     _graph.unmerge(handleId);
+    _nameMergesDirty = true;
     _invalidateTimelines();
     _persistGraph();
     _rebuild();
@@ -6204,6 +6330,7 @@ class MatrixChatRepository
     await _smsSub?.cancel();
     await _uploadSub?.cancel();
     _profileLane.close();
+    _namesPause?.cancel();
     _rebuildDebounce?.cancel();
     // Cancels everything outstanding: an upload with no repository left to send
     // its event would push bytes nobody will ever reference.
@@ -6272,6 +6399,11 @@ class MatrixChatRepository
     _mutedRoomIds = null;
     _refreshIdentityGraph();
     _applyAutoMerges();
+    if (_nameMergesDirty) {
+      _nameMergesDirty = false;
+      _nameMerges = _findNameMerges();
+    }
+    _mergedByHand = _graph.mergedByUser();
     final merged = [
       for (final contact in _graph.contacts())
         if (contact.isMerged) contact,
@@ -6295,13 +6427,19 @@ class MatrixChatRepository
       if (chat.isGroup) _lookIntoNewAccounts(room);
       if (chat.isNoteToSelf) notes.add(room.id);
       if (_isServiceChat(room)) service.add(room.id);
+      _noticeAnswer(room);
       if (chat.isPendingRequest) {
         pending.add(room.id);
       } else if (_wasPending.contains(room.id) &&
           room.membership == sdk.Membership.join &&
-          room.lastEvent?.senderId == _client.userID) {
+          _wroteLast(room)) {
         replied.add(room.id);
       }
+    }
+    // Somebody the user has answered may be merged from here on.
+    if (!pending.containsAll(_wasPending)) {
+      _handlesDirty = true;
+      _scheduleRebuild();
     }
     _wasPending = pending;
     // A reply accepts a request, and lastingly: once they write again, nothing
@@ -6350,6 +6488,7 @@ class MatrixChatRepository
     _chatById = byId;
     _chatByRoomId = byRoomId;
     _followRooms();
+    _tidySeparated();
     if (!_chatsController.isClosed) _chatsController.add(_chats);
     _refreshBlocked(ignored);
     if (notes.length > 1) unawaited(_notes.tidy(notes));
@@ -6437,9 +6576,24 @@ class MatrixChatRepository
     // like one, and device sync would hand that merge to the other devices.
     if (receivingFirstSync) return;
     _handlesDirty = false;
-    final applied = _graph.applyAutoMerges();
-    if (applied.isEmpty) return;
+    _separationsDirty = true;
+    _nameMergesDirty = true;
+    final separated = _graph.separateAutoMerges(
+      keep: (a, b) => _mayStayMerged(a) && _mayStayMerged(b),
+      first: (handle) => _filed.contains(handle.id),
+    );
+    if (separated.isNotEmpty) _noteSeparated(separated);
+    final applied = _graph.applyAutoMerges(may: _mayMergeByItself);
+    if (applied.isEmpty && separated.isEmpty) return;
+    final settings = _settings;
     for (final candidate in applied) {
+      if (settings != null) {
+        // Were they to come apart again, there is something to tidy up again.
+        SeparatedChats(
+          settings,
+        ).setLeftBy(pairKey(candidate.a.id, candidate.b.id), null);
+      }
+      _isMoreThanName(candidate.a, candidate.b);
       debugPrint(
         'weft: auto-merged a contact '
         '(${candidate.a.network.id} + ${candidate.b.network.id})',
@@ -6448,6 +6602,626 @@ class MatrixChatRepository
     _invalidateTimelines();
     _persistGraph();
   }
+
+  /// Whether a pair [MergeCandidate.qualifiesForAutoMerge] accepts is merged
+  /// without asking.
+  ///
+  /// The one place that decides it. Both sides are chats that are what they
+  /// say, and nobody still waiting for an answer. And more than a name says
+  /// that they are one person, since anybody may have that: one phone number,
+  /// or numbers in one entry of the address book. The rest is only suggested.
+  bool _mayMergeByItself(MergeCandidate pair) {
+    if (!pair.signals.contains(MergeSignal.phoneExact) &&
+        !_inOneContact(pair.a, pair.b)) {
+      return false;
+    }
+    // Both, so that what has to be asked about them is asked at once.
+    final settled = [_isSettled(pair.a), _isSettled(pair.b)];
+    return !settled.contains(false);
+  }
+
+  /// The same entry and not only one that looks the same: two people of one
+  /// name have two.
+  bool _inOneContact(NetworkHandle a, NetworkHandle b) {
+    final contact = _contacts.lookup(a.phoneE164);
+    return contact != null && identical(contact, _contacts.lookup(b.phoneE164));
+  }
+
+  /// Whether more than the name says that a pair merged by itself is one
+  /// person, on this device or on one whose address book does.
+  bool _isMoreThanName(NetworkHandle a, NetworkHandle b) {
+    if (_graph.compare(a, b)?.signals.contains(MergeSignal.phoneExact) ??
+        false) {
+      return true;
+    }
+    final settings = _settings;
+    final key = '${WeftSettings.oneContactPrefix}${pairKey(a.id, b.id)}';
+    final known = settings?.getString(key) != null;
+    if (known || !_inOneContact(a, b)) return known;
+    settings?.setString(key, '1');
+    return true;
+  }
+
+  /// Whether the address book the user opted into is still to be read. Until
+  /// then nobody can say that a merge has only the name to go by.
+  bool get _awaitsContacts =>
+      !_contacts.isComplete &&
+      (_settings?.getBool(WeftSettings.useDeviceContactNames) ?? false);
+
+  /// Under what name the user took up the chat with [handle], or null while
+  /// the homeserver is being asked.
+  AcceptedName? _beginningOf(NetworkHandle handle) {
+    if (isPhoneSms(handle)) return (answered: true, name: null);
+    final room = _client.getRoomById(handle.roomId ?? '');
+    return room?.membership == sdk.Membership.join
+        ? _acceptedIn(room!, handle)
+        : (answered: null, name: null);
+  }
+
+  @override
+  NameMerges get nameMerges => _nameMerges;
+  NameMerges _nameMerges = (merges: const [], complete: false);
+  bool _nameMergesDirty = false;
+
+  NameMerges _findNameMerges() {
+    if (_awaitsContacts) return (merges: const [], complete: false);
+    bool hasChat(NetworkHandle handle) =>
+        isPhoneSms(handle) ||
+        _client.getRoomById(handle.roomId ?? '')?.membership ==
+            sdk.Membership.join;
+
+    final found = <String, List<MergeDecision>>{};
+    for (final decision in _graph.autoMerges) {
+      final [a, b] = [
+        for (final id in decision.pair.split('|')) _graph.handleFor(id),
+      ];
+      if (a == null || b == null || !hasChat(a) || !hasChat(b)) continue;
+      if (_isMoreThanName(a, b)) continue;
+      (found[_graph.contactIdOf(a.id)!] ??= []).add(decision);
+    }
+    var complete = true;
+    final merges = <NameMerge>[];
+    for (final MapEntry(key: contactId, value: decisions) in found.entries) {
+      final ids = {for (final d in decisions) ...d.pair.split('|')};
+      final parts = [
+        for (final part in _graph.partsWithout(contactId, {
+          for (final d in decisions) d.pair,
+        }))
+          [
+            for (final id in part)
+              if (_graph.handleFor(id) case final handle? when hasChat(handle))
+                handle,
+          ],
+      ]..removeWhere((part) => part.isEmpty);
+      // The user merged them another way as well: there is nothing to take
+      // apart.
+      if (parts.length < 2) continue;
+      final chats = [for (final part in parts) ...part];
+      final renamed = <String, String>{};
+      final unanswered = <String>{};
+      var known = true;
+      for (final handle in chats) {
+        final began = _beginningOf(handle);
+        // Those the user put there are not in question; what there is to say
+        // about them follows.
+        if (began == null && ids.contains(handle.id)) known = false;
+        if (began?.answered == false) unanswered.add(handle.id);
+        if (began?.name case final name?
+            when name.trim().isNotEmpty &&
+                !isStillCalled(began!, handle.displayName)) {
+          renamed[handle.id] = name;
+        }
+      }
+      if (!known) {
+        complete = false;
+        continue;
+      }
+      merges.add(
+        NameMerge(
+          contactId: contactId,
+          name: chats
+              .map((h) => h.displayName ?? '')
+              .firstWhere(
+                (name) => name.isNotEmpty,
+                orElse: () => chats.first.remoteId,
+              ),
+          parts: parts,
+          decisions: decisions,
+          renamed: renamed,
+          unanswered: unanswered,
+        ),
+      );
+    }
+    merges.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return (merges: merges, complete: complete);
+  }
+
+  @override
+  WeftMessage? lastMessageIn(NetworkHandle chat) {
+    final room = _client.getRoomById(chat.roomId ?? '');
+    if (room != null) return _chatFromRoom(room).lastMessage;
+    return _sms?.chats
+        .where((thread) => thread.id == chat.roomId)
+        .firstOrNull
+        ?.lastMessage;
+  }
+
+  final Map<String, Future<String?>> _usernames = {};
+
+  @override
+  Future<String?> usernameOf(NetworkHandle chat) {
+    final id = chat.matrixUserId;
+    if (!isBridgeAccount(id, chat.network, ownId: _client.userID, bot: false)) {
+      return Future.value();
+    }
+    return _usernames[id] ??= _askForUsername(id, chat.network);
+  }
+
+  Future<String?> _askForUsername(String userId, ChatNetwork network) {
+    final answer = Completer<String?>();
+    _profileLane.add(() async {
+      try {
+        final profile = await _client.getUserProfile(userId);
+        final stated = profile.additionalProperties[bridgeIdentifiersKey];
+        answer.complete(
+          (stated is List ? stated : const <Object?>[])
+              .map((id) => usernameFromIdentifier(id, network))
+              .nonNulls
+              .firstOrNull,
+        );
+      } on Object catch (error) {
+        debugPrint('weft: profile fetch failed: ${error.runtimeType}');
+        // Asked again the next time it is wanted.
+        _usernames.remove(userId)?.ignore();
+        answer.complete(null);
+      }
+    });
+    return answer.future;
+  }
+
+  @override
+  NameMergeUndo keepNameMerge(NameMerge merge) {
+    _graph.confirmMerges([for (final d in merge.decisions) d.pair]);
+    _mergesChanged();
+    return NameMergeUndo(merge.decisions);
+  }
+
+  @override
+  NameMergeUndo separateNameMerge(
+    NameMerge merge, {
+    Set<NetworkHandle> leaving = const {},
+  }) {
+    final pairs = {for (final d in merge.decisions) d.pair};
+    final contactId = _graph.contactIdOf(merge.chats.first.id)!;
+    final List<MergeDecision> before;
+    final left = <String, Set<String>>{};
+    if (leaving.isEmpty) {
+      final parts = _graph.partsWithout(contactId, pairs);
+      before = _graph.separateMerges(pairs);
+      for (final (i, part) in parts.indexed) {
+        for (final a in part) {
+          for (final b in parts.skip(i + 1).expand((other) => other)) {
+            left[pairKey(a, b)] = {a, b, SeparatedChats.unsure};
+          }
+        }
+      }
+    } else {
+      final taken = _graph.takeOut(
+        contactId,
+        who: {for (final handle in leaving) handle.id},
+        pairs: pairs,
+      );
+      before = taken.before;
+      for (final (gone, stayed) in taken.apart) {
+        left[pairKey(gone, stayed)] = {gone};
+      }
+    }
+    if (_settings case final settings?) {
+      final chats = SeparatedChats(settings)..forget(left.keys.toSet());
+      chats.own = {...chats.own, ...left};
+    }
+    final undo = _undo = NameMergeUndo(before, pairs: left.keys.toSet());
+    _separationsDirty = true;
+    _mergesChanged();
+    return undo;
+  }
+
+  /// The last answer that can be taken back, and what was tidied up for it.
+  NameMergeUndo? _undo;
+
+  @override
+  void restoreNameMerge(NameMergeUndo answer) {
+    _graph.restore(answer.decisions);
+    if (identical(answer, _undo)) _undo = null;
+    if (_settings case final settings? when answer.pairs.isNotEmpty) {
+      SeparatedChats(settings).forget(answer.pairs);
+      for (final MapEntry(:key, value: (:before, :after))
+          in answer.settings.entries) {
+        // Something newer stays.
+        if (settings.getString(key) != after) continue;
+        before == null ? settings.remove(key) : settings.setString(key, before);
+      }
+    }
+    _mergesChanged();
+    if (answer.pairs.isNotEmpty) _onRestored?.call(answer.rooms);
+  }
+
+  void _mergesChanged() {
+    _nameMergesDirty = true;
+    _invalidateTimelines();
+    _persistGraph();
+    _rebuild();
+  }
+
+  bool _isSettled(NetworkHandle handle) {
+    if (isPhoneSms(handle)) return true;
+    if (!_filed.contains(handle.id)) return false;
+    final room = _client.getRoomById(handle.roomId ?? '');
+    return room != null &&
+        room.membership == sdk.Membership.join &&
+        _requestStateOf(room) != ChatRequestState.pending &&
+        _keptItsName(room, handle);
+  }
+
+  /// Whether the user has taken up the chat with [handle], and under the name
+  /// they have now. That it was read says nothing, and a name somebody took on
+  /// later is not the one the user said yes to.
+  ///
+  /// False as long as it is not known; then it is looked up, and merging is
+  /// tried again.
+  bool _keptItsName(sdk.Room room, NetworkHandle handle) =>
+      switch (_acceptedIn(room, handle)) {
+        final accepted? => isStillCalled(accepted, handle.displayName),
+        null => false,
+      };
+
+  /// Under what name the user took up the chat with [handle] in [room], or
+  /// null while it is looked up.
+  AcceptedName? _acceptedIn(sdk.Room room, NetworkHandle handle) {
+    if (_acceptedNameOf(room) case final name?) {
+      return (answered: true, name: name);
+    }
+    if (_acceptedNames[room.id] case final accepted?) return accepted;
+    if (!_namesPaused && _namesLookedUp.add(room.id)) {
+      _nameLookups++;
+      _askedAbout[room.id] = room.lastEvent?.eventId;
+      _profileLane.add(() async {
+        try {
+          // The server has had enough since this one was queued.
+          if (_namesPaused) {
+            _namesLookedUp.remove(room.id);
+            return;
+          }
+          _acceptedNames[room.id] = await readAcceptedName(
+            room,
+            handle.matrixUserId,
+            ownId: _client.userID!,
+            accepted: _isAccepted(room),
+            isBot: (id) => _isBridgeBot(id, handle.network),
+          );
+        } on Object catch (error) {
+          debugPrint('weft: reading the first answer: ${error.runtimeType}');
+          if (error is sdk.MatrixException &&
+              error.error == sdk.MatrixError.M_LIMIT_EXCEEDED) {
+            _namesLookedUp.remove(room.id);
+            _pauseNames(_retryAfter(error));
+            return;
+          }
+          // It will not say so later either.
+          if (error is sdk.MatrixException &&
+              const {
+                sdk.MatrixError.M_FORBIDDEN,
+                sdk.MatrixError.M_NOT_FOUND,
+                sdk.MatrixError.M_UNRECOGNIZED,
+              }.contains(error.error)) {
+            _acceptedNames[room.id] = (answered: null, name: null);
+            return;
+          }
+          // Without a connection nobody has answered yet.
+          Timer(const Duration(seconds: 45), () {
+            _namesLookedUp.remove(room.id);
+            _handlesDirty = true;
+          });
+        } finally {
+          // Once for all of them: a pass compares every pair.
+          if (--_nameLookups == 0) {
+            _storeFirstNames();
+            _handlesDirty = true;
+            _scheduleRebuild();
+          }
+        }
+      });
+    }
+    return null;
+  }
+
+  bool _isBridgeBot(String userId, ChatNetwork network) {
+    bool isBridges({required bool bot}) =>
+        isBridgeAccount(userId, network, ownId: _client.userID, bot: bot);
+    return isBridges(bot: true) && !isBridges(bot: false);
+  }
+
+  /// Under what name each chat was taken up, by room, as far as anybody had to
+  /// know; see [readAcceptedName].
+  late final Map<String, AcceptedName> _acceptedNames = {
+    for (final MapEntry(:key, :value)
+        in (_settings?.getJson(WeftSettings.firstNames) ?? const {}).entries)
+      if (value is String) key: (answered: true, name: value),
+  };
+
+  /// Keeps the names that were found: what somebody was called at the first
+  /// answer does not change, and need not be asked again on every start.
+  void _storeFirstNames() {
+    final names = {
+      for (final MapEntry(:key, :value) in _acceptedNames.entries)
+        if (value.answered == true && _client.getRoomById(key) != null)
+          key: ?value.name,
+    };
+    if (names.isNotEmpty) _settings?.setJson(WeftSettings.firstNames, names);
+  }
+
+  final Set<String> _namesLookedUp = {};
+  int _nameLookups = 0;
+
+  /// The newest message in a room when it was last looked up. That one is not
+  /// asked about again, whatever the answer was.
+  final Map<String, String?> _askedAbout = {};
+
+  /// Until when the homeserver wants no more of these questions.
+  DateTime? _namesPausedUntil;
+  Timer? _namesPause;
+  bool get _namesPaused => _namesPausedUntil?.isAfter(clock.now()) ?? false;
+
+  static Duration _retryAfter(sdk.MatrixException error) {
+    final wait = Duration(milliseconds: error.retryAfterMs ?? 45000);
+    // "At once" would be asked again and again.
+    const least = Duration(seconds: 1);
+    return wait < least ? least : wait;
+  }
+
+  void _pauseNames(Duration wait) {
+    final until = clock.now().add(wait);
+    // Several were on their way at once, and the longest wait counts.
+    if (_namesPausedUntil?.isAfter(until) ?? false) return;
+    _namesPausedUntil = until;
+    _namesPause?.cancel();
+    _namesPause = Timer(wait, () {
+      _namesPausedUntil = null;
+      _handlesDirty = true;
+      _scheduleRebuild();
+    });
+  }
+
+  /// Forgets that nobody has answered in [room], now that somebody has.
+  void _noticeAnswer(sdk.Room room) {
+    final known = _acceptedNames[room.id];
+    if (known == null || known.answered == true) return;
+    final last = room.lastEvent;
+    final wrote =
+        last != null &&
+        isOwnAnswer(last, _client.userID) != false &&
+        // One that has not been sent is not in the history yet.
+        last.status.isSent &&
+        last.eventId != _askedAbout[room.id];
+    if (!wrote && !_isAccepted(room)) return;
+    _acceptedNames.remove(room.id);
+    _namesLookedUp.remove(room.id);
+    _handlesDirty = true;
+    _scheduleRebuild();
+  }
+
+  /// Whether a merge nobody asked for may keep [handle]. One without a chat
+  /// here has nothing to take apart.
+  bool _mayStayMerged(NetworkHandle handle) {
+    if (isPhoneSms(handle) || _filed.contains(handle.id)) return true;
+    final membership = _client.getRoomById(handle.roomId ?? '')?.membership;
+    return membership != sdk.Membership.join &&
+        membership != sdk.Membership.invite;
+  }
+
+  /// Keeps which chats were taken out of a contact, until the user has read
+  /// it; see [SeparatedChats].
+  void _noteSeparated(List<(NetworkHandle, NetworkHandle)> pairs) {
+    debugPrint('weft: took ${pairs.length} automatic merges apart');
+    final settings = _settings;
+    if (settings == null) return;
+    final chats = SeparatedChats(settings);
+    chats.own = {
+      ...chats.own,
+      for (final (a, b) in pairs)
+        pairKey(a.id, b.id): {
+          for (final handle in [a, b])
+            if (!_mayStayMerged(handle)) handle.id,
+        },
+    };
+    chats.add([
+      for (final (a, b) in pairs)
+        for (final (chat, from) in [(a, b), (b, a)])
+          if (!_mayStayMerged(chat))
+            SeparatedChat(
+              id: chat.id,
+              from: from.id,
+              name: chat.displayName ?? chat.remoteId,
+            ),
+    ]);
+  }
+
+  bool _separationsDirty = false;
+
+  /// Hands every chat that was taken out of a contact to [_onSeparated], once
+  /// on each device: also one that another device took out, or this one while
+  /// nobody could tidy up after it. Those this device took out also go to
+  /// [_onSeparatedHere] or [_onSeparatedUnsure], unless another has seen to
+  /// them.
+  void _tidySeparated() {
+    final settings = _settings;
+    final report = _onSeparated;
+    if (!_separationsDirty || settings == null || report == null) return;
+    _separationsDirty = false;
+    final chats = SeparatedChats(settings);
+    final own = chats.own;
+    final apart = {
+      for (final decision in _graph.decisions)
+        if (decision.verdict == MergeVerdict.rejected &&
+            // By hand, only what was merged by itself.
+            (decision.source == MergeDecisionSource.auto ||
+                own.containsKey(decision.pair) ||
+                chats.leftBy(decision.pair) != null))
+          decision.pair,
+    };
+    final before = chats.done;
+    if (apart.isEmpty && before.isEmpty && own.isEmpty) return;
+
+    final done = before.intersection(apart);
+    final separated = <String, List<Separation>>{};
+    for (final pair in apart.difference(done)) {
+      final found = _separationsOf(pair, chats.leftBy(pair) ?? own[pair]);
+      // One of the rooms may still be on its way here.
+      if (found == null) continue;
+      separated[pair] = found;
+      done.add(pair);
+    }
+    _handOver(separated, report);
+    if (!setEquals(done, before)) chats.done = done;
+
+    final reportHere = _onSeparatedHere;
+    if (own.isEmpty || !_settingsCurrent || reportHere == null) return;
+    final here = <String, List<Separation>>{};
+    final unsure = <String, List<Separation>>{};
+    final waiting = <String, Set<String>>{};
+    for (final MapEntry(key: pair, value: left) in own.entries) {
+      if (!apart.contains(pair) || chats.leftBy(pair) != null) continue;
+      final found = _separationsOf(pair, left);
+      if (found == null) {
+        waiting[pair] = left;
+        continue;
+      }
+      final who = left.difference(const {SeparatedChats.unsure});
+      (who.length < left.length ? unsure : here)[pair] = found;
+      chats.setLeftBy(pair, who);
+    }
+    _handOver(here, reportHere);
+    if (_onSeparatedUnsure case final report?) _handOver(unsure, report);
+    chats.own = waiting;
+  }
+
+  /// Hands [found], by pair, to [report], and keeps what that changes for
+  /// those the user may still take back.
+  void _handOver(
+    Map<String, List<Separation>> found,
+    void Function(List<Separation> separated) report,
+  ) {
+    final undo = _undo;
+    final settings = _settings;
+    final undoable = <Separation>[];
+    final others = <Separation>[];
+    for (final MapEntry(key: pair, :value) in found.entries) {
+      (undo != null && undo.pairs.contains(pair) ? undoable : others).addAll(
+        value,
+      );
+    }
+    if (others.isNotEmpty) report(others);
+    if (undoable.isEmpty || undo == null || settings == null) return;
+    final before = settings.all();
+    report(undoable);
+    undo
+      ..note(before, settings.all())
+      ..rooms.addAll([for (final chat in undoable) ...chat.rooms]);
+  }
+
+  /// Which chats left a contact when [pair] was taken apart: those of [left],
+  /// or while no device has said who that is, those that may not be merged.
+  /// None when the two are in one contact again another way, and null while
+  /// that cannot be told.
+  List<Separation>? _separationsOf(String pair, Set<String>? left) {
+    final [a, b] = [for (final id in pair.split('|')) _graph.handleFor(id)];
+    if (a == null || b == null) return null;
+    final contactOfA = _graph.contactIdOf(a.id)!;
+    final contactOfB = _graph.contactIdOf(b.id)!;
+    if (contactOfA == contactOfB) return const [];
+    bool leaves(NetworkHandle handle) =>
+        left?.contains(handle.id) ?? !_mayStayMerged(handle);
+    final found = [
+      if (leaves(a)) _separation(a, contactOfB),
+      if (leaves(b)) _separation(b, contactOfA),
+    ];
+    return found.isEmpty ? null : found;
+  }
+
+  Separation _separation(NetworkHandle handle, String contactId) {
+    final contact = _graph.handlesInContact(contactId);
+    final contactRooms = {for (final other in contact) ?other.roomId};
+    final mergedId = '$_mergedPrefix$contactId';
+    return (
+      rooms: {
+        ?handle.roomId,
+        for (final room in _client.rooms)
+          if (_peerOf(room) == handle.matrixUserId) room.id,
+      }.difference(contactRooms),
+      contactRooms: contactRooms,
+      contactNetworks: {for (final other in contact) other.network},
+      mergedId: mergedId,
+      onlyChat: _chatById.containsKey(mergedId)
+          ? null
+          : contactRooms
+                .map((id) => _chatByRoomId[id]?.id)
+                .nonNulls
+                .firstOrNull,
+    );
+  }
+
+  /// The handles whose chat the bridge on the user's own server filed.
+  Set<String> _filed = const {};
+
+  /// The handles the user merged with another by hand.
+  Set<String> _mergedByHand = const {};
+
+  /// Asked several times for each chat on every rebuild, so the answer is kept
+  /// for as long as the bridge state it was read from is the same.
+  bool _isFiled(sdk.Room room, String peerId) {
+    final events = [
+      for (final type in bridgeStateEventTypes) ...?room.states[type]?.values,
+    ];
+    if (events.isEmpty) return false;
+    final known = _filedBy[room.id];
+    if (known != null &&
+        known.peerId == peerId &&
+        listEquals(known.events, events)) {
+      return known.filed;
+    }
+    final filed = isBridgedChatWith(room, peerId, _networkOf(room));
+    _filedBy[room.id] = (peerId: peerId, events: events, filed: filed);
+    return filed;
+  }
+
+  final Map<
+    String,
+    ({String peerId, List<sdk.StrippedStateEvent> events, bool filed})
+  >
+  _filedBy = {};
+
+  /// Whether the user's own bridge to [network] wrote bridge state in [room].
+  bool _bridgeWroteIn(sdk.Room room, ChatNetwork network) => [
+    for (final type in bridgeStateEventTypes) ...?room.states[type]?.values,
+  ].any((event) => writtenByBridge(event, network, room));
+
+  /// Whether [peerId] is in [room], as far as the server has said. A chat that
+  /// was accepted counts as one with whoever its invitation named.
+  bool _holds(sdk.Room room, String peerId) {
+    final heroes = room.summary.mHeroes;
+    return heroes == null || heroes.isEmpty || heroes.contains(peerId);
+  }
+
+  /// How sure it is that [room] is the chat with [peerId], who may have
+  /// several: what the bridge filed, then what they are in, and an open
+  /// invitation last.
+  int _standingOf(sdk.Room room, String peerId, {required bool filed}) => filed
+      ? 3
+      : room.membership == sdk.Membership.invite
+      ? 0
+      : _holds(room, peerId)
+      ? 2
+      : 1;
 
   void _refreshIdentityGraph() {
     // One handle per person, whatever number of rooms they are the peer of.
@@ -6459,11 +7233,19 @@ class MatrixChatRepository
     // a merge: on an account with a few hundred contacts, over half a second
     // on the UI thread after each sync, which is what typing ran into.
     final handles = <String, NetworkHandle>{};
+    final standing = <String, int>{};
+    final filed = <String>{};
     for (final room in _client.rooms) {
       if (room.isSpace) continue;
 
       final peerId = _peerOf(room);
       if (peerId == null) continue;
+
+      final isFiled = _isFiled(room, peerId);
+      final stands = _standingOf(room, peerId, filed: isFiled);
+      if (stands < (standing[peerId] ?? 0)) continue;
+      standing[peerId] = stands;
+      if (isFiled) filed.add(peerId);
 
       final network = _networkOf(room);
       final peer = room.unsafeGetUserFromMemoryOrFallback(peerId);
@@ -6487,6 +7269,10 @@ class MatrixChatRepository
         phoneE164: _phoneOf(peerId, network, room: room),
       );
       handles[peerId] = handle;
+    }
+    if (!setEquals(filed, _filed)) {
+      _filed = filed;
+      _handlesDirty = true;
     }
     for (final handle in handles.values) {
       _graph.upsertHandle(handle);
@@ -6555,11 +7341,20 @@ class MatrixChatRepository
 
   /// The phone number of [peerId], or null when nobody says.
   ///
+  /// Only for the bridge's chat with them in [room], and without a room only
+  /// for the bridge's own stand-in: anybody can give an account elsewhere a
+  /// name with a number in it.
+  ///
   /// On most networks the account id is no number, however it looks; see
   /// [phoneFromRemoteId]. For somebody whose number WhatsApp hides, it is what
   /// the bridge says it is: in the chat's own id, in their profile or in the
   /// history of [room], and until that is read, what was stored before.
   String? _phoneOf(String peerId, ChatNetwork network, {sdk.Room? room}) {
+    if (room == null
+        ? !isBridgeAccount(peerId, network, ownId: _client.userID, bot: false)
+        : !_isFiled(room, peerId)) {
+      return null;
+    }
     final remoteId = _remoteIdFor(peerId, network);
     if (!isHiddenPhoneId(network, remoteId)) {
       return phoneFromRemoteId(network, remoteId);
@@ -6792,9 +7587,7 @@ class MatrixChatRepository
     // The user's own name for this person outranks whatever the network or
     // the room state calls them.
     if (peerId != null) {
-      final fromContacts = _contactNameForPhones([
-        _graph.handleFor(peerId)?.phoneE164,
-      ]);
+      final fromContacts = _contactIn(room, peerId)?.name;
       if (fromContacts != null) return fromContacts;
     }
     if (peerId == null) return room.getLocalizedDisplayname();
@@ -7374,8 +8167,7 @@ class MatrixChatRepository
     // when the user says yes to it — and until they reply or read it, every
     // witness [_hasOwnMessage] has says they never have. Without this the
     // request came back after every restart.
-    if (room.membership != sdk.Membership.invite &&
-        (_acceptedRequests.contains(room.id) || _saysAccepted(room))) {
+    if (room.membership != sdk.Membership.invite && _isAccepted(room)) {
       return null;
     }
 
@@ -7386,11 +8178,20 @@ class MatrixChatRepository
           // A merged contact is a contact: the user has recorded that this
           // handle is someone they know, which is a stronger statement than
           // having replied to them.
-          knownContact: peer != null && _isKnownContact(peer),
+          knownContact: peer != null && _isKnownContact(room, peer),
           isGroup: peer == null,
         )
         ? ChatRequestState.pending
         : null;
+  }
+
+  /// Whether the newest event in [room] is the user's own, and not a reply
+  /// Sennit wrote for them.
+  bool _wroteLast(sdk.Room room) {
+    final last = room.lastEvent;
+    return last != null &&
+        last.senderId == _client.userID &&
+        last.content[kAutoReplyKey] != true;
   }
 
   /// Whether the local user has ever spoken in [room], as far as this client
@@ -7406,16 +8207,15 @@ class MatrixChatRepository
   /// inbox is a message the user never sees; a conversation wrongly left in it
   /// is the behaviour they have today.
   bool _hasOwnMessage(sdk.Room room) {
-    final ownId = _client.userID;
-    if (ownId == null) return true;
-    if (room.lastEvent?.senderId == ownId) return true;
+    if (_client.userID == null || _wroteLast(room)) return true;
     // A read marker the user's own client wrote is a room they have opened and
     // read, which is not a request whatever else is true.
     if (_readUpTo.containsKey(room.id)) return true;
     return room.receiptState.global.latestOwnReceipt != null;
   }
 
-  /// Whether [userId] is somebody the user has recorded knowing.
+  /// Whether [room] is with [userId], and they are somebody the user has
+  /// recorded knowing.
   ///
   /// A handle existing is not enough — the graph builds one from every direct
   /// chat, so every stranger has one the moment their room appears. What counts
@@ -7426,15 +8226,20 @@ class MatrixChatRepository
   /// A phone number in the address book counts too, via the contact-name
   /// overrides the user opted into — the same source the inbox already titles
   /// rows from.
-  bool _isKnownContact(String userId) {
+  bool _isKnownContact(sdk.Room room, String userId) {
     final handle = _graph.handleFor(userId);
     if (handle == null) return false;
 
     final contactId = _graph.contactIdOf(handle.id);
-    if (contactId != null && _mergedContactIds.contains(contactId)) {
+    if (contactId != null &&
+        _mergedContactIds.contains(contactId) &&
+        (_isFiled(room, userId) ||
+            _holds(room, userId) &&
+                (handle.roomId == room.id ||
+                    networkFromUserId(userId) == ChatNetwork.matrix))) {
       return true;
     }
-    return _contacts.lookup(handle.phoneE164) != null;
+    return _contactIn(room, userId) != null;
   }
 
   /// The contacts with more than one conversation, as of the current rebuild:
@@ -7454,6 +8259,9 @@ class MatrixChatRepository
   /// [WeftSettings.acceptedRequests].
   final Set<String> _acceptedRequests = {};
 
+  /// What those accepted on this run were called then, by room.
+  final Map<String, String> _acceptedAs = {};
+
   /// Accepted rooms whose account data does not say so yet: accepted without
   /// a connection, or by a build that did not write it.
   final Set<String> _unpublishedAccepts = {};
@@ -7465,6 +8273,14 @@ class MatrixChatRepository
   );
 
   void _rememberAccepted(Iterable<String> roomIds) {
+    for (final id in roomIds) {
+      final room = _client.getRoomById(id);
+      final peer = room == null ? null : _peerOf(room);
+      if (peer == null || _isAccepted(room!)) continue;
+      if (_peerDisplayName(room, peer) case final name?) {
+        _acceptedAs[id] = name;
+      }
+    }
     final added = {...roomIds}..removeAll(_acceptedRequests);
     _unpublishedAccepts.addAll(roomIds);
     if (added.isEmpty) return;
@@ -7526,7 +8342,7 @@ class MatrixChatRepository
               userId,
               id,
               kRequestAcceptedType,
-              {'accepted': true},
+              {'accepted': true, 'name': ?_acceptedAs[id]},
             );
           } on sdk.MatrixException catch (error) {
             // A homeserver that refuses it will refuse it again. This device
@@ -7541,6 +8357,18 @@ class MatrixChatRepository
     } finally {
       _publishingAccepts = false;
     }
+  }
+
+  /// Whether the user has said yes to [room], here or on another device.
+  bool _isAccepted(sdk.Room room) =>
+      _acceptedRequests.contains(room.id) || _saysAccepted(room);
+
+  /// What the other side of [room] was called when its request was accepted,
+  /// or null when that was not noted down.
+  String? _acceptedNameOf(sdk.Room room) {
+    if (_acceptedAs[room.id] case final name?) return name;
+    final said = room.roomAccountData[kRequestAcceptedType]?.content['name'];
+    return said is String ? said : null;
   }
 
   static bool _saysAccepted(sdk.Room room) =>
@@ -7561,6 +8389,19 @@ class MatrixChatRepository
     return room != null && isStatusBroadcastRoom(room);
   }
 
+  /// Whether the room of [handle] belongs into the chat of its contact: not
+  /// one they are not in, nor an open invitation, unless the user merged it.
+  bool _isLeg(NetworkHandle handle) {
+    final id = handle.roomId;
+    if (id == null) return false;
+    if (_filed.contains(handle.id)) return true;
+    final room = _client.getRoomById(id);
+    if (room == null) return true;
+    return room.membership == sdk.Membership.invite
+        ? _mergedByHand.contains(handle.id)
+        : _holds(room, handle.matrixUserId);
+  }
+
   /// Folds each merged contact's DM rooms into a single [Chat].
   List<Chat> _applyMerges(
     Map<String, Chat> byRoom,
@@ -7572,7 +8413,10 @@ class MatrixChatRepository
     for (final contact in merged) {
       // Not the status broadcast, even when a stored handle still names it:
       // one written while the room passed for a DM outlives the mistake.
-      final legs = contact.roomIds
+      final legs = contact.handles
+          .where(_isLeg)
+          .map((handle) => handle.roomId!)
+          .toSet()
           .where((id) => !_isStatusRoom(id))
           .map((id) => byRoom[id])
           .whereType<Chat>()

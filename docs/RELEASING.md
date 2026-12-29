@@ -64,7 +64,25 @@ same everywhere and no workflow waits for another:
 | `release.yml` (version bump on `main`, or tag `v*`) | the release body (`--github`); the app asset, into every platform build |
 | `deploy_internal.yml` (version bump on `main`) | Play's `whatsnew-<language>`, from the short Play text; the app asset |
 | `deploy_testflight.yml` (version bump on `main`) | the app asset; after the upload, "What to Test" and "What's New" through `tooling/store/build_notes.py` |
-| `promote_to_stores.yml` (weekly, Saturday 03:00 Berlin) | nothing new: Play open testing and production get the internal release's "What's new"; the App Store version gets "What's New" from the script, run on the build's commit |
+| `promote_to_stores.yml` (weekly, Saturday 03:00 Berlin) | nothing new: Play open testing and production get the internal release's "What's new"; the App Store version gets "What's New" from the script, run on the build's commit, and in the other languages from the Play texts, see below |
+
+### The iPhone's text names no other platform
+
+App Review refuses "What's New" that names another platform. Sennit is on the
+App Store for iPhone and iPad only, so `store_text` in
+`tooling/store/build_notes.py` leaves out, for "What's New" in every language
+and TestFlight's "What to Test":
+
+- every line that names Mac, Linux, Windows, Android or a keyring,
+- the whole section under a heading that names one. Put a line that only
+  means computers but does not say so ("Waits for a busy key store") under
+  such a heading.
+
+GitHub and the app show the notes in full. A dry run of
+`promote_to_stores.yml` prints the text of every language. To correct "What to
+Test" of a build that is already on TestFlight, fix the notes on `main` and run
+**TestFlight notes** (`testflight_notes.yml`) with the version and build, dry
+run first.
 
 ### Play's short text
 

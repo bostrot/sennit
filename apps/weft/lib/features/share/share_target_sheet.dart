@@ -308,18 +308,23 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
   /// device any more.
   void _applyList(BroadcastList list, List<Chat> chats) {
     var missing = 0;
+    var undecided = 0;
     for (final member in list.members) {
       final chat = resolveMember(member, chats);
       if (chat == null) {
-        missing++;
+        openChoices(member, chats).isEmpty ? missing++ : undecided++;
         continue;
       }
       _chosen.add(chat.id);
       if (member.network case final network?) _networks[chat.id] = network;
     }
     _list = list;
-    if (missing > 0) {
-      final message = context.l10n.broadcastListMissingMembers(missing);
+    if (missing + undecided > 0) {
+      final message = [
+        if (undecided > 0)
+          context.l10n.broadcastListUndecidedMembers(undecided),
+        if (missing > 0) context.l10n.broadcastListMissingMembers(missing),
+      ].join('\n');
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) showWeftMessage(context, message);
       });

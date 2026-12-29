@@ -111,6 +111,8 @@ class Attention extends Notifier<AttentionCard?> {
       typing: typing,
       somethingElse:
           ref.read(signInNoteProvider) != null ||
+          ref.read(separatedChatsProvider).isNotEmpty ||
+          ref.read(nameMergesNoteProvider) ||
           ref.read(unlockWaitingProvider) ||
           ref.read(settingsOfferProvider) ||
           ref.read(archiveNoteCountProvider) > 0 ||

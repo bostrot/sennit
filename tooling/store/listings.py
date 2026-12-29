@@ -59,6 +59,7 @@ import sys
 import time
 import urllib.request
 
+from build_notes import store_text
 from iap_products import ASC, PACKAGE, PLAY, ApiError, asc_all, asc_token, call, play_token
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -410,7 +411,8 @@ def appstore(listings, apply, screenshots, create_version):
                 attributes = {'locale': locale, **version_attributes(fields)}
                 existing = version_locs.get(locale)
                 if live and (existing is None or not existing['attributes'].get('whatsNew')):
-                    attributes['whatsNew'] = whats_new(language, locale, string)
+                    attributes['whatsNew'] = (store_text(whats_new(language, locale, string))
+                                              or WHATS_NEW[language])
                 localization = asc_upsert(
                     'appStoreVersionLocalizations', existing, attributes,
                     {'appStoreVersion': {'data': {'type': 'appStoreVersions',

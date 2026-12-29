@@ -10,15 +10,15 @@ import 'thread.dart';
 ///
 /// **There is no new evidence type here, and that is the point.** The merge
 /// engine already reasons in `NetworkHandle`s: `MergeScorer.score` normalises
-/// `phoneE164 ?? remoteId` on both sides and raises `MergeSignal.phoneExact`
+/// `phoneE164` on both sides and raises `MergeSignal.phoneExact`
 /// when they agree, which alone clears the 0.55 suggestion threshold at 0.95. So
 /// an SMS thread from `+441234567890` and a WhatsApp handle for the same number
 /// become a suggestion in the existing merge screen, with the existing "Same
 /// phone number" explanation, without a line of merge code changing.
 ///
 /// [phoneE164] is set explicitly rather than left for the scorer to recover from
-/// [remoteId]. It would match either way — but the merge UI shows the field, and
-/// evidence the user can read is evidence they will act on.
+/// [remoteId], which it does not do. The merge UI shows the field, and evidence
+/// the user can read is evidence they will act on.
 ///
 /// A suggestion is all this produces. `MergeScoringConfig.autoMergeOnIdentitySignal`
 /// stays at its `false` default: SMS is the one network where a number is

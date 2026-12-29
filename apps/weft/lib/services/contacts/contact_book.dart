@@ -166,6 +166,7 @@ class ContactBook {
   ContactBook._(
     Map<String, List<DeviceContact>> byNumber, {
     this.defaultCountryCode,
+    this.isComplete = false,
     Map<String, List<DeviceContact>> byAccount = const {},
     Map<String, List<DeviceContact>> birthdaysByName = const {},
   }) : _byNumber = Map.unmodifiable(byNumber),
@@ -244,6 +245,7 @@ class ContactBook {
     return ContactBook._(
       byNumber,
       defaultCountryCode: defaultCountryCode,
+      isComplete: true,
       byAccount: byAccount,
       birthdaysByName: birthdaysByName,
     );
@@ -259,6 +261,10 @@ class ContactBook {
       if (!list.contains(contact)) list.add(contact);
     }
   }
+
+  /// Whether this says all there is to know: read from the device, and not the
+  /// stored copy, which has lost which numbers are one entry's.
+  final bool isComplete;
 
   /// Country calling code national numbers are read against, if known.
   final String? defaultCountryCode;
@@ -544,11 +550,13 @@ class ContactBook {
     },
   );
 
-  /// The book [toCache] wrote, read back.
+  /// The book [toCache] wrote, read back. With [isComplete] nothing better is
+  /// to be had, as the address book cannot be read.
   factory ContactBook.fromCache(
     Map<String, Object?>? names,
     Map<String, Object?>? photos, {
     String? defaultCountryCode,
+    bool isComplete = false,
   }) {
     final byNumber = <String, List<DeviceContact>>{};
     for (final entry in (names ?? const <String, Object?>{}).entries) {
@@ -562,7 +570,11 @@ class ContactBook {
         ),
       ];
     }
-    return ContactBook._(byNumber, defaultCountryCode: defaultCountryCode);
+    return ContactBook._(
+      byNumber,
+      defaultCountryCode: defaultCountryCode,
+      isComplete: isComplete,
+    );
   }
 
   /// Whether [other] names and pictures every number the same: then nothing
