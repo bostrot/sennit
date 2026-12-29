@@ -486,6 +486,7 @@ class BridgedGroup {
     SettingsStore? settings,
     SmsChatRepository? sms,
     bool tidies = true,
+    bool settingsCurrent = true,
   }) async {
     final repository = MatrixChatRepository(
       _OfflineSession(client),
@@ -494,7 +495,11 @@ class BridgedGroup {
       sms: sms,
       onSeparated: settings == null || !tidies
           ? null
+          : (separated) => holdBackFromSeparated(settings, separated),
+      onSeparatedHere: settings == null || !tidies
+          ? null
           : (separated) => takeBackFromSeparated(settings, separated),
+      settingsCurrent: settingsCurrent,
     );
     await settle();
     repository.debugRebuild();

@@ -8,6 +8,7 @@ import 'package:weft/services/occasions/occasions.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_store/weft_store.dart';
+import 'package:weft_sync/weft_sync.dart' show SyncPolicy;
 
 import 'support/bridged_group.dart';
 
@@ -41,11 +42,15 @@ void main() {
     db.dispose();
   });
 
-  Future<MatrixChatRepository> start({bool tidies = true}) async {
+  Future<MatrixChatRepository> start({
+    bool tidies = true,
+    bool settingsCurrent = true,
+  }) async {
     final repository = await account.repository(
       store: store,
       settings: settings,
       tidies: tidies,
+      settingsCurrent: settingsCurrent,
     );
     open.add(repository);
     repository.debugRebuild();
@@ -232,30 +237,107 @@ void main() {
     expect(SeparatedChats(settings).held, isEmpty);
   });
 
-  test('also when another device took it apart, and once', () async {
-    await merged();
-    decided(maraSignal, other, verdict: MergeVerdict.rejected);
-    give(ChatNicknames.namePrefix, 'Mimi');
-    await start();
-    const key = '${ChatNicknames.namePrefix}$otherRoom';
-    expect(settings.getString(key), isNull);
+  group('what the user gave the chat again', () {
+    const nickname = '${ChatNicknames.namePrefix}$otherRoom';
+    const friend = BroadcastMember(name: 'Mimi', rooms: [otherRoom]);
 
-    // Called so by the user since.
-    settings.setString(key, 'Mimi');
-    SeparatedChats(settings).held = const {};
-    await start();
-    expect(settings.getString(key), 'Mimi');
-    expect(SeparatedChats(settings).held, isEmpty);
+    void giveAgain() {
+      settings
+        ..setString(nickname, 'Mimi')
+        ..setJson(
+          kOccasionSettingsKey,
+          const OccasionSettings(
+            autoSend: true,
+            autoSendChats: {otherRoom},
+          ).toJson(),
+        );
+      list('friends', const [friend]);
+    }
+
+    void expectKept() {
+      expect(settings.getString(nickname), 'Mimi');
+      expect(readBroadcastLists(settings).single.members, [friend]);
+      expect(
+        OccasionSettings.fromJson(
+          settings.getJson(kOccasionSettingsKey),
+        ).sendsAutomatically(otherRoom),
+        isTrue,
+      );
+    }
+
+    /// Another device: what stays on one is not on it.
+    void elsewhere() {
+      for (final key in settings.all().keys) {
+        if (!SyncPolicy.syncsSetting(key)) settings.remove(key);
+      }
+    }
+
+    test('stays, on this device and on a new one', () async {
+      await merged();
+      give(ChatNicknames.namePrefix, 'Mimi');
+      await start();
+      expect(settings.getString(nickname), isNull);
+      giveAgain();
+      await start();
+      expectKept();
+      elsewhere();
+      await start();
+      expectKept();
+      expect(SeparatedChats(settings).held, {otherRoom});
+    });
+
+    test('stays when a device only hears that it was taken apart', () async {
+      await merged(source: MergeDecisionSource.user);
+      final repository = await start();
+      giveAgain();
+      settings.setString('draft.merged:contact_mia', 'see you at');
+      decided(maraSignal, other, verdict: MergeVerdict.rejected);
+      repository.reloadSyncedPreferences();
+      expectKept();
+      expect(SeparatedChats(settings).held, {otherRoom});
+      expect(settings.getString('draft.$maraSignalRoom'), 'see you at');
+    });
+
+    test('stays when a device long off takes it apart as well', () async {
+      await merged();
+      await start();
+      giveAgain();
+      final shared = {
+        for (final MapEntry(:key, :value) in settings.all().entries)
+          if (SyncPolicy.syncsSetting(key)) key: value,
+      };
+      // The other one has everything as it was before.
+      elsewhere();
+      shared.keys.forEach(settings.remove);
+      decided(maraSignal, other);
+      give(ChatNicknames.namePrefix, 'Mimi');
+      final repository = await start(settingsCurrent: false);
+      expect(repository.chatForRoom(otherRoom)!.roomIds, [otherRoom]);
+      expect(settings.getString(nickname), 'Mimi');
+
+      shared.forEach(settings.setString);
+      repository
+        ..reloadSyncedPreferences()
+        ..settingsAreCurrent()
+        ..debugRebuild();
+      expectKept();
+    });
   });
 
-  test('also when that arrives while the app runs', () async {
-    await merged(source: MergeDecisionSource.user);
+  test('waits for what the other devices did', () async {
+    await merged();
     give(ChatNicknames.namePrefix, 'Mimi');
-    final repository = await start();
-    decided(maraSignal, other, verdict: MergeVerdict.rejected);
-    repository.reloadSyncedPreferences();
-    expect(settings.getString('${ChatNicknames.namePrefix}$otherRoom'), isNull);
+    const key = '${ChatNicknames.namePrefix}$otherRoom';
+    await start(settingsCurrent: false);
+    expect(settings.getString(key), 'Mimi');
     expect(SeparatedChats(settings).held, {otherRoom});
+    // Closed before it had heard from them.
+    final repository = await start(settingsCurrent: false);
+    expect(settings.getString(key), 'Mimi');
+    repository
+      ..settingsAreCurrent()
+      ..debugRebuild();
+    expect(settings.getString(key), isNull);
   });
 
   test('not lost when nobody could tidy up at first', () async {

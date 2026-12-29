@@ -84,6 +84,10 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   }
 
   final stores = ref.watch(storesProvider);
+  // After this rebuild, which may be part of another provider's.
+  void settingsChanged() => scheduleMicrotask(() {
+    if (ref.mounted) ref.read(settingsRevisionProvider.notifier).bump();
+  });
   final repository = MatrixChatRepository(
     ref.watch(matrixSessionProvider),
     store: stores.identity,
@@ -94,12 +98,14 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     sms: ref.watch(smsRepositoryProvider),
     onUploads: ref.watch(backgroundWorkProvider).reflectUploads,
     onSeparated: (separated) {
-      takeBackFromSeparated(stores.settings, separated);
-      // After this rebuild, which may be part of another provider's.
-      scheduleMicrotask(() {
-        if (ref.mounted) ref.read(settingsRevisionProvider.notifier).bump();
-      });
+      holdBackFromSeparated(stores.settings, separated);
+      settingsChanged();
     },
+    onSeparatedHere: (separated) {
+      takeBackFromSeparated(stores.settings, separated);
+      settingsChanged();
+    },
+    settingsCurrent: ref.read(settingsCurrentProvider),
     commandPrefixFor: ref.watch(bridgeCommandPrefixProvider),
     nicknames: ref.read(chatNicknamesProvider),
   );
@@ -107,9 +113,27 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     chatNicknamesProvider,
     (_, nicknames) => repository.setNicknames(nicknames),
   );
+  ref.listen(settingsCurrentProvider, (_, current) {
+    if (current) repository.settingsAreCurrent();
+  });
   ref.onDispose(repository.dispose);
   return repository;
 });
+
+/// Whether the settings the devices share are up to date on this one: always
+/// without device sync, and with it once a round has gone through that began
+/// after this run heard from the homeserver.
+class SettingsCurrent extends Notifier<bool> {
+  @override
+  bool build() =>
+      !ref.watch(storesProvider).settings.getBool(WeftSettings.syncEnabled);
+
+  void caughtUp() => state = true;
+}
+
+final settingsCurrentProvider = NotifierProvider<SettingsCurrent, bool>(
+  SettingsCurrent.new,
+);
 
 /// SMS as one more source in the merged inbox, on the platforms that have it:
 /// Android, and an iPhone on iOS 26 or later where the user picked Sennit as

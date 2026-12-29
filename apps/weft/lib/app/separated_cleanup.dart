@@ -14,8 +14,10 @@ import 'occasion_providers.dart' show ChatBirthdays, kOccasionSettingsKey;
 /// A merged chat writes a nickname, a picture or a birthday under every room
 /// it has, so a room that leaves it would go on under the contact's name. Only
 /// what is the same as the contact's goes: anything else was given to that
-/// chat itself. The room also leaves the broadcast lists, gets no greeting,
-/// and nothing already scheduled goes there by itself.
+/// chat itself. The room also leaves the broadcast lists and gets no greeting.
+///
+/// All of these are the same on every device, so this is done once for all of
+/// them: the user may have given the chat any of it again since.
 void takeBackFromSeparated(SettingsStore settings, List<Separation> separated) {
   // Read once, before any of it is removed: two chats may be each other's
   // contact.
@@ -34,20 +36,6 @@ void takeBackFromSeparated(SettingsStore settings, List<Separation> separated) {
         if (given.contains(all['$prefix$room'])) {
           settings.remove('$prefix$room');
         }
-      }
-    }
-    if (chat.onlyChat case final only?) {
-      final typed = settings.getString(
-        '${DraftsNotifier.prefix}${chat.mergedId}',
-      );
-      if (typed != null) {
-        final own = settings.getString('${DraftsNotifier.prefix}$only');
-        settings
-          ..setString(
-            '${DraftsNotifier.prefix}$only',
-            own == null || own == typed ? typed : '$own\n$typed',
-          )
-          ..remove('${DraftsNotifier.prefix}${chat.mergedId}');
       }
     }
   }
@@ -82,9 +70,31 @@ void takeBackFromSeparated(SettingsStore settings, List<Separation> separated) {
           .toJson(),
     );
   }
+}
+
+/// What every device does for itself with the chats in [separated]: nothing
+/// already scheduled goes there by itself, and what was typed into the merged
+/// chat goes on with the contact.
+void holdBackFromSeparated(SettingsStore settings, List<Separation> separated) {
+  for (final chat in separated) {
+    if (chat.onlyChat case final only?) {
+      final typed = settings.getString(
+        '${DraftsNotifier.prefix}${chat.mergedId}',
+      );
+      if (typed != null) {
+        final own = settings.getString('${DraftsNotifier.prefix}$only');
+        settings
+          ..setString(
+            '${DraftsNotifier.prefix}$only',
+            own == null || own == typed ? typed : '$own\n$typed',
+          )
+          ..remove('${DraftsNotifier.prefix}${chat.mergedId}');
+      }
+    }
+  }
 
   final chats = SeparatedChats(settings);
-  chats.held = {...chats.held, ...rooms};
+  chats.held = {...chats.held, for (final chat in separated) ...chat.rooms};
 }
 
 /// [member] without [rooms], or null when nothing is left.

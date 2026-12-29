@@ -683,6 +683,15 @@ abstract final class WeftSettings {
   /// after; see `SeparatedChats`.
   static const String separatedDone = 'rooms.separated_done';
 
+  /// The pairs this device took apart whose nickname, broadcast lists and
+  /// greetings it has yet to look at; see `SeparatedChats`.
+  static const String separatedOwn = 'rooms.separated_own';
+
+  /// One row for each pair taken apart, by pair key: which of the two left the
+  /// contact. Synced, and says that its nickname, broadcast lists and greetings
+  /// were seen to, so no other device does that again.
+  static const String separatedPrefix = 'merge.separated.';
+
   /// The rooms taken out of a contact that the messages to send later have
   /// yet to be held back from.
   static const String separatedHeld = 'rooms.separated_held';

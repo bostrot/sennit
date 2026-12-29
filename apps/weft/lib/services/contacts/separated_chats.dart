@@ -73,7 +73,36 @@ class SeparatedChats {
     });
   }
 
-  /// The pairs whose chats this device has tidied up after, by `pairKey`.
+  /// The pairs this device took apart itself and whose shared settings it has
+  /// yet to tidy up: who left, by `pairKey`.
+  Map<String, Set<String>> get own => {
+    for (final MapEntry(:key, :value)
+        in (_settings.getJson(WeftSettings.separatedOwn) ?? const {}).entries)
+      if (value is List) key: {...value.whereType<String>()},
+  };
+  set own(Map<String, Set<String>> pairs) => pairs.isEmpty
+      ? _settings.remove(WeftSettings.separatedOwn)
+      : _settings.setJson(WeftSettings.separatedOwn, {
+          for (final MapEntry(:key, :value) in pairs.entries)
+            key: value.toList(),
+        });
+
+  /// Who left the contact when [pair] was taken apart, as the device that did
+  /// it says once the shared settings are tidied up. Null before that.
+  Set<String>? leftBy(String pair) => _settings
+      .getString('${WeftSettings.separatedPrefix}$pair')
+      ?.split('|')
+      .toSet();
+
+  void setLeftBy(String pair, Set<String>? who) {
+    final key = '${WeftSettings.separatedPrefix}$pair';
+    who == null
+        ? _settings.remove(key)
+        : _settings.setString(key, (who.toList()..sort()).join('|'));
+  }
+
+  /// The pairs whose chats this device has tidied up after for itself, by
+  /// `pairKey`.
   Set<String> get done => _strings(WeftSettings.separatedDone);
   set done(Set<String> pairs) => _set(WeftSettings.separatedDone, pairs);
 

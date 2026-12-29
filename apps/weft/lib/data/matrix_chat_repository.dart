@@ -117,6 +117,8 @@ class MatrixChatRepository
     SmsChatRepository? sms,
     void Function(List<UploadTask> tasks)? onUploads,
     void Function(List<Separation> separated)? onSeparated,
+    void Function(List<Separation> separated)? onSeparatedHere,
+    bool settingsCurrent = true,
     BridgeCommandPrefixLookup? commandPrefixFor,
     ChatNicknames nicknames = const ChatNicknames(),
     this.archiveNoteDelay = const Duration(seconds: 5),
@@ -133,6 +135,8 @@ class MatrixChatRepository
        _sms = sms,
        _onUploads = onUploads,
        _onSeparated = onSeparated,
+       _onSeparatedHere = onSeparatedHere,
+       _settingsCurrent = settingsCurrent,
        _commandPrefixFor = commandPrefixFor,
        _activity = RoomActivityLog(settings: settings),
        _notes = notesToSelf ?? NoteToSelfRooms(_session.client) {
@@ -238,7 +242,24 @@ class MatrixChatRepository
 
   /// Takes back what the user gave a contact from the chats that turned out
   /// not to be theirs, before anybody sees those chats on their own.
+  /// Told about every chat taken out of a contact, once on each device.
   final void Function(List<Separation> separated)? _onSeparated;
+
+  /// Told about those this device took out, to tidy up the settings the
+  /// devices share: once for all of them.
+  final void Function(List<Separation> separated)? _onSeparatedHere;
+
+  /// Whether the shared settings are what the other devices last made them.
+  /// Before that, this one may be about to do again what another has done.
+  bool _settingsCurrent;
+
+  /// Device sync has caught up, or has nothing to catch up with.
+  void settingsAreCurrent() {
+    if (_settingsCurrent) return;
+    _settingsCurrent = true;
+    _separationsDirty = true;
+    _scheduleRebuild();
+  }
 
   late IdentityGraph _graph;
   StreamSubscription<sdk.SyncUpdate>? _syncSub;
@@ -5950,7 +5971,14 @@ class MatrixChatRepository
     if (separated.isNotEmpty) _noteSeparated(separated);
     final applied = _graph.applyAutoMerges(may: _mayMergeByItself);
     if (applied.isEmpty && separated.isEmpty) return;
+    final settings = _settings;
     for (final candidate in applied) {
+      if (settings != null) {
+        // Were they to come apart again, there is something to tidy up again.
+        SeparatedChats(
+          settings,
+        ).setLeftBy(pairKey(candidate.a.id, candidate.b.id), null);
+      }
       debugPrint(
         'weft: auto-merged a contact '
         '(${candidate.a.network.id} + ${candidate.b.network.id})',
@@ -6076,7 +6104,16 @@ class MatrixChatRepository
     debugPrint('weft: took ${pairs.length} automatic merges apart');
     final settings = _settings;
     if (settings == null) return;
-    SeparatedChats(settings).add([
+    final chats = SeparatedChats(settings);
+    chats.own = {
+      ...chats.own,
+      for (final (a, b) in pairs)
+        pairKey(a.id, b.id): {
+          for (final handle in [a, b])
+            if (!_mayStayMerged(handle)) handle.id,
+        },
+    };
+    chats.add([
       for (final (a, b) in pairs)
         for (final (chat, from) in [(a, b), (b, a)])
           if (!_mayStayMerged(chat))
@@ -6092,7 +6129,8 @@ class MatrixChatRepository
 
   /// Hands every chat that was taken out of a contact to [_onSeparated], once
   /// on each device: also one that another device took out, or this one while
-  /// nobody could tidy up after it.
+  /// nobody could tidy up after it. Those this device took out also go to
+  /// [_onSeparatedHere], unless another has seen to them.
   void _tidySeparated() {
     final settings = _settings;
     final report = _onSeparated;
@@ -6105,28 +6143,57 @@ class MatrixChatRepository
           decision.pair,
     };
     final chats = SeparatedChats(settings);
+    final own = chats.own;
     final before = chats.done;
-    if (apart.isEmpty && before.isEmpty) return;
+    if (apart.isEmpty && before.isEmpty && own.isEmpty) return;
+
     final done = before.intersection(apart);
     final separated = <Separation>[];
     for (final pair in apart.difference(done)) {
-      final [a, b] = [for (final id in pair.split('|')) _graph.handleFor(id)];
-      if (a == null || b == null) continue;
-      final contactOfA = _graph.contactIdOf(a.id);
-      final contactOfB = _graph.contactIdOf(b.id);
-      if (contactOfA != contactOfB) {
-        final found = [
-          if (!_mayStayMerged(a)) _separation(a, contactOfB!),
-          if (!_mayStayMerged(b)) _separation(b, contactOfA!),
-        ];
-        // One of the rooms may still be on its way here.
-        if (found.isEmpty) continue;
-        separated.addAll(found);
-      }
+      final found = _separationsOf(pair, chats.leftBy(pair) ?? own[pair]);
+      // One of the rooms may still be on its way here.
+      if (found == null) continue;
+      separated.addAll(found);
       done.add(pair);
     }
     if (separated.isNotEmpty) report(separated);
     if (!setEquals(done, before)) chats.done = done;
+
+    final reportHere = _onSeparatedHere;
+    if (own.isEmpty || !_settingsCurrent || reportHere == null) return;
+    final here = <Separation>[];
+    final waiting = <String, Set<String>>{};
+    for (final MapEntry(key: pair, value: left) in own.entries) {
+      if (!apart.contains(pair) || chats.leftBy(pair) != null) continue;
+      final found = _separationsOf(pair, left);
+      if (found == null) {
+        waiting[pair] = left;
+        continue;
+      }
+      here.addAll(found);
+      chats.setLeftBy(pair, left);
+    }
+    if (here.isNotEmpty) reportHere(here);
+    chats.own = waiting;
+  }
+
+  /// Which chats left a contact when [pair] was taken apart: those of [left],
+  /// or while no device has said who that is, those that may not be merged.
+  /// None when the two are in one contact again another way, and null while
+  /// that cannot be told.
+  List<Separation>? _separationsOf(String pair, Set<String>? left) {
+    final [a, b] = [for (final id in pair.split('|')) _graph.handleFor(id)];
+    if (a == null || b == null) return null;
+    final contactOfA = _graph.contactIdOf(a.id)!;
+    final contactOfB = _graph.contactIdOf(b.id)!;
+    if (contactOfA == contactOfB) return const [];
+    bool leaves(NetworkHandle handle) =>
+        left?.contains(handle.id) ?? !_mayStayMerged(handle);
+    final found = [
+      if (leaves(a)) _separation(a, contactOfB),
+      if (leaves(b)) _separation(b, contactOfA),
+    ];
+    return found.isEmpty ? null : found;
   }
 
   Separation _separation(NetworkHandle handle, String contactId) {
