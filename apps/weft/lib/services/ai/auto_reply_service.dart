@@ -85,9 +85,11 @@ const int kAutoReplyFormatRetries = 1;
 const int kAutoReplyAttemptHistory = 20;
 
 /// Whether an automatic reply in a chat with one person is written only from
-/// what was learned in that chat, as it is in a group. Off: it uses everything
-/// that is remembered about them.
-const bool kPrivateRepliesFromTheirChatOnly = false;
+/// what was learned in that chat and the user's own notes, as it is in a
+/// group: nobody reads it before it is sent. A fact pinned in another chat is
+/// not in it, nor the usual style, unless it was learned there. Off, it would
+/// use everything that is remembered about them.
+const bool kPrivateRepliesFromTheirChatOnly = true;
 
 /// Watches incoming messages, decides, writes, and sends without reading.
 ///
@@ -373,10 +375,9 @@ class AutoReplyService {
     );
     final calendar = await _calendarFor(transcript);
     final known = _memory?.call(chat, _recent(chat.id));
-    // Nobody reads it before a whole group does: nothing that somebody told
-    // the user alone.
+    // Nobody reads it before it is sent: nothing from another chat.
     final memory = chat.isGroup || _privateFromTheirChatOnly
-        ? known?.ofThisChatOnly
+        ? known?.forAutomaticReply
         : known;
     Future<AutoReplyDraft> ask() => _composer(
       baseUrl: endpoint.baseUrl,

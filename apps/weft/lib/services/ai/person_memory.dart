@@ -107,17 +107,21 @@ class MemoryBook {
   /// that was rewritten from what another room said is back once that room is
   /// out of the chat, see [LearnedFact.over]. With [only], just the ones
   /// learned from these rooms and no other ([LearnedFact.usableIn]) — what a
-  /// suggestion nobody asked for may be written from. Without [rooms], every
-  /// fact that nothing replaced.
+  /// suggestion nobody asked for may be written from — and, without [pins],
+  /// not even what the user pinned elsewhere. Without [rooms], every fact that
+  /// nothing replaced.
   List<LearnedFact> learnedFor(
     Iterable<String> keys, {
     Set<String>? rooms,
     bool only = false,
+    bool pins = true,
   }) => [
     for (final fact in _all(keys))
       if (rooms == null
           ? fact.pinned || fact.over.isEmpty
-          : !fact.hiddenIn(rooms) && (!only || fact.usableIn(rooms)))
+          : !fact.hiddenIn(rooms) &&
+                (!only ||
+                    (pins ? fact.usableIn(rooms) : fact.learnedIn(rooms))))
         fact,
   ];
 
@@ -136,8 +140,10 @@ class MemoryBook {
         if (i == null) {
           at[id] = facts.length;
           facts.add(fact);
-        } else if (fact.from.isNotEmpty) {
+        } else {
           facts[i] = facts[i].copyWith(
+            pinned: facts[i].pinned || fact.byUser,
+            confirmed: facts[i].confirmed || fact.byUser,
             from: _withRooms(facts[i].from, fact.from),
           );
         }
@@ -151,17 +157,24 @@ class MemoryBook {
   /// profile is not among them — the reply prompts are told it on its own,
   /// see [styleFor] — unless [withStyle].
   ///
-  /// [rooms] and [only] as in [learnedFor]; the user's note is always in it.
+  /// [rooms], [only] and [pins] as in [learnedFor]; the user's note is always
+  /// in it.
   String memoryFor(
     Iterable<String> keys, {
     bool withStyle = false,
     Set<String>? rooms,
     bool only = false,
+    bool pins = true,
   }) {
     final keyList = keys.toList();
     final note = noteFor(keyList);
     final facts = [
-      for (final fact in learnedFor(keyList, rooms: rooms, only: only))
+      for (final fact in learnedFor(
+        keyList,
+        rooms: rooms,
+        only: only,
+        pins: pins,
+      ))
         if ((withStyle || !fact.style) && !_noteSays(note, fact.text))
           '- ${fact.text}',
     ];
@@ -176,12 +189,13 @@ class MemoryBook {
   /// how the user usually writes. Null when there is none.
   ///
   /// One person can have several, each learned in another chat: the user's
-  /// own choice first, then the one from [rooms], then the newest. [only] as
-  /// in [learnedFor].
+  /// own choice first, then the one from [rooms], then the newest. [only] and
+  /// [pins] as in [learnedFor].
   LearnedFact? styleFor(
     Iterable<String> keys, {
     Set<String>? rooms,
     bool only = false,
+    bool pins = true,
   }) {
     int rank(LearnedFact f) => f.pinned
         ? 2
@@ -189,7 +203,7 @@ class MemoryBook {
         ? 1
         : 0;
     LearnedFact? best;
-    for (final f in learnedFor(keys, rooms: rooms, only: only)) {
+    for (final f in learnedFor(keys, rooms: rooms, only: only, pins: pins)) {
       if (!f.style) continue;
       if (best == null ||
           rank(f) > rank(best) ||
@@ -387,7 +401,8 @@ class MemoryBook {
   /// saves the memory: nothing would be used any more, and what something else
   /// had taken the place of would be back beside it. Such an app also saves
   /// over the last update made [here] when it did not know of it yet; that is
-  /// made again. This book itself when nothing is missing.
+  /// made again. It drops the mark of a pin the same way
+  /// ([LearnedFact.confirmed]). This book itself when nothing is missing.
   MemoryBook withRoomsOf(MemoryBook here) {
     var changed = false;
     final last = undo;
@@ -411,9 +426,15 @@ class MemoryBook {
               final i = left.indexWhere((k) => _says(k, f));
               if (i < 0) return f;
               final k = left.removeAt(i);
-              if (k.from.isEmpty && k.over.isEmpty) return f;
+              final confirmed = f.byUser || (f.pinned && k.byUser);
+              if (k.from.isEmpty &&
+                  k.over.isEmpty &&
+                  confirmed == f.confirmed) {
+                return f;
+              }
               changed = true;
               return f.copyWith(
+                confirmed: confirmed,
                 from: k.from,
                 over: f.over.isEmpty ? k.over : f.over,
               );
@@ -513,6 +534,7 @@ class MemoryBook {
               other == null
                   ? kept
                   : kept.copyWith(
+                      confirmed: kept.pinned && (f.byUser || other.byUser),
                       from: _withRooms(f.from, other.from),
                       over: _withRooms(f.over, other.over),
                     ),
@@ -675,6 +697,7 @@ class MemoryBook {
               words,
               at: now,
               pinned: true,
+              confirmed: true,
               edited: true,
               style: f.style,
               from: f.from,
@@ -689,7 +712,8 @@ class MemoryBook {
     );
   }
 
-  /// [fact] pinned — kept as it is whatever the model learns — or let go.
+  /// [fact] pinned — kept as it is whatever the model learns, and used in
+  /// every chat with that person ([LearnedFact.byUser]) — or let go.
   MemoryBook pinLearned(
     Iterable<String> keys,
     LearnedFact fact, {
@@ -699,7 +723,7 @@ class MemoryBook {
     return _copy(
       learned: _setAllFacts(learned, keyList, [
         for (final f in _all(keyList))
-          _same(f, fact) ? f.copyWith(pinned: pinned) : f,
+          _same(f, fact) ? f.copyWith(pinned: pinned, confirmed: pinned) : f,
       ]),
     );
   }
@@ -791,6 +815,9 @@ class MemoryBook {
         rooms == null ? f.pinned || f.over.isEmpty : !f.hiddenIn(rooms);
     bool known(LearnedFact f) =>
         stands(f) && (rooms == null || f.usableIn(rooms));
+    // Learned here already, wherever else it may be used by the user's pin.
+    bool here(LearnedFact f) =>
+        stands(f) && (rooms == null || f.learnedIn(rooms));
     bool replaceable(LearnedFact f) =>
         !f.pinned && known(f) && (rooms == null || !f.unplaced);
     // [f] rewritten with what was just read.
@@ -909,7 +936,7 @@ class MemoryBook {
       if (person != null && _noteSays(noteFor(chatKeys), text)) continue;
       final facts = layer(keys).facts;
       if (facts.any(
-        (f) => !f.style && known(f) && factKey(f.text).contains(key),
+        (f) => !f.style && here(f) && factKey(f.text).contains(key),
       )) {
         continue;
       }
@@ -944,7 +971,7 @@ class MemoryBook {
       if (_dismissedFor(keys).any((d) => factKey(d) == key)) continue;
       final facts = layer(keys).facts;
       if (facts.any(
-        (f) => f.style && (f.pinned || (known(f) && factKey(f.text) == key)),
+        (f) => f.style && known(f) && (f.pinned || factKey(f.text) == key),
       )) {
         continue;
       }
@@ -1021,11 +1048,11 @@ class MemoryBook {
             .firstOrNull,
       for (final k in keys) ...[
         if (noteFor(k).isNotEmpty) null,
-        for (final f in learnedFor(k, rooms: rooms, only: true))
+        for (final f in learnedFor(k, rooms: rooms, only: true, pins: false))
           if (f.pinned || f.style) f,
       ],
       for (final f in learnedFor(const [kOwnStyleKey]))
-        if (!f.pinned && f.usableIn(rooms)) f,
+        if (f.learnedIn(rooms)) f,
     ];
     final more = <String>{};
     for (final f in shown) {
@@ -1045,14 +1072,13 @@ class MemoryBook {
     if (fact.from.isEmpty) return false;
     final i = facts.indexWhere(
       (f) =>
-          !f.pinned &&
           f.over.isEmpty &&
           f.style == fact.style &&
           factKey(f.text) == factKey(fact.text),
     );
     if (i < 0) return false;
     final was = facts[i];
-    facts[i] = was.edited
+    facts[i] = was.edited || was.pinned
         ? was.copyWith(from: _withRooms(was.from, fact.from))
         : was.from.isEmpty
         ? fact
@@ -1092,13 +1118,18 @@ class MemoryBook {
 
   /// The learned facts never sorted into lasting or temporary — learned
   /// before that was asked — that the model may sort: not pinned, not a
-  /// style. Each once, oldest first.
+  /// style, and not one it may not be told ([LearnedFact.tellable]). Each
+  /// once, oldest first.
   List<LearnedFact> get unchecked {
     final seen = <String>{};
     return [
       for (final facts in learned.values)
         for (final f in facts)
-          if (!f.checked && !f.pinned && !f.style && seen.add(factKey(f.text)))
+          if (!f.checked &&
+              !f.pinned &&
+              !f.style &&
+              f.tellable &&
+              seen.add(factKey(f.text)))
             f,
     ]..sort((a, b) => a.at.compareTo(b.at));
   }
@@ -1122,6 +1153,7 @@ class MemoryBook {
         if (fact.checked ||
             fact.pinned ||
             fact.style ||
+            !fact.tellable ||
             !askedKeys.contains(id)) {
           kept.add(fact);
           continue;
@@ -1187,7 +1219,8 @@ class MemoryBook {
       final i = personFacts.indexWhere((f) => !f.style && _same(f, fact));
       if (i < 0) {
         personFacts.add(fact);
-      } else if (fact.pinned && !personFacts[i].pinned) {
+      } else if ((fact.pinned && !personFacts[i].pinned) ||
+          (fact.byUser && !personFacts[i].byUser)) {
         personFacts[i] = fact;
       }
     }
@@ -1572,6 +1605,7 @@ class LearnedFact {
     this.text, {
     required this.at,
     this.pinned = false,
+    this.confirmed = false,
     this.edited = false,
     this.style = false,
     this.until,
@@ -1590,6 +1624,14 @@ class LearnedFact {
 
   /// The user edited or pinned it: the model never changes or drops it.
   final bool pinned;
+
+  /// Whether they pinned or edited it knowing that it is used in other chats
+  /// too: marked since the memory page says so. A pin from before, or made in
+  /// an older app, only kept the model from changing it.
+  final bool confirmed;
+
+  /// Whether the user made it theirs, wherever it was learned.
+  bool get byUser => pinned && confirmed;
 
   /// The user wrote this version of it.
   final bool edited;
@@ -1625,7 +1667,7 @@ class LearnedFact {
 
   /// Whether a chat made of [rooms] may use it unasked: everything it was
   /// learned from is in that chat, or the user made it theirs.
-  bool usableIn(Set<String> rooms) => pinned || edited || learnedIn(rooms);
+  bool usableIn(Set<String> rooms) => byUser || learnedIn(rooms);
 
   /// Whether nobody knows which rooms it was learned from: it is from before
   /// that was kept, or went through a version that does not.
@@ -1635,7 +1677,7 @@ class LearnedFact {
   /// have been learned in a group, or in the chat with somebody else: it is
   /// kept and shown, and told to nobody until it is learned again in a known
   /// chat, or the user makes it theirs.
-  bool get tellable => pinned || edited || !unplaced;
+  bool get tellable => byUser || !unplaced;
 
   /// Whether all it was learned from, at one time, is among [rooms].
   bool learnedIn(Set<String> rooms) => from.any(rooms.containsAll);
@@ -1667,12 +1709,14 @@ class LearnedFact {
 
   LearnedFact copyWith({
     bool? pinned,
+    bool? confirmed,
     List<List<String>>? from,
     List<List<String>>? over,
   }) => LearnedFact(
     text,
     at: at,
     pinned: pinned ?? this.pinned,
+    confirmed: confirmed ?? this.confirmed,
     edited: edited,
     style: style,
     until: until,
@@ -1688,6 +1732,7 @@ class LearnedFact {
     text,
     at: at,
     pinned: pinned,
+    confirmed: confirmed,
     edited: edited,
     style: style,
     until: until,
@@ -1701,6 +1746,7 @@ class LearnedFact {
     't': text,
     'at': at.millisecondsSinceEpoch,
     if (pinned) 'pin': true,
+    if (confirmed) 'ok': true,
     if (edited) 'edit': true,
     if (style) 'style': true,
     if (until != null) 'until': until!.millisecondsSinceEpoch,
@@ -1735,6 +1781,7 @@ class LearnedFact {
       text,
       at: DateTime.fromMillisecondsSinceEpoch(at),
       pinned: json['pin'] == true,
+      confirmed: json['ok'] == true,
       edited: json['edit'] == true,
       style: json['style'] == true,
       until: until is int ? DateTime.fromMillisecondsSinceEpoch(until) : null,
@@ -1752,6 +1799,7 @@ class LearnedFact {
       other.text == text &&
       other.at == at &&
       other.pinned == pinned &&
+      other.confirmed == confirmed &&
       other.edited == edited &&
       other.style == style &&
       other.until == until &&
@@ -1770,8 +1818,18 @@ class LearnedFact {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(text, at, pinned, edited, style, until, after, past, checked);
+  int get hashCode => Object.hash(
+    text,
+    at,
+    pinned,
+    confirmed,
+    edited,
+    style,
+    until,
+    after,
+    past,
+    checked,
+  );
 
   @override
   String toString() =>
@@ -1938,6 +1996,7 @@ class AiMemory {
     this.people = const [],
     this.style = AiStyle.none,
     this.here,
+    this.learnedHere,
   });
 
   /// The chat memory, untrimmed.
@@ -1958,10 +2017,16 @@ class AiMemory {
   /// or that the user wrote or pinned about it; see `aiMemoryFrom`.
   final AiMemory? here;
 
+  /// As [here], without what the user pinned or edited in another chat.
+  final AiMemory? learnedHere;
+
   /// What a reply may be written from that is suggested without the user
-  /// asking for one, or sent to a group by itself: [here], and nothing where
-  /// that is not known.
+  /// asking for one: [here], and nothing where that is not known.
   AiMemory get ofThisChatOnly => here ?? const AiMemory();
+
+  /// What a reply may be written from that is sent without anybody reading it
+  /// first: the user's notes and [learnedHere].
+  AiMemory get forAutomaticReply => learnedHere ?? const AiMemory();
 
   bool get isEmpty =>
       chat.trim().isEmpty &&

@@ -343,8 +343,11 @@ List<MemoryPerson> memoryPeopleFor(
 /// style is in it only when the user checked it, and for a group when they
 /// wrote it: a model made it from other chats, with their typical phrases.
 ///
-/// What nobody knows the chat of is in neither part, see
-/// [LearnedFact.tellable].
+/// [AiMemory.learnedHere] is the part for a reply nobody reads before it is
+/// sent: no pins either, only what was learned from these rooms, a style
+/// too, and the user's notes.
+///
+/// What nobody knows the chat of is in no part, see [LearnedFact.tellable].
 AiMemory? aiMemoryFrom(
   MemoryBook memory,
   Chat chat,
@@ -355,23 +358,37 @@ AiMemory? aiMemoryFrom(
   final chatKeys = chatMemoryKeys(chat);
   final rooms = chat.roomIds.toSet();
   final direct = chat.isGroup ? null : people.firstOrNull;
-  AiMemory build({required bool only, AiMemory? here}) {
+  AiMemory build({
+    required bool only,
+    bool pins = true,
+    AiMemory? here,
+    AiMemory? learnedHere,
+  }) {
     final examples = ownStyleExamples([
       for (final m in ownMessages)
         if (!only || rooms.contains(m.roomId)) m,
     ]);
-    final usual = book.styleFor(const [kOwnStyleKey]);
+    final usual = pins
+        ? book.styleFor(const [kOwnStyleKey])
+        : book.styleFor(
+            const [kOwnStyleKey],
+            rooms: rooms,
+            only: true,
+            pins: false,
+          );
     final mayUse =
         !only ||
+        !pins ||
         (usual != null &&
             (chat.isGroup
-                ? usual.edited || usual.learnedIn(rooms)
-                : usual.pinned));
+                ? (usual.byUser && usual.edited) || usual.learnedIn(rooms)
+                : usual.byUser));
     return AiMemory(
       chat: book.memoryFor(
         [...?direct?.keys, ...chatKeys],
         rooms: rooms,
         only: only,
+        pins: pins,
       ),
       about: direct?.name,
       people: [
@@ -384,7 +401,11 @@ AiMemory? aiMemoryFrom(
               (name: person.name, note: note),
       ],
       style: AiStyle(
-        mine: book.styleFor(chatKeys, rooms: rooms, only: only)?.text ?? '',
+        mine:
+            book
+                .styleFor(chatKeys, rooms: rooms, only: only, pins: pins)
+                ?.text ??
+            '',
         usual: mayUse ? usual?.text ?? '' : '',
         habits: measureWritingHabits(examples)?.describe() ?? '',
         examples: examples,
@@ -392,16 +413,26 @@ AiMemory? aiMemoryFrom(
           for (final person in people)
             if (only && direct == null
                     ? _styleLearnedHere(book, person.keys, rooms)
-                    : book.styleFor(person.keys, rooms: rooms, only: only)
+                    : book.styleFor(
+                        person.keys,
+                        rooms: rooms,
+                        only: only,
+                        pins: pins,
+                      )
                 case final style?)
               (name: person.name, style: style.text),
         ],
       ),
       here: here,
+      learnedHere: learnedHere,
     );
   }
 
-  final told = build(only: false, here: build(only: true));
+  final told = build(
+    only: false,
+    here: build(only: true),
+    learnedHere: build(only: true, pins: false),
+  );
   return told.isEmpty ? null : told;
 }
 
@@ -866,16 +897,23 @@ StyleLearning styleLearningFor(
   final rooms = chat.roomIds.toSet();
   // One from nobody knows where is neither shown nor in the way of a new one.
   final usual = book.tellable.styleFor(const [kOwnStyleKey]);
-  final kept = usual != null && !usual.usableIn(rooms);
+  final kept = usual != null && !usual.learnedIn(rooms);
   return StyleLearning(
     mine:
-        book.styleFor(chatMemoryKeys(chat), rooms: rooms, only: true)?.text ??
+        book
+            .styleFor(
+              chatMemoryKeys(chat),
+              rooms: rooms,
+              only: true,
+              pins: false,
+            )
+            ?.text ??
         '',
     usual: kept ? '' : usual?.text ?? '',
     usualKept: kept,
     theirs: {
       for (final person in people)
-        if (book.styleFor(person.keys, rooms: rooms, only: true)
+        if (book.styleFor(person.keys, rooms: rooms, only: true, pins: false)
             case final style?)
           person.name: style.text,
     },
@@ -888,8 +926,9 @@ StyleLearning styleLearningFor(
 /// [people], for the learning prompt to leave alone: the notes and the pinned
 /// facts, each cut to a share of [maxChars].
 ///
-/// Given the [rooms] of a group, nothing about its people that was not learned
-/// there: repeated into the group's memory, it would pass for the group's.
+/// Given the chat's [rooms], no fact that was not learned there: repeated by
+/// the model, it would pass for learned in this chat. For a group, no note on
+/// its people either.
 String fixedMemoryText(
   MemoryBook book,
   List<String> chatKeys,
@@ -900,7 +939,8 @@ String fixedMemoryText(
   String fixed(List<String> keys, int chars, {bool hereOnly = false}) {
     final pinned = [
       for (final f in book.learnedFor(keys, rooms: rooms))
-        if (f.pinned && (!hereOnly || f.learnedIn(rooms!))) '- ${f.text}',
+        if (f.pinned && (rooms == null ? f.tellable : f.learnedIn(rooms)))
+          '- ${f.text}',
     ];
     final text = [
       if (!hereOnly) book.noteFor(keys),

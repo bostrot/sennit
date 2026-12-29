@@ -287,20 +287,35 @@ void main() {
   });
 
   group('sorting what was learned before', () {
+    const from = [
+      ['!anna:example.org'],
+    ];
     final old = MemoryBook(
       learned: {
         'handle:wa-anna': [
-          LearnedFact('Works at the post office', at: DateTime(2026, 11, 2)),
-          LearnedFact('Has the dentist tomorrow', at: DateTime(2026, 11, 20)),
-          LearnedFact('Flies to Lisbon on Friday', at: DateTime(2026, 11, 24)),
-          LearnedFact('Is in the car', at: DateTime(2026, 11, 25)),
+          LearnedFact(
+            'Works at the post office',
+            at: DateTime(2026, 11, 2),
+            from: from,
+          ),
+          LearnedFact(
+            'Has the dentist tomorrow',
+            at: DateTime(2026, 11, 20),
+            from: from,
+          ),
+          LearnedFact(
+            'Flies to Lisbon on Friday',
+            at: DateTime(2026, 11, 24),
+            from: from,
+          ),
+          LearnedFact('Is in the car', at: DateTime(2026, 11, 25), from: from),
           LearnedFact(
             'Calls me Ricky',
             at: DateTime(2026, 11, 3),
             pinned: true,
           ),
           LearnedFact('Writes short', at: DateTime(2026, 11, 3), style: true),
-          LearnedFact('Likes jazz', at: DateTime(2026, 11, 4)),
+          LearnedFact('Likes jazz', at: DateTime(2026, 11, 4), from: from),
         ],
       },
     );

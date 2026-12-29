@@ -570,7 +570,9 @@ class _MemoryEditorState extends ConsumerState<MemoryEditor> {
               const SizedBox(height: WeftSpace.xl),
               _Heading(
                 title: l10n.personMemoryLearnedTitle,
-                hint: l10n.personMemoryLearnedHint,
+                hint: _isChat && !_direct
+                    ? l10n.groupMemoryLearnedHint
+                    : l10n.personMemoryLearnedHint,
               ),
               for (final fact in learned)
                 LearnedFactTile(memory: _memory, keys: widget.keys, fact: fact),
@@ -876,6 +878,18 @@ class LearnedFactTile extends StatelessWidget {
                       ),
                     ],
                   ),
+                  // Pinned before that meant it is used in other chats.
+                  if (!fact.tellable && (fact.pinned || fact.edited))
+                    TextButton(
+                      key: const ValueKey('memory-use-anyway'),
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        alignment: AlignmentDirectional.centerStart,
+                      ),
+                      onPressed: () =>
+                          memory.pinLearned(keys, fact, pinned: true),
+                      child: Text(l10n.personMemoryUseAnyway),
+                    ),
                 ],
               ),
             ),

@@ -142,11 +142,16 @@ cancelled when the card goes, and is kept in memory only.
   never cut or replaced by new facts, except by one that says the same. Each
   such fact says there that nobody knows where it was learned. No AI is told
   it, in any chat, whoever asks (`LearnedFact.tellable`), until it is learned
-  again in a known chat or the user pins or edits it. The one exception is no
-  chat's: facts never sorted into lasting and temporary are still sorted once
-  (`requestFactClasses`). "Learn now" reads back to where such facts were
-  learned, in at most six requests (`learnNow`). Nothing is read again unasked,
-  since that costs AI usage.
+  again in a known chat or the user pins or edits it. The one-time sorting into
+  lasting and temporary (`requestFactClasses`) leaves it out as well. "Learn
+  now" reads back to where such facts were learned, in at most six requests
+  (`learnNow`). Nothing is read again unasked, since that costs AI usage.
+
+  A pin or an edit counts for this only if it was made since the page says
+  where a pinned fact is used (`LearnedFact.confirmed`). One from before, or
+  from an older app on another device, only kept the model from changing the
+  fact; it stays, and the row has a button to use it anyway. Unpinned, a fact
+  counts by its rooms again, also one that was edited.
 
   The device does not work out the room by itself. What was learned about
   somebody in a group was filed under the person, and that they were never in
@@ -164,12 +169,17 @@ cancelled when the card goes, and is kept in memory only.
   the old one is gone, and to a group's new room when both rooms name each
   other (`RoomHistory.replacedRooms`). A bridge that makes a group anew without
   saying so is not recognised.
-  What the user wrote or pinned about the person is used. Buffered messages
+  What the user wrote or pinned about the person is used in suggestions. For
+  learning, the model is not shown what was pinned in another chat: written
+  down again, it would pass for learned in this one. Buffered messages
   and suggestions already shown go when a chat is merged or taken apart.
-- **Automatic replies in a group** go by the same rule, and of the group's
-  people have only what was learned in that group: no note and no pin from
-  the chat with one of them. In a private chat they use all of the memory.
-  `kPrivateRepliesFromTheirChatOnly` would hold them to the same rule there.
+- **Automatic replies** are read by nobody before they are sent, so they go by
+  a stricter rule, in a private chat (`kPrivateRepliesFromTheirChatOnly`) as in
+  a group: only what was learned in the rooms of that chat, and the user's own
+  notes (`AiMemory.forAutomaticReply`). A fact from another chat stays out also
+  when it is pinned or edited, and so does the usual style unless it was
+  learned there. Of a group's people they have only what was learned in that
+  group, not the note about one of them.
 - **Messages are data.** The model has no tools. A group's messages stand
   between tags that are taken out of the messages themselves, and an answer
   that is not one short line, or has a link or an address in it, is dropped.

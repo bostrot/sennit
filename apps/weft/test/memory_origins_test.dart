@@ -236,6 +236,136 @@ void main() {
       }
     });
 
+    test('pinned or edited before that meant it is used, waits for the '
+        'user', () {
+      final old = [
+        for (final (pin, edit) in [(true, false), (true, true), (false, true)])
+          LearnedFact(
+            'Omar plans a surprise party',
+            at: before,
+            pinned: pin,
+            edited: edit,
+            checked: true,
+          ),
+        LearnedFact('Says ahoy', at: before, pinned: true, style: true),
+      ];
+      for (final f in old) {
+        final book = MemoryBook.decode(of(f).encode());
+        expect(book.learned[_noraKeys.single], [f]);
+        expect(aiMemoryFrom(book, nora, people), isNull);
+        expect(aiMemoryFrom(book, hikers, people), isNull);
+        expect(
+          fixedMemoryText(
+            book,
+            _noraKeys,
+            people,
+            maxChars: 6000,
+            rooms: const {_noraRoom},
+          ),
+          isEmpty,
+        );
+        expect(book.unplacedFor(_noraKeys), [f]);
+        // One tap, and it is saved.
+        final yes = MemoryBook.decode(
+          book.pinLearned(_noraKeys, f, pinned: true).encode(),
+        );
+        final memory = aiMemoryFrom(yes, nora, people)!;
+        expect(memory.ofThisChatOnly.isEmpty, isFalse);
+        expect(memory.forAutomaticReply.isEmpty, isTrue);
+        expect(yes.unplacedFor(_noraKeys), isEmpty);
+      }
+    });
+
+    test('an old usual style that was pinned waits, too', () {
+      final style = LearnedFact(
+        'Says ahoy',
+        at: before,
+        pinned: true,
+        style: true,
+      );
+      final book = MemoryBook(
+        learned: {
+          kOwnStyleKey: [style],
+        },
+      );
+      expect(aiMemoryFrom(book, nora, people), isNull);
+      final yes = book.pinLearned(const [kOwnStyleKey], style, pinned: true);
+      final memory = aiMemoryFrom(yes, nora, people)!;
+      expect(memory.ofThisChatOnly.style.usual, 'Says ahoy');
+      expect(memory.forAutomaticReply.isEmpty, isTrue);
+    });
+
+    test('an old pin that is learned again has its chat, and stays', () {
+      final book = learn(
+        of(fact('Has a dog', pinned: true)),
+        const MemoryUpdate(adds: [MemoryAddition('has a dog')]),
+      );
+      final f = book.learned[_noraKeys.single]!.single;
+      expect(f.pinned, isTrue);
+      expect(f.from, [
+        [_noraRoom],
+      ]);
+      expect(aiMemoryFrom(book, nora, people)!.chat, '- Has a dog');
+    });
+
+    test('a pin from another chat never passes for learned here', () {
+      final f = fact(
+        'Omar plans a surprise party',
+        from: [
+          [_hikersRoom],
+        ],
+      );
+      final book = of(f).pinLearned(_noraKeys, f, pinned: true);
+      expect(
+        fixedMemoryText(
+          book,
+          _noraKeys,
+          people,
+          maxChars: 6000,
+          rooms: const {_noraRoom},
+        ),
+        isEmpty,
+      );
+      expect(aiMemoryFrom(book, nora, people)!.forAutomaticReply.chat, isEmpty);
+      // Said here as well, it is of this chat, too.
+      final here = learn(
+        book,
+        const MemoryUpdate(
+          adds: [MemoryAddition('Omar plans a surprise party')],
+        ),
+      );
+      expect(here.learned[_noraKeys.single], hasLength(1));
+      expect(
+        aiMemoryFrom(here, nora, people)!.forAutomaticReply.chat,
+        contains('party'),
+      );
+    });
+
+    test('is not sorted, so it is neither sent nor deleted', () {
+      final old = LearnedFact('Is in the car', at: before);
+      final known = LearnedFact(
+        'Is on the way',
+        at: before,
+        from: const [
+          [_noraRoom],
+        ],
+      );
+      final book = MemoryBook(
+        learned: {
+          _noraKeys.single: [old, known],
+        },
+      );
+      expect(book.unchecked, [known]);
+      final after = book.classify(
+        {
+          for (final f in [old, known]) factKey(f.text): const FactClass.drop(),
+        },
+        asked: [old, known],
+        now: day,
+      );
+      expect(after.learned[_noraKeys.single], [old]);
+    });
+
     test('one with a known chat is used beside it', () {
       final book = learn(
         of(fact('Omar plans a surprise party')),
@@ -512,7 +642,8 @@ void main() {
       Object? strip(Object? v) => switch (v) {
         Map() => {
           for (final e in v.entries)
-            if (e.key != 'rooms' && e.key != 'overRooms') e.key: strip(e.value),
+            if (!const ['rooms', 'overRooms', 'ok'].contains(e.key))
+              e.key: strip(e.value),
         },
         List() => [for (final x in v) strip(x)],
         _ => v,
@@ -567,6 +698,45 @@ void main() {
       final kept = there.withRoomsOf(here);
       expect(texts(kept, rooms: both), ['Moved to Oslo', 'Plays chess']);
       expect(texts(kept, rooms: both, only: true), ['Moved to Oslo']);
+    });
+
+    test('a confirmed pin stays confirmed, an old one stays open', () {
+      final dog = fact('Has a dog');
+      final cat = fact('Has a cat', pinned: true);
+      final open = MemoryBook(
+        learned: {
+          _noraKeys.single: [dog, cat],
+        },
+      );
+      final mine = open.pinLearned(_noraKeys, dog, pinned: true);
+      List<bool> marks(MemoryBook b) => [
+        for (final f in b.learned[_noraKeys.single]!) f.byUser,
+      ];
+      final back = throughOldApp(mine);
+      expect(marks(back), [false, false]);
+      expect(marks(back.withRoomsOf(mine)), [true, false]);
+      // Let go there, it is not pinned again here.
+      final gone = back.pinLearned(
+        _noraKeys,
+        back.learned[_noraKeys.single]!.first,
+        pinned: false,
+      );
+      expect(marks(throughOldApp(gone).withRoomsOf(mine)), [false, false]);
+      // Two devices at once, whoever puts them together, also the first time.
+      for (final base in [open.encode(), null]) {
+        for (final (a, b) in [
+          if (base != null) ...[(mine, open), (open, mine)],
+          (back, mine),
+          (mine, back),
+        ]) {
+          final merged = MemoryBook.merge(
+            base: base,
+            mine: a.encode(),
+            theirs: b.encode(),
+          );
+          expect(marks(MemoryBook.decode(merged)), [true, false]);
+        }
+      }
     });
 
     test('an update here that it saved over is made again', () {

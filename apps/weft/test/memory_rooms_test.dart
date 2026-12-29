@@ -315,10 +315,19 @@ void main() {
       },
     );
 
-    test('shown, and used only where the user wrote or pinned it', () async {
+    test('shown, and used only where the user wrote or confirmed it', () async {
       expect(shown(old, g, nora), contains('Lives in Bremen'));
-      final request = await suggested(old, g, nora);
+      expect(shown(old, g, nora), contains('Plays the cello'));
+      var request = await suggested(old, g, nora);
       expect(request, contains('My neighbour'));
+      expect(request, isNot(contains('cello')));
+      expect(request, isNot(contains('jam')));
+      const keys = ['handle:h_nora'];
+      var book = old;
+      for (final f in old.learnedFor(keys).where((f) => f.pinned)) {
+        book = book.pinLearned(keys, f, pinned: true);
+      }
+      request = await suggested(book, g, nora);
       expect(request, contains('Plays the cello'));
       expect(request, contains('Likes jam'));
       expect(request, isNot(contains('Bremen')));

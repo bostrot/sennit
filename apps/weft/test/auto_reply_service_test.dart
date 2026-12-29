@@ -640,7 +640,11 @@ void main() {
         memory: (chat, messages) {
           askedFor = chat;
           recent = messages;
-          return const AiMemory(people: [(name: 'Grace', note: 'Formal: Sie')]);
+          return const AiMemory(
+            learnedHere: AiMemory(
+              people: [(name: 'Grace', note: 'Formal: Sie')],
+            ),
+          );
         },
       );
       addTearDown(h.incoming.close);
@@ -720,10 +724,7 @@ void main() {
           );
 
       /// The prompt of an automatic reply in [chat].
-      Future<String> prompt(
-        Chat chat, {
-        bool privateToo = kPrivateRepliesFromTheirChatOnly,
-      }) async {
+      Future<String> prompt(Chat chat, {MemoryBook? of}) async {
         late String sent;
         final service = AutoReplyService(
           incoming: const Stream.empty(),
@@ -739,8 +740,7 @@ void main() {
             model: 'm',
           ),
           onAttempt: (_) {},
-          memory: (chat, _) => aiMemoryFrom(book, chat, const [grace]),
-          privateFromTheirChatOnly: privateToo,
+          memory: (chat, _) => aiMemoryFrom(of ?? book, chat, const [grace]),
           composer:
               ({
                 required baseUrl,
@@ -789,22 +789,93 @@ void main() {
         expect(sent, contains('Short and dry'));
       });
 
-      test('in a private chat all of it, as before', () async {
+      test('in a private chat what was learned there, and the note', () async {
         final sent = await prompt(chat());
         expect(sent, contains('My cousin, in debt'));
         expect(sent, contains('new job'));
-        expect(sent, contains('in May'));
-        expect(sent, contains('moin moin'));
-        expect(sent, contains('Brings the tent'));
-      });
-
-      test('the same rule in a private chat, once it is switched on', () async {
-        final sent = await prompt(chat(), privateToo: true);
-        expect(sent, contains('My cousin, in debt'));
-        expect(sent, contains('new job'));
+        // Pinned, but it was learned there.
         expect(sent, contains('in May'));
         expect(sent, isNot(contains('Brings the tent')));
         expect(sent, isNot(contains('Cheers a lot')));
+      });
+
+      test('not what is only from another chat, though pinned or edited', () {
+        final tent = book
+            .learnedFor(grace.keys)
+            .firstWhere((f) => f.text.contains('tent'));
+        final unknown = LearnedFact('Omar plans a surprise party', at: at);
+        final old = LearnedFact(
+          'Omar is looking for a flat',
+          at: at,
+          pinned: true,
+        );
+        final facts = MemoryBook(
+          learned: {
+            grace.keys.single: [
+              ...book.learned[grace.keys.single]!,
+              unknown,
+              old,
+            ],
+            kOwnStyleKey: [
+              LearnedFact(
+                'Says ahoy',
+                at: at,
+                style: true,
+                from: const [
+                  ['!hikers:example.org'],
+                ],
+              ),
+            ],
+          },
+        );
+        return Future.wait([
+          for (final changed in [
+            facts.pinLearned(grace.keys, tent, pinned: true),
+            facts.editLearned(
+              grace.keys,
+              tent,
+              'Brings the tent and rope',
+              now: at,
+            ),
+          ])
+            () async {
+              final style = changed.styleFor(const [kOwnStyleKey])!;
+              final all = changed.pinLearned(
+                const [kOwnStyleKey],
+                style,
+                pinned: true,
+              );
+              final sent = await prompt(chat(), of: all);
+              expect(sent, contains('new job'));
+              for (final elsewhere in ['tent', 'ahoy', 'party', 'flat']) {
+                expect(sent, isNot(contains(elsewhere)));
+              }
+              // Read before it is sent, a suggestion may use the new pins.
+              final read = aiMemoryFrom(all, chat(), const [
+                grace,
+              ])!.ofThisChatOnly;
+              expect(read.chat, contains('tent'));
+              expect(read.style.usual, 'Says ahoy');
+              expect(read.chat, isNot(contains('party')));
+              expect(read.chat, isNot(contains('flat')));
+            }(),
+        ]);
+      });
+
+      test('the usual style, where it was learned in that chat', () async {
+        final own = MemoryBook(
+          learned: {
+            kOwnStyleKey: [
+              LearnedFact(
+                'Says ahoy',
+                at: at,
+                style: true,
+                from: [chat().roomIds.toList()],
+              ),
+            ],
+          },
+        );
+        expect(await prompt(chat(), of: own), contains('ahoy'));
       });
     });
 

@@ -122,6 +122,30 @@ void main() {
     expect(line, findsNothing);
   });
 
+  testWidgets('a pin from before is used after one tap', (tester) async {
+    await pumpEditor(
+      tester,
+      book: MemoryBook(
+        learned: {
+          _person.keys.single: [
+            LearnedFact('Has a dog', at: DateTime(2026, 12), pinned: true),
+          ],
+        },
+      ),
+    );
+    final line = find.textContaining(en.personMemoryUnknownChat);
+    final button = find.text(en.personMemoryUseAnyway);
+    expect(line, findsOneWidget);
+    expect(find.text(en.personMemoryLearnedHint), findsOneWidget);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    expect(line, findsNothing);
+    expect(button, findsNothing);
+    expect(find.byTooltip(en.personMemoryUnpin), findsOneWidget);
+    expect(bookOf(tester).learned[_person.keys.single]!.single.byUser, isTrue);
+  });
+
   testWidgets('a fact out of an old backup shows no made-up day', (
     tester,
   ) async {
