@@ -240,12 +240,15 @@ DeviceContactFinder? _finder(Ref ref) =>
   final finder = _finder(ref);
   final found = <BirthdayChat>[];
   for (final chat in chats) {
-    if (!_mayGreet(chat) || chat.isGroup) continue;
-    final own = stored.of(chat);
-    final contact = own == null ? contactBirthdayOf(ref, chat) : null;
+    if (chat.isNoteToSelf || chat.isGroup) continue;
+    final greets = _mayGreet(chat);
+    final own = greets ? stored.of(chat) : null;
+    final contact = own == null ? finder?.contactBirthdayFor(chat) : null;
     final date = own?.date ?? contact?.options.first.date;
     if (date == null) continue;
-    final undecided = contact != null && !contact.certain;
+    final undecided =
+        contact != null &&
+        (!contact.certain || !greets || stored.decided(chat));
     final who = finder?.whoIs(chat, birthday: undecided ? null : date);
     found.add(
       BirthdayChat(

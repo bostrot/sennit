@@ -20,7 +20,7 @@ import 'occasions.dart';
 ///    typed day in two chats of one person — one contact, one number, or one
 ///    name — is one birthday: one greeting, in the chat used last.
 /// 3. **A birthday out of the address book** is sent by itself only after the
-///    user said yes to this contact with this date, and only if
+///    user said yes to this contact with this date in this chat, and only if
 ///    - the contact clearly is one person: all its chats whose number is known
 ///      have the same one;
 ///    - nothing was typed in any chat of that contact, nor of another contact
@@ -34,8 +34,10 @@ import 'occasions.dart';
 /// 4. A contact with several numbers in several chats may be several people,
 ///    "Mum and Dad". Its birthday is only offered in those chats: nothing
 ///    happens before the user takes it over in one, and then it is prepared,
-///    never sent. A chat counts here also when its number is another
-///    contact's too, "Mum", and nobody can say which of the two it is with.
+///    never sent. A chat counts here also when nothing happens in it itself:
+///    its number is another contact's too, "Mum", and nobody can say which of
+///    the two it is with; the birthday is typed in a further chat with the
+///    same person; the user removed it there; or it is a message request.
 ///    A chat found by its account, without a number, that may be with somebody
 ///    else than the contact's other chats is only offered it as well, but
 ///    leaves those as they are.
@@ -74,6 +76,10 @@ import 'occasions.dart';
 
   /// The chats of a typed birthday the contact's is left alone in.
   final leftAlone = <BirthdayChat, List<Chat>>{};
+
+  /// Chats nothing is decided about below, which still say whether a contact
+  /// may be several people.
+  final counted = [...undecided];
   final free = <BirthdayChat>[];
   for (final chat in others) {
     final near = {for (final key in chat.keys) ...?typedBy[key]};
@@ -81,6 +87,7 @@ import 'occasions.dart';
       free.add(chat);
       continue;
     }
+    counted.add(chat);
     final same = near.where((t) => !_mayDiffer(t, chat));
     if (same.isNotEmpty) {
       for (final typed in same) {
@@ -135,15 +142,15 @@ import 'occasions.dart';
     final mayBeAnother =
         chat.numbers.isEmpty &&
         free
-            .followedBy(undecided)
+            .followedBy(counted)
             .any((other) => other != chat && _mayDiffer(other, chat));
     (mayBeAnother ? unclear : numbered).add(chat);
   }
   onlyOffer(unclear);
-  undecided.removeWhere((chat) => chat.numbers.isEmpty);
+  counted.removeWhere((chat) => chat.numbers.isEmpty);
 
   for (final group in _together(numbered, (chat) => chat.keys)) {
-    if (_severalPeople(group, undecided)) {
+    if (_severalPeople(group, counted)) {
       onlyOffer(group);
       continue;
     }
@@ -177,10 +184,10 @@ bool _mayDiffer(BirthdayChat a, BirthdayChat b) =>
     !a.numbers.any(b.numbers.contains);
 
 /// Whether [group] may be several people, by itself or going by the
-/// [undecided] chats.
-bool _severalPeople(List<BirthdayChat> group, List<BirthdayChat> undecided) {
+/// [others].
+bool _severalPeople(List<BirthdayChat> group, List<BirthdayChat> others) {
   for (final (index, a) in group.indexed) {
-    for (final b in group.skip(index + 1).followedBy(undecided)) {
+    for (final b in group.skip(index + 1).followedBy(others)) {
       if (_mayDiffer(a, b)) return true;
     }
   }
@@ -263,8 +270,9 @@ enum BirthdayOrigin {
   /// What the address book says by itself.
   contact,
 
-  /// What the address book says, but perhaps about somebody else. Nothing
-  /// happens in this chat; it only counts for whom the others are with.
+  /// What the address book says, but perhaps about somebody else, or where the
+  /// user does not want it. Nothing happens in this chat; it only counts for
+  /// whom the others are with.
   undecided,
 }
 
@@ -354,7 +362,9 @@ class BirthdayPerson {
 ///
 /// An answer is about one contact and one date, kept as a digest of the two:
 /// with another contact behind the same number, or another date, it is no
-/// answer any more.
+/// answer any more. A yes is also about the chats there were with them, and
+/// no answer for a further one: that may be with somebody else on the same
+/// card. A no is one wherever they are.
 class ContactGreetings {
   const ContactGreetings({this.yes = const {}, this.no = const {}});
 
@@ -366,23 +376,34 @@ class ContactGreetings {
     return ContactGreetings(yes: keys('yes'), no: keys('no'));
   }
 
+  static String _digest(String text) =>
+      sha256.convert(utf8.encode(text)).toString().substring(0, 24);
+
   static Set<String> _keysOf(BirthdayPerson person) => {
     for (final contact in person.contacts)
-      sha256
-          .convert(utf8.encode('$contact\n${person.date.encode()}'))
-          .toString()
-          .substring(0, 24),
+      _digest('$contact\n${person.date.encode()}'),
   };
 
+  static Set<String> _roomsOf(Iterable<Chat> chats) => {
+    for (final chat in chats)
+      for (final room in chat.roomIds) _digest(room),
+  };
+
+  /// Per contact and date, a dot and one of the rooms the yes was given for.
   final Set<String> yes;
   final Set<String> no;
 
-  /// The answer for [person]: null when nobody asked yet. A contact entered
-  /// twice and answered differently is a no.
+  /// The answer for [person], who is greeted in [BirthdayPerson.chat]: null
+  /// when nobody asked about it yet. A contact entered twice and answered
+  /// differently is a no.
   bool? of(BirthdayPerson person) {
     final keys = _keysOf(person);
     if (keys.any(no.contains)) return false;
-    return keys.any(yes.contains) ? true : null;
+    final rooms = _roomsOf([person.chat]);
+    return rooms.isNotEmpty &&
+            keys.any((key) => rooms.every((room) => yes.contains('$key.$room')))
+        ? true
+        : null;
   }
 
   /// [answer] for [people]; null forgets theirs.
@@ -392,7 +413,14 @@ class ContactGreetings {
   }) {
     final keys = {for (final person in people) ..._keysOf(person)};
     return ContactGreetings(
-      yes: {...yes.difference(keys), if (answer ?? false) ...keys},
+      yes: {
+        for (final said in yes)
+          if (!keys.contains(said.split('.').first)) said,
+        if (answer ?? false)
+          for (final person in people)
+            for (final key in _keysOf(person))
+              for (final room in _roomsOf(person.chats)) '$key.$room',
+      },
       no: {...no.difference(keys), if (!(answer ?? true)) ...keys},
     );
   }
