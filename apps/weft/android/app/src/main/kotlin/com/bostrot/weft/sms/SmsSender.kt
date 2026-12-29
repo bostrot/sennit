@@ -10,7 +10,6 @@ import android.os.Build
 import android.provider.Telephony
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
-import android.telephony.TelephonyManager
 import android.util.Log
 
 /// Hands a message to the radio, and records what came back.
@@ -62,7 +61,7 @@ object SmsSender {
         val card = replyCard(
             asked = subscriptionId,
             received = { SmsProvider.lastReceivedOn(context, address) },
-            isInPhone = { isInPhone(context, it) },
+            isInPhone = { isInPhone(slotOf(it)) },
             onGone = { gone = it },
         )
         val manager = smsManager(context, card) ?: run {
@@ -132,18 +131,32 @@ object SmsSender {
         return null
     }
 
-    /// Asked without a permission: before Android 10 by the state of the card,
-    /// which is "ready" for one that is there and unlocked.
-    private fun isInPhone(context: Context, subscriptionId: Int): Boolean = try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            SubscriptionManager.getSlotIndex(subscriptionId) >= 0
-        } else {
-            context.getSystemService(TelephonyManager::class.java)
-                ?.createForSubscriptionId(subscriptionId)
-                ?.simState == TelephonyManager.SIM_STATE_READY
+    /// A card without a slot is not in the phone. Where the phone does not say
+    /// (null), the card is tried: better a reply marked as not sent than one
+    /// from a number nobody chose.
+    fun isInPhone(slot: Int?): Boolean = slot == null || slot >= 0
+
+    /// The slot a card is in, negative for none, null for no answer. Needs no
+    /// permission.
+    ///
+    /// Public since Android 10 and there under these names before. The state
+    /// of the card is no way around it: until then the phone answers for its
+    /// first slot when asked about a card that is gone.
+    private fun slotOf(subscriptionId: Int): Int? = try {
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+                SubscriptionManager.getSlotIndex(subscriptionId)
+            else -> {
+                val name =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) "getSlotIndex"
+                    else "getSlotId"
+                SubscriptionManager::class.java
+                    .getMethod(name, Int::class.javaPrimitiveType)
+                    .invoke(null, subscriptionId) as? Int
+            }
         }
     } catch (e: Exception) {
-        false
+        null
     }
 
     /// The `SmsManager` for [subscriptionId], or the default subscription.

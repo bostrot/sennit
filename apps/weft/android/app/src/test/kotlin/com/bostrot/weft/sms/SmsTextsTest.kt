@@ -114,6 +114,14 @@ class SmsTextsTest {
     }
 
     @Test
+    fun `a card without a slot is gone, one nobody can tell about is tried`() {
+        assertTrue(SmsSender.isInPhone(slot = 0))
+        assertTrue(SmsSender.isInPhone(slot = 1))
+        assertFalse(SmsSender.isInPhone(slot = -1))
+        assertTrue(SmsSender.isInPhone(slot = null))
+    }
+
+    @Test
     fun `a missing card is said once per conversation`() {
         assertTrue(SmsOtherCard.isNews(said = -1, gone = 7))
         assertFalse(SmsOtherCard.isNews(said = 7, gone = 7))
