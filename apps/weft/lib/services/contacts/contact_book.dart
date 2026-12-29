@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
+import 'package:unorm_dart/unorm_dart.dart' show nfc;
 import 'package:weft_merge/weft_merge.dart' show callingCodeIn;
 
 import '../occasions/occasions.dart' show YearlyDate;
@@ -377,6 +378,7 @@ class ContactBook {
       name: name,
       birthday: birthday,
     );
+    final (:sure, :perhaps) = _known(phones, accounts);
     final numbers = {for (final phone in phones) ..._spelled(phone)};
     if (numbers.isEmpty) {
       for (final contact in contacts) {
@@ -393,9 +395,9 @@ class ContactBook {
     return (
       contacts: {for (final contact in contacts) ?contact.key},
       candidates: {
-        for (final contact in contacts.followedBy(
-          _known(phones, accounts).sure,
-        ))
+        // Also who it only may be with: a chat with somebody else on the same
+        // card is then not taken for the only one.
+        for (final contact in contacts.followedBy(sure).followedBy(perhaps))
           ?contact.key,
       },
       names: {
@@ -538,7 +540,8 @@ class ContactBook {
       a.name == b.name && a.photoPath == b.photoPath;
 
   static List<String> _words(String name) => [
-    for (final word in name.toLowerCase().split(_space))
+    // One form for letters that can be stored whole or as letter and accent.
+    for (final word in nfc(name.toLowerCase()).split(_space))
       if (word.isNotEmpty) word,
   ];
 
@@ -625,15 +628,17 @@ class ContactBook {
     String? country,
   ) {
     const nothing = (full: <String>[], national: null);
+    // What is dialled after a pause is an extension or a code, not the number.
+    final dialled = raw.split(_pause).first;
     // An account id or a sender's name, not a number.
-    if (_letter.hasMatch(raw)) return nothing;
-    final digits = raw.replaceAll(_nonDigit, '');
+    if (_letter.hasMatch(dialled)) return nothing;
+    final digits = dialled.replaceAll(_nonDigit, '');
     if (digits.length < _minDigits) return nothing;
 
-    if (raw.contains('+') || digits.startsWith('00')) {
+    if (dialled.contains('+') || digits.startsWith('00')) {
       // The zero of `+49 (0)151 …` is only dialled inside the country.
-      final written = raw.replaceFirst('(0)', '').replaceAll(_nonDigit, '');
-      final number = raw.contains('+') ? written : written.substring(2);
+      final written = dialled.replaceFirst('(0)', '').replaceAll(_nonDigit, '');
+      final number = dialled.contains('+') ? written : written.substring(2);
       return (full: [if (_isFull(number)) number], national: null);
     }
     if (digits.length <= _maxShortCodeDigits) {
@@ -675,6 +680,7 @@ class ContactBook {
   /// Countries whose zero belongs to the number.
   static const Set<String> _keepZero = {'39', '378', '225', '241', '242'};
 
+  static final RegExp _pause = RegExp('[,;]');
   static final RegExp _letter = RegExp('[A-Za-z]');
   static final RegExp _nonDigit = RegExp('[^0-9]');
 

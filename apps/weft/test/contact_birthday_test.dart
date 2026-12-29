@@ -328,6 +328,50 @@ void main() {
       });
     }
 
+    test('who it only may be is a candidate', () {
+      final book = ContactBook.fromEntries(const [
+        ContactEntry(id: '1', name: 'Mum', numbers: [number]),
+        ContactEntry(
+          id: '2',
+          name: 'Mum and Dad',
+          numbers: ['0151 00012345', '+4915100012346'],
+          birthday: '1990-03-14',
+        ),
+      ]);
+      final mum = book.whoIs(phones: [number]);
+      expect(mum.contacts, isEmpty);
+      expect(mum.candidates, hasLength(2));
+      final dad = book.whoIs(phones: ['+4915100012346']);
+      expect(mum.candidates, containsAll(dad.candidates));
+    });
+
+    test('an umlaut stored in two ways is the same name', () {
+      final entries = [
+        entry('Jo M\u00fcller'),
+        entry('Jo Mu\u0308ller', birthday: '1990-03-14'),
+      ];
+      expect(certain(found(entries)), '1990-03-14');
+      expect(
+        ContactBook.nameKey('Jo M\u00fcller'),
+        ContactBook.nameKey('Mu\u0308ller, Jo'),
+      );
+    });
+
+    test('a pause ends the number', () {
+      for (final saved in [
+        '+49 151 00012345,45',
+        '0049 151 00012345;45',
+        '+4915100012345,,1#',
+        '+49 151 00012345,w45',
+      ]) {
+        final entries = [
+          entry('Mia Sample', birthday: '1990-03-14', numbers: [saved]),
+        ];
+        expect(certain(found(entries)), '1990-03-14', reason: saved);
+        expect(found(entries, phones: ['+491510001234545']), isNull);
+      }
+    });
+
     test('a name alone is only offered', () {
       final entries = [
         entry('Mia Sample', birthday: '1990-03-14', numbers: const []),
