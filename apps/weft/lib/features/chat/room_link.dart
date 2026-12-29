@@ -86,6 +86,7 @@ class _JoinRoomDialogState extends State<_JoinRoomDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AlertDialog(
+      scrollable: true,
       title: Text(l10n.roomLinkJoinTitle),
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -93,6 +94,8 @@ class _JoinRoomDialogState extends State<_JoinRoomDialog> {
         children: [
           SelectableText(
             widget.link.roomIdOrAlias,
+            // What joining means has to stay in sight below it.
+            maxLines: 3,
             style: context.text.titleSmall,
           ),
           const SizedBox(height: WeftSpace.sm),

@@ -162,6 +162,19 @@ class StagedShareReader {
     }
   }
 
+  /// Removes everything that is staged, unread: the account it was shared to
+  /// is signed out. Never throws, like [drain].
+  Future<void> discardAll() async {
+    try {
+      for (final blob in await _gateway.readStagedShares(ttl: _ttl)) {
+        _handled.add(blob.id);
+        await _remove(blob.id);
+      }
+    } on Object catch (error) {
+      debugPrint('weft: staged shares could not be removed: $error');
+    }
+  }
+
   Future<void> _drainOnce() async {
     final blobs = await _gateway.readStagedShares(ttl: _ttl);
     if (blobs.isEmpty) return;
@@ -213,6 +226,8 @@ class StagedShareReader {
       mimeType: _batchMimeType(types),
       uris: uris,
       targetChatId: share.targetChatId,
+      capturedAt: share.capturedAt,
+      ownsFiles: true,
     );
     // Everything failed to move and there was no text alongside it. The share is
     // already gone from the container; opening an empty sheet on top of whatever

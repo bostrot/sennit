@@ -3248,9 +3248,13 @@
   "@roomLinkJoinFailed": {
     "description": "Shown in the join-room dialog when joining failed. The dialog stays open so the user can try again."
   },
-  "linkOpensSignedIn": "The link opens once you’re signed in.",
+  "linkOpensSignedIn": "This opens once you’re signed in.",
   "@linkOpensSignedIn": {
-    "description": "Short note on the welcome page when a link to a chat or room was opened while nobody is signed in. The link is kept and opens by itself after signing in or creating an account."
+    "description": "Short note on the welcome page when a link, a notification or \"message this number\" was opened while nobody is signed in. It is kept and opens by itself after signing in or creating an account. \"This\" is what was just tapped."
+  },
+  "shareWaitsForSignIn": "You can send what you shared once you’re signed in.",
+  "@shareWaitsForSignIn": {
+    "description": "Short note on the welcome page when a text or file was shared to Sennit from another app while nobody is signed in. It is kept for an hour, and after signing in the user picks the chat to send it to."
   },
   "chatOpening": "Loading this chat…",
   "@chatOpening": {

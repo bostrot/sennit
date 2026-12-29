@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,22 +12,29 @@ import 'package:weft/app/first_start.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/sample_chats.dart';
 import 'package:weft/app/session_providers.dart';
+import 'package:weft/app/share_providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/data/demo_repository.dart';
 import 'package:weft/data/first_sync.dart';
 import 'package:weft/data/room_joiner.dart';
 import 'package:weft/features/auth/first_start_screen.dart';
 import 'package:weft/features/chat/chat_view.dart';
+import 'package:weft/features/companion/companion_chat_screen.dart';
+import 'package:weft/features/schedule/scheduled_screen.dart';
+import 'package:weft/features/search/search_screen.dart';
 import 'package:weft/main.dart';
+import 'package:weft/services/share/staged_share_reader.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_share/weft_share.dart';
 import 'package:weft_store/weft_store.dart';
 
 import 'support/first_start_parts.dart';
 import 'support/sample_chats.dart';
 
 const _question = 'Join this room?';
-const _note = 'The link opens once you’re signed in.';
+const _note = 'This opens once you’re signed in.';
+const _shareNote = 'You can send what you shared once you’re signed in.';
 const _room = 'matrix:r/garden:example.org';
 
 /// Links that come from outside while nobody is signed in, through the whole
@@ -39,6 +47,7 @@ void main() {
   late StreamController<WeftSessionState> states;
   late _Session session;
   late _Repository repository;
+  late _Staged staged;
   Map<String, Object?>? initial;
 
   setUp(() async {
@@ -53,6 +62,7 @@ void main() {
     session = _Session(_Client(database: database));
     repository = _Repository();
     initial = null;
+    staged = _Staged();
   });
   tearDown(() async {
     await repository.dispose();
@@ -89,6 +99,7 @@ void main() {
             yield* states.stream;
           }),
           matrixSessionProvider.overrideWithValue(session),
+          stagedSharesProvider.overrideWithValue(staged),
           // As the app's own: none until the session is up.
           chatRepositoryProvider.overrideWith((ref) {
             final now = ref.watch(sessionStateProvider).value;
@@ -113,20 +124,41 @@ void main() {
     await settle(tester);
   }
 
-  Future<void> comes(WidgetTester tester, String uri) async {
+  Future<void> intent(WidgetTester tester, Map<String, Object?> what) async {
     await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
       channel.name,
-      channel.codec.encodeMethodCall(
-        MethodCall('onIntent', {'type': 'link', 'url': uri}),
-      ),
+      channel.codec.encodeMethodCall(MethodCall('onIntent', what)),
       (_) {},
     );
     await settle(tester);
   }
 
+  Future<void> comes(WidgetTester tester, String uri) =>
+      intent(tester, {'type': 'link', 'url': uri});
+
+  Future<void> shares(WidgetTester tester, String text) => intent(tester, {
+    'type': 'share',
+    'mimeType': 'text/plain',
+    'text': text,
+    'uris': <String>[],
+  });
+
+  NavigatorState navigator(WidgetTester tester) =>
+      tester.state<NavigatorState>(find.byType(Navigator).first);
+
   String? selected(WidgetTester tester) => ProviderScope.containerOf(
     tester.element(find.byType(WeftApp)),
   ).read(selectedChatProvider);
+
+  /// The text in the share sheet, or null while there is none.
+  String? sharing(WidgetTester tester) => tester
+      .widgetList(
+        find.byWidgetPredicate(
+          (w) => '${w.runtimeType}' == '_ShareTargetSheet',
+        ),
+      )
+      .map((w) => (w as dynamic).payload.text as String?)
+      .firstOrNull;
 
   Future<void> signIn(
     WidgetTester tester, {
@@ -270,6 +302,194 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }
   });
+
+  group('a share', () {
+    run('waits for the sign-in and its steps, and says so', (tester) async {
+      stores.settings.remove(WeftSettings.onboardingDone);
+      await start(tester, WeftSessionState.loggedOut);
+      await shares(tester, 'words to share');
+      expect(find.text(_shareNote), findsOneWidget);
+      expect(find.text(_note), findsNothing);
+
+      await signIn(tester);
+      expect(find.byType(FirstStartScreen), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
+
+      ProviderScope.containerOf(
+        tester.element(find.byType(WeftApp)),
+      ).read(signInStepsDoneProvider.notifier).report(done: true);
+      await settle(tester);
+      expect(sharing(tester), 'words to share');
+    });
+
+    run('of one account does not reach the next', (tester) async {
+      session.endedSession = const EndedSession(
+        userId: '@ada:example.org',
+        homeserver: 'https://example.org',
+      );
+      await start(tester, WeftSessionState.softLoggedOut);
+      await shares(tester, 'words of ada');
+      session.endedSession = null;
+      await emit(tester, WeftSessionState.loggedOut);
+      await signIn(tester, account: '@ben:example.org');
+      expect(sharing(tester), isNull);
+    });
+
+    run('is gone three days later', (tester) async {
+      var now = DateTime(2030);
+      await withClock(Clock(() => now), () async {
+        await start(tester, WeftSessionState.loggedOut);
+        await shares(tester, 'words of ada');
+        now = now.add(const Duration(days: 3));
+        await signIn(tester, account: '@ben:example.org');
+      });
+      expect(sharing(tester), isNull);
+    });
+
+    run('of somebody signed in still opens at once', (tester) async {
+      await start(tester, WeftSessionState.connecting);
+      await emit(tester, WeftSessionState.ready);
+      await shares(tester, 'words to share');
+      expect(sharing(tester), 'words to share');
+    });
+  });
+
+  group('a share from the iPhone share sheet', () {
+    run('is said and kept, and its file goes at sign-out', (tester) async {
+      final file = (await tester.runAsync(
+        () =>
+            File('${files.path}/weft-share/one/a.txt').create(recursive: true),
+      ))!;
+      staged.add('one', at: DateTime.now(), file: file.path);
+      session.endedSession = const EndedSession(
+        userId: '@ada:example.org',
+        homeserver: 'https://example.org',
+      );
+      await start(tester, WeftSessionState.softLoggedOut);
+      expect(find.text(_shareNote), findsOneWidget);
+      expect(file.existsSync(), isTrue);
+
+      session.endedSession = null;
+      await emit(tester, WeftSessionState.loggedOut);
+      for (var i = 0; i < 20 && file.parent.existsSync(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      expect(file.parent.existsSync(), isFalse);
+      await signIn(tester, account: '@ben:example.org');
+      expect(sharing(tester), isNull);
+    });
+
+    run('not read before the sign-out is removed', (tester) async {
+      // Still in the steps after the sign-in, where it waits.
+      stores.settings.remove(WeftSettings.onboardingDone);
+      await start(tester, WeftSessionState.connecting);
+      await emit(tester, WeftSessionState.ready);
+      staged.add('late', at: DateTime.now(), text: 'words of ada');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+      expect(staged.blobs, isNotEmpty);
+      expect(sharing(tester), isNull);
+      await emit(tester, WeftSessionState.loggedOut);
+      expect(staged.blobs, isEmpty);
+      expect(find.text(_shareNote), findsNothing);
+      await signIn(tester, account: '@ben:example.org');
+      expect(sharing(tester), isNull);
+    });
+  });
+
+  for (final (uri, page) in [
+    ('weft://search?q=tea', SearchScreen),
+    ('weft://scheduled', ScheduledScreen),
+    ('weft://companion', CompanionChatScreen),
+  ]) {
+    run('$uri waits for the sign-in', (tester) async {
+      await start(tester, WeftSessionState.loggedOut);
+      await comes(tester, uri);
+      expect(find.byType(page), findsNothing);
+      expect(find.text(_note), findsOneWidget);
+      if (page == CompanionChatScreen) return;
+      await signIn(tester);
+      expect(find.byType(page), findsOneWidget);
+    });
+  }
+
+  run('a kept link leaves the page the user is on alone', (tester) async {
+    repository
+      ..receivingFirstSync = true
+      ..known['#garden:example.org'] = repository.anyChat.id;
+    await start(tester, WeftSessionState.loggedOut);
+    await comes(tester, _room);
+    await signIn(tester);
+    unawaited(
+      navigator(tester).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: TextField()),
+        ),
+      ),
+    );
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'half a code');
+
+    repository
+      ..receivingFirstSync = false
+      ..emit();
+    await settle(tester);
+    expect(find.text('half a code'), findsOneWidget);
+    expect(selected(tester), isNull);
+
+    navigator(tester).pop();
+    await settle(tester);
+    expect(selected(tester), repository.anyChat.id);
+  });
+
+  run('a kept link waits for the list to have its rooms', (tester) async {
+    repository.receivingFirstSync = true;
+    await start(tester, WeftSessionState.loggedOut);
+    await comes(tester, _room);
+    stores.settings.remove(WeftSettings.onboardingDone);
+    await signIn(tester);
+    // The sync is through and the steps end, but the list is still the old
+    // one: nothing is looked up in it.
+    repository.receivingFirstSync = false;
+    ProviderScope.containerOf(
+      tester.element(find.byType(WeftApp)),
+    ).read(signInStepsDoneProvider.notifier).report(done: true);
+    await settle(tester);
+    seesNoQuestion();
+    expect(repository.lookedFor, isEmpty);
+
+    repository
+      ..known['#garden:example.org'] = repository.anyChat.id
+      ..emit();
+    await settle(tester);
+    seesNoQuestion();
+    expect(selected(tester), repository.anyChat.id);
+  });
+
+  run('a chat that is not in the account is said to be missing', (
+    tester,
+  ) async {
+    // Also when the link comes in the seconds the sign-in takes.
+    for (final late in [false, true]) {
+      await start(tester, WeftSessionState.loggedOut);
+      if (!late) await comes(tester, 'weft://chat/not-here');
+      await emit(tester, WeftSessionState.connecting);
+      if (late) await comes(tester, 'weft://chat/not-here');
+      session.client.account = '@ada:example.org';
+      await emit(tester, WeftSessionState.ready);
+      expect(selected(tester), isNull);
+      expect(find.text(_note), findsNothing);
+      expect(
+        find.text('That conversation is not in your inbox.'),
+        findsOneWidget,
+        reason: 'late: $late',
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
 }
 
 class _Repository extends DemoChatRepository
@@ -308,6 +528,53 @@ class _Repository extends DemoChatRepository
     String roomIdOrAlias, {
     List<String> via = const [],
   }) async => throw UnimplementedError();
+}
+
+/// The folder the iPhone share sheet leaves its shares in.
+class _Staged extends WeftStagedShares {
+  final Map<String, String> blobs = {};
+  final Map<String, String> _files = {};
+
+  void add(String id, {required DateTime at, String? text, String? file}) {
+    const path = 'files/a.txt';
+    if (file != null) _files[path] = file;
+    blobs[id] = const ShareStagingCodec().encode(
+      StagedShare(
+        id: id,
+        capturedAt: at,
+        text: text,
+        files: [
+          if (file != null)
+            const StagedFile(
+              relativePath: path,
+              name: 'a.txt',
+              mimeType: 'text/plain',
+              sizeBytes: 0,
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Future<List<StagedShareBlob>> readStagedShares({
+    required Duration ttl,
+  }) async => [
+    for (final MapEntry(:key, :value) in blobs.entries)
+      StagedShareBlob(id: key, json: value),
+  ];
+
+  @override
+  Future<Map<String, String>> ingestStagedShare(
+    String id,
+    List<StagedFile> files,
+  ) async {
+    blobs.remove(id);
+    return _files;
+  }
+
+  @override
+  Future<void> removeStagedShare(String id) async => blobs.remove(id);
 }
 
 class _Setup implements AccountKeysSetup {

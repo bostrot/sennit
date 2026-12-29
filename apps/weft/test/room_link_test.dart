@@ -138,6 +138,25 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
     });
 
+    testWidgets('a very long name leaves what joining means in sight', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(390, 700)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final name = '#${'garden' * 250}:example.org';
+      await pump(tester, _JoiningRepository(), OpenRoomLink(name));
+
+      expect(tester.takeException(), isNull);
+      final body = find.textContaining('see that you joined');
+      expect(body.hitTestable(), findsOneWidget);
+      expect(
+        tester.getBottomLeft(body).dy,
+        lessThan(tester.getTopLeft(find.text('Join')).dy),
+      );
+    });
+
     testWidgets('cancel joins nothing', (tester) async {
       final repository = _JoiningRepository();
       await pump(tester, repository, const OpenRoomLink('#new:example.org'));
