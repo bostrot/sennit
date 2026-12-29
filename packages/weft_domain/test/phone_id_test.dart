@@ -30,6 +30,7 @@ void main() {
     expect(checked('lid-184320151555123', '+184320151555123'), isNull);
     expect(checked('lid-184320151555123', '+4915112345678'), '+4915112345678');
     expect(checked('4915112345678', '+4915112345678'), '+4915112345678');
+    expect(checked('4915112345678', null), isNull);
     expect(
       checkedPhone(
         ChatNetwork.signal,

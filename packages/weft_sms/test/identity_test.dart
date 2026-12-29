@@ -11,7 +11,8 @@ void main() {
   // no merge-engine changes would be false.
   const scorer = MergeScorer();
 
-  /// A bridged handle for [phone], in the shape mautrix-whatsapp produces.
+  /// A bridged handle for [phone], in the shape mautrix-whatsapp produces and
+  /// with the number the app states for a chat that bridge filed.
   NetworkHandle whatsapp(
     String phone, {
     String? displayName,
@@ -25,7 +26,7 @@ void main() {
       matrixUserId: '@whatsapp_$digits:example.org',
       roomId: '!abcdef:example.org',
       displayName: displayName,
-      phoneE164: phoneE164,
+      phoneE164: phoneE164 ?? phone,
     );
   }
 
@@ -48,14 +49,16 @@ void main() {
       expect(handle.unifiedContactId, isNull);
     });
 
-    test('sets phoneE164 explicitly rather than leaving it to be recovered', () {
-      // The scorer would match on remoteId either way. The field is set because
-      // the merge UI shows it, and evidence the user can read is evidence they
-      // will act on.
-      final handle = linkSmsIdentity('+441234567890')!;
-      expect(handle.phoneE164, isNotNull);
-      expect(handle.phoneE164, handle.remoteId);
-    });
+    test(
+      'sets phoneE164 explicitly rather than leaving it to be recovered',
+      () {
+        // The scorer reads no number out of an id, and the merge UI shows the
+        // field.
+        final handle = linkSmsIdentity('+441234567890')!;
+        expect(handle.phoneE164, isNotNull);
+        expect(handle.phoneE164, handle.remoteId);
+      },
+    );
 
     test('leaves the room unset when the thread is not known yet', () {
       expect(linkSmsIdentity('+441234567890')!.roomId, isNull);

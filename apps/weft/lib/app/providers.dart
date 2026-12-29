@@ -20,6 +20,7 @@ import '../data/send_queue_source.dart';
 import '../data/sms_chat_repository.dart';
 import '../services/attachments/media_shrinker.dart';
 import '../services/background/background_work.dart';
+import '../services/contacts/separated_chats.dart';
 import '../services/sms/sms_platform.dart';
 
 import 'package:weft_store/weft_store.dart';
@@ -1017,6 +1018,23 @@ final archiveNoteCountProvider = Provider<int>((ref) {
             (c.networks.isEmpty || !c.networks.every(hidden.contains)),
       )
       .length;
+});
+
+/// The chats the note about separated chats names: those not merged again
+/// since.
+final separatedChatsProvider = Provider<List<SeparatedChat>>((ref) {
+  ref
+    ..watch(settingsRevisionProvider)
+    ..watch(chatsProvider);
+  final settings = storesOrNull(ref)?.settings;
+  if (settings == null) return const [];
+  final chats = SeparatedChats(settings).all;
+  if (chats.isEmpty) return const [];
+  final graph = ref.watch(chatRepositoryProvider).identityGraph;
+  return [
+    for (final chat in chats)
+      if (graph.contactIdOf(chat.id) != graph.contactIdOf(chat.from)) chat,
+  ];
 });
 
 /// Unread totals per network, for the rail badges.

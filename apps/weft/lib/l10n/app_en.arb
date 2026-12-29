@@ -352,6 +352,24 @@
   "@settingsKeepArchivedSubtitle": {
     "description": "Subtitle under the 'Keep chats archived' switch: what it does when on, then what happens when it is off. 'Silent' means no notification. Two or three lines."
   },
+  "separatedNoteTitle": "{count, plural, =1{1 chat is separate again} other{{count} chats are separate again}}",
+  "@separatedNoteTitle": {
+    "description": "Title of a note at the top of the inbox, shown once: this many chats had been merged into a contact automatically and are separate chats again. One line if possible.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "separatedNoteBody": "Were merged automatically: {chats}. Check who it is before you answer. You can merge them again yourself.",
+  "@separatedNoteBody": {
+    "description": "Under 'N chats are separate again': which chats, by name and Matrix address, and that the user should look who it is before answering. {chats} is a list such as 'Anna Maven (@anna:example.org)'. The button below opens the merged-chats screen, where they can be merged by hand.",
+    "placeholders": {
+      "chats": {
+        "type": "String"
+      }
+    }
+  },
   "archiveNoteTitle": "{count, plural, =1{1 chat moved to the archive} other{{count} chats moved to the archive}}",
   "@archiveNoteTitle": {
     "description": "Title of a note at the top of the inbox, shown once after an update: this many chats left the inbox because they had been archived earlier. One line if possible.",

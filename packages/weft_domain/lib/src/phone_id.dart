@@ -52,8 +52,10 @@ String? phoneFromIdentifier(Object? identifier) {
 /// [phone] as stored for the account [remoteId], or null when it was only made
 /// from the digits of an id that is no number, as versions up to 1.0.50 did.
 String? checkedPhone(ChatNetwork network, String remoteId, String? phone) {
-  final own = phoneFromRemoteId(network, remoteId);
-  if (own != null || phone == null) return phone ?? own;
+  // None stays none: the id alone does not say whose account it is.
+  if (phone == null || phoneFromRemoteId(network, remoteId) != null) {
+    return phone;
+  }
   final digits = phone.replaceAll(_nonDigit, '');
   return remoteId.replaceAll(_nonDigit, '').endsWith(digits) ? null : phone;
 }

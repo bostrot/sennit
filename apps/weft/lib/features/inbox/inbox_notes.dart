@@ -27,10 +27,11 @@ import 'archive_note.dart';
 import 'first_steps.dart';
 import 'inbox_note.dart';
 import 'inbox_shortcut_bar.dart';
+import 'separated_note.dart';
 import 'sign_in_note.dart';
 
 /// What the chat list has to say, one at a time: a messenger that is signed out
-/// or about to be, another device that still has to hand over the keys,
+/// or about to be, chats that left a contact again, another device that still has to hand over the keys,
 /// settings the other devices share, chats that moved to the archive, the first
 /// steps after connecting a messenger. Those do not wait, and hold back the
 /// rest. After them whatever [attentionProvider] says it is the turn of:
@@ -146,6 +147,9 @@ class _InboxNotesState extends ConsumerState<InboxNotes>
   Widget build(BuildContext context) {
     if (ref.watch(signInNoteProvider) != null) {
       return SignInNote(onSignIn: widget.onSignIn, openerOf: widget.openerOf);
+    }
+    if (ref.watch(separatedChatsProvider).isNotEmpty) {
+      return const SeparatedNote();
     }
     if (ref.watch(unlockNoteProvider)) return const UnlockWaitingNote();
     if (ref.watch(settingsOfferProvider)) return const SettingsOfferNote();

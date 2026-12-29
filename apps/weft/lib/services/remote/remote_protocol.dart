@@ -112,9 +112,7 @@ MergeDecision decisionFromJson(Map<String, Object?> j) => MergeDecision(
   verdict: j['verdict'] == MergeVerdict.merged.name
       ? MergeVerdict.merged
       : MergeVerdict.rejected,
-  source: j['source'] == MergeDecisionSource.auto.name
-      ? MergeDecisionSource.auto
-      : MergeDecisionSource.user,
+  source: MergeDecisionSource.fromName(j['source'] as String?),
   decidedAt: DateTime.fromMillisecondsSinceEpoch(j['at']! as int, isUtc: true),
 );
 

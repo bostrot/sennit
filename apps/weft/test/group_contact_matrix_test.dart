@@ -34,8 +34,8 @@ void main() {
     return {for (final m in view.messages) m.eventId: m};
   }
 
-  /// The three chats with Mara, merged by hand, or alike enough in name to be
-  /// merged without being asked.
+  /// The three chats with Mara, merged by hand, or the two of the bridges
+  /// alike enough in name to be merged without being asked.
   Future<void> start({required bool byHand, required String inGroup}) async {
     account
       ..direct(maraMatrixRoom, maraMatrix, byHand ? null : 'Mara Sample')
@@ -50,6 +50,17 @@ void main() {
         maraSignal,
         byHand ? 'M. (Signal)' : 'Mara Sample (Signal)',
       );
+    if (!byHand) {
+      for (final (id, network, chat) in [
+        (maraWhatsAppRoom, 'whatsapp', '4915100012345@s.whatsapp.net'),
+        (maraSignalRoom, 'signal', '0a1b2c3d'),
+      ]) {
+        final room = account.client.getRoomById(id)!;
+        account.portal(room, network, chat);
+        // Written to before, so it is no message request.
+        await account.say(room, '\$own-$network', me, 'Hello');
+      }
+    }
     final room = account.group({
       inGroup: inGroup == maraSignal ? 'M. (Signal)' : 'marasample',
       jule: 'Jule (Signal)',
@@ -69,6 +80,16 @@ void main() {
     if (byHand) {
       await repository.mergeHandles(maraMatrix, maraWhatsApp);
       await repository.mergeHandles(maraMatrix, maraSignal);
+      repository.debugRebuild();
+    } else {
+      final graph = repository.identityGraph;
+      expect(graph.contactIdOf(maraWhatsApp), graph.contactIdOf(maraSignal));
+      // An account of their own the user has to vouch for.
+      expect(
+        graph.contactIdOf(maraMatrix),
+        isNot(graph.contactIdOf(maraSignal)),
+      );
+      await repository.mergeHandles(maraWhatsApp, maraMatrix);
       repository.debugRebuild();
     }
     expect(repository.identityGraph.contactIdForUser(maraMatrix), isNotNull);

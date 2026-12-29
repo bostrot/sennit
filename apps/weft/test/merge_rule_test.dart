@@ -1,0 +1,591 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:matrix/matrix.dart' as sdk;
+import 'package:weft/data/chat_repository.dart';
+import 'package:weft/data/direct_peer.dart' show isBridgedChatWith;
+import 'package:weft/data/matrix_chat_repository.dart';
+import 'package:weft/data/sms_chat_repository.dart';
+import 'package:weft/services/contacts/contact_book.dart';
+import 'package:weft/services/sms/sms_platform.dart';
+import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_merge/weft_merge.dart';
+import 'package:weft_store/weft_store.dart';
+
+import 'support/bridged_group.dart';
+import 'support/sms_fixtures.dart';
+
+/// Which chats are merged without asking, and which get a name and a number
+/// out of the address book: those the bridge on the user's own server filed.
+/// Every name, number and address is invented.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  const number = '+4915100012345';
+  const name = 'Mia Sample';
+  const otherRoom = '!other:elsewhere.example';
+  const matrixAccount = '@miasample:elsewhere.example';
+  const numberedAccount = '@whatsapp_4915100012345:elsewhere.example';
+  const telegram = '@telegram_424242:example.org';
+  const telegramRoom = '!dm-telegram:example.org';
+
+  late BridgedGroup account;
+  late WeftDatabase db;
+  late IdentityStore store;
+  late SettingsStore settings;
+  final open = <MatrixChatRepository>[];
+
+  setUp(() async {
+    account = await BridgedGroup.open();
+    db = WeftDatabase.openAt(':memory:');
+    store = IdentityStore(db);
+    settings = SettingsStore(db);
+  });
+  tearDown(() async {
+    for (final repository in open) {
+      await repository.dispose();
+    }
+    open.clear();
+    db.dispose();
+  });
+
+  Future<void> settle(MatrixChatRepository repository) async {
+    repository.debugRebuild();
+    await BridgedGroup.settle();
+    repository.debugRebuild();
+  }
+
+  Future<MatrixChatRepository> start({
+    bool contacts = false,
+    SmsChatRepository? sms,
+  }) async {
+    final repository = await account.repository(
+      store: store,
+      settings: settings,
+      sms: sms,
+    );
+    open.add(repository);
+    if (contacts) {
+      repository.setDeviceContacts(
+        ContactBook.fromEntries([
+          (
+            name: name,
+            photoPath: null,
+            numbers: const [number],
+            birthday: null,
+          ),
+        ]),
+      );
+    }
+    await settle(repository);
+    return repository;
+  }
+
+  /// A chat the user has written in, so it is no message request.
+  Future<sdk.Room> known(sdk.Room room) async {
+    await account.say(room, '\$own${room.id}', me, 'Hello');
+    return room;
+  }
+
+  Future<sdk.Room> signal() async =>
+      known(account.bridged(maraSignalRoom, maraSignal, '$name (Signal)'));
+  Future<sdk.Room> whatsApp() async =>
+      known(account.bridged(maraWhatsAppRoom, maraWhatsApp, '$name (WA)'));
+
+  Map<String, Object?> member(
+    String who,
+    String by,
+    String membership, [
+    int? n,
+  ]) => {
+    'type': 'm.room.member',
+    'state_key': who,
+    'sender': by,
+    'content': {
+      'membership': membership,
+      'displayname': who == me ? 'Robin' : name,
+      'is_direct': true,
+    },
+    if (n != null) ...{
+      'event_id': '\$member$n',
+      'origin_server_ts': DateTime(2026, 12, 28).millisecondsSinceEpoch + n,
+    },
+  };
+
+  /// An open invitation that says it comes from [from], with [also] beside it.
+  Future<void> invite(
+    String from, {
+    List<Map<String, Object?>> also = const [],
+  }) => account.client.handleSync(
+    sdk.SyncUpdate.fromJson({
+      'next_batch': 'invited',
+      'rooms': {
+        'invite': {
+          otherRoom: {
+            'invite_state': {
+              'events': [
+                member(from, from, 'join'),
+                member(me, from, 'invite'),
+                ...also,
+              ],
+            },
+          },
+        },
+      },
+    }),
+  );
+
+  /// The invitation accepted: [who] is really in the room, and writes.
+  Future<void> joined(String who) => account.client.handleSync(
+    sdk.SyncUpdate.fromJson({
+      'next_batch': 'joined',
+      'rooms': {
+        'join': {
+          otherRoom: {
+            'summary': {
+              'm.joined_member_count': 2,
+              'm.invited_member_count': 0,
+              'm.heroes': [who],
+            },
+            'state': {
+              'events': [
+                member(who, who, 'join', 1),
+                member(me, me, 'join', 2),
+              ],
+            },
+            'timeline': {
+              'events': [
+                {
+                  'type': 'm.room.message',
+                  'event_id': r'$new',
+                  'sender': who,
+                  'origin_server_ts': DateTime(
+                    2026,
+                    12,
+                    28,
+                    12,
+                  ).millisecondsSinceEpoch,
+                  'content': {'msgtype': 'm.text', 'body': 'Hello again'},
+                },
+              ],
+              'prev_batch': 'p',
+            },
+          },
+        },
+      },
+    }),
+  );
+
+  Map<String, Object?> filedAs(String network, String id) => {
+    'type': 'm.bridge',
+    'state_key': network,
+    'sender': '@${network}bot:example.org',
+    'content': {
+      'bridgebot': '@${network}bot:example.org',
+      'protocol': {'id': network},
+      'channel': {'id': id},
+    },
+  };
+
+  void decided(String a, String b, MergeDecisionSource source) =>
+      store.saveDecision((
+        pair: pairKey(a, b),
+        verdict: MergeVerdict.merged.name,
+        source: source.name,
+        decidedAt: DateTime.utc(2026, 12),
+      ));
+
+  Set<String> roomsOf(MatrixChatRepository repository, String room) =>
+      repository.chatForRoom(room)!.roomIds.toSet();
+
+  Future<List<String>> answerIn(
+    MatrixChatRepository repository,
+    String chatId,
+  ) async {
+    account.sentTo.clear();
+    await repository
+        .send(chatId, 'My answer')
+        .timeout(const Duration(seconds: 4), onTimeout: () {});
+    return account.sentTo;
+  }
+
+  group('merged by itself:', () {
+    test('two chats the bridges filed, also after a restart', () async {
+      await signal();
+      await whatsApp();
+      await known(account.bridged(telegramRoom, telegram, '$name (Telegram)'));
+      const all = {maraSignalRoom, maraWhatsAppRoom, telegramRoom};
+      for (var run = 0; run < 2; run++) {
+        final repository = await start();
+        expect(roomsOf(repository, maraSignalRoom), all, reason: 'run $run');
+        expect(repository.identityGraph.decisions, hasLength(2));
+        expect(
+          repository.identityGraph.decisions.map((d) => d.source).toSet(),
+          {MergeDecisionSource.auto},
+        );
+      }
+    });
+
+    test('a request only once it was answered', () async {
+      await signal();
+      final asks = account.bridged(maraWhatsAppRoom, maraWhatsApp, name);
+      await account.say(asks, r'$ask', maraWhatsApp, 'Hello?');
+      final repository = await start();
+      expect(roomsOf(repository, maraWhatsAppRoom), {maraWhatsAppRoom});
+      expect(repository.chatForRoom(maraWhatsAppRoom)!.isPendingRequest, true);
+
+      await account.say(asks, r'$answer', me, 'Hello!');
+      await settle(repository);
+      expect(roomsOf(repository, maraWhatsAppRoom), {
+        maraSignalRoom,
+        maraWhatsAppRoom,
+      });
+    });
+
+    test('once the bridge has filed it', () async {
+      await signal();
+      final room = await known(
+        account.direct(maraWhatsAppRoom, maraWhatsApp, '$name (WA)'),
+      );
+      final repository = await start();
+      expect(roomsOf(repository, maraWhatsAppRoom), {maraWhatsAppRoom});
+      account.portal(room, 'whatsapp', '4915100012345@s.whatsapp.net');
+      await settle(repository);
+      expect(roomsOf(repository, maraWhatsAppRoom), hasLength(2));
+    });
+  });
+
+  group('stays a chat of its own:', () {
+    for (final (what, peer) in [
+      ('an ordinary account', matrixAccount),
+      ('one with a number in its name', numberedAccount),
+      ('one called like a messenger', '@whatsapp_mia:elsewhere.example'),
+    ]) {
+      test('$what of the same name', () async {
+        await signal();
+        final room = await known(account.direct(otherRoom, peer, name));
+        account.portal(room, 'whatsapp', '1', sender: peer);
+        final repository = await start(contacts: true);
+        expect(roomsOf(repository, otherRoom), {otherRoom});
+        expect(roomsOf(repository, maraSignalRoom), {maraSignalRoom});
+        expect(repository.identityGraph.handleFor(peer)!.phoneE164, isNull);
+      });
+
+      test('$what that invites and then writes', () async {
+        await signal();
+        final repository = await start(contacts: true);
+        final chat = repository.chatForRoom(maraSignalRoom)!.id;
+
+        await invite(peer);
+        await settle(repository);
+        expect(roomsOf(repository, otherRoom), {otherRoom});
+        expect(repository.chatForRoom(otherRoom)!.isPendingRequest, isTrue);
+
+        await joined(peer);
+        await settle(repository);
+        expect(roomsOf(repository, otherRoom), {otherRoom});
+        expect(repository.chatForRoom(otherRoom)!.isPendingRequest, isTrue);
+        expect(await answerIn(repository, chat), [maraSignalRoom]);
+      });
+    }
+
+    test('a room that says it is a Google Voice number', () async {
+      await signal();
+      const peer = '@gvoice_4915100012345:elsewhere.example';
+      final room = await known(account.direct(otherRoom, peer, name));
+      account.portal(room, 'gvoice', number, sender: peer);
+      final repository = await start(contacts: true);
+      expect(repository.identityGraph.handleFor(peer)!.network.id, 'sms');
+      expect(roomsOf(repository, otherRoom), {otherRoom});
+      expect(repository.identityGraph.handleFor(peer)!.phoneE164, isNull);
+    });
+  });
+
+  group('the address book', () {
+    test('names the chat the bridge filed', () async {
+      account.bridged(maraWhatsAppRoom, maraWhatsApp, 'M (WA)');
+      final repository = await start(contacts: true);
+      final chat = repository.chatForRoom(maraWhatsAppRoom)!;
+      expect(chat.title, name);
+      expect(chat.isPendingRequest, isFalse);
+      expect(repository.deviceContactFor(chat)?.name, name);
+      expect(
+        repository.identityGraph.handleFor(maraWhatsApp)!.phoneE164,
+        number,
+      );
+    });
+
+    test('does not name an account elsewhere by the number in it', () async {
+      final room = account.direct(otherRoom, numberedAccount, 'M');
+      await account.say(room, r'$hello', numberedAccount, 'Hello');
+      for (var run = 0; run < 2; run++) {
+        final repository = await start(contacts: true);
+        final chat = repository.chatForRoom(otherRoom)!;
+        expect(chat.title, 'M');
+        expect(chat.isPendingRequest, isTrue);
+        expect(repository.deviceContactFor(chat), isNull);
+      }
+    });
+
+    test('nor by a number an older version kept', () async {
+      store.upsertHandle(
+        const NetworkHandle(
+          id: numberedAccount,
+          network: ChatNetwork.whatsapp,
+          remoteId: '4915100012345',
+          matrixUserId: numberedAccount,
+          roomId: otherRoom,
+          phoneE164: number,
+        ),
+      );
+      // The chat itself is gone.
+      final repository = await start(contacts: true);
+      expect(
+        repository.identityGraph.handleFor(numberedAccount)!.phoneE164,
+        isNull,
+      );
+    });
+
+    test('names somebody the user merged by hand', () async {
+      await whatsApp();
+      await known(account.direct(otherRoom, matrixAccount, 'M'));
+      final repository = await start(contacts: true);
+      await repository.mergeHandles(maraWhatsApp, matrixAccount);
+      await settle(repository);
+      expect(roomsOf(repository, otherRoom), hasLength(2));
+
+      account.client.rooms.removeWhere((room) => room.id == maraWhatsAppRoom);
+      await settle(repository);
+      final alone = repository.chatForRoom(otherRoom)!;
+      expect(alone.roomIds, [otherRoom]);
+      expect(alone.title, name);
+    });
+  });
+
+  group('an invitation in the name of the contact’s own account', () {
+    for (final also in [
+      <Map<String, Object?>>[],
+      [filedAs('whatsapp', '4915100012345@s.whatsapp.net')],
+    ]) {
+      final what = also.isEmpty ? '' : ' that says who filed it';
+      test('stays a request$what', () async {
+        await signal();
+        await whatsApp();
+        final repository = await start(contacts: true);
+        final chat = repository.chatForRoom(maraWhatsAppRoom)!.id;
+        await invite(maraWhatsApp, also: also);
+        await settle(repository);
+
+        const theirs = {maraSignalRoom, maraWhatsAppRoom};
+        expect(roomsOf(repository, maraWhatsAppRoom), theirs);
+        expect(roomsOf(repository, otherRoom), {otherRoom});
+        final asks = repository.chatForRoom(otherRoom)!;
+        expect(asks.isPendingRequest, isTrue);
+        expect(repository.deviceContactFor(asks), isNull);
+
+        // Accepted, it counts as a chat with whoever it named.
+        account.client.accountData['m.direct'] = sdk.BasicEvent(
+          type: 'm.direct',
+          content: {
+            maraSignal: [maraSignalRoom],
+            maraWhatsApp: [maraWhatsAppRoom, otherRoom],
+          },
+        );
+        await joined(matrixAccount);
+        await settle(repository);
+        expect(roomsOf(repository, maraWhatsAppRoom), theirs);
+        expect(repository.chatForRoom(otherRoom)!.isPendingRequest, isTrue);
+        expect(await answerIn(repository, chat), hasLength(1));
+        expect(account.sentTo, isNot(contains(otherRoom)));
+      });
+    }
+
+    test('does not get the name when it is the only one', () async {
+      await invite(maraWhatsApp);
+      final repository = await start(contacts: true);
+      expect(repository.identityGraph.handleFor(maraWhatsApp)!.phoneE164, null);
+      expect(repository.chatForRoom(otherRoom)!.isPendingRequest, isTrue);
+    });
+  });
+
+  group('already merged', () {
+    Future<void> before(MergeDecisionSource source) async {
+      final real = await signal();
+      final room = account.direct(otherRoom, matrixAccount, name);
+      await account.say(room, r'$theirs', matrixAccount, 'New here');
+      for (final (id, network, room) in const [
+        (maraSignal, ChatNetwork.signal, maraSignalRoom),
+        (matrixAccount, ChatNetwork.matrix, otherRoom),
+      ]) {
+        store.upsertHandle(
+          NetworkHandle(
+            id: id,
+            network: network,
+            remoteId: id,
+            matrixUserId: id,
+            roomId: room,
+            displayName: name,
+            unifiedContactId: 'contact_mia',
+          ),
+        );
+      }
+      decided(maraSignal, matrixAccount, source);
+      expect(real.lastEvent, isNotNull);
+    }
+
+    test('by itself is taken apart once, and said', () async {
+      await before(MergeDecisionSource.auto);
+      final repository = await start();
+      expect(roomsOf(repository, maraSignalRoom), {maraSignalRoom});
+      expect(roomsOf(repository, otherRoom), {otherRoom});
+      expect(repository.chatForRoom(otherRoom)!.isPendingRequest, isTrue);
+      expect(repository.chatForRoom(otherRoom)!.lastMessage!.body, 'New here');
+      // What was open under the contact's id goes on with the contact.
+      expect(repository.identityGraph.contactIdOf(maraSignal), 'contact_mia');
+      expect(repository.chatForRoom('merged:contact_mia')?.id, maraSignalRoom);
+      expect(settings.getString('rooms.separated'), contains(matrixAccount));
+      expect(
+        settings.getString('rooms.separated'),
+        isNot(contains('"id":"$maraSignal"')),
+      );
+
+      settings.remove('rooms.separated');
+      final again = await start();
+      expect(roomsOf(again, otherRoom), {otherRoom});
+      expect(settings.getString('rooms.separated'), isNull);
+      // Still offered, for the user to decide.
+      expect(again.identityGraph.suggestions(), hasLength(1));
+      await again.mergeHandles(maraSignal, matrixAccount);
+      final kept = await start();
+      expect(roomsOf(kept, otherRoom), hasLength(2));
+      expect(settings.getString('rooms.separated'), isNull);
+    });
+
+    test('while the chat is open, the answer goes to the contact', () async {
+      await before(MergeDecisionSource.user);
+      final repository = await start();
+      expect(roomsOf(repository, otherRoom), hasLength(2));
+      final chat = repository.chatForRoom(otherRoom)!.id;
+      // Another device took it apart.
+      store.saveDecision((
+        pair: pairKey(maraSignal, matrixAccount),
+        verdict: MergeVerdict.rejected.name,
+        source: MergeDecisionSource.auto.name,
+        decidedAt: DateTime.utc(2026, 12, 29),
+      ));
+      repository.reloadSyncedPreferences();
+      expect(repository.chatForRoom(chat)?.id, maraSignalRoom);
+    });
+
+    test('by hand stays', () async {
+      await before(MergeDecisionSource.user);
+      final repository = await start();
+      expect(roomsOf(repository, otherRoom), {maraSignalRoom, otherRoom});
+      expect(settings.getString('rooms.separated'), isNull);
+    });
+
+    test('by itself, two chats the bridges filed stay', () async {
+      await signal();
+      await whatsApp();
+      decided(maraSignal, maraWhatsApp, MergeDecisionSource.auto);
+      final repository = await start();
+      expect(roomsOf(repository, maraSignalRoom), hasLength(2));
+      expect(settings.getString('rooms.separated'), isNull);
+    });
+  });
+
+  test('who filed a chat is still known after the app was closed', () async {
+    Map<String, Object?> state(Map<String, Object?> event, int n) => {
+      ...event,
+      'event_id': '\$state$n',
+      'origin_server_ts': 1764000000000 + n,
+    };
+    await account.client.handleSync(
+      sdk.SyncUpdate.fromJson({
+        'next_batch': 'filed',
+        'rooms': {
+          'join': {
+            maraWhatsAppRoom: {
+              'state': {
+                'events': [
+                  member(maraWhatsApp, maraWhatsApp, 'join', 1),
+                  member(me, me, 'join', 2),
+                  state(filedAs('whatsapp', '4915100012345@s.whatsapp.net'), 3),
+                ],
+              },
+            },
+          },
+        },
+      }),
+    );
+    await invite(
+      numberedAccount,
+      also: [filedAs('whatsapp', '4915100012345@s.whatsapp.net')],
+    );
+    await joined(numberedAccount);
+    final rooms = {
+      for (final room in await account.client.database.getRoomList(
+        account.client,
+      ))
+        room.id: room,
+    };
+    bool filed(String room, String peer) =>
+        isBridgedChatWith(rooms[room]!, peer, ChatNetwork.whatsapp);
+    expect(filed(maraWhatsAppRoom, maraWhatsApp), isTrue);
+    expect(rooms[otherRoom]!.states['m.bridge'], isNotEmpty);
+    expect(filed(otherRoom, maraWhatsApp), isFalse);
+  });
+
+  test('a chat on this phone’s SMS is merged as before', () async {
+    final platform = FakeSmsChannel()
+      ..threads = [
+        smsThreadRow(addresses: const [number], title: name),
+      ];
+    final gateway = SmsPlatform(channel: platform.channel);
+    final sms = SmsChatRepository(gateway: gateway);
+    addTearDown(() async {
+      await sms.dispose();
+      await gateway.dispose();
+      platform.dispose();
+    });
+    await whatsApp();
+    await sms.start();
+    final repository = await start(sms: sms, contacts: true);
+    expect(
+      repository.chatForRoom(maraWhatsAppRoom)!.networks,
+      containsAll([ChatNetwork.whatsapp, ChatNetwork.sms]),
+    );
+  });
+
+  test('many chats are merged in one pass', () async {
+    for (var i = 0; i < 1500; i++) {
+      for (final (network, id) in [
+        ('whatsapp', '49151${10000000 + i}'),
+        ('signal', i.toRadixString(16).padLeft(8, '0')),
+      ]) {
+        final room = account.bridged(
+          '!$network$i:example.org',
+          '@${network}_$id:example.org',
+          'Mia ${_word(i)}',
+        );
+        room.lastEvent = sdk.Event(
+          type: sdk.EventTypes.Message,
+          content: const {'msgtype': 'm.text', 'body': 'Hello'},
+          eventId: '\$own$network$i',
+          senderId: me,
+          originServerTs: DateTime(2026, 12),
+          room: room,
+        );
+      }
+    }
+    final repository = await account.repository(store: store);
+    open.add(repository);
+    repository.debugRebuild();
+    expect(
+      repository.identityGraph.contacts().where((c) => c.isMerged),
+      hasLength(1500),
+    );
+  });
+}
+
+/// A surname for [i]: letters only, since a name with a digit is none.
+String _word(int i) =>
+    'S${[for (var rest = i + 26 * 26; rest > 0; rest ~/= 26) String.fromCharCode(97 + rest % 26)].join()}';

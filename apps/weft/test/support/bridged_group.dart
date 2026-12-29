@@ -5,9 +5,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft/data/matrix_chat_repository.dart';
+import 'package:weft/data/sms_chat_repository.dart';
 import 'package:weft_domain/weft_domain.dart' show bridgeIdentifiersKey;
 import 'package:weft_matrix/weft_matrix.dart';
-import 'package:weft_store/weft_store.dart' show IdentityStore;
+import 'package:weft_store/weft_store.dart' show IdentityStore, SettingsStore;
 
 /// An account with a bridged Signal group, and chats with one of its members
 /// on several networks: all invented, all offline.
@@ -44,11 +45,11 @@ class _OfflineSession extends WeftMatrixSession {
 }
 
 class _SignedInClient extends sdk.Client {
-  _SignedInClient(
-    super.clientName, {
-    required super.database,
-    super.httpClient,
-  });
+  _SignedInClient(super.clientName, {required super.database, super.httpClient})
+    : super(
+        // Kept loaded for every room, as the app does.
+        importantStateEvents: {'m.bridge', 'uk.half-shot.bridge'},
+      );
 
   @override
   String? get userID => me;
@@ -65,6 +66,9 @@ class BridgedGroup {
 
   /// Bodies of the messages sent, as the homeserver got them.
   final List<Map<String, Object?>> sent = [];
+
+  /// The rooms of [sent].
+  final List<String> sentTo = [];
 
   /// The group's membership history, oldest first, as the homeserver keeps it.
   final List<Map<String, Object?>> memberHistory = [];
@@ -99,6 +103,8 @@ class BridgedGroup {
 
   http.Response _answer(http.Request request) {
     if (request.url.path.contains('/send/m.room.message/')) {
+      final path = request.url.pathSegments;
+      sentTo.add(Uri.decodeComponent(path[path.indexOf('rooms') + 1]));
       sent.add((jsonDecode(request.body) as Map).cast<String, Object?>());
       return http.Response(
         jsonEncode({'event_id': '\$sent${sent.length}'}),
@@ -162,13 +168,14 @@ class BridgedGroup {
     sdk.Room room,
     String type,
     String key,
-    Map<String, Object?> content,
-  ) => sdk.Event(
+    Map<String, Object?> content, {
+    String sender = signalBot,
+  }) => sdk.Event(
     type: type,
     stateKey: key,
     content: content,
     eventId: '\$$type$key${room.id}',
-    senderId: type == sdk.EventTypes.RoomMember ? key : signalBot,
+    senderId: type == sdk.EventTypes.RoomMember ? key : sender,
     originServerTs: DateTime(2026, 11, 1),
     room: room,
   );
@@ -182,13 +189,32 @@ class BridgedGroup {
         }),
       );
 
-  /// The bridge filing [room] under [id] on its own network.
-  void portal(sdk.Room room, String network, String id) => room.setState(
-    _state(room, 'm.bridge', network, {
-      'protocol': {'id': network},
-      'channel': {'id': id},
-    }),
-  );
+  /// The bridge filing [room] under [id] on its own network, or [sender]
+  /// posing as it.
+  void portal(sdk.Room room, String network, String id, {String? sender}) {
+    final bot = '@${network}bot:example.org';
+    room.setState(
+      _state(room, 'm.bridge', network, {
+        'bridgebot': bot,
+        'protocol': {'id': network},
+        'channel': {'id': id},
+      }, sender: sender ?? bot),
+    );
+  }
+
+  /// The topic of [room], written by its bridge unless [by] somebody else.
+  void topic(sdk.Room room, String text, {String by = signalBot}) =>
+      room.setState(
+        sdk.Event(
+          type: sdk.EventTypes.RoomTopic,
+          stateKey: '',
+          content: {'topic': text},
+          eventId: '\$topic${room.id}',
+          senderId: by,
+          originServerTs: DateTime(2026, 11, 1),
+          room: room,
+        ),
+      );
 
   /// The bridge taking [userId] out of [room], and why.
   void left(sdk.Room room, String userId, {String? reason}) => room.setState(
@@ -219,6 +245,14 @@ class BridgedGroup {
       },
     );
     client.rooms.add(room);
+    return room;
+  }
+
+  /// [direct] as a bridge makes it, which also files the chat.
+  sdk.Room bridged(String roomId, String peer, String? name) {
+    final room = direct(roomId, peer, name);
+    final [network, id] = peer.substring(1, peer.indexOf(':')).split('_');
+    portal(room, network, id);
     return room;
   }
 
@@ -376,10 +410,16 @@ class BridgedGroup {
         },
       }, type: sdk.EventTypes.Reaction);
 
-  Future<MatrixChatRepository> repository({IdentityStore? store}) async {
+  Future<MatrixChatRepository> repository({
+    IdentityStore? store,
+    SettingsStore? settings,
+    SmsChatRepository? sms,
+  }) async {
     final repository = MatrixChatRepository(
       _OfflineSession(client),
       store: store,
+      settings: settings,
+      sms: sms,
     );
     await settle();
     repository.debugRebuild();

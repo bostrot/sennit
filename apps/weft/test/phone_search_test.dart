@@ -38,7 +38,8 @@ NetworkHandle _handle(
   matrixUserId: '@${network.id}_$id:example.org',
   roomId: '!$id',
   displayName: id,
-  phoneE164: phoneE164,
+  // As the repository states it for a chat the bridge filed.
+  phoneE164: phoneE164 ?? phoneFromRemoteId(network, remoteId),
 );
 
 Chat _chat(

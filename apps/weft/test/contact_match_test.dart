@@ -116,7 +116,7 @@ void main() {
   group('a hidden id whose number the bridge states', () {
     test('in the profile is that person', () async {
       account
-        ..direct(hiddenRoom, hidden, 'Robin Sample (WA)')
+        ..bridged(hiddenRoom, hidden, 'Robin Sample (WA)')
         ..identifiers[hidden] = ['tel:$savedNumber'];
       await start();
       expect(handle().phoneE164, savedNumber);
@@ -216,7 +216,7 @@ void main() {
 
     test('a stated number is known before it is asked for again', () async {
       store.upsertHandle(stored(savedNumber));
-      account.direct(hiddenRoom, hidden, 'Robin Sample (WA)');
+      account.bridged(hiddenRoom, hidden, 'Robin Sample (WA)');
       await start(store: store);
       expect(chat().title, saved);
     });

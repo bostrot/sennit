@@ -8,7 +8,20 @@ import 'scoring/merge_scorer.dart';
 enum MergeVerdict { merged, rejected }
 
 /// Who decided.
-enum MergeDecisionSource { user, auto }
+enum MergeDecisionSource {
+  user,
+
+  /// Nobody was asked; see [IdentityGraph.applyAutoMerges].
+  auto,
+
+  /// The bridge itself put one account in the place of the other.
+  bridge;
+
+  /// The source stored as [name]. One this version does not know counts as
+  /// the user's, which nothing undoes.
+  static MergeDecisionSource fromName(String? name) =>
+      values.firstWhereOrNull((source) => source.name == name) ?? user;
+}
 
 /// A recorded, sticky decision about one handle pair.
 ///
@@ -28,6 +41,11 @@ class MergeDecision {
   final MergeVerdict verdict;
   final MergeDecisionSource source;
   final DateTime decidedAt;
+
+  /// The user said that these are two people. Two that were only taken apart
+  /// again without asking may still be suggested.
+  bool get isRejectedByUser =>
+      verdict == MergeVerdict.rejected && source != MergeDecisionSource.auto;
 }
 
 /// The cross-network identity graph: which handles are the same person.
@@ -81,36 +99,40 @@ class IdentityGraph {
     _contactOf.forEach(
       (handle, contact) => byContact.putIfAbsent(contact, () => []).add(handle),
     );
-    for (final members in byContact.values) {
-      if (members.length < 2) continue;
-      // Connected components over the merged decisions among these members.
-      final unassigned = {...members};
-      var first = true;
-      while (unassigned.isNotEmpty) {
-        final seed = unassigned.first;
-        final component = <String>{seed};
-        final queue = [seed];
-        unassigned.remove(seed);
-        while (queue.isNotEmpty) {
-          final current = queue.removeLast();
-          for (final other in [...unassigned]) {
-            final decision = _decisions[pairKey(current, other)];
-            if (decision?.verdict == MergeVerdict.merged) {
-              component.add(other);
-              unassigned.remove(other);
-              queue.add(other);
-            }
+    byContact.values.forEach(_splitUnmerged);
+  }
+
+  /// Splits [members] of one contact where no merge connects them. The first
+  /// of them, and whoever is merged with it, keep the contact id.
+  void _splitUnmerged(List<String> members) {
+    if (members.length < 2) return;
+    // Connected components over the merged decisions among these members.
+    final unassigned = {...members};
+    var first = true;
+    while (unassigned.isNotEmpty) {
+      final seed = unassigned.first;
+      final component = <String>{seed};
+      final queue = [seed];
+      unassigned.remove(seed);
+      while (queue.isNotEmpty) {
+        final current = queue.removeLast();
+        for (final other in [...unassigned]) {
+          final decision = _decisions[pairKey(current, other)];
+          if (decision?.verdict == MergeVerdict.merged) {
+            component.add(other);
+            unassigned.remove(other);
+            queue.add(other);
           }
         }
-        if (first) {
-          // The first component keeps the stored contact id.
-          first = false;
-          continue;
-        }
-        final fresh = _freshId();
-        for (final handle in component) {
-          _contactOf[handle] = fresh;
-        }
+      }
+      if (first) {
+        // The first component keeps the stored contact id.
+        first = false;
+        continue;
+      }
+      final fresh = _freshId();
+      for (final handle in component) {
+        _contactOf[handle] = fresh;
       }
     }
   }
@@ -249,7 +271,7 @@ class IdentityGraph {
     Map<String, Set<String>> sharedGroupsByPair = const {},
   }) {
     final rejected = _decisions.entries
-        .where((e) => e.value.verdict == MergeVerdict.rejected)
+        .where((e) => e.value.isRejectedByUser)
         .map((e) => e.key)
         .toSet();
 
@@ -298,12 +320,16 @@ class IdentityGraph {
   /// of merges cannot sneak a second handle on one network in.
   ///
   /// Pairs the user has unmerged or dismissed never come back here:
-  /// [suggestions] already leaves them out.
-  List<MergeCandidate> applyAutoMerges({DateTime? now}) {
+  /// [suggestions] already leaves them out. Nor do pairs [may] refuses, which
+  /// knows what a handle does not say about itself.
+  List<MergeCandidate> applyAutoMerges({
+    bool Function(MergeCandidate pair)? may,
+    DateTime? now,
+  }) {
     if (!_scorer.config.autoMergeOnIdentitySignal) return const [];
     final applied = <MergeCandidate>[];
     for (final c in suggestions()) {
-      if (!c.qualifiesForAutoMerge) continue;
+      if (!c.qualifiesForAutoMerge || !(may?.call(c) ?? true)) continue;
       final ca = _contactOf[c.a.id];
       final cb = _contactOf[c.b.id];
       if (ca == null || cb == null || ca == cb) continue;
@@ -313,6 +339,55 @@ class IdentityGraph {
     }
     return applied;
   }
+
+  /// Takes apart what [applyAutoMerges] once merged and [keep] refuses, and
+  /// returns those pairs. What the user or a bridge merged stays.
+  ///
+  /// The contact id stays with the handles [first] accepts. The pairs are kept
+  /// as rejected, so that other devices take them apart as well.
+  List<(NetworkHandle, NetworkHandle)> separateAutoMerges({
+    required bool Function(NetworkHandle a, NetworkHandle b) keep,
+    required bool Function(NetworkHandle handle) first,
+    DateTime? now,
+  }) {
+    final separated = <(NetworkHandle, NetworkHandle)>[];
+    for (final decision in decisions) {
+      if (decision.verdict != MergeVerdict.merged ||
+          decision.source != MergeDecisionSource.auto) {
+        continue;
+      }
+      final [idA, idB] = decision.pair.split('|');
+      final a = _handles[idA];
+      final b = _handles[idB];
+      if (a == null || b == null || keep(a, b)) continue;
+      _decisions[decision.pair] = MergeDecision(
+        pair: decision.pair,
+        verdict: MergeVerdict.rejected,
+        source: MergeDecisionSource.auto,
+        decidedAt: now ?? DateTime.now(),
+      );
+      separated.add((a, b));
+    }
+    for (final contact in {
+      for (final (a, b) in separated) ...[_contactOf[a.id]!, _contactOf[b.id]!],
+    }) {
+      final members = handlesInContact(contact);
+      _splitUnmerged([
+        for (final kept in [true, false])
+          for (final handle in members)
+            if (first(handle) == kept) handle.id,
+      ]);
+    }
+    return separated;
+  }
+
+  /// The handles the user merged with another by hand.
+  Set<String> mergedByUser() => {
+    for (final decision in _decisions.values)
+      if (decision.verdict == MergeVerdict.merged &&
+          decision.source == MergeDecisionSource.user)
+        ...decision.pair.split('|'),
+  };
 
   /// The networks [contactId]'s handles are on.
   Set<ChatNetwork> _networksOf(String contactId) => {

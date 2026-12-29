@@ -675,6 +675,10 @@ abstract final class WeftSettings {
   /// device.
   static const String archiveNoteClosed = 'inbox.archive_note_closed';
 
+  /// The chats taken out of a contact again that the user has yet to read
+  /// about; see `SeparatedChats`. This device's own.
+  static const String separatedChats = 'rooms.separated';
+
   /// The connected accounts whose sign-in the network ended, what each bridge
   /// last said, and which the user was told about. This device's own.
   static const String lostSignIns = 'bridges.lost_sign_ins';

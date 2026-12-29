@@ -340,7 +340,8 @@ class _Features {
       _Features._(
         h,
         normalizePhone(
-          h.phoneE164 ?? phoneFromRemoteId(h.network, h.remoteId),
+          // Not out of the account name: whoever chose that could choose any.
+          h.phoneE164,
           defaultCountryCode: config.defaultCountryCode,
         ),
         normalizeEmail(h.email),

@@ -50,6 +50,7 @@ import 'send_queue_source.dart';
 import 'sms_chat_repository.dart';
 import 'thread_activity.dart';
 import 'thread_reader.dart';
+import '../services/contacts/separated_chats.dart';
 import '../services/diagnostics/log_scrubber.dart';
 import '../services/sync/accepted_requests.dart';
 
@@ -492,7 +493,7 @@ class MatrixChatRepository
         ),
       ),
       handles: [
-        ...storedHandles,
+        for (final handle in storedHandles) _withCheckedPhone(handle),
         for (final id in accounts) _accountHandle(id),
       ],
       decisions: [
@@ -502,15 +503,43 @@ class MatrixChatRepository
             verdict: d.verdict == MergeVerdict.merged.name
                 ? MergeVerdict.merged
                 : MergeVerdict.rejected,
-            source: d.source == MergeDecisionSource.auto.name
-                ? MergeDecisionSource.auto
-                : MergeDecisionSource.user,
+            source: MergeDecisionSource.fromName(d.source),
             decidedAt: d.decidedAt,
           ),
       ],
       idFactory: _idFactory(),
     );
   }
+
+  /// [handle] without its number when nobody but the account itself could have
+  /// said so. Rows of older versions, and of chats that are gone, may have one.
+  NetworkHandle _withCheckedPhone(NetworkHandle handle) =>
+      handle.phoneE164 == null ||
+          _isPhoneSms(handle) ||
+          isBridgeAccount(
+            handle.matrixUserId,
+            handle.network,
+            ownId: _client.userID,
+            bot: false,
+          )
+      ? handle
+      : NetworkHandle(
+          id: handle.id,
+          network: handle.network,
+          remoteId: handle.remoteId,
+          matrixUserId: handle.matrixUserId,
+          roomId: handle.roomId,
+          displayName: handle.displayName,
+          avatarUrl: handle.avatarUrl,
+          email: handle.email,
+          avatarDHash: handle.avatarDHash,
+          unifiedContactId: handle.unifiedContactId,
+        );
+
+  /// Whether [handle] is a thread of this phone's own SMS, rather than a room
+  /// that says it is one.
+  static bool _isPhoneSms(NetworkHandle handle) =>
+      handle.network == ChatNetwork.sms && !_isMatrixId(handle.id);
 
   /// Re-reads the merge verdicts and send networks another device wrote into
   /// the store through device sync, and redraws the inbox with them.
@@ -527,9 +556,13 @@ class MatrixChatRepository
     for (final stored in store.loadHandles()) {
       current.putIfAbsent(stored.id, () => stored);
     }
+    // The bridges' own chats first: where a contact comes apart, the first
+    // keeps its id, and with it the chat that is open.
     _graph = _loadGraph([
-      for (final h in current.values)
-        h.copyWith(unifiedContactId: _graph.contactIdOf(h.id)),
+      for (final filed in [true, false])
+        for (final h in current.values)
+          if (_filed.contains(h.id) == filed)
+            h.copyWith(unifiedContactId: _graph.contactIdOf(h.id)),
     ]);
     _sendNetworks
       ..clear()
@@ -592,12 +625,14 @@ class MatrixChatRepository
   Chat? _chatForMergedId(String id) {
     if (!id.startsWith(_mergedPrefix)) return null;
     if (_chatById[id] case final chat?) return chat;
+    // Who still has the id before who only once had: a chat that is open must
+    // not turn into the one that was taken out of it.
     final rooms = [
-      ...?_formerRooms[id],
       for (final handle in _graph.handlesInContact(
         id.substring(_mergedPrefix.length),
       ))
         ?handle.roomId,
+      ...?_formerRooms[id],
     ];
     for (final room in rooms) {
       if (_chatByRoomId[room] case final chat?) return chat;
@@ -1823,7 +1858,13 @@ class MatrixChatRepository
     for (final user in users) {
       if (accounts.contains(user.id)) _lookUpName(room, user);
     }
-    if (bot == null || !network.allowsAutoMerge) return;
+    // Only the user's own bridge knows whose account is whose.
+    if (bot == null ||
+        !network.allowsAutoMerge ||
+        !isBridgeAccount(bot, network, ownId: _client.userID) ||
+        !_bridgeWroteIn(room, network)) {
+      return;
+    }
 
     _swapLookups++;
     _profileLane.add(() async {
@@ -1929,6 +1970,14 @@ class MatrixChatRepository
   /// Joins [account] to the contact [standIn] belongs to, unless the user has
   /// said otherwise. Answers whether that changed anything.
   bool _join(String account, StandIn standIn, ChatNetwork network) {
+    if (!isBridgeAccount(
+      standIn.userId,
+      network,
+      ownId: _client.userID,
+      bot: false,
+    )) {
+      return false;
+    }
     final has = _graph.contactIdForUser(account);
     final gets = _graph.contactIdForUser(standIn.userId);
     if (has != null && has == gets) return false;
@@ -1945,7 +1994,7 @@ class MatrixChatRepository
     // Two merged contacts are the user's own doing.
     if (mine.length > 1 && theirs.length > 1) return false;
     for (final decision in _graph.decisions) {
-      if (decision.verdict != MergeVerdict.rejected) continue;
+      if (!decision.isRejectedByUser) continue;
       final ids = decision.pair.split('|');
       if (ids.any(mine.contains) && ids.any(theirs.contains)) return false;
     }
@@ -1966,7 +2015,7 @@ class MatrixChatRepository
         ),
       );
     }
-    _graph.merge(standIn.userId, account, source: MergeDecisionSource.auto);
+    _graph.merge(standIn.userId, account, source: MergeDecisionSource.bridge);
     return true;
   }
 
@@ -2228,10 +2277,31 @@ class MatrixChatRepository
       if (room == null) continue;
       final peerId = _peerOf(room);
       if (peerId == null) continue;
-      final contact = _contacts.lookup(_graph.handleFor(peerId)?.phoneE164);
+      final contact = _contactIn(room, peerId);
       if (contact != null) return contact;
     }
     return null;
+  }
+
+  /// Who the address book says [peerId] is in [room]: by the number of a chat
+  /// the bridge filed, or for somebody the user merged by hand by the numbers
+  /// of that contact.
+  DeviceContact? _contactIn(sdk.Room room, String peerId) {
+    if (_contacts.isEmpty) return null;
+    final handle = _graph.handleFor(peerId);
+    if (handle == null) return null;
+    if (_isFiled(room, peerId)) return _contacts.lookup(handle.phoneE164);
+    if (handle.roomId != room.id ||
+        room.membership == sdk.Membership.invite ||
+        !_mergedByHand.contains(handle.id)) {
+      return null;
+    }
+    return _contacts.lookupAny([
+      for (final other in _graph.handlesInContact(
+        _graph.contactIdOf(handle.id)!,
+      ))
+        other.phoneE164,
+    ]);
   }
 
   /// The address-book name for any of [phones], or null.
@@ -5699,6 +5769,7 @@ class MatrixChatRepository
     _mutedRoomIds = null;
     _refreshIdentityGraph();
     _applyAutoMerges();
+    _mergedByHand = _graph.mergedByUser();
     final merged = [
       for (final contact in _graph.contacts())
         if (contact.isMerged) contact,
@@ -5729,6 +5800,11 @@ class MatrixChatRepository
           room.lastEvent?.senderId == _client.userID) {
         replied.add(room.id);
       }
+    }
+    // Somebody the user has answered may be merged from here on.
+    if (!pending.containsAll(_wasPending)) {
+      _handlesDirty = true;
+      _scheduleRebuild();
     }
     _wasPending = pending;
     // A reply accepts a request, and lastingly: once they write again, nothing
@@ -5864,8 +5940,13 @@ class MatrixChatRepository
     // like one, and device sync would hand that merge to the other devices.
     if (receivingFirstSync) return;
     _handlesDirty = false;
-    final applied = _graph.applyAutoMerges();
-    if (applied.isEmpty) return;
+    final separated = _graph.separateAutoMerges(
+      keep: (a, b) => _mayStayMerged(a) && _mayStayMerged(b),
+      first: (handle) => _filed.contains(handle.id),
+    );
+    if (separated.isNotEmpty) _noteSeparated(separated);
+    final applied = _graph.applyAutoMerges(may: _mayMergeByItself);
+    if (applied.isEmpty && separated.isEmpty) return;
     for (final candidate in applied) {
       debugPrint(
         'weft: auto-merged a contact '
@@ -5875,6 +5956,105 @@ class MatrixChatRepository
     _invalidateTimelines();
     _persistGraph();
   }
+
+  /// Whether a pair [MergeCandidate.qualifiesForAutoMerge] accepts is merged
+  /// without asking.
+  ///
+  /// The one place that decides it. Both sides are chats that are what they
+  /// say, and nobody still waiting for an answer. Asking for more than the
+  /// name, such as [MergeSignal.phoneExact] or an entry in the address book,
+  /// belongs here.
+  bool _mayMergeByItself(MergeCandidate pair) =>
+      _isSettled(pair.a) && _isSettled(pair.b);
+
+  bool _isSettled(NetworkHandle handle) {
+    if (_isPhoneSms(handle)) return true;
+    if (!_filed.contains(handle.id)) return false;
+    final room = _client.getRoomById(handle.roomId ?? '');
+    return room != null &&
+        room.membership == sdk.Membership.join &&
+        _requestStateOf(room) != ChatRequestState.pending;
+  }
+
+  /// Whether a merge nobody asked for may keep [handle]. One without a chat
+  /// here has nothing to take apart.
+  bool _mayStayMerged(NetworkHandle handle) {
+    if (_isPhoneSms(handle) || _filed.contains(handle.id)) return true;
+    final membership = _client.getRoomById(handle.roomId ?? '')?.membership;
+    return membership != sdk.Membership.join &&
+        membership != sdk.Membership.invite;
+  }
+
+  /// Keeps which chats were taken out of a contact, until the user has read
+  /// it; see [SeparatedChats].
+  void _noteSeparated(List<(NetworkHandle, NetworkHandle)> pairs) {
+    debugPrint('weft: took ${pairs.length} automatic merges apart');
+    final settings = _settings;
+    if (settings == null) return;
+    SeparatedChats(settings).add([
+      for (final (a, b) in pairs)
+        for (final (chat, from) in [(a, b), (b, a)])
+          if (!_mayStayMerged(chat))
+            SeparatedChat(
+              id: chat.id,
+              from: from.id,
+              name: chat.displayName ?? chat.remoteId,
+            ),
+    ]);
+  }
+
+  /// The handles whose chat the bridge on the user's own server filed.
+  Set<String> _filed = const {};
+
+  /// The handles the user merged with another by hand.
+  Set<String> _mergedByHand = const {};
+
+  /// Asked several times for each chat on every rebuild, so the answer is kept
+  /// for as long as the bridge state it was read from is the same.
+  bool _isFiled(sdk.Room room, String peerId) {
+    final events = [
+      for (final type in bridgeStateEventTypes) ...?room.states[type]?.values,
+    ];
+    if (events.isEmpty) return false;
+    final known = _filedBy[room.id];
+    if (known != null &&
+        known.peerId == peerId &&
+        listEquals(known.events, events)) {
+      return known.filed;
+    }
+    final filed = isBridgedChatWith(room, peerId, _networkOf(room));
+    _filedBy[room.id] = (peerId: peerId, events: events, filed: filed);
+    return filed;
+  }
+
+  final Map<
+    String,
+    ({String peerId, List<sdk.StrippedStateEvent> events, bool filed})
+  >
+  _filedBy = {};
+
+  /// Whether the user's own bridge to [network] wrote bridge state in [room].
+  bool _bridgeWroteIn(sdk.Room room, ChatNetwork network) => [
+    for (final type in bridgeStateEventTypes) ...?room.states[type]?.values,
+  ].any((event) => writtenByBridge(event, network, room));
+
+  /// Whether [peerId] is in [room], as far as the server has said. A chat that
+  /// was accepted counts as one with whoever its invitation named.
+  bool _holds(sdk.Room room, String peerId) {
+    final heroes = room.summary.mHeroes;
+    return heroes == null || heroes.isEmpty || heroes.contains(peerId);
+  }
+
+  /// How sure it is that [room] is the chat with [peerId], who may have
+  /// several: what the bridge filed, then what they are in, and an open
+  /// invitation last.
+  int _standingOf(sdk.Room room, String peerId, {required bool filed}) => filed
+      ? 3
+      : room.membership == sdk.Membership.invite
+      ? 0
+      : _holds(room, peerId)
+      ? 2
+      : 1;
 
   void _refreshIdentityGraph() {
     // One handle per person, whatever number of rooms they are the peer of.
@@ -5886,11 +6066,19 @@ class MatrixChatRepository
     // a merge: on an account with a few hundred contacts, over half a second
     // on the UI thread after each sync, which is what typing ran into.
     final handles = <String, NetworkHandle>{};
+    final standing = <String, int>{};
+    final filed = <String>{};
     for (final room in _client.rooms) {
       if (room.isSpace) continue;
 
       final peerId = _peerOf(room);
       if (peerId == null) continue;
+
+      final isFiled = _isFiled(room, peerId);
+      final stands = _standingOf(room, peerId, filed: isFiled);
+      if (stands < (standing[peerId] ?? 0)) continue;
+      standing[peerId] = stands;
+      if (isFiled) filed.add(peerId);
 
       final network = _networkOf(room);
       final peer = room.unsafeGetUserFromMemoryOrFallback(peerId);
@@ -5914,6 +6102,10 @@ class MatrixChatRepository
         phoneE164: _phoneOf(peerId, network, room: room),
       );
       handles[peerId] = handle;
+    }
+    if (!setEquals(filed, _filed)) {
+      _filed = filed;
+      _handlesDirty = true;
     }
     for (final handle in handles.values) {
       _graph.upsertHandle(handle);
@@ -5982,11 +6174,20 @@ class MatrixChatRepository
 
   /// The phone number of [peerId], or null when nobody says.
   ///
+  /// Only for the bridge's chat with them in [room], and without a room only
+  /// for the bridge's own stand-in: anybody can give an account elsewhere a
+  /// name with a number in it.
+  ///
   /// On most networks the account id is no number, however it looks; see
   /// [phoneFromRemoteId]. For somebody whose number WhatsApp hides, it is what
   /// the bridge says it is: in the chat's own id, in their profile or in the
   /// history of [room], and until that is read, what was stored before.
   String? _phoneOf(String peerId, ChatNetwork network, {sdk.Room? room}) {
+    if (room == null
+        ? !isBridgeAccount(peerId, network, ownId: _client.userID, bot: false)
+        : !_isFiled(room, peerId)) {
+      return null;
+    }
     final remoteId = _remoteIdFor(peerId, network);
     if (!isHiddenPhoneId(network, remoteId)) {
       return phoneFromRemoteId(network, remoteId);
@@ -6213,9 +6414,7 @@ class MatrixChatRepository
     // The user's own name for this person outranks whatever the network or
     // the room state calls them.
     if (peerId != null) {
-      final fromContacts = _contactNameForPhones([
-        _graph.handleFor(peerId)?.phoneE164,
-      ]);
+      final fromContacts = _contactIn(room, peerId)?.name;
       if (fromContacts != null) return fromContacts;
     }
     if (peerId == null) return room.getLocalizedDisplayname();
@@ -6807,7 +7006,7 @@ class MatrixChatRepository
           // A merged contact is a contact: the user has recorded that this
           // handle is someone they know, which is a stronger statement than
           // having replied to them.
-          knownContact: peer != null && _isKnownContact(peer),
+          knownContact: peer != null && _isKnownContact(room, peer),
           isGroup: peer == null,
         )
         ? ChatRequestState.pending
@@ -6836,7 +7035,8 @@ class MatrixChatRepository
     return room.receiptState.global.latestOwnReceipt != null;
   }
 
-  /// Whether [userId] is somebody the user has recorded knowing.
+  /// Whether [room] is with [userId], and they are somebody the user has
+  /// recorded knowing.
   ///
   /// A handle existing is not enough — the graph builds one from every direct
   /// chat, so every stranger has one the moment their room appears. What counts
@@ -6847,15 +7047,20 @@ class MatrixChatRepository
   /// A phone number in the address book counts too, via the contact-name
   /// overrides the user opted into — the same source the inbox already titles
   /// rows from.
-  bool _isKnownContact(String userId) {
+  bool _isKnownContact(sdk.Room room, String userId) {
     final handle = _graph.handleFor(userId);
     if (handle == null) return false;
 
     final contactId = _graph.contactIdOf(handle.id);
-    if (contactId != null && _mergedContactIds.contains(contactId)) {
+    if (contactId != null &&
+        _mergedContactIds.contains(contactId) &&
+        (_isFiled(room, userId) ||
+            _holds(room, userId) &&
+                (handle.roomId == room.id ||
+                    networkFromUserId(userId) == ChatNetwork.matrix))) {
       return true;
     }
-    return _contacts.lookup(handle.phoneE164) != null;
+    return _contactIn(room, userId) != null;
   }
 
   /// The contacts with more than one conversation, as of the current rebuild:
@@ -6982,6 +7187,19 @@ class MatrixChatRepository
     return room != null && isStatusBroadcastRoom(room);
   }
 
+  /// Whether the room of [handle] belongs into the chat of its contact: not
+  /// one they are not in, nor an open invitation, unless the user merged it.
+  bool _isLeg(NetworkHandle handle) {
+    final id = handle.roomId;
+    if (id == null) return false;
+    if (_filed.contains(handle.id)) return true;
+    final room = _client.getRoomById(id);
+    if (room == null) return true;
+    return room.membership == sdk.Membership.invite
+        ? _mergedByHand.contains(handle.id)
+        : _holds(room, handle.matrixUserId);
+  }
+
   /// Folds each merged contact's DM rooms into a single [Chat].
   List<Chat> _applyMerges(
     Map<String, Chat> byRoom,
@@ -6993,7 +7211,10 @@ class MatrixChatRepository
     for (final contact in merged) {
       // Not the status broadcast, even when a stored handle still names it:
       // one written while the room passed for a DM outlives the mistake.
-      final legs = contact.roomIds
+      final legs = contact.handles
+          .where(_isLeg)
+          .map((handle) => handle.roomId!)
+          .toSet()
           .where((id) => !_isStatusRoom(id))
           .map((id) => byRoom[id])
           .whereType<Chat>()

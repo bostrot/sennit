@@ -76,6 +76,8 @@
   "settingsReadReceiptsSubtitle": "关闭后，发送者不会知道你读过他们的消息——经由桥接，WhatsApp 等平台上也一样。你自己的设备之间仍会同步。",
   "settingsKeepArchivedTitle": "保持聊天归档",
   "settingsKeepArchivedSubtitle": "收到新消息时，已归档的聊天仍保持归档且不提醒。关闭后，它们会回到收件箱。",
+  "separatedNoteTitle": "{count, plural, other{{count} 个聊天已重新分开}}",
+  "separatedNoteBody": "此前自动合并的聊天：{chats}。回复前请先确认对方是谁。你可以自己重新合并。",
   "archiveNoteTitle": "{count, plural, other{{count} 个聊天已移到归档}}",
   "archiveNoteBody": "有人发来消息时，聊天会回到收件箱；如不需要，可在设置中打开“{setting}”。",
   "archiveNoteShow": "查看",
