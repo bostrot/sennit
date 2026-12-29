@@ -176,6 +176,11 @@ of them. So web requests and browsers share 128 places (`Places`):
   keeps its place.
 - When 96 are in, the phone closes the next one with code 4013. Its page says
   that the phone has many connections open and tries again after 5 to 10 s.
+- One that is gone without a word gives its place back within about two
+  minutes: the phone sends a WebSocket ping a minute after the last answer and
+  waits a minute for the next (`LimitedWebSocket.watch`). A browser answers for
+  a quiet page and for one in the background. While a slow line has not taken
+  everything yet, no ping is sent, since the answer could only come after it.
 
 The bundle's files are read in pieces, at most 8 open at once and none while a
 slow browser takes its time. That makes 136, and leaves 120 to the app.

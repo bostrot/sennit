@@ -60,6 +60,28 @@ class _Waiting implements FrameSocket {
   }
 }
 
+/// A browser that can vanish: from then on nothing answers, and the connection
+/// is never closed.
+class _Vanishing implements FrameSocket {
+  _Vanishing(this.socket) {
+    _reading = socket.listen(_frames.add, onDone: _frames.close);
+  }
+  final WebSocket socket;
+  // Closes with the connection.
+  // ignore: close_sinks
+  final _frames = StreamController<Object?>();
+  late final StreamSubscription<Object?> _reading;
+
+  void vanish() => _reading.pause();
+
+  @override
+  Stream<Object?> get incoming => _frames.stream;
+  @override
+  void add(Object frame) => socket.add(frame);
+  @override
+  Future<void> close() => socket.close();
+}
+
 /// Lets a test act in the middle of a handshake.
 class _Registry extends PairingRegistry {
   _Registry(super.settings);
@@ -542,6 +564,122 @@ void main() {
     for (final socket in web) {
       socket.destroy();
     }
+  });
+
+  group('browsers that are in are asked whether they are still there', () {
+    const every = Duration(milliseconds: 400);
+    late StaticKey browser;
+
+    setUp(() async {
+      await server.stop();
+      server = SennitWebServer(
+        bundle: bundle,
+        key: phoneKey,
+        registry: registry,
+        repository: () => DemoChatRepository(uploadTick: Duration.zero),
+        deviceName: 'Test phone',
+        lan: false,
+        pingEvery: every,
+      );
+      await server.start();
+      browser = await StaticKey.generate();
+      registry.pair(browser.publicId, 'Chrome · macOS');
+    });
+
+    Future<(_Vanishing, RemoteChatRepository)> comeIn() async {
+      final tab = _Vanishing(await WebSocket.connect('ws://${home()}/ws'));
+      final frames = StreamIterator(tab.incoming);
+      final first = await hello(browser);
+      tab.add(await first.start());
+      expect(await frames.moveNext(), isTrue);
+      final session = await first.finish(frames.current! as String);
+      final rest = StreamController<Object?>();
+      unawaited(() async {
+        while (await frames.moveNext()) {
+          rest.add(frames.current);
+        }
+        await rest.close();
+      }());
+      final remote = RemoteChatRepository(
+        SecureLink(tab, session, incoming: rest.stream),
+      );
+      await remote.connect().timeout(soon);
+      return (tab, remote);
+    }
+
+    test('the places of those that are gone become free', () async {
+      final tabs = <_Vanishing>[];
+      for (var i = 0; i < SennitWebServer.mostBrowsers; i++) {
+        final (tab, _) = await comeIn();
+        tabs.add(tab..vanish());
+      }
+      final deadline = DateTime.now().add(const Duration(seconds: 15));
+      while (server.sessions.isNotEmpty && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(server.sessions, isEmpty);
+      final (_, remote) = await comeIn();
+      expect(await remote.watchChats().first, isNotEmpty);
+    });
+
+    test('one that is only quiet stays', () async {
+      final (tab, remote) = await comeIn();
+      await Future<void>.delayed(every * 6);
+      expect(tab.socket.readyState, WebSocket.open);
+      expect(server.sessions, hasLength(1));
+      expect(await remote.watchChats().first, isNotEmpty);
+    });
+  });
+
+  test('a slow line has the time it needs', () async {
+    const every = Duration(milliseconds: 200);
+    const pieces = 128;
+    final listener = await LimitedListener.bind(
+      '127.0.0.1',
+      0,
+      limit: 1024,
+      places: Places(most: 8, mostFrom: 8),
+    );
+    final web = HttpServer.listenOn(listener);
+    final served = Completer<LimitedWebSocket>();
+    web.listen(
+      (request) async =>
+          served.complete(await upgradeWithLimit(request, listener)),
+    );
+    // Ends with the phone's side.
+    // ignore: close_sinks
+    final browser = await WebSocket.connect('ws://127.0.0.1:${web.port}/');
+    var got = 0;
+    final all = Completer<void>();
+    final reading = browser.listen((data) {
+      if (++got == pieces) all.complete();
+    });
+    final phone = await served.future;
+    final there = phone.incoming.listen((_) {});
+    phone.watch(every);
+    reading.pause();
+    for (var i = 0; i < pieces; i++) {
+      phone.add('x' * (256 * 1024));
+    }
+    // Takes nothing for much longer than it has for an answer.
+    await Future<void>.delayed(every * 6);
+    expect(phone.connection.isBehind, isTrue);
+    reading.resume();
+    await all.future.timeout(const Duration(seconds: 20));
+    expect(phone.connection.isBehind, isFalse);
+    expect(browser.readyState, WebSocket.open);
+    // Then it is asked again.
+    reading.pause();
+    await phone.connection.done
+        .then<void>((_) {}, onError: (_) {})
+        .timeout(
+          const Duration(seconds: 3),
+          onTimeout: () => fail('nobody asked'),
+        );
+    await reading.cancel();
+    await there.cancel();
+    await web.close(force: true);
+    await listener.close();
   });
 
   test('a slow line holds no file open', () async {

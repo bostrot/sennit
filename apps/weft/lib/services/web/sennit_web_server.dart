@@ -83,6 +83,7 @@ class SennitWebServer {
     this.patience = const Duration(seconds: 15),
     PairingGuard? guard,
     this.checkGap = const Duration(seconds: 10),
+    this.pingEvery = const Duration(minutes: 1),
   }) : guard = guard ?? PairingGuard();
 
   /// The unpacked, verified bundle.
@@ -126,6 +127,10 @@ class SennitWebServer {
 
   /// How often connections with one key are compared; see [OneBrowserCheck].
   final Duration checkGap;
+
+  /// How often a browser on this network that is in is asked whether it is
+  /// still there; see [LimitedWebSocket.watch].
+  final Duration pingEvery;
 
   late final _oneBrowser = OneBrowserCheck(
     gap: checkGap,
@@ -567,7 +572,10 @@ extension on SennitWebServer {
         guard.allow();
       }
       _oneBrowser.add(browserKey, socket, (m, p) => host.ask(m, p));
-      if (socket is LimitedWebSocket) socket.connection.lift();
+      if (socket is LimitedWebSocket) {
+        socket.connection.lift();
+        socket.watch(pingEvery);
+      }
       _changed();
       return true;
     }

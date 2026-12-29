@@ -198,6 +198,13 @@ class LimitedSocket extends StreamView<Uint8List> implements Socket {
   bool _isCountedAsWhole = false;
   bool _isLifted = false;
 
+  /// Whether the network has not taken all that was sent.
+  bool get isBehind => _isBehind;
+  bool _isBehind = false;
+
+  /// Called when [isBehind] changes.
+  void Function()? onBehind;
+
   /// The browser proved who it is: no limit from here on.
   void lift() => _isLifted = true;
 
@@ -232,7 +239,33 @@ class LimitedSocket extends StreamView<Uint8List> implements Socket {
   @override
   Future<void> addStream(Stream<List<int>> stream) {
     _answers();
-    return _socket.addStream(stream);
+    return _socket.addStream(_isCountedAsWhole ? _watched(stream) : stream);
+  }
+
+  /// [stream], noticing when the socket holds it up: it does as long as the
+  /// network has not taken what came before.
+  Stream<List<int>> _watched(Stream<List<int>> stream) {
+    late final StreamSubscription<List<int>> from;
+    // Closed when [stream] is over.
+    // ignore: close_sinks
+    late final StreamController<List<int>> to;
+    void hold({required bool isBehind}) {
+      isBehind ? from.pause() : from.resume();
+      _isBehind = isBehind;
+      onBehind?.call();
+    }
+
+    return (to = StreamController(
+      sync: true,
+      onListen: () => from = stream.listen(
+        to.add,
+        onError: to.addError,
+        onDone: () => unawaited(to.close()),
+      ),
+      onPause: () => hold(isBehind: true),
+      onResume: () => hold(isBehind: false),
+      onCancel: () => from.cancel(),
+    )).stream;
   }
 
   @override
@@ -313,6 +346,18 @@ class LimitedWebSocket implements FrameSocket {
 
   @override
   Stream<Object?> get incoming => _socket;
+
+  /// Asks the browser [every] so often whether it is still there, and ends
+  /// the connection when it does not answer within as long again.
+  ///
+  /// The browser answers by itself, also for a page that is quiet or in the
+  /// background. The question waits behind what was sent before it, so none is
+  /// asked while a slow line still has something to take.
+  void watch(Duration every) {
+    void look() => _socket.pingInterval = connection.isBehind ? null : every;
+    connection.onBehind = look;
+    look();
+  }
 
   @override
   void add(Object frame) {
