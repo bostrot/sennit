@@ -88,6 +88,7 @@
   "nameMergesSeparateSemantics": "فصل المحادثات مع {name}",
   "nameMergesLater": "لاحقًا",
   "nameMergesLaterHint": "ستجد ذلك ضمن «المحادثات المدمجة».",
+  "nameMergesNeverAnswered": "لم ترد قط في هذه المحادثة.",
   "nameMergesRenamed": "تغيّر الاسم: كان «{name}» عندما رددت أول مرة.",
   "nameMergesKept": "تبقى {name} جهة اتصال واحدة.",
   "nameMergesSeparated": "أصبحت المحادثات مع {name} منفصلة مجددًا.",

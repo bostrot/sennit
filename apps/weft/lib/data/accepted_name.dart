@@ -11,12 +11,9 @@ import 'package:weft_matrix/weft_matrix.dart'
 /// does not say. [answered] is false as long as the user has done neither:
 /// having read a message is no answer, and nor is an automatic reply. It is
 /// null when there is a message that could be either, because this device
-/// cannot read it.
-///
-/// [empty] says that neither has written anything. Then the user has not
-/// answered either, but not because they did not want to: a bridge may have
+/// cannot read it, and when neither has written anything: a bridge may have
 /// brought no history.
-typedef AcceptedName = ({bool? answered, String? name, bool empty});
+typedef AcceptedName = ({bool? answered, String? name});
 
 /// Whether [event] is an answer the user gave: a message of theirs that Sennit
 /// did not write for them. Null when it cannot be read.
@@ -96,10 +93,10 @@ Future<AcceptedName> readAcceptedName(
       );
       unsure = !others.complete || somebodyElse(others.events);
     }
-    final empty = !unsure && !await _hasWritten(room, peerId);
-    return (answered: unsure || empty ? null : false, name: null, empty: empty);
+    unsure = unsure || !await _hasWritten(room, peerId);
+    return (answered: unsure ? null : false, name: null);
   }
-  if (unsure) return (answered: true, name: null, empty: false);
+  if (unsure) return (answered: true, name: null);
 
   final members = await _read(
     room,
@@ -111,7 +108,7 @@ Future<AcceptedName> readAcceptedName(
     enough: (_) async => false,
   );
   // What came before the part that was read could be another name.
-  if (!members.complete) return (answered: true, name: null, empty: false);
+  if (!members.complete) return (answered: true, name: null);
   final names = [
     for (final event in members.events)
       if (event.stateKey == peerId && event.content['membership'] == 'join')
@@ -127,11 +124,7 @@ Future<AcceptedName> readAcceptedName(
     final said = event.content['displayname'];
     name = said is String ? said : null;
   }
-  return (
-    answered: true,
-    name: name == null ? null : stripNetworkTag(name),
-    empty: false,
-  );
+  return (answered: true, name: name == null ? null : stripNetworkTag(name));
 }
 
 /// Whether there is a message of [peerId] in [room].

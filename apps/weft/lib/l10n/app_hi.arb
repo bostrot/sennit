@@ -88,6 +88,7 @@
   "nameMergesSeparateSemantics": "{name} की चैट अलग करें",
   "nameMergesLater": "बाद में",
   "nameMergesLaterHint": "यह “जोड़ी गई चैट” में मिलेगा।",
+  "nameMergesNeverAnswered": "आपने इस चैट में कभी जवाब नहीं दिया।",
   "nameMergesRenamed": "नाम बदला गया: आपके पहले जवाब के समय “{name}” था।",
   "nameMergesKept": "{name} एक ही संपर्क रहेगा।",
   "nameMergesSeparated": "{name} की चैट फिर से अलग हैं।",

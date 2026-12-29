@@ -434,6 +434,10 @@
   "@nameMergesLaterHint": {
     "description": "Shown for a moment after Later. 'Merged chats' is the screen named by commonMergedChats."
   },
+  "nameMergesNeverAnswered": "You never answered this chat.",
+  "@nameMergesNeverAnswered": {
+    "description": "On one chat of a contact in the list of merged chats to check: the user has never written in it. One short line."
+  },
   "nameMergesRenamed": "Renamed: was “{name}” when you first answered.",
   "@nameMergesRenamed": {
     "description": "On a chat whose account has another name now than when the user first answered it. {name} is the earlier name.",

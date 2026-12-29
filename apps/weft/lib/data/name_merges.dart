@@ -12,6 +12,7 @@ class NameMerge {
     required this.parts,
     required this.decisions,
     this.renamed = const {},
+    this.unanswered = const {},
   });
 
   final String contactId;
@@ -26,6 +27,11 @@ class NameMerge {
   /// What those of [chats] who go by another name now were called when the
   /// user first answered them, by handle id.
   final Map<String, String> renamed;
+
+  /// Those of [chats] the user certainly never answered, by handle id. An
+  /// answer typed in the merged chat went to one of them only, so it does not
+  /// say who is a stranger.
+  final Set<String> unanswered;
 
   /// The merges it is about; others may hold the rest of [chats] together.
   final List<MergeDecision> decisions;

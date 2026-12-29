@@ -88,6 +88,7 @@
   "nameMergesSeparateSemantics": "Chats mit {name} trennen",
   "nameMergesLater": "Später",
   "nameMergesLaterHint": "Du findest das unter „Zusammengeführte Chats“.",
+  "nameMergesNeverAnswered": "Du hast in diesem Chat nie geantwortet.",
   "nameMergesRenamed": "Umbenannt: hieß „{name}“, als du zuerst geantwortet hast.",
   "nameMergesKept": "{name} bleibt ein Kontakt.",
   "nameMergesSeparated": "Die Chats mit {name} sind wieder getrennt.",

@@ -178,8 +178,7 @@ class _NameMergeCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: WeftSpace.md),
-            for (final chat in merge.chats)
-              _ChatRow(chat: chat, renamedFrom: merge.renamed[chat.id]),
+            for (final chat in merge.chats) _ChatRow(chat: chat, merge: merge),
             SizedBox(
               width: double.infinity,
               child: Wrap(
@@ -235,10 +234,10 @@ class _NameMergeCard extends ConsumerWidget {
 
 /// One chat of the contact, which a tap opens to look at.
 class _ChatRow extends ConsumerWidget {
-  const _ChatRow({required this.chat, required this.renamedFrom});
+  const _ChatRow({required this.chat, required this.merge});
 
   final NetworkHandle chat;
-  final String? renamedFrom;
+  final NameMerge merge;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -270,7 +269,7 @@ class _ChatRow extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: NameMergeChat(chat: chat, renamedFrom: renamedFrom),
+                  child: NameMergeChat(chat: chat, merge: merge),
                 ),
                 if (open != null)
                   SizedBox(

@@ -88,6 +88,7 @@
   "nameMergesSeparateSemantics": "Séparer les discussions avec {name}",
   "nameMergesLater": "Plus tard",
   "nameMergesLaterHint": "Tu les retrouveras dans « Discussions fusionnées ».",
+  "nameMergesNeverAnswered": "Tu n''as jamais répondu dans cette discussion.",
   "nameMergesRenamed": "Renommé : c''était « {name} » à ta première réponse.",
   "nameMergesKept": "{name} reste un seul contact.",
   "nameMergesSeparated": "Les discussions avec {name} sont de nouveau séparées.",

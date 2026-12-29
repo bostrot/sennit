@@ -67,7 +67,7 @@ class _NameMergeQuestionState extends State<NameMergeQuestion> {
             for (final (index, part) in parts.indexed)
               _Choice(
                 chats: part,
-                renamed: widget.merge.renamed,
+                merge: widget.merge,
                 picked: _picked.contains(index),
                 onTap: () => _pick(index),
               ),
@@ -99,13 +99,13 @@ class _NameMergeQuestionState extends State<NameMergeQuestion> {
 class _Choice extends StatelessWidget {
   const _Choice({
     required this.chats,
-    required this.renamed,
+    required this.merge,
     required this.picked,
     required this.onTap,
   });
 
   final List<NetworkHandle> chats;
-  final Map<String, String> renamed;
+  final NameMerge merge;
   final bool picked;
   final VoidCallback onTap;
 
@@ -133,7 +133,7 @@ class _Choice extends StatelessWidget {
                   spacing: WeftSpace.md,
                   children: [
                     for (final chat in chats)
-                      NameMergeChat(chat: chat, renamedFrom: renamed[chat.id]),
+                      NameMergeChat(chat: chat, merge: merge),
                   ],
                 ),
               ),

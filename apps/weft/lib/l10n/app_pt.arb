@@ -89,6 +89,7 @@
   "nameMergesSeparateSemantics": "Separar as conversas com {name}",
   "nameMergesLater": "Mais tarde",
   "nameMergesLaterHint": "Você encontra isto em “Conversas mescladas”.",
+  "nameMergesNeverAnswered": "Você nunca respondeu nesta conversa.",
   "nameMergesRenamed": "Mudou de nome: era “{name}” quando você respondeu pela primeira vez.",
   "nameMergesKept": "{name} continua sendo um só contato.",
   "nameMergesSeparated": "As conversas com {name} estão separadas de novo.",

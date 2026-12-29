@@ -859,17 +859,42 @@ void main() {
 
     const both = {maraSignalRoom, maraWhatsAppRoom};
 
-    test('a chat never answered is taken apart, and said', () async {
+    void untouched(MatrixChatRepository repository, {Set<String>? unanswered}) {
+      expect(roomsOf(repository, maraWhatsAppRoom), both);
+      expect(repository.nameMerges.complete, isTrue);
+      final merge = repository.nameMerges.merges.single;
+      expect(merge.unanswered, unanswered ?? isEmpty);
+      expect(SeparatedChats(settings).all, isEmpty);
+    }
+
+    // An answer typed in the merged chat went to only one of the two, and that
+    // may have been the wrong one.
+    for (final (what, silent) in [
+      ('one', maraWhatsApp),
+      ('the other', maraSignal),
+    ]) {
+      test('$what of two never answered stays, and is marked', () async {
+        const nickname = '${ChatNicknames.namePrefix}$maraWhatsAppRoom';
+        settings.setString(nickname, 'Mum');
+        if (silent == maraSignal) {
+          final own = account.bridged(maraSignalRoom, maraSignal, name);
+          await account.say(own, r'$first', maraSignal, 'Hello?');
+          await before(signalToo: false, say: answered);
+        } else {
+          await before();
+        }
+        final repository = await settled();
+        untouched(repository, unanswered: {silent});
+        expect(settings.getString(nickname), 'Mum');
+      });
+    }
+
+    test('nothing is said where the server refuses to tell', () async {
+      account.historyOf = (room) => room == maraWhatsAppRoom
+          ? http.Response('{"errcode":"M_FORBIDDEN","error":"no"}', 403)
+          : null;
       await before();
-      final repository = await settled();
-      expect(roomsOf(repository, maraWhatsAppRoom), {maraWhatsAppRoom});
-      expect(repository.chatForRoom(maraWhatsAppRoom)!.isPendingRequest, true);
-      expect(repository.identityGraph.contactIdOf(maraSignal), 'contact_mia');
-      expect(SeparatedChats(settings).all.single.id, maraWhatsApp);
-      // The devices that only hear of it know which of the two it was.
-      final pair = pairKey(maraSignal, maraWhatsApp);
-      expect(SeparatedChats(settings).leftBy(pair), {maraWhatsApp});
-      expect(repository.nameMerges.merges, isEmpty);
+      untouched(await settled());
     });
 
     test('two chats never answered stay, and are listed', () async {
@@ -877,26 +902,20 @@ void main() {
       await account.say(own, r'$first', maraSignal, 'Hello?');
       await before(signalToo: false);
       final repository = await settled();
-      expect(roomsOf(repository, maraWhatsAppRoom), both);
-      expect(repository.nameMerges.merges, hasLength(1));
-      expect(repository.nameMerges.complete, isTrue);
-      expect(SeparatedChats(settings).all, isEmpty);
+      untouched(repository, unanswered: {maraSignal, maraWhatsApp});
     });
 
     test('nor does an empty chat say who it is', () async {
       await before(asks: false);
       final repository = await settled();
-      expect(roomsOf(repository, maraWhatsAppRoom), both);
-      expect(repository.nameMerges.merges, hasLength(1));
-      expect(SeparatedChats(settings).all, isEmpty);
+      untouched(repository);
     });
 
     test('nor beside one whose chat is empty', () async {
       account.bridged(maraSignalRoom, maraSignal, name);
       await before(signalToo: false);
       final repository = await settled();
-      expect(roomsOf(repository, maraWhatsAppRoom), both);
-      expect(repository.nameMerges.merges, hasLength(1));
+      untouched(repository, unanswered: {maraWhatsApp});
     });
 
     test('nor is an automatic reply an answer', () async {
@@ -908,7 +927,7 @@ void main() {
         }),
       );
       final repository = await settled();
-      expect(roomsOf(repository, maraWhatsAppRoom), {maraWhatsAppRoom});
+      untouched(repository, unanswered: {maraWhatsApp});
     });
 
     test('one accepted with a tap stays', () async {
@@ -934,8 +953,7 @@ void main() {
           }, type: type ?? sdk.EventTypes.Message),
         );
         final repository = await settled();
-        expect(roomsOf(repository, maraWhatsAppRoom), both);
-        expect(repository.nameMerges.merges, hasLength(1));
+        untouched(repository);
       });
     }
 

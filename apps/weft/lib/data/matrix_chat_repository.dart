@@ -6003,17 +6003,11 @@ class MatrixChatRepository
     _handlesDirty = false;
     _separationsDirty = true;
     _nameMergesDirty = true;
-    final leaving = <String>{};
     final separated = _graph.separateAutoMerges(
-      keep: (a, b) {
-        final left = _leavingOf(a, b);
-        leaving.addAll(left);
-        return left.isEmpty;
-      },
-      first: (handle) =>
-          _filed.contains(handle.id) && !leaving.contains(handle.id),
+      keep: (a, b) => _mayStayMerged(a) && _mayStayMerged(b),
+      first: (handle) => _filed.contains(handle.id),
     );
-    if (separated.isNotEmpty) _noteSeparated(separated, leaving);
+    if (separated.isNotEmpty) _noteSeparated(separated);
     final applied = _graph.applyAutoMerges(may: _mayMergeByItself);
     if (applied.isEmpty && separated.isEmpty) return;
     final settings = _settings;
@@ -6079,42 +6073,14 @@ class MatrixChatRepository
       !_contacts.isComplete &&
       (_settings?.getBool(WeftSettings.useDeviceContactNames) ?? false);
 
-  /// Who of [a] and [b] may not stay in the contact they were put into without
-  /// asking: whose chat is not what it says, and with only the name to speak
-  /// for it, whom the user never answered.
-  ///
-  /// The latter only next to somebody the user has answered. Without one it is
-  /// open which of them the contact is, and the user is asked; see
-  /// [nameMerges].
-  Set<String> _leavingOf(NetworkHandle a, NetworkHandle b) {
-    final left = {
-      for (final handle in [a, b])
-        if (!_mayStayMerged(handle)) handle.id,
-    };
-    if (_awaitsContacts || _isMoreThanName(a, b)) return left;
-    final strangers = {
-      for (final handle in [a, b])
-        if (_beginningOf(handle)?.answered == false) handle.id,
-    };
-    if (strangers.isEmpty) return left;
-    // All of them, so that what has to be asked about them is asked at once.
-    final others = [
-      for (final handle in _graph.handlesInContact(_graph.contactIdOf(a.id)!))
-        if (_mayStayMerged(handle)) ?_beginningOf(handle),
-    ];
-    return others.any((began) => began.answered != false && !began.empty)
-        ? {...left, ...strangers}
-        : left;
-  }
-
   /// Under what name the user took up the chat with [handle], or null while
   /// the homeserver is being asked.
   AcceptedName? _beginningOf(NetworkHandle handle) {
-    if (isPhoneSms(handle)) return (answered: true, name: null, empty: false);
+    if (isPhoneSms(handle)) return (answered: true, name: null);
     final room = _client.getRoomById(handle.roomId ?? '');
     return room?.membership == sdk.Membership.join
         ? _acceptedIn(room!, handle)
-        : (answered: null, name: null, empty: false);
+        : (answered: null, name: null);
   }
 
   @override
@@ -6157,11 +6123,14 @@ class MatrixChatRepository
       if (parts.length < 2) continue;
       final chats = [for (final part in parts) ...part];
       final renamed = <String, String>{};
+      final unanswered = <String>{};
       var known = true;
       for (final handle in chats) {
-        if (!ids.contains(handle.id)) continue;
         final began = _beginningOf(handle);
-        if (began == null) known = false;
+        // Those the user put there are not in question; what there is to say
+        // about them follows.
+        if (began == null && ids.contains(handle.id)) known = false;
+        if (began?.answered == false) unanswered.add(handle.id);
         if (began?.name case final name?
             when name.trim().isNotEmpty &&
                 !isStillCalled(began!, handle.displayName)) {
@@ -6184,6 +6153,7 @@ class MatrixChatRepository
           parts: parts,
           decisions: decisions,
           renamed: renamed,
+          unanswered: unanswered,
         ),
       );
     }
@@ -6334,7 +6304,7 @@ class MatrixChatRepository
   /// null while it is looked up.
   AcceptedName? _acceptedIn(sdk.Room room, NetworkHandle handle) {
     if (_acceptedNameOf(room) case final name?) {
-      return (answered: true, name: name, empty: false);
+      return (answered: true, name: name);
     }
     if (_acceptedNames[room.id] case final accepted?) return accepted;
     if (!_namesPaused && _namesLookedUp.add(room.id)) {
@@ -6369,11 +6339,7 @@ class MatrixChatRepository
                 sdk.MatrixError.M_NOT_FOUND,
                 sdk.MatrixError.M_UNRECOGNIZED,
               }.contains(error.error)) {
-            _acceptedNames[room.id] = (
-              answered: null,
-              name: null,
-              empty: false,
-            );
+            _acceptedNames[room.id] = (answered: null, name: null);
             return;
           }
           // Without a connection nobody has answered yet.
@@ -6405,7 +6371,7 @@ class MatrixChatRepository
   late final Map<String, AcceptedName> _acceptedNames = {
     for (final MapEntry(:key, :value)
         in (_settings?.getJson(WeftSettings.firstNames) ?? const {}).entries)
-      if (value is String) key: (answered: true, name: value, empty: false),
+      if (value is String) key: (answered: true, name: value),
   };
 
   /// Keeps the names that were found: what somebody was called at the first
@@ -6480,10 +6446,7 @@ class MatrixChatRepository
 
   /// Keeps which chats were taken out of a contact, until the user has read
   /// it; see [SeparatedChats].
-  void _noteSeparated(
-    List<(NetworkHandle, NetworkHandle)> pairs,
-    Set<String> leaving,
-  ) {
+  void _noteSeparated(List<(NetworkHandle, NetworkHandle)> pairs) {
     debugPrint('weft: took ${pairs.length} automatic merges apart');
     final settings = _settings;
     if (settings == null) return;
@@ -6493,13 +6456,13 @@ class MatrixChatRepository
       for (final (a, b) in pairs)
         pairKey(a.id, b.id): {
           for (final handle in [a, b])
-            if (leaving.contains(handle.id)) handle.id,
+            if (!_mayStayMerged(handle)) handle.id,
         },
     };
     chats.add([
       for (final (a, b) in pairs)
         for (final (chat, from) in [(a, b), (b, a)])
-          if (leaving.contains(chat.id))
+          if (!_mayStayMerged(chat))
             SeparatedChat(
               id: chat.id,
               from: from.id,

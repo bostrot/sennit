@@ -11,6 +11,7 @@ import 'package:weft/features/chat/message_bubble.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/inbox/name_merges_note.dart';
 import 'package:weft/features/merge/merge_screen.dart';
+import 'package:weft/features/merge/name_merge_chat.dart';
 import 'package:weft/features/merge/name_merge_question.dart';
 import 'package:weft/features/merge/name_merges_screen.dart';
 import 'package:weft_design/weft_design.dart';
@@ -100,6 +101,14 @@ void main() {
     expect(
       find.text('Renamed: was “Somebody Else” when you first answered.'),
       findsOneWidget,
+    );
+    final silent = find.ancestor(
+      of: find.text('You never answered this chat.'),
+      matching: find.byType(NameMergeChat),
+    );
+    expect(
+      tester.widget<NameMergeChat>(silent).chat.network,
+      ChatNetwork.signal,
     );
   });
 

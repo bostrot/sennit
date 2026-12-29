@@ -89,6 +89,7 @@
   "nameMergesSeparateSemantics": "分开与 {name} 的聊天",
   "nameMergesLater": "稍后",
   "nameMergesLaterHint": "可以在“合并的聊天”中找到。",
+  "nameMergesNeverAnswered": "你从未回复过这个聊天。",
   "nameMergesRenamed": "已改名：你首次回复时叫“{name}”。",
   "nameMergesKept": "{name} 仍是一位联系人。",
   "nameMergesSeparated": "与 {name} 的聊天已重新分开。",

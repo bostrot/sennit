@@ -7,19 +7,19 @@ import 'package:weft_domain/weft_domain.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
 import '../../app/single_chat.dart';
+import '../../data/name_merges.dart';
 import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 
 /// One chat of a contact and whose it is: their own picture and name on that
 /// network, the network with the number or id, and the last message. The name
 /// is theirs to choose, so it never stands without the line under it.
 class NameMergeChat extends ConsumerWidget {
-  const NameMergeChat({super.key, required this.chat, this.renamedFrom});
+  const NameMergeChat({super.key, required this.chat, required this.merge});
 
   final NetworkHandle chat;
 
-  /// What they were called when the user first answered, where that is another
-  /// name.
-  final String? renamedFrom;
+  /// The contact it is in.
+  final NameMerge merge;
 
   static const double face = 40;
 
@@ -76,7 +76,9 @@ class NameMergeChat extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: quiet,
                 ),
-              if (renamedFrom case final before?)
+              if (merge.unanswered.contains(chat.id))
+                Text(l10n.nameMergesNeverAnswered, style: quiet),
+              if (merge.renamed[chat.id] case final before?)
                 Padding(
                   padding: const EdgeInsets.only(top: WeftSpace.xs),
                   child: Row(

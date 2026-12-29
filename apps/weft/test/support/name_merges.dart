@@ -86,6 +86,7 @@ List<NameMerge> sampleNameMerges() {
     String name,
     List<NetworkHandle> chats, {
     Map<String, String> renamed = const {},
+    Set<String> unanswered = const {},
   }) => NameMerge(
     contactId: 'contact_$name',
     name: name,
@@ -93,6 +94,7 @@ List<NameMerge> sampleNameMerges() {
       for (final chat in chats) [chat],
     ],
     renamed: renamed,
+    unanswered: unanswered,
     decisions: [
       MergeDecision(
         pair: pairKey(chats[0].id, chats[1].id),
@@ -101,6 +103,12 @@ List<NameMerge> sampleNameMerges() {
         decidedAt: DateTime.utc(2026, 12),
       ),
     ],
+  );
+  final silent = chat(
+    ChatNetwork.signal,
+    '0a1b2c3d-0000-4000-8000-000000000001',
+    'Mia Sample',
+    phone: '+4915100012345',
   );
   final renamed = chat(ChatNetwork.telegram, '424242', 'Mia Sample');
   return [
@@ -115,16 +123,9 @@ List<NameMerge> sampleNameMerges() {
     ]),
     merge(
       'Mia Sample',
-      [
-        chat(
-          ChatNetwork.signal,
-          '0a1b2c3d-0000-4000-8000-000000000001',
-          'Mia Sample',
-          phone: '+4915100012345',
-        ),
-        renamed,
-      ],
+      [silent, renamed],
       renamed: {renamed.id: 'Somebody Else'},
+      unanswered: {silent.id},
     ),
     merge('Noor van der Sample-Beispiel', [
       chat(
