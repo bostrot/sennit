@@ -138,16 +138,18 @@ object SmsSender {
     /// that goes out on the other SIM arrives from a number the recipient does
     /// not recognise — and is billed to the wrong account.
     private fun smsManager(context: Context, subscriptionId: Int?): SmsManager? = try {
-        val base = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            context.getSystemService(SmsManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val base = context.getSystemService(SmsManager::class.java)
+            if (subscriptionId == null) base else base?.createForSubscriptionId(subscriptionId)
         } else {
+            // `createForSubscriptionId` came with Android 12. Called before
+            // that it is an Error, which no `catch (e: Exception)` holds.
             @Suppress("DEPRECATION")
-            SmsManager.getDefault()
-        }
-        if (subscriptionId != null && subscriptionId >= 0) {
-            base?.createForSubscriptionId(subscriptionId)
-        } else {
-            base
+            if (subscriptionId == null) {
+                SmsManager.getDefault()
+            } else {
+                SmsManager.getSmsManagerForSubscriptionId(subscriptionId)
+            }
         }
     } catch (e: Exception) {
         null

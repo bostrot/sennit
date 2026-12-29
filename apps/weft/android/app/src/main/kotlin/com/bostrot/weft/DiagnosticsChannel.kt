@@ -5,6 +5,7 @@ import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
+import androidx.annotation.RequiresApi
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.text.SimpleDateFormat
@@ -95,6 +96,7 @@ object DiagnosticsChannel {
         ""
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun mainThreadTrace(exit: ApplicationExitInfo): String = try {
         exit.traceInputStream?.bufferedReader()?.use { reader ->
             val lines = mutableListOf<String>()

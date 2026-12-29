@@ -205,7 +205,7 @@ object CallBridge {
                     connection?.setActive()
                     // Answered inside the app, so Telecom never called
                     // `onAnswer` and nothing has kept the call alive yet.
-                    connection?.keepAlive()
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) connection?.keepAlive()
                     CallNotifications.dismissIncoming(context)
                 }
                 result.success(null)
@@ -225,10 +225,12 @@ object CallBridge {
                     // the audio state, and the connection is the only thing that
                     // can. Hold is different: `setOnHold`/`setActive` do move the
                     // system's own button.
-                    connection?.applyLocalState(
-                        muted = args.bool("muted"),
-                        held = args.bool("held"),
-                    )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        connection?.applyLocalState(
+                            muted = args.bool("muted"),
+                            held = args.bool("held"),
+                        )
+                    }
                 }
                 result.success(null)
             }
@@ -347,7 +349,11 @@ object CallBridge {
     fun answerFromNotification(context: Context) {
         CallNotifications.dismissIncoming(context)
         val current = connection
-        if (current != null) current.onAnswer() else onAnswer()
+        if (current != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            current.onAnswer()
+        } else {
+            onAnswer()
+        }
     }
 
     // -------------------------------------------------------------------------
