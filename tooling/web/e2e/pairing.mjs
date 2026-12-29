@@ -14,6 +14,8 @@
 //      not match, and nothing is paired.
 //   2. Connect at once: the phone pauses and the page says so. Afterwards,
 //      pick the number the page shows: the chat list opens.
+//      With as many other browsers in as the phone takes, the page says so
+//      and gets in by itself once they leave.
 //   3. Reload: the browser reconnects without pairing again.
 //
 // No dependencies beyond Node 22+ (its WebSocket) and Chrome. CHROME names
@@ -230,6 +232,20 @@ await toInbox('the chat list');
 await until('the pairing on the phone', async () => (await control('/paired')).length === 1);
 await shot('4-chats.png');
 console.log('ok  the matching number pairs and opens the chats');
+
+// As many others as the phone takes.
+await cdp('Page.navigate', { url: 'about:blank' });
+await until('the page to leave', async () => (await control('/crowd')) === 0);
+const others = await control('/crowd?on=1', 'POST');
+await cdp('Page.navigate', { url });
+await until('the note about many connections', async () => (await pageText())?.includes('keeps trying'));
+await shot('4b-crowded.png');
+await sleep(12000);
+if ((await control('/crowd')) !== others) fail('a browser that was in had to leave');
+if (!(await pageText())?.includes('keeps trying')) fail('the note went away');
+await control('/crowd?on=0', 'POST');
+await toInbox('the chat list once the others left');
+console.log('ok  a page waits for a place and gets in by itself');
 
 // 3. Back without pairing.
 await cdp('Page.reload');

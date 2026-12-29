@@ -2188,6 +2188,7 @@
   "sennitWebConnectTitle": "अपने फ़ोन से जोड़ें",
   "sennitWebConnectNotPaired": "अपने फ़ोन पर Sennit Web चालू करें (सेटिंग्स → Sennit Web), फिर कनेक्ट चुनें और यहाँ दिखाया गया नंबर अपने फ़ोन पर चुनें। या उसी स्क्रीन से QR कोड स्कैन करें।",
   "sennitWebConnectUnreachable": "आपके फ़ोन ने जवाब नहीं दिया। देखें कि वहाँ Sennit Web चालू है और फ़ोन जागा हुआ और पहुँच में है।",
+  "sennitWebConnectCrowded": "आपके फ़ोन पर अभी बहुत सारे कनेक्शन खुले हैं। यह पेज अपने आप कोशिश करता रहेगा।",
   "sennitWebConnectVersion": "आपके फ़ोन पर Sennit का दूसरा वर्शन चल रहा है। जो वर्शन वह अभी देता है उसे पाने के लिए यह पेज फिर से लोड करें।",
   "sennitWebConnectButton": "कनेक्ट करें",
   "sennitWebConnectPickOnPhone": "अपने फ़ोन पर यह नंबर चुनें",

@@ -12819,6 +12819,10 @@
   "@sennitWebConnectUnreachable": {
     "description": "Sennit Web connect screen: the phone did not answer."
   },
+  "sennitWebConnectCrowded": "Your phone has many connections open right now. This page keeps trying by itself.",
+  "@sennitWebConnectCrowded": {
+    "description": "Sennit Web, in the browser: the phone has too many connections open to take this one; the page tries again every few seconds."
+  },
   "sennitWebConnectVersion": "Your phone runs a different Sennit version. Reload this page to get the one it serves now.",
   "@sennitWebConnectVersion": {
     "description": "Sennit Web connect screen: the phone runs a different Sennit version than this page."

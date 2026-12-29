@@ -2188,6 +2188,7 @@
   "sennitWebConnectTitle": "Mit deinem Handy verbinden",
   "sennitWebConnectNotPaired": "Schalte Sennit Web auf deinem Handy ein (Einstellungen → Sennit Web), wähle dann Verbinden und tippe auf dem Handy die Zahl an, die hier steht. Oder scanne dort den QR-Code.",
   "sennitWebConnectUnreachable": "Dein Handy hat nicht geantwortet. Prüfe, ob Sennit Web dort eingeschaltet ist und das Handy wach und erreichbar ist.",
+  "sennitWebConnectCrowded": "Dein Handy hat gerade viele Verbindungen offen. Diese Seite versucht es von selbst weiter.",
   "sennitWebConnectVersion": "Auf deinem Handy läuft eine andere Sennit-Version. Lade diese Seite neu, um die aktuelle zu bekommen.",
   "sennitWebConnectButton": "Verbinden",
   "sennitWebConnectPickOnPhone": "Wähle diese Zahl auf deinem Handy",

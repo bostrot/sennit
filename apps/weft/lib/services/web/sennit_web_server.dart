@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:path/path.dart' as p;
 import 'package:weft_remote/weft_remote.dart';
@@ -9,6 +11,7 @@ import '../../data/chat_repository.dart';
 import '../remote/remote_chat_host.dart';
 import 'limited_socket.dart';
 import 'pairing_registry.dart';
+import 'phone_connection_errors.dart';
 
 /// One browser connected right now.
 class WebSession {
@@ -124,11 +127,33 @@ class SennitWebServer {
   /// Every open connection, and whether it came through the relay.
   final Map<FrameSocket, bool> _open = {};
 
-  /// Those that have not proved who they are. Enough for a browser that comes
-  /// back with many tabs at once. All browsers on the relay look like one
-  /// address, so they have places of their own.
-  final _knocking = Places<FrameSocket>(most: 96, mostFrom: 32);
+  /// How many connections there are on this network, web requests and
+  /// browsers together. Some systems allow an app 256 open files, and a
+  /// connection is one: this is half of them, the app has the other half.
+  static const int mostConnections = 128;
+
+  /// How many of them are browsers that are in. The other places are for
+  /// pages that load and browsers that come back.
+  static const int mostBrowsers = 96;
+
+  /// How many of those that are not in come from one address: a browser with
+  /// 48 tabs, and what it loads its page with.
+  static const int mostFromOneAddress = 64;
+
+  /// How many of the bundle's files are open at the same time.
+  static const int mostOpenFiles = 8;
+
+  final _places = Places<Object>(
+    most: mostConnections,
+    mostFrom: mostFromOneAddress,
+    mostKept: mostBrowsers,
+  );
+
+  /// Those on the relay that have not proved who they are. They all look like
+  /// one address, and share the relay's one connection.
   final _knockingOnRelay = Places<FrameSocket>(most: 96, mostFrom: 96);
+
+  final _files = _FileReader(mostOpenFiles);
 
   HttpServer? _server;
   LimitedListener? _listener;
@@ -153,7 +178,7 @@ class SennitWebServer {
       lan ? InternetAddress.anyIPv4 : InternetAddress.loopbackIPv4,
       port,
       limit: mostAtFirst,
-      places: Places(most: 256, mostFrom: 64),
+      places: _places,
     );
     // A connection without a whole request for this long is ended.
     final server = HttpServer.listenOn(listener)..idleTimeout = patience;
@@ -161,7 +186,7 @@ class SennitWebServer {
     _server = server;
     _listener = listener;
     guard.allow();
-    _changes.add(null);
+    _changed();
   }
 
   /// Closes the LAN listener and ends the sessions that came through it.
@@ -172,8 +197,9 @@ class SennitWebServer {
       if (!s.relayed) s.host.dispose();
     }
     _hangUp((relayed) => !relayed);
+    guard.allow();
     await _closeListener(server);
-    _changes.add(null);
+    _changed();
   }
 
   /// Closes everything: the listener and every session, relayed or not.
@@ -187,7 +213,7 @@ class SennitWebServer {
     _hangUp((_) => true);
     _heldUpTimer?.cancel();
     await _closeListener(server);
-    _changes.add(null);
+    _changed();
   }
 
   Future<void> _closeListener(HttpServer? server) async {
@@ -200,17 +226,23 @@ class SennitWebServer {
   /// Whether browsers were lately told to wait because of many others.
   bool get isHeldUp => guard.isHeldUp;
 
+  /// What [isHeldUp] was when the screen last heard from here.
+  bool _saidHeldUp = false;
+
+  void _changed() {
+    _saidHeldUp = isHeldUp;
+    if (!isHeldUp) _heldUpTimer?.cancel();
+    _changes.add(null);
+  }
+
   /// Lets the screen say so, and take it back when it is over.
   void _noteHeldUp() {
+    if (isHeldUp != _saidHeldUp) _changed();
     if (!isHeldUp || (_heldUpTimer?.isActive ?? false)) return;
     _heldUpTimer = Timer(
       PairingGuard.heldUpFor + const Duration(seconds: 1),
-      () {
-        _changes.add(null);
-        _noteHeldUp();
-      },
+      _noteHeldUp,
     );
-    _changes.add(null);
   }
 
   /// Ends the connections of one kind, whatever they are in the middle of.
@@ -224,14 +256,30 @@ class SennitWebServer {
 
   void _forget(FrameSocket socket) {
     _open.remove(socket);
-    _known(socket);
+    _knockingOnRelay.leave(socket);
+    // A connection has its place until it has ended.
+    if (socket is LimitedWebSocket) {
+      _places.release(socket.connection);
+    } else {
+      _places.leave(socket);
+    }
   }
 
-  /// [socket] needs no place any more.
-  void _known(FrameSocket socket) {
-    _knocking.leave(socket);
-    _knockingOnRelay.leave(socket);
+  /// [socket] stays from here on. False when there are too many.
+  bool _keep(FrameSocket socket) {
+    if (_open[socket] ?? false) {
+      _knockingOnRelay.leave(socket);
+      return true;
+    }
+    return _places.keep(
+      socket is LimitedWebSocket ? socket.connection : socket,
+    );
   }
+
+  /// Too many browsers are in: the page says so and tries again.
+  void _turnAway(FrameSocket socket) => unawaited(
+    socket is LimitedWebSocket ? socket.close(kTryAgainLater) : socket.close(),
+  );
 
   /// Ends every live session of a browser whose pairing was just removed.
   void disconnect(String browserKey) {
@@ -268,6 +316,15 @@ class SennitWebServer {
         await serveSocket(socket, address: address, mayAsk: mayAsk);
         return;
       }
+      // Answered once all of it is here. The page only asks for files this way;
+      // whatever a browser sends goes over its encrypted connection, however
+      // long that takes.
+      try {
+        await request.drain<void>().timeout(patience);
+      } on Object {
+        listener.connectionOf(request)?.destroy();
+        return;
+      }
       final response = request.response;
       if (request.method != 'GET' && request.method != 'HEAD') {
         response.statusCode = HttpStatus.methodNotAllowed;
@@ -289,7 +346,8 @@ class SennitWebServer {
         request.response.statusCode = HttpStatus.internalServerError;
         await request.response.close();
       } on Object {
-        // The connection is already gone.
+        // The answer had begun, or the connection is gone.
+        listener.connectionOf(request)?.destroy();
       }
     }
   }
@@ -362,13 +420,12 @@ class SennitWebServer {
     };
     if (etag == tag) return WebFile(HttpStatus.notModified, headers);
     if (p.basename(file.path) == 'index.html') {
-      final html = (await file.readAsString()).replaceFirst(
-        RegExp(r'<base href="[^"]*">'),
-        '<base href="$base">',
-      );
+      final html = (await _files.text(
+        file,
+      )).replaceFirst(RegExp(r'<base href="[^"]*">'), '<base href="$base">');
       return WebFile(HttpStatus.ok, headers, Stream.value(utf8.encode(html)));
     }
-    return WebFile(HttpStatus.ok, headers, file.openRead());
+    return WebFile(HttpStatus.ok, headers, _files.read(file, stat.size));
   }
 
   /// Runs the handshake on a new browser socket — straight from the LAN
@@ -382,13 +439,18 @@ class SennitWebServer {
     String? address,
     bool mayAsk = true,
   }) async {
-    final leaves = (relayed ? _knockingOnRelay : _knocking).take(
-      socket,
-      address ?? '',
-    );
-    if (leaves != null) {
-      _forget(leaves);
-      unawaited(leaves.close());
+    // A connection of the listener has its place already.
+    if (socket is! LimitedWebSocket) {
+      final leaves = relayed
+          ? _knockingOnRelay.take(socket, '')
+          : _places.take(socket, address ?? '');
+      switch (leaves) {
+        case final LimitedSocket other:
+          other.destroy();
+        case final FrameSocket other:
+          _forget(other);
+          unawaited(other.close());
+      }
     }
     _open[socket] = relayed;
     final frames = StreamIterator(socket.incoming);
@@ -459,6 +521,10 @@ extension on SennitWebServer {
     if (!_open.containsKey(socket) || !isWelcome(browserKey, result.token)) {
       return false;
     }
+    if (!relayed && _places.isFull) {
+      _turnAway(socket);
+      return false;
+    }
     socket.add(result.reply);
     final rest = StreamController<Object?>();
     unawaited(() async {
@@ -469,19 +535,24 @@ extension on SennitWebServer {
     }());
 
     // Paired only once the browser proved its key with a frame that opens.
+    var isProven = false;
     bool prove() {
-      if (!_open.containsKey(socket)) return false;
-      if (registry.isPaired(browserKey)) {
-        registry.touch(browserKey);
-      } else if (_tokenMatches(result.token, browserKey)) {
-        registry.pair(browserKey, result.session.peerName);
-        guard.allow();
-      } else {
+      if (!_open.containsKey(socket) || !isWelcome(browserKey, result.token)) {
         return false;
       }
-      _known(socket);
+      if (!_keep(socket)) {
+        _turnAway(socket);
+        return false;
+      }
+      isProven = true;
+      if (registry.isPaired(browserKey)) {
+        registry.touch(browserKey);
+      } else {
+        registry.pair(browserKey, result.session.peerName);
+        guard.allow();
+      }
       if (socket is LimitedWebSocket) socket.connection.lift();
-      _changes.add(null);
+      _changed();
       return true;
     }
 
@@ -504,16 +575,16 @@ extension on SennitWebServer {
     );
     final session = WebSession(browser, host, relayed: relayed);
     _sessions.add(session);
-    _changes.add(null);
+    _changed();
     final silent = Timer(patience, () {
-      if (_knocking.has(socket) || _knockingOnRelay.has(socket)) host.dispose();
+      if (!isProven) host.dispose();
     });
     unawaited(
       host.done.then((_) {
         silent.cancel();
         _forget(socket);
         _sessions.remove(session);
-        _changes.add(null);
+        _changed();
       }),
     );
     return true;
@@ -565,7 +636,7 @@ extension on SennitWebServer {
       if (!_open.containsKey(socket) || isRefused()) return;
       _pairing = isAsking = true;
       // There is only one of these, and it may take its time.
-      _known(socket);
+      _keep(socket);
       // The browser sends nothing more; its socket ending means it left.
       unawaited(
         frames.moveNext().then<void>(
@@ -595,7 +666,10 @@ extension on SennitWebServer {
         socket.add(await responder.accept(code, token));
         return;
       }
-      guard.failed(from);
+      guard.failed(
+        from,
+        wrongPick: chosen != code && prompt.choices.contains(chosen),
+      );
       if (gone.isCompleted) return;
       socket.add(
         NumberPairing.refusal(
@@ -610,6 +684,58 @@ extension on SennitWebServer {
     } finally {
       if (isAsking) _pairing = false;
       if (!gone.isCompleted) gone.complete();
+    }
+  }
+}
+
+/// Reads files piece by piece, each open only while a piece of it is read: a
+/// slow line holds none open.
+class _FileReader {
+  _FileReader(this.most);
+
+  /// So many are open at once; the others wait for their turn.
+  final int most;
+  int _open = 0;
+  final _waiting = Queue<Completer<void>>();
+
+  static const int _piece = 256 * 1024;
+
+  Future<T> _inTurn<T>(Future<T> Function() read) async {
+    if (_open < most) {
+      _open++;
+    } else {
+      final turn = Completer<void>();
+      _waiting.add(turn);
+      await turn.future;
+    }
+    try {
+      return await read();
+    } finally {
+      // The next one takes over.
+      if (_waiting.isEmpty) {
+        _open--;
+      } else {
+        _waiting.removeFirst().complete();
+      }
+    }
+  }
+
+  Future<String> text(File file) => _inTurn(file.readAsString);
+
+  Stream<List<int>> read(File file, int size) async* {
+    for (var at = 0; at < size;) {
+      final piece = await _inTurn(() async {
+        final open = await file.open();
+        try {
+          await open.setPosition(at);
+          return await open.read(min(_piece, size - at));
+        } finally {
+          await open.close();
+        }
+      });
+      if (piece.isEmpty) throw const FileSystemException('File got shorter');
+      at += piece.length;
+      yield piece;
     }
   }
 }

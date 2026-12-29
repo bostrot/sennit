@@ -9,6 +9,8 @@ import 'package:weft/services/web/sennit_web_server.dart';
 import 'package:weft_remote/weft_remote.dart';
 import 'package:weft_store/weft_store.dart';
 
+import 'support/line_to_phone.dart';
+
 /// The phone half of `tooling/web/e2e/pairing.mjs`: serves a built Sennit Web
 /// bundle with demo chats, as the phone would, and lets the browser script
 /// answer the pairing prompt the way a user would on the phone.
@@ -18,6 +20,8 @@ import 'package:weft_store/weft_store.dart';
 ///
 /// * `GET /prompt` — the choices the phone offers, once a browser asked;
 /// * `POST /choose?code=N` — pick N ("None of these" is -1);
+/// * `POST /crowd?on=1` — as many other browsers as the phone takes are in,
+///   and leave again with `on=0`;
 /// * `GET /paired` — the paired browsers;
 /// * `POST /quit` — stop.
 const int _webPort = 8797;
@@ -32,9 +36,11 @@ void main() {
       final db = WeftDatabase.openAt(':memory:');
       final registry = PairingRegistry(SettingsStore(db));
       PairingPrompt? prompt;
+      final phoneKey = await StaticKey.generate();
+      final crowd = <LineToPhone>[];
       final server = SennitWebServer(
         bundle: Directory(bundle!),
-        key: await StaticKey.generate(),
+        key: phoneKey,
         registry: registry,
         repository: () => DemoChatRepository(uploadTick: Duration.zero),
         deviceName: 'Pixel 9',
@@ -66,6 +72,23 @@ void main() {
             final code = int.parse(request.uri.queryParameters['code']!);
             prompt?.choose(code);
             response.write('true');
+          case '/crowd':
+            if (request.uri.queryParameters['on'] == '1') {
+              final other = await StaticKey.generate();
+              registry.pair(other.publicId, 'Firefox');
+              for (var i = 0; i < SennitWebServer.mostBrowsers; i++) {
+                final line = LineToPhone(server, address: '10.0.0.1');
+                await line.getIn(other, phoneKey);
+                crowd.add(line);
+              }
+              registry.revoke(other.publicId);
+            }
+            if (request.uri.queryParameters['on'] == '0') {
+              for (final line in crowd) {
+                await line.close();
+              }
+            }
+            response.write('${server.sessions.length}');
           case '/paired':
             response.write(
               jsonEncode([for (final b in registry.browsers) b.name]),

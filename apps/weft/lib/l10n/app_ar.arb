@@ -2188,6 +2188,7 @@
   "sennitWebConnectTitle": "الاتصال بهاتفك",
   "sennitWebConnectNotPaired": "فعّل Sennit Web على هاتفك (الإعدادات ← Sennit Web)، ثم اختر «اتصال» واختر على هاتفك الرقم الظاهر هنا. أو امسح رمز QR من تلك الشاشة.",
   "sennitWebConnectUnreachable": "لم يستجب هاتفك. تأكد من أن Sennit Web مفعّل عليه وأن الهاتف مستيقظ ويمكن الوصول إليه.",
+  "sennitWebConnectCrowded": "لدى هاتفك اتصالات كثيرة مفتوحة الآن. تواصل هذه الصفحة المحاولة تلقائيًا.",
   "sennitWebConnectVersion": "يعمل على هاتفك إصدار مختلف من Sennit. أعد تحميل هذه الصفحة للحصول على الإصدار الذي يقدّمه الآن.",
   "sennitWebConnectButton": "اتصال",
   "sennitWebConnectPickOnPhone": "اختر هذا الرقم على هاتفك",
