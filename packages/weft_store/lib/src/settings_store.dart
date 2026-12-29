@@ -679,6 +679,14 @@ abstract final class WeftSettings {
   /// about; see `SeparatedChats`. This device's own.
   static const String separatedChats = 'rooms.separated';
 
+  /// The pairs taken apart whose chats this device has already tidied up
+  /// after; see `SeparatedChats`.
+  static const String separatedDone = 'rooms.separated_done';
+
+  /// The rooms taken out of a contact that the messages to send later have
+  /// yet to be held back from.
+  static const String separatedHeld = 'rooms.separated_held';
+
   /// The connected accounts whose sign-in the network ended, what each bridge
   /// last said, and which the user was told about. This device's own.
   static const String lostSignIns = 'bridges.lost_sign_ins';

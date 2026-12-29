@@ -666,8 +666,23 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     );
   }
 
+  /// Goes on keeping the draft where its chat is listed now: a merge, or the
+  /// end of one, gave it another id. With the contact it was typed for, not
+  /// with a chat that was taken out from under this view.
+  void _followDraft() {
+    final old = _draftChatId;
+    if (old == null) return;
+    final now = ref.read(chatRepositoryProvider).chatForRoom(old)?.id;
+    if (now == null || now == old) return;
+    _draftChatId = now;
+    if (composer.text.trim().isEmpty) return;
+    _drafts.save(old, '');
+    _saveDraft();
+  }
+
   void _syncRefresh() {
     if (!mounted) return;
+    _followDraft();
     if (_awaitsRooms || (_timeline == null && _unavailable != null)) {
       // Whatever kept it from opening may be over: this is what makes a chat
       // called unavailable a moment too early open by itself.

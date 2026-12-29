@@ -361,9 +361,9 @@
       }
     }
   },
-  "separatedNoteBody": "Were merged automatically: {chats}. Check who it is before you answer. You can merge them again yourself.",
+  "separatedNoteBody": "Were merged automatically: {chats}. Check who it is before you answer. If you gave someone a nickname, you may have to set it again. You can merge them again yourself.",
   "@separatedNoteBody": {
-    "description": "Under 'N chats are separate again': which chats, by name and Matrix address, and that the user should look who it is before answering. {chats} is a list such as 'Anna Maven (@anna:example.org)'. The button below opens the merged-chats screen, where they can be merged by hand.",
+    "description": "Under 'N chats are separate again': which chats, by name and Matrix address, and that the user should look who it is before answering. {chats} is a list such as 'Anna Maven (@anna:example.org)'. The button below opens the merged-chats screen, where they can be merged by hand. A nickname the user had given the contact was taken off these chats.",
     "placeholders": {
       "chats": {
         "type": "String"
@@ -19016,6 +19016,10 @@
   "scheduledUnsure": "May already have been sent. Check the chat first.",
   "@scheduledUnsure": {
     "description": "The same when nobody knows whether it went out, e.g. the app was closed while it was being sent."
+  },
+  "scheduledSeparated": "Not sent by itself: this chat is no longer part of the contact. Check who it is first.",
+  "@scheduledSeparated": {
+    "description": "In the list of scheduled messages: held back because the chat it goes to had been merged into a contact automatically and is a separate chat again. The user sends, moves or deletes it."
   },
   "scheduledPartly": "{sent} of {total} sent",
   "@scheduledPartly": {

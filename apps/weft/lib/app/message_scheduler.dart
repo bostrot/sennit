@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../services/contacts/separated_chats.dart';
 import '../services/schedule/scheduled_actions.dart';
 import 'outgoing_delivery.dart';
 import 'outgoing_notices.dart';
@@ -71,6 +73,8 @@ class MessageScheduler extends Notifier<List<ScheduledMessage>>
       });
     }
 
+    ref.listen(settingsRevisionProvider, (_, _) => _holdSeparated());
+
     final settings = storesOrNull(ref)?.settings;
     final json = settings?.getJson(kScheduleOutboxKey);
     final list = json?['pending'];
@@ -85,6 +89,24 @@ class MessageScheduler extends Notifier<List<ScheduledMessage>>
     ];
   }
 
+  /// Holds back what was meant for a contact and would now go to a chat that
+  /// was taken out of it, and says so once.
+  void _holdSeparated() {
+    final settings = storesOrNull(ref)?.settings;
+    if (settings == null) return;
+    final chats = SeparatedChats(settings);
+    final rooms = chats.held;
+    if (rooms.isEmpty) return;
+    final next = [for (final m in state) m.heldBackFrom(rooms)];
+    final holds = !listEquals(next, state);
+    if (holds) {
+      state = next;
+      _persist();
+    }
+    chats.held = const {};
+    if (holds) unawaited(ref.read(outgoingNoticesProvider).notSent());
+  }
+
   @override
   List<ScheduledMessage> get messages => state;
 
@@ -97,6 +119,8 @@ class MessageScheduler extends Notifier<List<ScheduledMessage>>
 
   @override
   void schedule(ScheduledMessage message) {
+    // What was held back is what was there before.
+    _holdSeparated();
     if (_find(message.id) != null) return;
     state = [...state, message];
     _persist();
@@ -155,6 +179,7 @@ class MessageScheduler extends Notifier<List<ScheduledMessage>>
   /// Sends what is due. Called by the timer.
   Future<void> tick() async {
     if (!ref.mounted) return;
+    _holdSeparated();
     final now = clock.now();
     final due = [
       for (final m in state)
@@ -204,8 +229,9 @@ class MessageScheduler extends Notifier<List<ScheduledMessage>>
       },
       before: (person) {
         // Cancelled while the ones before were being sent.
+        if (ref.mounted) _holdSeparated();
         final still = ref.mounted ? _find(id) : null;
-        if (still == null) return false;
+        if (still == null || still.failed.contains(person.key)) return false;
         _put(still.leavingFor(person.key));
         return true;
       },

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart';
 
 /// A chat that was merged with a contact by itself once and is on its own
@@ -36,6 +37,20 @@ class SeparatedChat {
   };
 }
 
+/// What was taken out of a contact, and what is left of that.
+///
+/// [rooms] are the chat's own, [contactRooms] and [contactNetworks] those the
+/// contact still has. [mergedId] is the id the merged chat had, and [onlyChat]
+/// the chat the contact goes on in where that id is gone, since a contact with
+/// one chat left is listed as that chat.
+typedef Separation = ({
+  Set<String> rooms,
+  Set<String> contactRooms,
+  Set<ChatNetwork> contactNetworks,
+  String mergedId,
+  String? onlyChat,
+});
+
 /// The chats taken out of a contact that the user has not read about yet.
 /// This device's own: each says it where it did it.
 class SeparatedChats {
@@ -57,6 +72,23 @@ class SeparatedChats {
       'chats': [for (final chat in byId.values) chat._toJson()],
     });
   }
+
+  /// The pairs whose chats this device has tidied up after, by `pairKey`.
+  Set<String> get done => _strings(WeftSettings.separatedDone);
+  set done(Set<String> pairs) => _set(WeftSettings.separatedDone, pairs);
+
+  /// The rooms nothing scheduled may go to before the user says so again.
+  Set<String> get held => _strings(WeftSettings.separatedHeld);
+  set held(Set<String> rooms) => _set(WeftSettings.separatedHeld, rooms);
+
+  Set<String> _strings(String key) => switch (_settings.getJson(key)?['ids']) {
+    final List<Object?> ids => {...ids.whereType<String>()},
+    _ => const {},
+  };
+
+  void _set(String key, Set<String> ids) => ids.isEmpty
+      ? _settings.remove(key)
+      : _settings.setJson(key, {'ids': ids.toList()});
 
   void clear() => _settings.remove(WeftSettings.separatedChats);
 }

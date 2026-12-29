@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/broadcast_lists.dart';
 import 'package:weft/app/message_scheduler.dart';
 import 'package:weft/app/sennit_web_providers.dart';
+import 'package:weft/services/contacts/separated_chats.dart';
 import 'package:weft/services/schedule/scheduled_actions.dart';
 import 'package:weft/app/stores.dart';
 
@@ -66,6 +67,41 @@ void main() {
     await Future.wait([first, second]);
     await tick(world);
     expect(world.repository.sent, hasLength(1));
+  });
+
+  test('nothing goes by itself to a chat taken out of a contact', () async {
+    final world = await open();
+    world.scheduler
+      ..schedule(toAnna(world))
+      ..schedule(toBoth(world));
+    // While the app runs, or before it is next opened.
+    SeparatedChats(world.stores.settings).held = {
+      person(world, '!anna').roomId,
+    };
+    await tick(world);
+    await tick(world);
+    expect(world.repository.sent.map((m) => m.chat), ['!ben']);
+    expect(world.scheduled, hasLength(2));
+    expect(world.scheduled.every((m) => m.separated && m.stuck), isTrue);
+    expect(world.notices.notSentCount, greaterThan(0));
+
+    final again = await open(stores: world.stores);
+    expect(again.scheduled.every((m) => m.separated), isTrue);
+    await withClock(Clock.fixed(due), () => again.scheduler.sendAgain('m1'));
+    expect(again.repository.sent.map((m) => m.chat), ['!anna']);
+  });
+
+  test('held back while the ones before it are being sent', () async {
+    final world = await open();
+    world.scheduler.schedule(toBoth(world));
+    final hold = world.repository.hold = Completer<void>();
+    final run = tick(world);
+    await Future<void>.delayed(Duration.zero);
+    SeparatedChats(world.stores.settings).held = {person(world, '!ben').roomId};
+    hold.complete();
+    await run;
+    expect(world.repository.sent.map((m) => m.chat), ['!anna']);
+    expect(world.scheduled.single.separated, isTrue);
   });
 
   test('the same id is on the list once', () async {

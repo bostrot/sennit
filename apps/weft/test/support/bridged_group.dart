@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:matrix/matrix.dart' as sdk;
+import 'package:weft/app/separated_cleanup.dart';
 import 'package:weft/data/matrix_chat_repository.dart';
 import 'package:weft/data/sms_chat_repository.dart';
 import 'package:weft_domain/weft_domain.dart' show bridgeIdentifiersKey;
@@ -414,12 +415,16 @@ class BridgedGroup {
     IdentityStore? store,
     SettingsStore? settings,
     SmsChatRepository? sms,
+    bool tidies = true,
   }) async {
     final repository = MatrixChatRepository(
       _OfflineSession(client),
       store: store,
       settings: settings,
       sms: sms,
+      onSeparated: settings == null || !tidies
+          ? null
+          : (separated) => takeBackFromSeparated(settings, separated),
     );
     await settle();
     repository.debugRebuild();

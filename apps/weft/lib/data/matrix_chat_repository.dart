@@ -115,6 +115,7 @@ class MatrixChatRepository
     MediaShrinker? shrinker,
     SmsChatRepository? sms,
     void Function(List<UploadTask> tasks)? onUploads,
+    void Function(List<Separation> separated)? onSeparated,
     BridgeCommandPrefixLookup? commandPrefixFor,
     ChatNicknames nicknames = const ChatNicknames(),
     this.archiveNoteDelay = const Duration(seconds: 5),
@@ -130,6 +131,7 @@ class MatrixChatRepository
        _shrinker = shrinker ?? MediaShrinker(),
        _sms = sms,
        _onUploads = onUploads,
+       _onSeparated = onSeparated,
        _commandPrefixFor = commandPrefixFor,
        _activity = RoomActivityLog(settings: settings),
        _notes = notesToSelf ?? NoteToSelfRooms(_session.client) {
@@ -232,6 +234,10 @@ class MatrixChatRepository
   /// uploads running — with their progress in a notification — after the user
   /// leaves it.
   final void Function(List<UploadTask> tasks)? _onUploads;
+
+  /// Takes back what the user gave a contact from the chats that turned out
+  /// not to be theirs, before anybody sees those chats on their own.
+  final void Function(List<Separation> separated)? _onSeparated;
 
   late IdentityGraph _graph;
   StreamSubscription<sdk.SyncUpdate>? _syncSub;
@@ -568,6 +574,7 @@ class MatrixChatRepository
       ..clear()
       ..addAll(store.loadSendNetworks());
     _reloadAccepted();
+    _separationsDirty = true;
     _invalidateTimelines();
     _persistGraph();
     _rebuild();
@@ -5853,6 +5860,7 @@ class MatrixChatRepository
     _chatById = byId;
     _chatByRoomId = byRoomId;
     _followRooms();
+    _tidySeparated();
     if (!_chatsController.isClosed) _chatsController.add(_chats);
     _refreshBlocked(ignored);
     if (notes.length > 1) unawaited(_notes.tidy(notes));
@@ -5940,6 +5948,7 @@ class MatrixChatRepository
     // like one, and device sync would hand that merge to the other devices.
     if (receivingFirstSync) return;
     _handlesDirty = false;
+    _separationsDirty = true;
     final separated = _graph.separateAutoMerges(
       keep: (a, b) => _mayStayMerged(a) && _mayStayMerged(b),
       first: (handle) => _filed.contains(handle.id),
@@ -6001,6 +6010,69 @@ class MatrixChatRepository
               name: chat.displayName ?? chat.remoteId,
             ),
     ]);
+  }
+
+  bool _separationsDirty = false;
+
+  /// Hands every chat that was taken out of a contact to [_onSeparated], once
+  /// on each device: also one that another device took out, or this one while
+  /// nobody could tidy up after it.
+  void _tidySeparated() {
+    final settings = _settings;
+    final report = _onSeparated;
+    if (!_separationsDirty || settings == null || report == null) return;
+    _separationsDirty = false;
+    final apart = {
+      for (final decision in _graph.decisions)
+        if (decision.verdict == MergeVerdict.rejected &&
+            decision.source == MergeDecisionSource.auto)
+          decision.pair,
+    };
+    final chats = SeparatedChats(settings);
+    final before = chats.done;
+    if (apart.isEmpty && before.isEmpty) return;
+    final done = before.intersection(apart);
+    final separated = <Separation>[];
+    for (final pair in apart.difference(done)) {
+      final [a, b] = [for (final id in pair.split('|')) _graph.handleFor(id)];
+      if (a == null || b == null) continue;
+      final contactOfA = _graph.contactIdOf(a.id);
+      final contactOfB = _graph.contactIdOf(b.id);
+      if (contactOfA != contactOfB) {
+        final found = [
+          if (!_mayStayMerged(a)) _separation(a, contactOfB!),
+          if (!_mayStayMerged(b)) _separation(b, contactOfA!),
+        ];
+        // One of the rooms may still be on its way here.
+        if (found.isEmpty) continue;
+        separated.addAll(found);
+      }
+      done.add(pair);
+    }
+    if (separated.isNotEmpty) report(separated);
+    if (!setEquals(done, before)) chats.done = done;
+  }
+
+  Separation _separation(NetworkHandle handle, String contactId) {
+    final contact = _graph.handlesInContact(contactId);
+    final contactRooms = {for (final other in contact) ?other.roomId};
+    final mergedId = '$_mergedPrefix$contactId';
+    return (
+      rooms: {
+        ?handle.roomId,
+        for (final room in _client.rooms)
+          if (_peerOf(room) == handle.matrixUserId) room.id,
+      }.difference(contactRooms),
+      contactRooms: contactRooms,
+      contactNetworks: {for (final other in contact) other.network},
+      mergedId: mergedId,
+      onlyChat: _chatById.containsKey(mergedId)
+          ? null
+          : contactRooms
+                .map((id) => _chatByRoomId[id]?.id)
+                .nonNulls
+                .firstOrNull,
+    );
   }
 
   /// The handles whose chat the bridge on the user's own server filed.

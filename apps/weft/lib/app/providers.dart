@@ -21,6 +21,7 @@ import '../data/sms_chat_repository.dart';
 import '../services/attachments/media_shrinker.dart';
 import '../services/background/background_work.dart';
 import '../services/contacts/separated_chats.dart';
+import 'separated_cleanup.dart';
 import '../services/sms/sms_platform.dart';
 
 import 'package:weft_store/weft_store.dart';
@@ -92,6 +93,13 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     shrinker: ref.watch(mediaShrinkerProvider),
     sms: ref.watch(smsRepositoryProvider),
     onUploads: ref.watch(backgroundWorkProvider).reflectUploads,
+    onSeparated: (separated) {
+      takeBackFromSeparated(stores.settings, separated);
+      // After this rebuild, which may be part of another provider's.
+      scheduleMicrotask(() {
+        if (ref.mounted) ref.read(settingsRevisionProvider.notifier).bump();
+      });
+    },
     commandPrefixFor: ref.watch(bridgeCommandPrefixProvider),
     nicknames: ref.read(chatNicknamesProvider),
   );

@@ -1,0 +1,108 @@
+import 'package:clock/clock.dart';
+import 'package:weft_store/weft_store.dart';
+
+import '../data/chat_nicknames.dart';
+import '../services/contacts/separated_chats.dart';
+import '../services/occasions/occasions.dart';
+import 'broadcast_lists.dart';
+import 'draft_providers.dart';
+import 'occasion_providers.dart' show ChatBirthdays, kOccasionSettingsKey;
+
+/// Takes back what the user gave a contact from the chats in [separated],
+/// which were merged with it without anybody asking.
+///
+/// A merged chat writes a nickname, a picture or a birthday under every room
+/// it has, so a room that leaves it would go on under the contact's name. Only
+/// what is the same as the contact's goes: anything else was given to that
+/// chat itself. The room also leaves the broadcast lists, gets no greeting,
+/// and nothing already scheduled goes there by itself.
+void takeBackFromSeparated(SettingsStore settings, List<Separation> separated) {
+  // Read once, before any of it is removed: two chats may be each other's
+  // contact.
+  final all = settings.all();
+  for (final chat in separated) {
+    for (final prefix in const [
+      ChatNicknames.namePrefix,
+      ChatNicknames.photoPrefix,
+      ChatBirthdays.prefix,
+    ]) {
+      final given = {
+        for (final id in {chat.mergedId, ...chat.contactRooms})
+          ?all['$prefix$id'],
+      };
+      for (final room in chat.rooms) {
+        if (given.contains(all['$prefix$room'])) {
+          settings.remove('$prefix$room');
+        }
+      }
+    }
+    if (chat.onlyChat case final only?) {
+      final typed = settings.getString(
+        '${DraftsNotifier.prefix}${chat.mergedId}',
+      );
+      if (typed != null) {
+        final own = settings.getString('${DraftsNotifier.prefix}$only');
+        settings
+          ..setString(
+            '${DraftsNotifier.prefix}$only',
+            own == null || own == typed ? typed : '$own\n$typed',
+          )
+          ..remove('${DraftsNotifier.prefix}${chat.mergedId}');
+      }
+    }
+  }
+
+  final rooms = {for (final chat in separated) ...chat.rooms};
+  for (final list in readBroadcastLists(settings)) {
+    if (!list.members.any((m) => m.rooms.any(rooms.contains))) continue;
+    settings.setString(
+      WeftSettings.broadcastListPrefix + list.id,
+      list
+          .copyWith(
+            members: [
+              for (final member in list.members)
+                ?_without(member, rooms, separated),
+            ],
+            updatedAt: clock.now(),
+          )
+          .encode(),
+    );
+  }
+
+  if (settings.getJson(kOccasionSettingsKey) case final json?) {
+    final occasions = OccasionSettings.fromJson(json);
+    settings.setJson(
+      kOccasionSettingsKey,
+      occasions
+          .copyWith(
+            autoSendChats: occasions.autoSendChats.difference(rooms),
+            holidayChats: occasions.holidayChats.difference(rooms),
+            manualOnlyChats: {...occasions.manualOnlyChats, ...rooms},
+          )
+          .toJson(),
+    );
+  }
+
+  final chats = SeparatedChats(settings);
+  chats.held = {...chats.held, ...rooms};
+}
+
+/// [member] without [rooms], or null when nothing is left.
+BroadcastMember? _without(
+  BroadcastMember member,
+  Set<String> rooms,
+  List<Separation> separated,
+) {
+  final left = [
+    for (final room in member.rooms)
+      if (!rooms.contains(room)) room,
+  ];
+  if (left.length == member.rooms.length) return member;
+  if (left.isEmpty) return null;
+  final networks = {
+    for (final chat in separated)
+      if (left.any(chat.contactRooms.contains)) ...chat.contactNetworks,
+  };
+  final kept = member.copyWith(rooms: left);
+  return networks.contains(member.network) ? kept : kept.withNetwork(null);
+}
