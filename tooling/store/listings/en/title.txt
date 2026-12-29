@@ -1,1 +1,1 @@
-Sennit - Self-hosted Messenger
+Sennit: All chats in one inbox

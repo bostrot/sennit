@@ -20,6 +20,12 @@ class ListingsTest(unittest.TestCase):
             self.assertNotIn(listings.PLAY_ONLY, fields['description'], language)
             self.assertIn('Android', fields['description'], language)
 
+    def test_play_copy_leaves_out_apples_terms(self):
+        for language, fields in listings.load().items():
+            self.assertNotIn('apple.com', fields['description'], language)
+            self.assertNotIn(listings.APPSTORE_ONLY, fields['description'], language)
+            self.assertNotIn(listings.APPSTORE_ONLY, fields['appstore_description'], language)
+
     def test_app_store_copy_links_the_terms(self):
         # Guideline 3.1.2(c): with a subscription, every localization's
         # description links the Terms of Use (EULA) and the privacy policy.

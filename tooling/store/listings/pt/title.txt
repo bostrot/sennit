@@ -1,1 +1,1 @@
-Sennit: chat auto-hospedado
+Sennit: todos os chats em um

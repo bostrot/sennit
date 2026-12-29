@@ -1,1 +1,1 @@
-Your chats keep your to-do list: Sennit picks up what people ask of you, turns voice messages into text on your phone, suggests replies and reminds you to answer.
+All your chats in one app. The assistant keeps your to-do list, turns voice messages into text and suggests replies. On your own server and bridges if you like.

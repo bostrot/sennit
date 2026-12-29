@@ -14,8 +14,10 @@ runs, without anything specific to it, plus one experimental bridge
 | `mautrix-<network>` | One bridge per network, each optional. |
 | `ntfy` | Optional: UnifiedPush for Android phones without Google services. |
 
-Everything else (end-to-end encryption, chat history, notifications) happens
-in the app; the server only stores and forwards.
+The app does the rest: end-to-end encryption for Matrix chats, chat history
+and notifications. Chats with other networks are not end to end: a bridge has
+to read messages to pass them on, so whoever runs this server could
+technically read them.
 
 ## Requirements
 
