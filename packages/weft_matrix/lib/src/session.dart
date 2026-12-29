@@ -84,6 +84,7 @@ class WeftMatrixSession {
     this.canScanQr = false,
     Future<sdk.DatabaseApi> Function()? databaseOverride,
     MatrixDatabaseKeyStore? databaseKeys,
+    this.mayStartOver = true,
     this.recoveryKeys,
     this.accountCheckTimeout = const Duration(seconds: 10),
     @visibleForTesting this.withEncryption = true,
@@ -112,6 +113,11 @@ class WeftMatrixSession {
   /// one instead of the user's real session store. Async because opening a
   /// database is.
   final Future<sdk.DatabaseApi> Function()? _databaseOverride;
+
+  /// Whether a database that does not open with its key is replaced by an empty
+  /// one, which signs the device out. Off for a background start: see
+  /// [openWeftMatrixDatabase].
+  final bool mayStartOver;
 
   /// Holds the database's key. Without one the database is a plain file, as
   /// it was before it was encrypted — see [openWeftMatrixDatabase].
@@ -353,6 +359,7 @@ class WeftMatrixSession {
         keys: _databaseKeys,
         log: (line) => debugPrint(line),
         onPlain: () => _databaseUnencrypted = true,
+        mayStartOver: mayStartOver,
       ),
       // Attachments are cached on disk with a cap, so a chat full of video
       // doesn't grow the database without bound.

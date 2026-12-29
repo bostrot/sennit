@@ -180,7 +180,8 @@ class SecretStore {
   /// finds an item asked for with the options it was written with.
   ///
   /// A damaged entry reads as none: the database it opened cannot be read by
-  /// anyone any more, and the answer to that is a new one.
+  /// anyone any more, and the answer to that is a new one. The user is signed
+  /// out by it, so the entry has to stay damaged for a few seconds first.
   Future<String?> readMatrixDatabaseKey() async {
     try {
       final key = await _tellDamaged(
@@ -190,6 +191,7 @@ class SecretStore {
           iOptions: _afterFirstUnlock,
           mOptions: _afterFirstUnlockMac,
         ),
+        pause: const Duration(seconds: 1),
       );
       if (key == null) await checkMacKeychain(_storage);
       return key;
@@ -238,22 +240,31 @@ class SecretStore {
   /// .containsKey] and decrypts in the app itself, so a failure left over is
   /// the entry's. Elsewhere a locked keychain can know an entry and not give
   /// it out.
+  ///
+  /// The plugin tries to open the keychain on every call until it does, so one
+  /// that was busy for the read can be open for [FlutterSecureStorage
+  /// .containsKey] a moment later. Hence the entry is read again, twice, with
+  /// [pause] in between, before it counts as damaged.
   Future<String?> _tellDamaged(
     String key,
-    Future<String?> Function() read,
-  ) async {
-    try {
-      return await read();
-    } on PlatformException {
-      if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) rethrow;
-      var there = false;
+    Future<String?> Function() read, {
+    Duration pause = Duration.zero,
+  }) async {
+    for (var left = 2; ; left--) {
       try {
-        there = await _storage.containsKey(key: key);
-      } on Object {
-        // Not open at all: the first error is the answer.
+        return await read();
+      } on PlatformException {
+        if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) rethrow;
+        var there = false;
+        try {
+          there = await _storage.containsKey(key: key);
+        } on Object {
+          // Not open at all: the first error is the answer.
+        }
+        if (!there) rethrow;
       }
-      if (!there) rethrow;
-      throw SecretDamaged(key);
+      if (left == 0) throw SecretDamaged(key);
+      if (pause > Duration.zero) await Future<void>.delayed(pause);
     }
   }
 
