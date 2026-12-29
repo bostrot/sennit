@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,8 +12,7 @@ import 'package:weft/services/analytics/daily_count.dart';
 import 'package:weft/services/analytics/usage_stats.dart';
 import 'package:weft/services/backup/backup_service.dart' show kSennitVersion;
 import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
-import 'package:weft_store/weft_store.dart' show WeftSettings;
-import 'package:weft_sync/weft_sync.dart' show SyncPolicy;
+import 'package:weft_store/weft_store.dart';
 
 typedef _Request = ({
   String method,
@@ -124,7 +124,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final daily = DailyCount(
       stats: start().read(usageStatsProvider),
-      day: (read: () => null, write: (_) {}),
+      day: (read: () => null, write: (_) => true),
       now: () => now,
       systemVersion: () async => 16,
     );
@@ -290,16 +290,49 @@ void main() {
     expect(stores.settings.getString(WeftSettings.usageCountedDay), isNotNull);
   });
 
-  test('the day stays here, the answer goes with the account', () {
-    expect(SyncPolicy.syncsSetting(WeftSettings.usageCountedDay), isFalse);
-    for (final key in [
-      WeftSettings.usageStats,
-      WeftSettings.usageStatsAsked,
-      WeftSettings.usageDailyCount,
-    ]) {
-      expect(SyncPolicy.syncsSetting(key), isTrue, reason: key);
-    }
+  test('two starts in the same moment count one device', () async {
+    final folder = Directory.systemTemp.createTempSync('sennit_count');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final path = '${folder.path}/weft.sqlite';
+    await WeftDatabase.loadEngine();
+    WeftDatabase.openAt(path).dispose();
+    final start = DateTime.now().add(const Duration(seconds: 2));
+    final sent = await Future.wait([
+      _inAnotherCopy(path, start),
+      _inAnotherCopy(path, start),
+    ]);
+    expect(sent[0] + sent[1], _days);
   });
+
+  test(
+    'a browser sends what the app does, and no address of its own',
+    () async {
+      answeredEarlier();
+      final c = start(
+        sender: ({required name, required page, required props}) async =>
+            got.add((
+              method: '',
+              path: '',
+              headers: const {},
+              body: browserEvent(
+                name: name,
+                page: page,
+                props: props,
+                screenWidth: '800',
+              ),
+            )),
+      );
+      c.read(usageStatsProvider).screen('/settings');
+      expect(got.single.body, {
+        'domain': 'sennit.app',
+        'name': 'pageview',
+        'url': 'app://localhost/settings',
+        'interactive': true,
+        'screen_width': '800',
+        'props': {'app_version': kSennitVersion, 'platform': anything},
+      });
+    },
+  );
 
   test('the system as the question names it', () {
     expect(systemLabel(TargetPlatform.android, 16), 'Android 16');
@@ -330,4 +363,35 @@ void main() {
       expect(systemMainVersion(platform, os), version, reason: os);
     }
   });
+}
+
+const int _days = 60;
+
+Future<int> _inAnotherCopy(String path, DateTime start) =>
+    Isolate.run(() => _countedDays(path, start));
+
+/// Another copy of the app on the same database, opened at the same moment of
+/// [_days] days. Returns how often it counted.
+Future<int> _countedDays(String path, DateTime start) async {
+  await WeftDatabase.loadEngine();
+  final database = WeftDatabase.openAt(path);
+  final settings = SettingsStore(database);
+  var sent = 0;
+  for (var day = 0; day < _days; day++) {
+    final daily = DailyCount(
+      stats: UsageStats(
+        allowed: () => false,
+        countAllowed: () => true,
+        send: ({required name, required page, required props}) async => sent++,
+      ),
+      day: countedDayIn(settings),
+      now: () => DateTime.utc(2027).add(Duration(days: day)),
+      systemVersion: () async => null,
+    );
+    final moment = start.add(Duration(milliseconds: 25 * day));
+    while (DateTime.now().isBefore(moment)) {}
+    await daily.opened();
+  }
+  database.dispose();
+  return sent;
 }

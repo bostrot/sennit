@@ -13734,13 +13734,13 @@
     "description": "Title of a switch row in Settings → Privacy. Off by default; on sends anonymous usage statistics. Keep under ~40 chars.",
     "maxLength": 48
   },
-  "settingsUsageStatsEarlierYes": "Once a day that Sennit was opened, the screens opened, a few features used, and your answer if Sennit asks what stopped you from connecting a messenger. With the app version, the system and the screen width. Via Plausible. No personal data, no message content.",
+  "settingsUsageStatsEarlierYes": "Once a day that Sennit was opened, the screens opened and a few features used. With the app version, the system and the screen width. Via Plausible. No personal data, no message content.",
   "@settingsUsageStatsEarlierYes": {
     "description": "Subtitle of the usage-statistics switch for somebody who said yes to an earlier, wider question: everything that is sent for them. 'Plausible' is the name of the analytics tool and stays."
   },
-  "settingsUsageStatsEarlierNote": "This is what an earlier question covered. Switched off and on again, Sennit only counts this device once a day.",
+  "settingsUsageStatsEarlierNote": "This applies because you said yes to an earlier question. If Sennit asks what stopped you from connecting a messenger, your answer is sent only if you pick one. Switched off and on again, Sennit only counts this device once a day.",
   "@settingsUsageStatsEarlierNote": {
-    "description": "Small second paragraph under settingsUsageStatsEarlierYes: why so much is listed, and how to change to the daily count alone."
+    "description": "Small second paragraph under settingsUsageStatsEarlierYes: why so much is listed, that the answer to connectStoppedTitle goes out only when one is tapped, and how to change to the daily count alone."
   },
   "settingsUsageStatsSubtitle": "Once a day it says: one device, version {version}, {system}. No ID, nothing about you or your chats.",
   "@settingsUsageStatsSubtitle": {

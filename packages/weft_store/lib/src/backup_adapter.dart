@@ -107,7 +107,12 @@ const Set<String> kSettingsExcludedFromBackup = {
   'onboarding.first_steps',
   'onboarding.quiet_offered',
   'onboarding.quiet_done',
+  ..._keptOverRestore,
 };
+
+/// Whether this device may be counted once a day, and the day it last was: a
+/// restore neither brings them nor takes them away.
+const Set<String> _keptOverRestore = {'usage.daily_count', 'usage.counted_day'};
 
 /// The answer about usage statistics and the note that it was given, as
 /// `WeftSettings` names them. A no given here outlives every restore, and one
@@ -481,10 +486,14 @@ class StoreBackupSink implements BackupSink {
         'merge_decision',
         'network_handle',
         'unified_contact',
-        'settings',
       ]) {
         _raw.execute('DELETE FROM $table');
       }
+      _raw.execute(
+        'DELETE FROM settings WHERE key NOT IN '
+        '(${_keptOverRestore.map((_) => '?').join(', ')})',
+        [..._keptOverRestore],
+      );
     }
     // Back before the archive's settings, none of which replaces a row.
     if (refused) {

@@ -68,6 +68,20 @@ class SettingsStore {
   void setJson(String key, Map<String, Object?> value) =>
       setString(key, jsonEncode(value));
 
+  /// Writes [value] and says whether that changed anything. One statement, so
+  /// of two copies of the app writing the same at once only one hears yes.
+  bool change(String key, String value) {
+    _db.raw.execute(
+      '''
+      INSERT INTO settings (key, value) VALUES (?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+      WHERE value <> excluded.value
+      ''',
+      [key, value],
+    );
+    return _db.raw.updatedRows > 0;
+  }
+
   void remove(String key) =>
       _db.raw.execute('DELETE FROM settings WHERE key = ?', [key]);
 
@@ -499,26 +513,24 @@ abstract final class WeftSettings {
   /// starts with the answer the others already have.
   static const String screenShield = 'privacy.screen_shield';
 
-  /// The yes to the first question about usage statistics, which was asked up
-  /// to 1.0.53: screens opened, features used, the app version and the
+  /// The answer to the first question about usage statistics, which was asked
+  /// up to 1.0.53: screens opened, features used, the app version and the
   /// platform. Nobody is asked it any more, so it is never written as true
-  /// again; see [usageDailyCount] for the one asked now. Synced, like the
-  /// other privacy switches, so the answer given on one device holds on all
-  /// of them.
+  /// again; see [usageDailyCount] for the one asked now. Synced, and a no wins
+  /// over a yes on every device and in every backup.
   static const String usageStats = 'privacy.usage_stats';
 
-  /// The yes to the question asked now: one count per device and day, with
-  /// the app version and the system, and nothing else. A key of its own and
-  /// not a [usageStats] with a mark on it, because an older Sennit on another
-  /// device would read that as a yes to everything. Synced.
-  static const String usageDailyCount = 'privacy.usage_daily_count';
-
-  /// Whether the user has been asked either of the two, so the question
-  /// comes once — per account rather than per device, since it syncs too.
+  /// Whether that first question was asked. Synced.
   static const String usageStatsAsked = 'privacy.usage_stats_asked';
 
+  /// This device's answer to the question asked now: one count per day, with
+  /// the app version and the system, and nothing else. There from the moment
+  /// the question opens. Never leaves the device, by sync or backup, as the
+  /// question is about this device only.
+  static const String usageDailyCount = 'usage.daily_count';
+
   /// The last calendar day (UTC) this device was counted as in use. Never
-  /// leaves the device.
+  /// leaves the device either.
   static const String usageCountedDay = 'usage.counted_day';
 
   /// Whether the timeline fetches pictures by itself. Off, each one waits for

@@ -188,7 +188,7 @@ void main() {
       expect(UsageConsent.of(stores.settings), UsageConsent.dailyCount);
       // What an older Sennit on another device reads, and must not take for
       // a yes to everything.
-      expect(stores.settings.getBool(WeftSettings.usageStats), isFalse);
+      expect(stores.settings.getString(WeftSettings.usageStats), isNull);
 
       await tester.tap(find.text('ask'));
       await tester.pumpAndSettle();
@@ -204,13 +204,10 @@ void main() {
       await tester.tap(find.text(en.usageStatsConsentDecline));
       await tester.pumpAndSettle();
 
-      expect(stores.settings.getBool(WeftSettings.usageStats), isFalse);
-      expect(stores.settings.getBool(WeftSettings.usageStatsAsked), isTrue);
+      expect(stores.settings.getString(WeftSettings.usageDailyCount), 'false');
 
       // Closed with a tap beside it: the same no, and never again either.
-      stores.settings
-        ..remove(WeftSettings.usageStatsAsked)
-        ..remove(WeftSettings.usageDailyCount);
+      stores.settings.remove(WeftSettings.usageDailyCount);
       await tester.tap(find.text('ask'));
       await tester.pumpAndSettle();
       await tester.tapAt(const Offset(5, 5));
@@ -265,8 +262,8 @@ void main() {
 
       expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
       expect(UsageConsent.of(stores.settings), UsageConsent.dailyCount);
-      // Answered here, so the first-start question never comes.
-      expect(stores.settings.getBool(WeftSettings.usageStatsAsked), isTrue);
+      // Answered here, so the question never comes.
+      expect(UsageConsent.answered(stores.settings), isTrue);
     });
   });
 }

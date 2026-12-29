@@ -303,11 +303,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               l10n.settingsSendOnEnterTitle,
               l10n.settingsSendOnEnterSubtitleOff,
             ),
-            row(
-              const _UsageStatsToggle(),
-              l10n.settingsUsageStatsTitle,
-              l10n.settingsUsageStatsSubtitle(kSennitVersion, ''),
-            ),
+            // With an answer of today a browser is not counted.
+            if (UsageConsent.of(ref.read(storesProvider).settings) ==
+                UsageConsent.earlier)
+              row(
+                const _UsageStatsToggle(),
+                l10n.settingsUsageStatsTitle,
+                l10n.settingsUsageStatsEarlierYes,
+              ),
             tile(
               icon: Icons.link_off_rounded,
               title: l10n.sennitWebUnpairTitle,
@@ -848,6 +851,9 @@ class _UsageStatsToggle extends ConsumerWidget {
     final l10n = context.l10n;
     final settings = stores.settings;
     final consent = UsageConsent.of(settings);
+    if (kRemoteClient && consent != UsageConsent.earlier) {
+      return const SizedBox.shrink();
+    }
     final allowed = consent.allowsCount;
     final system = ref.watch(systemLabelProvider).value ?? '';
     return SwitchListTile(
@@ -861,7 +867,7 @@ class _UsageStatsToggle extends ConsumerWidget {
                 ? l10n.settingsUsageStatsEarlierYes
                 : l10n.settingsUsageStatsSubtitle(kSennitVersion, system),
           ),
-          if (consent == UsageConsent.earlier)
+          if (consent == UsageConsent.earlier && !kRemoteClient)
             Padding(
               padding: const EdgeInsets.only(top: WeftSpace.sm),
               child: Text(l10n.settingsUsageStatsEarlierNote),
@@ -869,17 +875,15 @@ class _UsageStatsToggle extends ConsumerWidget {
         ],
       ),
       value: allowed && !(kRemoteClient && browserStatsOff),
-      onChanged: kRemoteClient && !allowed
-          ? null
-          : (value) {
-              if (kRemoteClient) {
-                browserStatsOff = !value;
-              } else {
-                // Answered here, so the question never comes.
-                answerUsageStats(settings, allowed: value);
-              }
-              ref.read(settingsRevisionProvider.notifier).bump();
-            },
+      onChanged: (value) {
+        if (kRemoteClient) {
+          browserStatsOff = !value;
+        } else {
+          // Answered here, so the question never comes.
+          answerUsageStats(settings, allowed: value);
+        }
+        ref.read(settingsRevisionProvider.notifier).bump();
+      },
     );
   }
 }

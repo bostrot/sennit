@@ -1,9 +1,13 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_design/weft_design.dart';
-import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
+import 'package:weft_store/weft_store.dart' show SettingsStore;
 
 import '../../app/localisation.dart';
+import '../../app/stores.dart';
+import '../../app/usage_stats_providers.dart';
 import '../../services/analytics/daily_count.dart';
 import '../../services/backup/backup_service.dart' show kSennitVersion;
 
@@ -14,9 +18,10 @@ final Uri kUsageStatsPolicy = Uri.parse(
 
 /// Asks once whether Sennit may count this device, as this version on [system].
 ///
-/// Once per account: the answer, and that it was asked, both sync. Dismissing
-/// the dialog is a "no" — the switch stays off and the question is not put
-/// again; Settings → Privacy is where to change it.
+/// Each device asks for itself, unless the account has an answer to the
+/// question from before. Dismissing the dialog is a "no" — the switch stays
+/// off and the question is not put again; Settings → Privacy is where to
+/// change it.
 ///
 /// Returns whether the dialog was shown.
 Future<bool> askUsageStatsOnce(
@@ -25,20 +30,30 @@ Future<bool> askUsageStatsOnce(
   required String system,
   required VoidCallback onChanged,
 }) async {
-  if (settings.getBool(WeftSettings.usageStatsAsked)) return false;
-  settings.setBool(WeftSettings.usageStatsAsked, value: true);
+  if (UsageConsent.answered(settings)) return false;
+  // Open is asked. An answer given in Settings meanwhile stands when this is
+  // closed without one.
+  answerUsageStats(settings, allowed: false);
   final allowed = await showDialog<bool>(
     context: context,
     builder: (_) => UsageStatsConsentDialog(system: system),
   );
-  // Answered in Settings or on another device while it was open: that stands,
-  // unless there was an answer here too.
-  if (allowed != null || !UsageConsent.of(settings).allowsCount) {
-    answerUsageStats(settings, allowed: allowed ?? false);
-  }
+  if (allowed != null) answerUsageStats(settings, allowed: allowed);
   onChanged();
   return true;
 }
+
+/// The same for the chat list, whose turn it is only once the system's name is
+/// known. Opens before anything else can happen.
+Future<void> askUsageStatsInChatList(BuildContext context, Ref ref) =>
+    askUsageStatsOnce(
+      context,
+      ref.read(storesProvider).settings,
+      system:
+          ref.read(systemLabelProvider).value ??
+          systemLabel(defaultTargetPlatform, null),
+      onChanged: ref.read(settingsRevisionProvider.notifier).bump,
+    );
 
 /// The question itself: all that is sent, and two answers of equal weight, so
 /// neither looks like the one expected.

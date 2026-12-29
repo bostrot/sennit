@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:plausible_analytics/plausible_analytics.dart';
-import 'package:weft_store/weft_store.dart' show WeftSettings;
 
 import '../services/analytics/browser_stats.dart';
 import '../services/analytics/daily_count.dart';
@@ -16,8 +15,9 @@ import 'stores.dart';
 /// What the user said yes to. Nothing until they do, and nothing in the demo
 /// build, which is what store reviewers and screenshots run.
 ///
-/// In Sennit Web the answer is the phone's, and the browser can only say no
-/// on top of it.
+/// In Sennit Web there is only the phone's earlier yes, and the browser can
+/// say no on top of it: with one of today the phone is counted, and a browser
+/// is no more than a window to it.
 final usageConsentProvider = Provider<UsageConsent>((ref) {
   ref.watch(settingsRevisionProvider);
   if (kDemoMode || (kRemoteClient && browserStatsOff)) return UsageConsent.none;
@@ -39,12 +39,10 @@ final systemVersionProvider = FutureProvider<int?>(
 
 /// This system as the question names it.
 final systemLabelProvider = FutureProvider<String>(
-  (ref) async => kIsWeb
-      ? 'Sennit Web'
-      : systemLabel(
-          defaultTargetPlatform,
-          await ref.watch(systemVersionProvider.future),
-        ),
+  (ref) async => systemLabel(
+    defaultTargetPlatform,
+    await ref.watch(systemVersionProvider.future),
+  ),
 );
 
 /// Where events go. Only a release build reaches Plausible: `flutter run` and
@@ -69,22 +67,40 @@ UsageSender plausibleSender(String server) {
     screenWidth: _screenWidth,
   );
   final bare = Plausible(server, kUsageStatsDomain, userAgent: userAgent);
-  // An event that leaves out the platform leaves out the screen's width too,
-  // and the daily count is the versions and nothing else.
-  return ({required name, required page, required props}) =>
-      // In a browser the count goes out without the address of the page.
-      kIsWeb && name == kAppOpenedEvent
-      ? postFromBrowser('$server/api/event', {
-          'domain': kUsageStatsDomain,
-          'name': name,
-          'url': '${Plausible.appOrigin}/',
-          'props': props,
-        })
-      : (props.containsKey('platform') && name != kAppOpenedEvent
-                ? plausible
-                : bare)
-            .event(name: name, page: page, props: props);
+  return ({required name, required page, required props}) {
+    // An event that leaves out the platform leaves out the screen's width too,
+    // and the daily count is the versions and nothing else.
+    final wide = props.containsKey('platform') && name != kAppOpenedEvent;
+    return kIsWeb
+        ? postFromBrowser(
+            '$server/api/event',
+            browserEvent(
+              name: name,
+              page: page,
+              props: props,
+              screenWidth: wide ? _screenWidth : '',
+            ),
+          )
+        : (wide ? plausible : bare).event(name: name, page: page, props: props);
+  };
 }
+
+/// What the package sends, for a browser: there it would add the address the
+/// page was opened at.
+@visibleForTesting
+Map<String, Object?> browserEvent({
+  required String name,
+  required String page,
+  required Map<String, String> props,
+  required String screenWidth,
+}) => {
+  'domain': kUsageStatsDomain,
+  'name': name,
+  'url': '${Plausible.appOrigin}$page',
+  'interactive': true,
+  if (screenWidth.isNotEmpty) 'screen_width': screenWidth,
+  if (props.isNotEmpty) 'props': props,
+};
 
 Future<void> _drop({
   required String name,
@@ -111,11 +127,14 @@ final dailyCountProvider = Provider<DailyCount?>((ref) {
   return DailyCount(
     stats: ref.watch(usageStatsProvider),
     day: kIsWeb
-        ? (read: () => browserCountedDay, write: (d) => browserCountedDay = d)
-        : (
-            read: () => settings.getString(WeftSettings.usageCountedDay),
-            write: (d) => settings.setString(WeftSettings.usageCountedDay, d),
-          ),
+        ? (
+            read: () => browserCountedDay,
+            write: (d) {
+              browserCountedDay = d;
+              return true;
+            },
+          )
+        : countedDayIn(settings),
     now: () => ref.read(clockProvider)(),
     systemVersion: () async =>
         ref.read(usageConsentProvider).allowsSystemVersion

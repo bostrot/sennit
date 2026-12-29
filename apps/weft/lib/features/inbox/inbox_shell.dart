@@ -728,6 +728,7 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                             ),
                             networks: const InboxNetworkChips(),
                             archiveNote: InboxNotes(
+                              chatBeside: wide,
                               onSignIn: (loss) =>
                                   unawaited(reconnectLost(context, ref, loss)),
                               openerOf: (network) =>

@@ -7,10 +7,10 @@ import 'package:weft/app/attention_providers.dart';
 import 'package:weft/app/counts_opened.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/providers.dart';
-import 'package:weft/app/sennit_web_providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/usage_stats_providers.dart';
 import 'package:weft/features/inbox/inbox_notes.dart';
+import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/lock/app_lock.dart';
 import 'package:weft/features/lock/lock_screen.dart';
 import 'package:weft/features/settings/settings_screen.dart';
@@ -270,11 +270,99 @@ void main() {
     expect(UsageConsent.of(scene.settings), UsageConsent.dailyCount);
   });
 
-  test('the browser is not told the day the phone was counted', () {
-    scene.settings.setString(WeftSettings.usageCountedDay, '2027-01-05');
-    answerUsageStats(scene.settings, allowed: true);
-    final web = SennitWebController.sennitWebSettings(scene.stores);
-    expect(web, isNot(contains(WeftSettings.usageCountedDay)));
-    expect(web, contains(WeftSettings.usageDailyCount));
+  group('the real question', () {
+    /// The chat list on a phone, asking as the app does.
+    Future<ProviderContainer> phone(WidgetTester tester, Widget child) async {
+      scene
+        ..open()
+        ..asks = askUsageStatsInChatList;
+      return scene.pump(tester, child);
+    }
+
+    Finder question() => find.byType(UsageStatsConsentDialog);
+    NavigatorState navigator(WidgetTester tester) =>
+        tester.state<NavigatorState>(find.byType(Navigator).first);
+    Future<void> rest(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+    }
+
+    Future<void> end(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 40));
+    }
+
+    testWidgets('comes after a chat was opened and closed', (tester) async {
+      await phone(tester, const InboxShell());
+      await tester.tap(find.text('a').first);
+      await rest(tester);
+      expect(question(), findsNothing);
+      navigator(tester).pop();
+      await rest(tester);
+      expect(question(), findsOneWidget);
+      await end(tester);
+    });
+
+    testWidgets('never opens over a chat, however late the system is known', (
+      tester,
+    ) async {
+      final known = Completer<String>();
+      scene.system = () => known.future;
+      await phone(tester, Scaffold(body: InboxNotes(onSignIn: (_) {})));
+      await rest(tester);
+      unawaited(
+        navigator(
+          tester,
+        ).push(MaterialPageRoute<void>(builder: (_) => const Text('chat'))),
+      );
+      await rest(tester);
+      known.complete('Android 16');
+      await rest(tester);
+      expect(question(), findsNothing);
+      expect(UsageConsent.answered(scene.settings), isFalse);
+      navigator(tester).pop();
+      await rest(tester);
+      expect(question(), findsOneWidget);
+      await end(tester);
+    });
+
+    testWidgets('nor over one opened in the same moment', (tester) async {
+      await phone(tester, Scaffold(body: InboxNotes(onSignIn: (_) {})));
+      await tester.pump(const Duration(milliseconds: 2600));
+      expect(question(), findsNothing);
+      unawaited(
+        navigator(
+          tester,
+        ).push(MaterialPageRoute<void>(builder: (_) => const Text('chat'))),
+      );
+      // The time is up before the chat has had its first frame.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(question(), findsNothing);
+      navigator(tester).pop();
+      await rest(tester);
+      expect(question(), findsOneWidget);
+      await end(tester);
+    });
+
+    testWidgets('waits beside an open chat until that is closed', (
+      tester,
+    ) async {
+      // Nothing else to take the turn while the chat is open.
+      scene.settings.setBool(WeftSettings.tipsEnabled, value: false);
+      final c = await phone(
+        tester,
+        Scaffold(body: InboxNotes(onSignIn: (_) {}, chatBeside: true)),
+      );
+      c.read(selectedChatProvider.notifier).select('a');
+      await rest(tester);
+      expect(question(), findsNothing);
+      c.read(selectedChatProvider.notifier).select(null);
+      await rest(tester);
+      expect(question(), findsOneWidget);
+      await end(tester);
+    });
   });
 }

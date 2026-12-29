@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/sennit_web_providers.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/services/analytics/daily_count.dart';
 import 'package:weft/services/sync/store_sync_local.dart';
 import 'package:weft_backup/weft_backup.dart';
 import 'package:weft_store/weft_store.dart';
@@ -81,6 +83,84 @@ void main() {
     expect(b.stats, 'true');
   });
 
+  group("this device's own answer", () {
+    test('stays here, and every device is asked for itself', () async {
+      a.answer(yes: true);
+      a.settings.setString(WeftSettings.usageCountedDay, '2027-01-05');
+      await settle();
+      expect(a.consent, UsageConsent.dailyCount);
+      expect(UsageConsent.answered(b.settings), isFalse);
+      expect(b.settings.getString(WeftSettings.usageCountedDay), isNull);
+      b.answer(yes: false);
+      await settle();
+      expect(a.consent, UsageConsent.dailyCount);
+      expect(b.consent, UsageConsent.none);
+    });
+
+    for (final yes in [true, false]) {
+      test(
+        'a ${yes ? 'yes' : 'no'} is not widened by an earlier yes',
+        () async {
+          a.earlier(yes: true);
+          await a.sync();
+          b.answer(yes: yes);
+          await settle();
+          expect(a.consent, UsageConsent.earlier);
+          expect(b.consent, yes ? UsageConsent.dailyCount : UsageConsent.none);
+          // Nor by turning it off and on, which leaves the others alone.
+          b
+            ..answer(yes: false)
+            ..answer(yes: yes);
+          await settle();
+          expect(a.consent, UsageConsent.earlier);
+          expect(b.consent, yes ? UsageConsent.dailyCount : UsageConsent.none);
+        },
+      );
+    }
+
+    test('ends an earlier yes everywhere when it replaces it', () async {
+      a.earlier(yes: true);
+      await settle();
+      expect(b.consent, UsageConsent.earlier);
+      a.answer(yes: false);
+      a.answer(yes: true);
+      await settle();
+      expect(a.consent, UsageConsent.dailyCount);
+      expect(b.consent, UsageConsent.none);
+      expect(UsageConsent.answered(b.settings), isTrue);
+    });
+
+    for (final yes in [true, false]) {
+      test(
+        'an earlier ${yes ? 'yes' : 'no'} is an answer everywhere',
+        () async {
+          a.earlier(yes: yes);
+          await settle();
+          expect(UsageConsent.answered(b.settings), isTrue);
+          expect(b.consent, yes ? UsageConsent.earlier : UsageConsent.none);
+        },
+      );
+    }
+
+    test('is not told to the browser, nor an earlier yes it overrules', () {
+      a.earlier(yes: true);
+      Map<String, String> browser() =>
+          SennitWebController.sennitWebSettings(a.stores);
+      expect(browser()[WeftSettings.usageStats], 'true');
+      // As with an earlier yes that came from another device later on.
+      a.settings.setString(WeftSettings.usageDailyCount, 'true');
+      a.settings.setString(WeftSettings.usageCountedDay, '2027-01-05');
+      expect(
+        browser().keys.toSet().intersection({
+          WeftSettings.usageStats,
+          WeftSettings.usageDailyCount,
+          WeftSettings.usageCountedDay,
+        }),
+        isEmpty,
+      );
+    });
+  });
+
   for (final mode in ImportMode.values) {
     group('restoring a backup, ${mode.name}:', () {
       Future<void> restore() async {
@@ -115,6 +195,26 @@ void main() {
         b.earlier(yes: true);
         await restore();
         expect(b.stats, 'false');
+      });
+
+      test('it neither brings nor takes an answer of today', () async {
+        a.answer(yes: true);
+        a.settings.setString(WeftSettings.usageCountedDay, '2027-01-04');
+        await restore();
+        expect(UsageConsent.answered(b.settings), isFalse);
+        expect(b.settings.getString(WeftSettings.usageCountedDay), isNull);
+
+        for (final yes in [true, false]) {
+          a.earlier(yes: true);
+          b.answer(yes: yes);
+          b.settings.setString(WeftSettings.usageCountedDay, '2027-01-05');
+          await restore();
+          expect(b.consent, yes ? UsageConsent.dailyCount : UsageConsent.none);
+          expect(
+            b.settings.getString(WeftSettings.usageCountedDay),
+            '2027-01-05',
+          );
+        }
       });
 
       test('a new device gets the yes from before', () async {
@@ -154,6 +254,10 @@ class _Device {
   void earlier({required bool yes}) => settings
     ..setBool(WeftSettings.usageStatsAsked, value: true)
     ..setBool(WeftSettings.usageStats, value: yes);
+
+  /// The answer to the question asked now, or the switch.
+  void answer({required bool yes}) => answerUsageStats(settings, allowed: yes);
+  UsageConsent get consent => UsageConsent.of(settings);
 
   Future<void> sync() async => expect(await _sync.run(), SyncOutcome.synced);
 }

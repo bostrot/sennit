@@ -31,15 +31,23 @@ class DailyCount {
     final today = now().toUtc().toIso8601String().substring(0, 10);
     final last = day.read();
     if (last == today) return;
-    day.write(today);
+    // Another copy of the app started at the same moment and was first.
+    if (!day.write(today)) return;
     // The clock went back: that day may have been counted already.
     if (last != null && last.compareTo(today) > 0) return;
     stats.appOpened(systemVersion: await systemVersion());
   }
 }
 
-/// Where the day of the last count is kept.
-typedef CountedDay = ({String? Function() read, void Function(String) write});
+/// Where the day of the last count is kept. Writing says whether the day was
+/// another one until then.
+typedef CountedDay = ({String? Function() read, bool Function(String) write});
+
+/// Kept by the app, wherever there is a database.
+CountedDay countedDayIn(SettingsStore settings) => (
+  read: () => settings.getString(WeftSettings.usageCountedDay),
+  write: (day) => settings.change(WeftSettings.usageCountedDay, day),
+);
 
 /// What somebody said yes to. The two are stored apart, so that what each of
 /// them allows can change without asking about the other.
@@ -54,12 +62,21 @@ enum UsageConsent {
   /// did not name the system's version.
   earlier;
 
+  /// This device's own answer first, whatever an earlier one that arrives from
+  /// another device or out of a backup may say.
   static UsageConsent of(SettingsStore settings) =>
-      settings.getBool(WeftSettings.usageStats)
-      ? earlier
-      : settings.getBool(WeftSettings.usageDailyCount)
-      ? dailyCount
-      : none;
+      switch (settings.getString(WeftSettings.usageDailyCount)) {
+        'true' => dailyCount,
+        null when settings.getBool(WeftSettings.usageStats) => earlier,
+        _ => none,
+      };
+
+  /// Whether there is an answer, on this device or an earlier one from any of
+  /// the account's.
+  static bool answered(SettingsStore settings) =>
+      settings.getString(WeftSettings.usageDailyCount) != null ||
+      settings.getString(WeftSettings.usageStats) != null ||
+      settings.getBool(WeftSettings.usageStatsAsked);
 
   /// Whether this device may be counted once a day.
   bool get allowsCount => this != none;
@@ -71,13 +88,15 @@ enum UsageConsent {
   bool get allowsSystemVersion => this == dailyCount;
 }
 
-/// Writes an answer down, from the question or from the switch. A yes is
-/// always one to the question asked now, and ends an earlier one.
-void answerUsageStats(SettingsStore settings, {required bool allowed}) =>
-    settings
-      ..setBool(WeftSettings.usageStatsAsked, value: true)
-      ..setBool(WeftSettings.usageStats, value: false)
-      ..setBool(WeftSettings.usageDailyCount, value: allowed);
+/// Writes this device's answer down, from the question or from the switch. A
+/// yes is always one to the question asked now. Where an earlier yes applied,
+/// that one ends, and with it on the account's other devices.
+void answerUsageStats(SettingsStore settings, {required bool allowed}) {
+  if (UsageConsent.of(settings) == UsageConsent.earlier) {
+    settings.setBool(WeftSettings.usageStats, value: false);
+  }
+  settings.setBool(WeftSettings.usageDailyCount, value: allowed);
+}
 
 /// The system as the question names it: "Android 16".
 String systemLabel(TargetPlatform platform, int? version) {

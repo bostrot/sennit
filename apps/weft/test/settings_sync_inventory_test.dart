@@ -19,7 +19,7 @@ void main() {
     'whats_new.': 'the version of this install',
     'attention.': 'whose turn it is in the chat list of this device',
     'tip_signs.': 'what this device has noticed; only the answers travel',
-    'usage.': 'the day this device was last counted',
+    'usage.': 'whether this device may be counted, and the day it last was',
     'review.': 'the store’s rating prompt on this device',
     'update.': 'updates of this install',
     'call.': 'a call rings where it rings',

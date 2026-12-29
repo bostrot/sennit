@@ -83,6 +83,12 @@ class AttentionScene {
   int ratings = 0;
   int statistics = 0;
 
+  /// Puts the real question instead of only counting it.
+  Future<void> Function(BuildContext context, Ref ref)? asks;
+
+  /// Android 16, once the device has said so.
+  Future<String> Function() system = () async => 'Android 16';
+
   void wait({int days = 0, int hours = 0}) =>
       now = now.add(Duration(days: days, hours: hours));
 
@@ -164,12 +170,14 @@ class AttentionScene {
       ref.watch(settingsRevisionProvider);
       return design && !settings.getBool(WeftSettings.designNoteClosed);
     }),
-    attentionPartsProvider.overrideWithValue(
-      AttentionParts(
+    systemLabelProvider.overrideWith((ref) => system()),
+    attentionPartsProvider.overrideWith(
+      (ref) => AttentionParts(
         contactsDue: (ref) => ref.read(contactsNoteProvider),
         designDue: (ref) => ref.read(designNoteProvider),
-        askStatistics: (_) async {
+        askStatistics: (context) async {
           statistics++;
+          if (asks case final asks?) return asks(context, ref);
           settings.setBool(WeftSettings.usageStatsAsked, value: true);
         },
         card: attentionCardFor,
@@ -246,6 +254,7 @@ class AttentionScene {
     await container.read(transcriptionProviderProvider.future);
     await container.read(syncWorthwhileProvider.future);
     await container.read(homeserverReachableProvider.future);
+    await container.read(systemLabelProvider.future);
     return container;
   }
 }

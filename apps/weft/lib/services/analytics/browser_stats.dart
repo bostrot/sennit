@@ -1,5 +1,5 @@
 /// What Sennit Web keeps in the browser about usage statistics, and how it
-/// sends the daily count.
+/// sends them.
 library;
 
 export 'browser_stats_native.dart'

@@ -25,19 +25,19 @@ described under *Sennit Pro* and *Push notifications* below.
 ## Anonymous usage statistics (opt-in)
 
 Sennit uses **Plausible Analytics**, a privacy-friendly, cookie-free analytics
-tool, **only if you opt in**. It is off until you say yes: Sennit asks once,
-in the chat list some days after sign-in, and nothing is sent before you
-answer. Closing the question is a no.
+tool, **only if you opt in**. It is off until you say yes: Sennit asks once
+on each device, in the chat list some days after sign-in, and nothing is sent
+before you answer. Closing the question is a no.
 
 - **What is sent:** at most once per calendar day (UTC), that Sennit was
   opened on one device, with the app version, the system (such as Android)
   and its main version number (such as 16; on Linux the kernel's). Nothing
   else. The day of the last count is kept on your device.
-- **In Sennit Web** a browser is counted in the same way, with the app version
-  and "web" as the system. Sennit leaves out the address it was opened at. A
-  browser adds some things to every request that no page can take out: its own
-  name and version, the kind of system it runs on, and your preferred
-  languages.
+- **Your answer is for one device.** Each of your devices asks for itself. The
+  answer and the day of the last count are neither synced nor put into a
+  backup.
+- **Sennit Web** is not counted with this answer: it is a window to your
+  phone, which is.
 - **If you said yes to the earlier question,** the one Sennit asked up to
   version 1.0.53, it covered more, and you are not asked again. For you
   the daily count leaves out the system's version number, and Sennit also
@@ -46,14 +46,22 @@ answer. Closing the question is a no.
   connected (which network), an AI feature used (translate, quick message or
   transcription), device sync switched on, and Sennit Pro bought (store or
   licence key). These carry the app version, the system without its version
-  number, and the screen width; in Sennit Web the browser also adds the
-  address it was opened at, without the page. If you leave connecting a
-  messenger without a connection, Sennit may ask what stopped you; if you
-  choose one of the four fixed answers, only that answer and the name of the
-  messenger are sent as the content of the event, and if you skip the
-  question, no answer is sent. Settings → Privacy & security shows which of
-  the two applies to you. Switching off and on again leaves only the daily
-  count.
+  number, and the screen width. That answer syncs to your other devices if
+  you use device sync, and is part of a backup; a no you gave to the earlier
+  question always wins over a yes there. Sennit Web follows your phone in
+  this: a browser is counted once a day as well, with "web" as the system, and
+  sends the same events. Sennit leaves out the address it was opened at. A
+  browser adds some things to every request that no page can take out: its own
+  name and version, the kind of system it runs on, and your preferred
+  languages. Settings → Privacy & security shows which of the two applies to
+  you. Switching off ends the earlier yes on all devices that sync; switching
+  on again allows only the daily count, on that device.
+- **"What stopped you?"** If the earlier yes applies to you and you leave
+  connecting a messenger without a connection, Sennit may ask what stopped
+  you. The earlier question did not mention this, so nothing is sent by
+  itself: only if you pick one of the four fixed answers, that answer and the
+  name of the messenger are sent, as the question says. If you skip it,
+  nothing is sent.
 - **What the server sees:** as with every request, the IP address. Plausible
   derives the country from it, and the device type from the screen width where
   that is sent, and does not store the IP address.
@@ -65,10 +73,9 @@ answer. Closing the question is a no.
   Cloudflare. It is not shared with anyone and not used for advertising.
 - **Legal basis:** your consent, Art. 6(1)(a) GDPR.
 - **Withdrawing:** switch off Settings → Privacy & security → *Share
-  anonymous usage statistics* at any time; it takes effect immediately. The
-  setting syncs to your other devices if you use device sync. Sennit Web
-  follows your phone, and can be switched off for one browser. There,
-  a browser set to send "Do Not Track" or Global Privacy Control sends
+  anonymous usage statistics* at any time, on each device you allowed it
+  on; it takes effect immediately. An earlier yes can also be switched off for
+  one browser in Sennit Web. There, a browser set to send "Do Not Track" or Global Privacy Control sends
   nothing, whatever the setting says.
 - **Retention:** Plausible keeps only aggregated counts, with no record of
   you, for as long as the statistics are useful to us.
