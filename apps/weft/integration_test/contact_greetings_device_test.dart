@@ -129,6 +129,7 @@ void main() {
         stores.settings,
         onChanged: container.read(settingsRevisionProvider.notifier).bump,
       );
+      birthdays.useGermanNumbers(stores.settings, container);
       await wait(const Duration(seconds: 6));
 
       // Finding birthdays neither turns sending on nor asks about it.
