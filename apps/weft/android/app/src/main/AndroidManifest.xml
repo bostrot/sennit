@@ -765,5 +765,12 @@
         <package android:name="com.instagram.android"/>
         <package android:name="com.discord"/>
         <package android:name="jp.naver.line.android"/>
+        <!-- The other messengers a missing picture can be opened in. Keep in
+             step with kMessengerApps (messenger_link.dart). -->
+        <package android:name="com.Slack"/>
+        <package android:name="com.mattermost.rn"/>
+        <package android:name="com.mattermost.rnbeta"/>
+        <package android:name="com.linkedin.android"/>
+        <package android:name="com.google.android.apps.messaging"/>
     </queries>
 </manifest>

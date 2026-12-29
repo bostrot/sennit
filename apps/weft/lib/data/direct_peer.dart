@@ -1,7 +1,7 @@
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart'
-    show bridgeStateEventTypes, ghostRemoteId;
+    show bridgeStateEventTypes, ghostRemoteId, networkFromBridgeStateContent;
 
 /// The other person in a room, read from its member events: the one member
 /// besides the user (and the bridge bot) who has joined or been invited.
@@ -54,6 +54,33 @@ Iterable<String> _portalIds(sdk.Room room) sync* {
       }
     }
   }
+}
+
+/// What the bridge to [network] calls [room] and the server or workspace
+/// around it, and whether it says that the room is not a chat with one person.
+({String? chatId, String? spaceId, bool group}) portalOf(
+  sdk.Room room,
+  ChatNetwork network,
+) {
+  for (final type in bridgeStateEventTypes) {
+    for (final event
+        in room.states[type]?.values ?? const <sdk.StrippedStateEvent>[]) {
+      final content = event.content;
+      if (networkFromBridgeStateContent(content) != network) continue;
+      final channel = content['channel'];
+      final chatId = channel is Map ? channel['id'] : null;
+      if (chatId is! String) continue;
+      final space = content['network'];
+      final spaceId = space is Map ? space['id'] : null;
+      final kind = content[bridgeRoomTypeKey];
+      return (
+        chatId: chatId,
+        spaceId: spaceId is String ? spaceId : null,
+        group: kind is String && kind.isNotEmpty && kind != 'dm',
+      );
+    }
+  }
+  return (chatId: null, spaceId: null, group: false);
 }
 
 /// The phone number a WhatsApp chat with one person is filed under, or null:

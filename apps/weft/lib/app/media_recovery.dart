@@ -62,6 +62,10 @@ enum MediaRecoveryPhase {
 
   bool get busy => this == checking || asking;
 
+  /// Whether there is nothing to wait for, so that opening the messenger is
+  /// worth offering.
+  bool get settled => canLoad || this == gone || this == unavailable;
+
   /// Whether a tap can (still) get it.
   bool get canLoad => switch (this) {
     offered || later || noAnswer || failed => true,
