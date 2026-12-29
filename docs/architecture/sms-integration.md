@@ -198,9 +198,15 @@ and with the broadcast held open (`SmsWork`):
 
 **The notification is drawn from the store, not from the broadcast.**
 `SmsNotifications.showThread` reads the thread's unread, unseen rows and posts
-them under one tag per thread. A broadcast delivered twice finds its row
-already there (`writeInbox` compares sender, sent time and text), and a process
-that died in between draws what is missing with the next text.
+them under one tag per thread. A process that died in between draws what is
+missing with the next text.
+
+**Two texts may say the same.** The phone hands a text over again when it went
+down before the first delivery was acknowledged, and Android gives an app
+nothing to tell that from two quick "ok" within one second. `SmsArrivals`
+therefore notes a text before it is stored and removes the note after: only one
+whose note is still there, with a copy in the store, is a repeat. In doubt the
+text is stored, because one shown twice is better than one lost.
 
 **A row the provider refuses is kept.** `SmsUnstored` holds the text in the
 app's own preferences, the person sees it, and the next text or the next start
@@ -465,7 +471,8 @@ With two SIM cards a message goes out through the one the last text of that
 conversation came in on (`SmsSender.replyCard`), whether it is sent from the
 chat, from a notification or from the call screen. Decided in Kotlin, so no
 caller can forget it. A card that is no longer in the phone is passed over for
-the phone's own choice.
+the phone's own choice, and `SmsOtherCard` says so in a toast, once per
+conversation and card.
 
 On the Dart side, `incoming` and `statusUpdates` are two streams on purpose: one
 appends a bubble and the other changes one already drawn, and merging them
@@ -507,8 +514,8 @@ adding one per event would count every text that started the process twice.
 `refreshStatus()` exists to avoid subscribing twice. `start()` is the only path
 that attaches to the three streams, so the SMS screen's "Check again" takes it
 only when nothing is subscribed yet — precisely the post-decline state — and
-otherwise just re-reads the status field. Calling `start()` unconditionally
-would leak a subscription per tap and duplicate every incoming message.
+otherwise just re-reads the status field. A second `start()` reads the threads
+again and does not subscribe again.
 
 ## MMS: what is planned, and what is not
 
