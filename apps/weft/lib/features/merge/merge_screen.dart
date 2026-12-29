@@ -10,6 +10,8 @@ import '../../app/localisation.dart';
 import '../../app/phone_search.dart';
 import '../../app/providers.dart';
 import '../../data/chat_repository.dart';
+import '../../data/direct_peer.dart' show isBridgeAccount;
+import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 
 /// Merge management: what the scorer proposes, and what is already merged.
 ///
@@ -127,6 +129,7 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
     ref.watch(chatsProvider);
 
     final suggestions = repository.identityGraph.suggestions();
+    final ownId = ref.watch(ownUserIdProvider);
     final merged = repository.identityGraph
         .contacts()
         .where((c) => c.isMerged)
@@ -188,6 +191,10 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
               for (final candidate in suggestions)
                 _SuggestionCard(
                   candidate: candidate,
+                  addresses: [
+                    for (final handle in [candidate.a, candidate.b])
+                      ?addressToShow(handle, ownId: ownId),
+                  ],
                   onMerge: () => _decide(
                     () =>
                         repository.mergeHandles(candidate.a.id, candidate.b.id),
@@ -236,11 +243,15 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
 class _SuggestionCard extends StatelessWidget {
   const _SuggestionCard({
     required this.candidate,
+    required this.addresses,
     required this.onMerge,
     required this.onReject,
   });
 
   final MergeCandidate candidate;
+
+  /// The full addresses of those the name alone says too little about.
+  final List<String> addresses;
   final VoidCallback onMerge;
   final VoidCallback onReject;
 
@@ -262,7 +273,7 @@ class _SuggestionCard extends StatelessWidget {
             Semantics(
               container: true,
               excludeSemantics: true,
-              label: _proposalLabel(context.l10n, candidate),
+              label: _proposalLabel(context.l10n, candidate, addresses),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -291,6 +302,19 @@ class _SuggestionCard extends StatelessWidget {
                       ),
                     ],
                   ),
+                  // Whole, on as many lines as it takes: the end is what tells
+                  // one server from another.
+                  for (final address in addresses)
+                    Padding(
+                      padding: const EdgeInsets.only(top: WeftSpace.xs),
+                      child: Text(
+                        // l10n-ignore: a Matrix address, kept left to right.
+                        '\u2066$address\u2069',
+                        style: context.text.bodySmall?.copyWith(
+                          color: context.colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: WeftSpace.sm),
                   // The evidence, one chip per signal the scorer found.
                   Wrap(
@@ -449,19 +473,38 @@ String handleLabel(AppL10n l10n, NetworkHandle handle) => l10n.mergeHandleLabel(
   handle.network.label,
 );
 
+/// The full address of [handle] when it is an ordinary Matrix account, whose
+/// name anybody could have chosen: neither one the bridge on the user's own
+/// server made nor a number of this phone's SMS.
+@visibleForTesting
+String? addressToShow(NetworkHandle handle, {required String? ownId}) =>
+    handle.id.startsWith('@') &&
+        !isBridgeAccount(
+          handle.matrixUserId,
+          handle.network,
+          ownId: ownId,
+          bot: false,
+        )
+    ? handle.matrixUserId
+    : null;
+
 /// The suggestion as one sentence: who, how sure, and on what evidence.
-String _proposalLabel(AppL10n l10n, MergeCandidate candidate) =>
-    semanticsSentence([
-      l10n.mergeSuggestionSemantics(
-        handleLabel(l10n, candidate.a),
-        handleLabel(l10n, candidate.b),
-      ),
-      l10n.mergeSuggestionConfidence((candidate.score * 100).round()),
-      if (candidate.signals.isNotEmpty)
-        l10n.mergeSuggestionBecause(
-          candidate.signals.map(l10n.mergeSignal).join(l10n.listSeparator),
-        ),
-    ]);
+String _proposalLabel(
+  AppL10n l10n,
+  MergeCandidate candidate,
+  List<String> addresses,
+) => semanticsSentence([
+  l10n.mergeSuggestionSemantics(
+    handleLabel(l10n, candidate.a),
+    handleLabel(l10n, candidate.b),
+  ),
+  ...addresses,
+  l10n.mergeSuggestionConfidence((candidate.score * 100).round()),
+  if (candidate.signals.isNotEmpty)
+    l10n.mergeSuggestionBecause(
+      candidate.signals.map(l10n.mergeSignal).join(l10n.listSeparator),
+    ),
+]);
 
 /// A section title that a screen reader can jump between.
 ///
