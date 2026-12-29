@@ -517,8 +517,8 @@ void main() {
       account.historyOf = (id) => id == textsRoom ? none() : null;
       final repository = await start();
       await passes(repository);
-      // For the user's messages, and for anybody else's.
-      expect(asked(), 2);
+      // For the user's messages, for theirs, and for anybody else's.
+      expect(asked(), 3);
       expect(roomsOf(repository, textsRoom), {textsRoom});
 
       account.historyOf = null;
@@ -526,7 +526,7 @@ void main() {
       await passes(repository);
       expect(roomsOf(repository, textsRoom), hasLength(2));
       // The answers, and the names.
-      expect(asked(), 4);
+      expect(asked(), 5);
     });
 
     test('not for a message that was not sent', () async {
@@ -535,11 +535,11 @@ void main() {
       account.historyOf = (id) => id == textsRoom ? none() : null;
       final repository = await start();
       await passes(repository);
-      expect(asked(), 2);
+      expect(asked(), 3);
       // Another try, and still not sent.
       room.lastEvent = account.unsent(room, 'Hello again!');
       await passes(repository);
-      expect(asked(), 2);
+      expect(asked(), 3);
       expect(roomsOf(repository, textsRoom), {textsRoom});
     });
 
@@ -811,10 +811,12 @@ void main() {
       Future<void> Function(sdk.Room room)? say,
       MergeDecisionSource source = MergeDecisionSource.auto,
       String called = name,
+      bool signalToo = true,
+      bool asks = true,
     }) async {
-      await signal();
+      if (signalToo) await signal();
       final room = account.bridged(maraWhatsAppRoom, maraWhatsApp, called);
-      await account.say(room, r'$ask', maraWhatsApp, 'Hello?');
+      if (asks) await account.say(room, r'$ask', maraWhatsApp, 'Hello?');
       await say?.call(room);
       for (final (id, network, roomId) in const [
         (maraSignal, ChatNetwork.signal, maraSignalRoom),
@@ -863,6 +865,33 @@ void main() {
       final pair = pairKey(maraSignal, maraWhatsApp);
       expect(SeparatedChats(settings).leftBy(pair), {maraWhatsApp});
       expect(repository.nameMerges.merges, isEmpty);
+    });
+
+    test('two chats never answered stay, and are listed', () async {
+      final own = account.bridged(maraSignalRoom, maraSignal, name);
+      await account.say(own, r'$first', maraSignal, 'Hello?');
+      await before(signalToo: false);
+      final repository = await settled();
+      expect(roomsOf(repository, maraWhatsAppRoom), both);
+      expect(repository.nameMerges.merges, hasLength(1));
+      expect(repository.nameMerges.complete, isTrue);
+      expect(SeparatedChats(settings).all, isEmpty);
+    });
+
+    test('nor does an empty chat say who it is', () async {
+      await before(asks: false);
+      final repository = await settled();
+      expect(roomsOf(repository, maraWhatsAppRoom), both);
+      expect(repository.nameMerges.merges, hasLength(1));
+      expect(SeparatedChats(settings).all, isEmpty);
+    });
+
+    test('nor beside one whose chat is empty', () async {
+      account.bridged(maraSignalRoom, maraSignal, name);
+      await before(signalToo: false);
+      final repository = await settled();
+      expect(roomsOf(repository, maraWhatsAppRoom), both);
+      expect(repository.nameMerges.merges, hasLength(1));
     });
 
     test('nor is an automatic reply an answer', () async {

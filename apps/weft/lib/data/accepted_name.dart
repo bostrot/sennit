@@ -12,7 +12,11 @@ import 'package:weft_matrix/weft_matrix.dart'
 /// having read a message is no answer, and nor is an automatic reply. It is
 /// null when there is a message that could be either, because this device
 /// cannot read it.
-typedef AcceptedName = ({bool? answered, String? name});
+///
+/// [empty] says that neither has written anything. Then the user has not
+/// answered either, but not because they did not want to: a bridge may have
+/// brought no history.
+typedef AcceptedName = ({bool? answered, String? name, bool empty});
 
 /// Whether [event] is an answer the user gave: a message of theirs that Sennit
 /// did not write for them. Null when it cannot be read.
@@ -92,9 +96,10 @@ Future<AcceptedName> readAcceptedName(
       );
       unsure = !others.complete || somebodyElse(others.events);
     }
-    return (answered: unsure ? null : false, name: null);
+    final empty = !unsure && !await _hasWritten(room, peerId);
+    return (answered: unsure || empty ? null : false, name: null, empty: empty);
   }
-  if (unsure) return (answered: true, name: null);
+  if (unsure) return (answered: true, name: null, empty: false);
 
   final members = await _read(
     room,
@@ -106,7 +111,7 @@ Future<AcceptedName> readAcceptedName(
     enough: (_) async => false,
   );
   // What came before the part that was read could be another name.
-  if (!members.complete) return (answered: true, name: null);
+  if (!members.complete) return (answered: true, name: null, empty: false);
   final names = [
     for (final event in members.events)
       if (event.stateKey == peerId && event.content['membership'] == 'join')
@@ -122,7 +127,28 @@ Future<AcceptedName> readAcceptedName(
     final said = event.content['displayname'];
     name = said is String ? said : null;
   }
-  return (answered: true, name: name == null ? null : stripNetworkTag(name));
+  return (
+    answered: true,
+    name: name == null ? null : stripNetworkTag(name),
+    empty: false,
+  );
+}
+
+/// Whether there is a message of [peerId] in [room].
+Future<bool> _hasWritten(sdk.Room room, String peerId) async {
+  final last = room.lastEvent;
+  if (last?.senderId == peerId && _messages.contains(last?.type)) return true;
+  final theirs = await _read(
+    room,
+    sdk.Direction.f,
+    {
+      'types': [..._messages],
+      'senders': [peerId],
+    },
+    limit: 1,
+    enough: (events) async => events.isNotEmpty,
+  );
+  return theirs.events.isNotEmpty;
 }
 
 /// [event] as this device can read it.
