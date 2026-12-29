@@ -37,6 +37,9 @@ void main() {
       // rather than after a failed federation call.
       expect(smsRoomId('7'), 'sms:thread:7');
       expect(smsEventId('42'), 'sms:msg:42');
+      expect(smsMessageIdOf(smsEventId('42')), '42');
+      expect(smsMessageIdOf('sms:snippet:7'), isNull);
+      expect(smsMessageIdOf('sms:msg:'), isNull);
       expect(smsRoomId('7'), isNot(startsWith('!')));
       expect(smsEventId('42'), isNot(startsWith(r'$')));
     });

@@ -45,6 +45,9 @@ object SmsSender {
         /// Android 8.0 without the permission it wants for every text; see
         /// [SmsRole.needsPhoneState]. Only the app can ask for it.
         NEEDS_PHONE_STATE("phone_state"),
+
+        /// The text to send again is no failed one any more.
+        NOT_FAILED("not_failed"),
     }
 
     /// What became of a text: its row in the store, or the reason there is none.
@@ -107,6 +110,40 @@ object SmsSender {
                     ?: unread(context, row, address, body, timestampMs, card, failed)
             },
         )
+    }
+
+    /// Sends the failed text with the number [id] again, by the same rules as a
+    /// new one: its SIM card may be back, or gone.
+    fun resend(context: Context, id: Long): Outcome {
+        val failed = SmsProvider.failedMessage(context, id)
+        return replace(
+            address = failed?.get("address") as? String,
+            body = failed?.get("body") as? String,
+            send = { address, body -> send(context, address, body) },
+            drop = { SmsProvider.delete(context, id) },
+        )
+    }
+
+    /// Whether [row] is a text of the user's that did not go out.
+    fun hasFailed(row: Map<String, Any?>): Boolean = when (row["type"]) {
+        Telephony.Sms.MESSAGE_TYPE_FAILED -> true
+        // As another SMS app may have left it.
+        Telephony.Sms.MESSAGE_TYPE_SENT -> row["status"] == Telephony.Sms.STATUS_FAILED
+        else -> false
+    }
+
+    /// Lets a new text take the place of a failed one. The old row goes only
+    /// when there is a new one, failed or not, so the words are never lost and
+    /// not left twice. A new row rather than the old one again: reports about
+    /// the first attempt may still come, and are about that.
+    fun replace(
+        address: String?,
+        body: String?,
+        send: (address: String, body: String) -> Outcome,
+        drop: () -> Unit,
+    ): Outcome {
+        if (address.isNullOrEmpty() || body == null) return Outcome(null, Refusal.NOT_FAILED)
+        return send(address, body).also { if (it.row != null) drop() }
     }
 
     /// The order a text is sent in: stored first, and without a row not at all.
@@ -272,7 +309,7 @@ class SmsStatusReceiver : BroadcastReceiver() {
     }
 
     private fun update(context: Context, intent: Intent, report: SmsReport, sent: Boolean) {
-        val uri = ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, report.rowId)
+        val uri = SmsProvider.messageUri(report.rowId)
         // Deleted since, or another text in its place.
         val before = SmsProvider.messageAt(context, uri)?.takeIf(report::isAbout) ?: return
         val step = intent.action ?: return

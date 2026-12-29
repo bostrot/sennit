@@ -474,7 +474,7 @@ conversation came in on (`SmsSender.replyCard`), whether it is sent from the
 chat, from a notification or from the call screen. Decided in Kotlin, so no
 caller can forget it. A card that is no longer in the phone is passed over for
 the phone's own choice, and `SmsOtherCard` says so in a toast, once per
-conversation and card.
+conversation and card, once the text is handed over.
 
 On the Dart side, `incoming` and `statusUpdates` are two streams on purpose: one
 appends a bubble and the other changes one already drawn, and merging them
@@ -483,13 +483,23 @@ duplicates every message the user sends.
 A message that failed after the app was closed has no bubble to turn red, so
 `SmsStatusReceiver` posts "Message not sent" for its thread.
 
+"Try again" sends it as a new row by the rules of a new text and then deletes
+the failed one (`SmsSender.resend`); "Discard" deletes it. Both on Android only
+so far: an iPhone answers neither call, and the screen says that it did not go
+through.
+
 ### Refusals and silent no-ops
 
 Three gaps are `StateError`s the composer already renders as a sentence, because
 a message that could not leave has to reach the person who wrote it:
 `sendAttachment` to an SMS leg (no PDU encoder), `send` to a group MMS thread
 (one address only — picking the first would look like a group reply and be a
-private message), and `send` where the platform returned no stored row.
+private message), and `send` where the platform did not send it. For that last
+one `SmsSendRefused` carries the reason, and the words go back into the text
+field. Nothing is sent that could not be stored first: it could only be reported
+as not sent, and be sent again. On Android 8.0 the text waits while the phone
+permission is asked for; from a notification or the call screen nothing can be
+asked, so "not sent" there says to open Sennit.
 
 Not refusals: `setArchived`, `setMuted` and `deleteChat` on an SMS chat are
 **silent no-ops**, because `_roomsOf` filters SMS ids out when `getRoomById`

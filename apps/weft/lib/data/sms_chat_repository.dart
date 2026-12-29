@@ -62,6 +62,9 @@ class SmsTimelineSource extends TimelineSource {
   @override
   List<WeftMessage> get loaded => List.unmodifiable(_loaded);
 
+  /// The last message read from the thread, on screen or not.
+  WeftMessage? get newest => _history.firstOrNull;
+
   @override
   bool get hasMore => _loaded.length < _history.length || _mayHaveMore;
 
@@ -122,6 +125,17 @@ class SmsTimelineSource extends TimelineSource {
       }
     }
     return found;
+  }
+
+  /// Takes a message out that is no longer in the thread.
+  void remove(String eventId) {
+    // A full read stays one: there may be older messages behind it.
+    if (_mayHaveMore && _history.any((m) => m.eventId == eventId)) {
+      _fetchLimit--;
+    }
+    for (final list in [_history, _loaded]) {
+      list.removeWhere((m) => m.eventId == eventId);
+    }
   }
 }
 
@@ -452,6 +466,43 @@ class SmsChatRepository {
       throw StateError('The device would not accept that message');
     }
     _ingest(sent, incoming: false);
+  }
+
+  /// Sends a text again that did not go out. The new one takes its place at
+  /// the end of the thread.
+  ///
+  /// Throws like [send], and the failed one stays where it is.
+  Future<void> retryFailed(String roomId, String eventId) async {
+    final id = smsMessageIdOf(eventId);
+    final sent = id == null ? null : await _gateway.resend(id);
+    if (sent == null) {
+      throw StateError('The device would not accept that message');
+    }
+    _drop(roomId, eventId);
+    _ingest(sent, incoming: false);
+  }
+
+  /// Deletes a text that did not go out.
+  Future<void> discardFailed(String roomId, String eventId) async {
+    final id = smsMessageIdOf(eventId);
+    if (id == null || !await _gateway.deleteFailed(id)) {
+      throw StateError('That message could not be deleted');
+    }
+    _drop(roomId, eventId);
+    // The thread's last words and time are others now, or it was the only
+    // text in it and the thread is gone.
+    await refresh();
+  }
+
+  void _drop(String roomId, String eventId) {
+    final source = _sources[roomId]?..remove(eventId);
+    if (_previews[roomId]?.eventId != eventId) return;
+    final newest = source?.newest;
+    if (newest == null) {
+      _previews.remove(roomId);
+    } else {
+      _previews[roomId] = newest;
+    }
   }
 
   /// Marks every message in a thread read, in the provider itself.

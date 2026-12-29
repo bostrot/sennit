@@ -14,6 +14,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_richtext/weft_richtext.dart';
+import 'package:weft_sms/weft_sms.dart' show isSmsRoomId;
 import 'package:weft_store/weft_store.dart';
 
 import '../services/attachments/attachment_picker.dart'
@@ -4934,6 +4935,11 @@ class MatrixChatRepository
 
   @override
   Future<void> retryFailedSend(String roomId, String eventId) async {
+    if (isSmsRoomId(roomId)) {
+      await _requireSms().retryFailed(roomId, eventId);
+      _searchStore?.removeMessage(eventId: eventId, roomId: roomId);
+      return;
+    }
     final event = await _client.getRoomById(roomId)?.getEventById(eventId);
     if (event == null) return;
     await _trackSend(roomId, (_) => _sendAgain(event), txid: eventId);
@@ -4942,6 +4948,11 @@ class MatrixChatRepository
 
   @override
   Future<void> discardFailedSend(String roomId, String eventId) async {
+    if (isSmsRoomId(roomId)) {
+      await _requireSms().discardFailed(roomId, eventId);
+      _searchStore?.removeMessage(eventId: eventId, roomId: roomId);
+      return;
+    }
     _forgetSend(eventId);
     final event = await _client.getRoomById(roomId)?.getEventById(eventId);
     if (event == null) return;

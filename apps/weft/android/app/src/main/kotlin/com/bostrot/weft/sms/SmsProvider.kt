@@ -313,6 +313,21 @@ object SmsProvider {
         }
     }
 
+    /// The failed text with the number [id], or null: it went out after all,
+    /// or was deleted since.
+    fun failedMessage(context: Context, id: Long): Map<String, Any?>? =
+        messageAt(context, messageUri(id))?.takeIf(SmsSender::hasFailed)
+
+    fun messageUri(id: Long): Uri = ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, id)
+
+    /// Deletes the text with the number [id] for good.
+    fun delete(context: Context, id: Long): Boolean = try {
+        context.contentResolver.delete(messageUri(id), null, null) > 0
+    } catch (e: Exception) {
+        Log.w(TAG, "could not delete a message: ${e.javaClass.simpleName}")
+        false
+    }
+
     /// Marks every message in [threadId] read, returning how many changed.
     ///
     /// Provider state, not Weft's: the unread badge in the *system* — and in

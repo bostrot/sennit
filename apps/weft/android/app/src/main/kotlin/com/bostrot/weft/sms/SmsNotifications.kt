@@ -139,6 +139,10 @@ object SmsNotifications {
         manager.cancel(threadTag(threadId), ID_FAILED)
     }
 
+    /// Takes "not sent" down, once somebody has seen to that text.
+    fun clearNotSent(context: Context, threadId: String) =
+        NotificationManagerCompat.from(context).cancel(threadTag(threadId), ID_FAILED)
+
     /// Adds the user's own [reply] to the thread's notification, quietly: what
     /// ends the spinner Android shows until the answer is in.
     fun showReply(context: Context, threadId: String, reply: String) {

@@ -335,6 +335,14 @@ abstract interface class SmsGateway {
   /// arrived is later news, on [statusUpdates].
   Future<SmsMessage?> send({required String address, required String body});
 
+  /// Sends the failed text [messageId] again, resolving to its new row; the
+  /// failed one is gone then. Throws and answers null like [send], and the
+  /// failed row stays.
+  Future<SmsMessage?> resend(String messageId);
+
+  /// Deletes the failed text [messageId]. False when it is not there as one.
+  Future<bool> deleteFailed(String messageId);
+
   Future<int> markThreadRead(String threadId);
 
   /// Messages received while Sennit is running.
@@ -458,6 +466,14 @@ class SmsPlatform implements SmsGateway {
   }) async {
     return _sent('sendMessage', {'address': address, 'body': body});
   }
+
+  @override
+  Future<SmsMessage?> resend(String messageId) =>
+      _sent('resendMessage', {'id': messageId});
+
+  @override
+  Future<bool> deleteFailed(String messageId) async =>
+      await _invoke<bool>('deleteFailedMessage', {'id': messageId}) ?? false;
 
   Future<SmsMessage?> _sent(
     String method,

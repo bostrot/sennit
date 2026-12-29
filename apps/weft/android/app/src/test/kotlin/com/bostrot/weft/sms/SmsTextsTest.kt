@@ -376,6 +376,36 @@ class SmsTextsTest {
     }
 
     @Test
+    fun `a text sent again takes the place of the failed one`() {
+        var dropped = 0
+        fun again(outcome: SmsSender.Outcome, address: String? = "+15550100001") =
+            SmsSender.replace(address, "hello", { _, _ -> outcome }, { dropped++ })
+
+        // Refused without a row: the failed one is all there is of it.
+        again(SmsSender.Outcome(null, SmsSender.Refusal.NOT_STORED))
+        assertEquals(0, dropped)
+        again(SmsSender.Outcome(mapOf("type" to 4)))
+        assertEquals(1, dropped)
+        // Failed again: one bubble, not two.
+        again(SmsSender.Outcome(mapOf("type" to 5)))
+        assertEquals(2, dropped)
+
+        assertEquals(SmsSender.Refusal.NOT_FAILED, again(SmsSender.Outcome(emptyMap()), null).refusal)
+        assertEquals(2, dropped)
+    }
+
+    @Test
+    fun `only a text that did not go out counts as failed`() {
+        fun failed(type: Int, status: Int = -1) =
+            SmsSender.hasFailed(mapOf("type" to type, "status" to status))
+        assertTrue(failed(type = 5))
+        assertTrue(failed(type = 2, status = 64))
+        assertFalse(failed(type = 2, status = 0))
+        assertFalse(failed(type = 4))
+        assertFalse(failed(type = 1, status = 64))
+    }
+
+    @Test
     fun `a missing card is said once per conversation`() {
         assertTrue(SmsOtherCard.isNews(said = -1, gone = 7))
         assertFalse(SmsOtherCard.isNews(said = 7, gone = 7))

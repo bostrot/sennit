@@ -265,6 +265,26 @@ object SmsBridge {
                 }
             }
 
+            // "Try again" and "Discard" on a text that did not go out.
+            "resendMessage", "deleteFailedMessage" -> {
+                val id = args.string("id")?.toLongOrNull()
+                if (id == null) {
+                    result.error("bad_args", "id is required", null)
+                } else if (!SmsRole.isDefault(context)) {
+                    result.error("not_default", "Sennit is not the default SMS app", null)
+                } else if (method == "resendMessage") {
+                    phoneState.before {
+                        val outcome = SmsSender.resend(context, id)
+                        clearNotSent(context, outcome.row)
+                        answer(result, outcome)
+                    }
+                } else {
+                    val row = SmsProvider.failedMessage(context, id)
+                    clearNotSent(context, row)
+                    result.success(row != null && SmsProvider.delete(context, id))
+                }
+            }
+
             "markThreadRead" -> {
                 val threadId = args.string("threadId")
                 if (threadId == null) {
@@ -283,6 +303,10 @@ object SmsBridge {
 
             else -> result.notImplemented()
         }
+    }
+
+    private fun clearNotSent(context: Context, row: Map<String, Any?>?) {
+        (row?.get("threadId") as? String)?.let { SmsNotifications.clearNotSent(context, it) }
     }
 
     private fun answer(result: MethodChannel.Result, outcome: SmsSender.Outcome) {
