@@ -144,7 +144,9 @@ class WeftStores {
             beforeConverting: releaseHeadlessStores,
             onProgress: onProgress,
           );
-    final settings = SettingsStore(db);
+    // Before anything writes a setting.
+    final settings = SettingsStore(db)
+      ..decideScreenShield(replaced: db.replacesSetAside);
 
     // Secure storage prompts on some platforms; demo mode skips it entirely.
     //

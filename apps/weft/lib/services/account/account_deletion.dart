@@ -6,7 +6,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
-import 'package:weft_store/weft_store.dart' show WeftDatabase;
+import 'package:weft_store/weft_store.dart'
+    show ScreenShieldStart, WeftDatabase, WeftSettings;
 
 import '../../app/session_providers.dart';
 import '../../app/person_memory_providers.dart';
@@ -155,7 +156,11 @@ Future<List<BridgeSignOutTarget>> bridgeSignOutTargets(Ref ref) async {
 Future<void> wipeLocalData(Ref ref) async {
   await ref.read(matrixSessionProvider).clearLocalData();
   final stores = ref.read(storesProvider);
+  // Nothing about the account, and whoever signs in next on this device used
+  // Sennit before: screenshots stay blocked if they were.
+  final shielded = stores.settings.screenShieldOn;
   stores.db.wipe();
+  stores.settings.setBool(WeftSettings.screenShieldDefault, value: shielded);
   stores
     ..embeddingApiKey = null
     ..transcriptionApiKey = null

@@ -21,4 +21,6 @@ Future<(CommonDatabase, IndexEncryption)> openIndexFile(
 
 Future<void> setAsideIndexFile(String path) async {}
 
+bool hasSetAsideIndex(String path) => false;
+
 Future<void> deleteSetAsideIndexFiles(String path) async {}

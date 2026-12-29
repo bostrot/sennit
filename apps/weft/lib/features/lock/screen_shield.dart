@@ -29,11 +29,10 @@ bool get screenShieldSupported =>
 
 /// Whether the shield is on, read from [settings].
 ///
-/// Off unless the user turned it on. It was on for everybody until 1.0.53;
-/// whoever had set the switch either way keeps that. A [SecretOnScreen] is
-/// shielded either way.
-bool screenShieldEnabled(SettingsStore settings) =>
-    settings.getBool(WeftSettings.screenShield);
+/// What the user chose. Without a choice, off on a new installation and on for
+/// whoever used Sennit while it was on for everybody, until 1.0.53. A
+/// [SecretOnScreen] is shielded either way.
+bool screenShieldEnabled(SettingsStore settings) => settings.screenShieldOn;
 
 /// What the OS is asked to do. An interface so tests need no platform.
 abstract class ScreenShieldPlatform {
