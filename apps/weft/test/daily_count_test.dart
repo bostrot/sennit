@@ -295,11 +295,12 @@ void main() {
     addTearDown(() => folder.deleteSync(recursive: true));
     final path = '${folder.path}/weft.sqlite';
     await WeftDatabase.loadEngine();
-    WeftDatabase.openAt(path).dispose();
-    final start = DateTime.now().add(const Duration(seconds: 2));
+    WeftDatabase.openAt(path)
+      ..raw.execute('CREATE TABLE test_ready (day INTEGER)')
+      ..dispose();
     final sent = await Future.wait([
-      _inAnotherCopy(path, start),
-      _inAnotherCopy(path, start),
+      _inAnotherCopy(path),
+      _inAnotherCopy(path),
     ]);
     expect(sent[0] + sent[1], _days);
   });
@@ -367,15 +368,16 @@ void main() {
 
 const int _days = 60;
 
-Future<int> _inAnotherCopy(String path, DateTime start) =>
-    Isolate.run(() => _countedDays(path, start));
+Future<int> _inAnotherCopy(String path) =>
+    Isolate.run(() => _countedDays(path));
 
-/// Another copy of the app on the same database, opened at the same moment of
-/// [_days] days. Returns how often it counted.
-Future<int> _countedDays(String path, DateTime start) async {
+/// One of two copies of the app on the same database, opened at the same
+/// moment of [_days] days. Returns how often it counted.
+Future<int> _countedDays(String path) async {
   await WeftDatabase.loadEngine();
   final database = WeftDatabase.openAt(path);
   final settings = SettingsStore(database);
+  final waiting = Stopwatch()..start();
   var sent = 0;
   for (var day = 0; day < _days; day++) {
     final daily = DailyCount(
@@ -388,8 +390,16 @@ Future<int> _countedDays(String path, DateTime start) async {
       now: () => DateTime.utc(2027).add(Duration(days: day)),
       systemVersion: () async => null,
     );
-    final moment = start.add(Duration(milliseconds: 25 * day));
-    while (DateTime.now().isBefore(moment)) {}
+    // Not by the clock: a copy that falls behind would be on an older day.
+    database.raw.execute('INSERT INTO test_ready VALUES (?)', [day]);
+    while (database.raw.select('SELECT 1 FROM test_ready WHERE day = ?', [
+          day,
+        ]).length <
+        2) {
+      if (waiting.elapsed > const Duration(seconds: 25)) {
+        throw StateError('the other copy did not come');
+      }
+    }
     await daily.opened();
   }
   database.dispose();

@@ -33,8 +33,10 @@ before you answer. Closing the question is a no.
   opened on one device, with the app version, the system (such as Android)
   and its main version number (such as 16; on Linux the kernel's). Nothing
   else. The day of the last count is kept on your device.
-- **Your answer is for one device.** Each of your devices asks for itself. The
-  answer and the day of the last count are neither synced nor put into a
+- **Your answer is for one device.** Each of your devices asks for itself,
+  unless you said no to the earlier question (up to version 1.0.53): then you
+  are not asked again, and can switch it on in Settings → Privacy & security.
+  The answer and the day of the last count are neither synced nor put into a
   backup.
 - **Sennit Web** is not counted with this answer: it is a window to your
   phone, which is.

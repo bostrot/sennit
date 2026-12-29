@@ -101,7 +101,8 @@ Sennit AI are optional.
 - 🔕 Read receipts, typing indicators and presence — sent and shown, with a
   privacy switch for each.
 - 📊 **No analytics unless you opt in.** Each device asks once whether
-  Sennit may count it: once a day, app version and system, no ID, to our
+  Sennit may count it (not again if you said no to the earlier question; the
+  switch is in Settings): once a day, app version and system, no ID, to our
   self-hosted, cookie-free Plausible. No is the default and can be changed any
   time. See [PRIVACY.md](PRIVACY.md).
 - ⏳ **Disappearing messages**, per conversation: erase after an hour, a day or
