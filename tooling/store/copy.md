@@ -17,6 +17,11 @@ against its store's limit and sends it (dry run by default; the
 python3 tooling/store/listings.py all --screenshots --apply
 ```
 
+The weekly promotion (`promote.py`) also puts the App Store description,
+keywords, promotional text and links on the version it submits, in the
+languages that version already has. Names, subtitles, screenshots and new
+languages still need `listings.py`.
+
 | File | Store field | Limit |
 |---|---|---|
 | `name.txt` | Apple app name | 30 |
