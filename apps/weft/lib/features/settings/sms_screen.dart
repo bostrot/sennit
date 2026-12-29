@@ -55,6 +55,22 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
   /// state they are in is the one they chose, not a failure.
   SmsRoleOutcome? _outcome;
 
+  /// Android's settings were opened from here: read the choice on the way back.
+  bool _inSettings = false;
+  late final AppLifecycleListener _life;
+
+  @override
+  void initState() {
+    super.initState();
+    _life = AppLifecycleListener(onResume: _backFromSettings);
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final repository = ref.watch(smsRepositoryProvider);
@@ -160,6 +176,17 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
       ],
 
       ?_outcomeNote(context, status),
+      // After "Don't ask again" Android shows no question any more, and does
+      // not say so. Its settings are then the only way.
+      if (_outcome == SmsRoleOutcome.denied && status.canRequestRole)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            icon: const Icon(Icons.open_in_new_rounded, size: 16),
+            label: Text(context.l10n.smsOpenDefaultApps),
+            onPressed: _busy ? null : _handBack,
+          ),
+        ),
     ];
   }
 
@@ -333,6 +360,7 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
     setState(() => _busy = true);
     try {
       final opened = await repository.openDefaultAppSettings();
+      _inSettings = opened;
       if (!mounted || opened) return;
       // A ROM with neither screen. Rare, and worth saying out loud rather than
       // leaving a button that does nothing.
@@ -413,6 +441,22 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Sennit chosen in Android's settings goes on like a yes to its question.
+  Future<void> _backFromSettings() async {
+    if (!_inSettings) return;
+    _inSettings = false;
+    final repository = ref.read(smsRepositoryProvider);
+    if (repository == null || repository.status.roleInSettings) return;
+    final before = repository.status.isReady;
+    await repository.refreshStatus();
+    if (!mounted) return;
+    final chosen = !before && repository.status.isReady;
+    // Not chosen: the way there stays on the page.
+    setState(() => _outcome = chosen ? null : _outcome);
+    if (!chosen) return;
+    await requestDeviceContacts(context, ref);
   }
 
   /// Re-reads the role, for the user who granted it in Android's own settings.

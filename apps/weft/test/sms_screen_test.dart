@@ -142,6 +142,41 @@ void main() {
     expect(repository.chats, isEmpty);
   });
 
+  // "Don't ask again" makes Android's question stay away without a word.
+  for (final chosen in [true, false]) {
+    testWidgets('after a no Android’s settings are a way, '
+        '${chosen ? 'chosen' : 'not chosen'} there', (tester) async {
+      channel.status = notDefault();
+      await repository.start();
+      await pump(tester);
+      expect(find.text(en.smsOpenDefaultApps), findsNothing);
+      await tap(tester, en.smsMakeSennitDefault);
+      await tap(tester, en.smsOpenDefaultApps);
+      expect(channel.calls, contains('openDefaultAppSettings'));
+
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      if (chosen) channel.status = isDefault;
+      for (final state in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(repository.isReady, chosen);
+      final still = chosen ? findsNothing : findsOneWidget;
+      expect(find.text(en.smsDeclined), still);
+      expect(find.text(en.smsOpenDefaultApps), still);
+    });
+  }
+
   testWidgets('a grant switches the screen over and reads the provider', (
     tester,
   ) async {

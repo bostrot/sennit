@@ -4722,7 +4722,7 @@
   },
   "smsOpenDefaultApps": "Open Default Apps",
   "@smsOpenDefaultApps": {
-    "description": "Button on an iPhone that opens the Default Apps section of the Settings app (use the name iOS uses for it in this language). Keep under ~30 chars.",
+    "description": "Button that opens the Default Apps section of the system settings, on an iPhone and, after a refusal, on Android (use the name iOS uses for it in this language). Keep under ~30 chars.",
     "maxLength": 54
   },
   "smsRcsOnIphone": "Sennit sends and receives RCS itself on this iPhone where your carrier offers it, and uses SMS where it does not.",
