@@ -382,6 +382,22 @@ void main() {
       expect(sharing(tester), isNull);
     });
 
+    run('being read during the sign-out is thrown away', (tester) async {
+      await start(tester, WeftSessionState.connecting);
+      session.client.account = '@ada:example.org';
+      await emit(tester, WeftSessionState.ready);
+      staged
+        ..slow = const Duration(milliseconds: 300)
+        ..add('late', at: DateTime.now(), text: 'words of ada');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(staged.blobs, isEmpty, reason: 'it is being read');
+      await emit(tester, WeftSessionState.loggedOut);
+      // Kept, it would be said, and be for whoever signs in next.
+      expect(find.text(_shareNote), findsNothing);
+      expect(sharing(tester), isNull);
+    });
+
     run('not read before the sign-out is removed', (tester) async {
       // Still in the steps after the sign-in, where it waits.
       stores.settings.remove(WeftSettings.onboardingDone);
@@ -445,6 +461,69 @@ void main() {
     expect(selected(tester), repository.anyChat.id);
   });
 
+  group('while a link waits, another chat', () {
+    /// Starts with the first sync running and a link to [_Repository.anyChat].
+    Future<void> waiting(WidgetTester tester) async {
+      repository
+        ..receivingFirstSync = true
+        ..known['#garden:example.org'] = repository.anyChat.id;
+      await start(tester, WeftSessionState.loggedOut);
+      await comes(tester, _room);
+      await signIn(tester);
+    }
+
+    Future<void> syncEnds(WidgetTester tester) async {
+      repository
+        ..receivingFirstSync = false
+        ..emit();
+      await settle(tester);
+    }
+
+    Future<void> waitingUnderPage(WidgetTester tester) async {
+      await waiting(tester);
+      unawaited(
+        navigator(
+          tester,
+        ).push(MaterialPageRoute<void>(builder: (_) => const Scaffold())),
+      );
+      await settle(tester);
+      await syncEnds(tester);
+    }
+
+    run('tapped in a wide window stays', (tester) async {
+      await waitingUnderPage(tester);
+      await comes(tester, 'weft://chat/${repository.otherChat.id}');
+      expect(selected(tester), repository.otherChat.id);
+      repository.emit();
+      await settle(tester);
+      expect(selected(tester), repository.otherChat.id);
+    });
+
+    run('tapped on a phone leads back to the inbox', (tester) async {
+      await waitingUnderPage(tester);
+      tester.view.physicalSize = const Size(500, 844);
+      await settle(tester);
+      await comes(tester, 'weft://chat/${repository.otherChat.id}');
+      expect(
+        tester.widget<ChatView>(find.byType(ChatView)).chatId,
+        repository.otherChat.id,
+      );
+      navigator(tester).pop();
+      await settle(tester);
+      expect(find.byType(ChatView), findsNothing);
+    });
+
+    run('open beside the inbox stays', (tester) async {
+      await waiting(tester);
+      ProviderScope.containerOf(
+        tester.element(find.byType(WeftApp)),
+      ).read(selectedChatProvider.notifier).select(repository.otherChat.id);
+      await settle(tester);
+      await syncEnds(tester);
+      expect(selected(tester), repository.otherChat.id);
+    });
+  });
+
   run('a kept link waits for the list to have its rooms', (tester) async {
     repository.receivingFirstSync = true;
     await start(tester, WeftSessionState.loggedOut);
@@ -503,6 +582,8 @@ class _Repository extends DemoChatRepository
 
   late final Chat anyChat = chatForRoom('!sofia_tg_room:example.org')!;
 
+  late final Chat otherChat = chatForRoom('!konrad_wa_room:example.org')!;
+
   /// The chat list once more, as after every sync.
   void emit() => _again.add(null);
 
@@ -534,6 +615,9 @@ class _Repository extends DemoChatRepository
 class _Staged extends WeftStagedShares {
   final Map<String, String> blobs = {};
   final Map<String, String> _files = {};
+
+  /// How long reading one share takes.
+  Duration? slow;
 
   void add(String id, {required DateTime at, String? text, String? file}) {
     const path = 'files/a.txt';
@@ -570,6 +654,7 @@ class _Staged extends WeftStagedShares {
     List<StagedFile> files,
   ) async {
     blobs.remove(id);
+    if (slow case final slow?) await Future<void>.delayed(slow);
     return _files;
   }
 

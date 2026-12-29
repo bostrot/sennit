@@ -147,11 +147,15 @@ class StagedShareReader {
   /// channel call answering with an empty list. Never throws — this is on the
   /// launch path, and a share the user has already forgotten about must not be
   /// able to stop the app starting.
-  Future<void> drain() async {
+  ///
+  /// [owner] is the account the shares belong to, null for nobody's. Reading
+  /// takes a moment, and a share whose account is gone by the end of it is
+  /// thrown away instead of delivered: it would reach the next one.
+  Future<void> drain({String? Function()? owner}) async {
     if (_draining) return;
     _draining = true;
     try {
-      await _drainOnce();
+      await _drainOnce(owner ?? () => null);
     } on Object catch (error, stack) {
       // Deliberately Object. Behind the gateway is a method channel and another
       // process's filesystem, and every way that fails has the same answer:
@@ -175,7 +179,9 @@ class StagedShareReader {
     }
   }
 
-  Future<void> _drainOnce() async {
+  Future<void> _drainOnce(String? Function() owner) async {
+    final ownerAtStart = owner();
+    bool ownerGone() => ownerAtStart != null && owner() != ownerAtStart;
     final blobs = await _gateway.readStagedShares(ttl: _ttl);
     if (blobs.isEmpty) return;
 
@@ -202,11 +208,14 @@ class StagedShareReader {
       // Before the await, so an overlapping drain cannot reach the same share
       // in the window between reading it and the platform deleting its blob.
       _handled.add(pending.id);
-      await _deliver(pending);
+      await _deliver(pending, ownerGone);
     }
   }
 
-  Future<void> _deliver(_PendingShare pending) async {
+  Future<void> _deliver(
+    _PendingShare pending,
+    bool Function() ownerGone,
+  ) async {
     final share = pending.share;
     final resolved = await _gateway.ingestStagedShare(pending.id, share.files);
 
@@ -233,6 +242,7 @@ class StagedShareReader {
     // already gone from the container; opening an empty sheet on top of whatever
     // the user was doing adds nothing.
     if (payload.isEmpty) return;
+    if (ownerGone()) return payload.discard();
     onShare?.call(payload);
   }
 

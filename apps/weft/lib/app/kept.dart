@@ -34,9 +34,6 @@ class Kept<T extends Object> {
   /// of some other account.
   bool get fromNobody => _fromNobody;
 
-  /// Whether the user was told that it waits for a sign-in.
-  bool get told => _told;
-
   /// Holds [item] for [account], or for whoever [claim]s it. [since] is when
   /// the user sent it here, where that was earlier than now.
   void keep(

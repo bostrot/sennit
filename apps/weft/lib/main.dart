@@ -816,7 +816,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       return;
     }
     _drainPending = false;
-    await ref.read(stagedShareReaderProvider).drain();
+    await ref.read(stagedShareReaderProvider).drain(owner: () => _owner);
   }
 
   /// Whether the notification service has been started for this session.
@@ -1160,9 +1160,13 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // Whatever is opened now is what the user wants to see.
     _chatArrival.cancel();
 
-    if (_needsAccount(link) && !_canOpen) {
-      _keep(_keptLink, link);
-      return;
+    if (_needsAccount(link)) {
+      if (!_canOpen) {
+        _selectedAtKeep = ref.read(selectedChatProvider);
+        _keep(_keptLink, link);
+        return;
+      }
+      _keptLink.drop();
     }
 
     switch (link) {
@@ -1291,6 +1295,22 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     return session.isInitialized ? session.client.userID : null;
   }
 
+  /// Whose Sennit this is: the account signed in, or the one whose session the
+  /// server ended. Null while it is nobody's.
+  String? get _owner {
+    if (kNoMatrix ||
+        ref.read(sessionStateProvider).value == WeftSessionState.loggedOut) {
+      return null;
+    }
+    return ref.read(matrixSessionProvider).endedSession?.userId ?? _account;
+  }
+
+  /// Beside the inbox on a wide screen when the kept link came.
+  String? _selectedAtKeep;
+
+  /// That something waits for a sign-in was said, and may still be on screen.
+  bool _saidWaiting = false;
+
   void _keep<T extends Object>(Kept<T> kept, T item, {DateTime? since}) {
     kept.keep(
       item,
@@ -1321,6 +1341,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       final samples = ref.read(sampleChatsHandleProvider);
       if (samples.isOpen) return samples.explain();
       final l10n = context.l10n;
+      _saidWaiting = true;
       showWeftMessage(
         context,
         share ? l10n.shareWaitsForSignIn : l10n.linkOpensSignedIn,
@@ -1330,20 +1351,24 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   }
 
   /// Opens what is kept if its time has come: not over a page the user has
-  /// opened meanwhile, but when they are back at the inbox.
+  /// opened meanwhile, but when they are back at the inbox. A link does not
+  /// take the place of a chat opened beside the inbox either.
   void _openKept() {
     if (_keptLink.item == null && _keptShare.item == null) return;
     bool atInbox() => _navigatorKey.currentState?.canPop() == false;
     if (!_canOpen || !atInbox()) return;
     final context = _navigatorKey.currentContext;
     if (context == null) return;
-    if (_keptLink.told || _keptShare.told) {
+    if (_saidWaiting) {
+      _saidWaiting = false;
       // That it waits is no longer so, if the note is still up.
       ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
     }
     if (_keptShare.take(_account) case final share?) _handleShare(share);
     // Not under the share's sheet, but once that is closed.
     if (!atInbox()) return;
+    final beside = ref.read(selectedChatProvider);
+    if (beside != null && beside != _selectedAtKeep) return;
 
     final fromNobody = _keptLink.fromNobody;
     final link = _keptLink.take(_account);

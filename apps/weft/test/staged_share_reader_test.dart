@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
@@ -37,6 +38,9 @@ class _FakeContainer implements StagedShareGateway {
   /// Ids whose deletion fails: a container the app has momentarily lost its
   /// entitlement to, or a file another process still holds open.
   final Set<String> undeletable = {};
+
+  /// Where files are moved to.
+  String cache = '/cache/weft-share';
 
   /// The TTL the reader passed down, which the platform sweep needs.
   Duration? sweptWith;
@@ -78,7 +82,7 @@ class _FakeContainer implements StagedShareGateway {
     return {
       for (final file in files)
         if (!unmovable.contains(file.relativePath))
-          file.relativePath: '/cache/weft-share/$id/${file.name}',
+          file.relativePath: '$cache/$id/${file.name}',
     };
   }
 
@@ -742,6 +746,42 @@ void main() {
       expect(await shares().readStagedShares(ttl: kStagedShareTtl), isEmpty);
       expect(await shares().writeShareTargets('{}'), isFalse);
     });
+  });
+
+  test('a share whose account is gone by the end of reading is thrown away, '
+      'its file too', () async {
+    const ada = '@ada:example.org';
+    const ben = '@ben:example.org';
+    for (final (before, after, arrives) in [
+      (ada, null, false),
+      (ada, ben, false),
+      (ada, ada, true),
+      (null, ben, true),
+    ]) {
+      final cache = Directory.systemTemp.createTempSync('staged-share');
+      addTearDown(() => cache.deleteSync(recursive: true));
+      final copy = File('${cache.path}/one/a.txt')..createSync(recursive: true);
+      final reading = Completer<void>();
+      final container = _FakeContainer()
+        ..cache = cache.path
+        ..interleave = reading.future
+        ..blobs['one'] = blob('one', files: [file('a.txt')]);
+      final (:reader, :delivered) = readerOver(container);
+      var owner = before;
+      final drained = withClock(
+        Clock.fixed(shareNow),
+        () => reader.drain(owner: () => owner),
+      );
+      await pumpEventQueue();
+      expect(container.ingested, ['one']);
+      owner = after;
+      reading.complete();
+      await drained;
+
+      final reason = '$before, then $after';
+      expect(delivered, hasLength(arrives ? 1 : 0), reason: reason);
+      expect(copy.parent.existsSync(), arrives, reason: reason);
+    }
   });
 }
 
