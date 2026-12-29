@@ -29,10 +29,12 @@ import 'package:weft/app/calendar_providers.dart';
 import 'package:weft/app/chat_target.dart';
 import 'package:weft/app/native_calendar_providers.dart';
 import 'package:weft/features/bridges/bridges_screen.dart';
+import 'package:weft/features/chat/chat_view.dart' show openSingleChat;
 import 'package:weft/features/chat/target_chat_view.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/settings.dart';
+import 'package:weft/app/single_chat.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/data/chat_repository.dart';
 import 'package:weft/data/demo_repository.dart';
@@ -387,6 +389,7 @@ Future<void> pumpWeft(
         chatTargetViewProvider.overrideWithValue(
           (target) => TargetChatView(target: target),
         ),
+        singleChatOpenerProvider.overrideWithValue(openSingleChat),
         catchingUpProvider.overrideWith((ref) => Stream.value(catchingUp)),
         if (fileReader != null)
           attachmentFileReaderProvider.overrideWithValue(fileReader),

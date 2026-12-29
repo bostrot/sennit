@@ -137,6 +137,7 @@ class BridgedGroup {
       );
     }
     if (request.url.path.contains('/profile/')) {
+      if (offline) throw const SocketException('offline');
       final id = Uri.decodeComponent(request.url.pathSegments.last);
       return http.Response(
         jsonEncode({

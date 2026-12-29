@@ -49,6 +49,20 @@ String? phoneFromIdentifier(Object? identifier) {
   return _number.hasMatch(digits) ? '+$digits' : null;
 }
 
+/// The user name on [network] in one of those identifiers
+/// (`telegram:somebody`), or null for any other kind, an account's id among
+/// them.
+String? usernameFromIdentifier(Object? identifier, ChatNetwork network) {
+  final scheme = '${network.id}:';
+  if (identifier is! String || !identifier.startsWith(scheme)) return null;
+  final name = identifier.substring(scheme.length).replaceFirst('@', '');
+  return _username.hasMatch(name) ? name : null;
+}
+
+final RegExp _username = RegExp(
+  r'^(?=.*[A-Za-z])[A-Za-z0-9._][A-Za-z0-9._#-]{0,63}$',
+);
+
 /// [phone] as stored for the account [remoteId], or null when it was only made
 /// from the digits of an id that is no number, as versions up to 1.0.50 did.
 String? checkedPhone(ChatNetwork network, String remoteId, String? phone) {

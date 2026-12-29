@@ -60,6 +60,7 @@ import '../../app/now_providers.dart' show nowOpenQuestionProvider;
 import '../../app/saved_messages.dart';
 import '../../app/search_providers.dart';
 import '../../app/share_providers.dart';
+import '../../app/single_chat.dart';
 import '../../app/shortcuts.dart';
 import '../../app/stores.dart';
 import '../../app/transcription_service.dart';
@@ -169,6 +170,15 @@ Route<void> chatRoute(String chatId, {String? eventId}) =>
       builder: (_) => ChatView(chatId: chatId, initialEventId: eventId),
     );
 
+/// Shows [chat] on its own, only to look at.
+void openSingleChat(BuildContext context, SingleChat chat) => unawaited(
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ChatView(chatId: chat.roomId, preview: true, only: chat),
+    ),
+  ),
+);
+
 /// Opens [chatId] on [navigator] — unless it is already the screen on top.
 ///
 /// Every door into a conversation used to push a new screen without looking:
@@ -204,9 +214,13 @@ class ChatView extends ConsumerStatefulWidget {
     this.initialEventId,
     this.preview = false,
     this.threadRootId,
-  });
+    this.only,
+  }) : assert(only == null || preview, 'one room of a chat is only shown');
 
   final String chatId;
+
+  /// The one room of a merged chat to show, as if it were not merged.
+  final SingleChat? only;
 
   /// Renders one thread of this conversation rather than the whole room.
   ///
@@ -260,11 +274,44 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
 
   Chat? _inboxChat() {
     final chatId = _chatId;
-    return ref
-        .read(chatsProvider)
-        .value
-        ?.where((c) => c.id == chatId)
+    return _alone(
+      ref.read(chatsProvider).value?.where((c) => c.id == chatId).firstOrNull,
+    );
+  }
+
+  /// [chat], or no more of it than [ChatView.only].
+  Chat? _alone(Chat? chat) {
+    final only = widget.only;
+    if (only == null || chat == null) return chat;
+    final source = chat.sources
+        .where((source) => source.roomId == only.roomId)
         .firstOrNull;
+    if (source == null) return null;
+    return Chat(
+      id: chat.id,
+      title: only.name,
+      sources: [source],
+      avatarUrl: only.avatarUrl,
+      muted: source.muted,
+    );
+  }
+
+  /// The messages to show, of [ChatView.only] alone where that is given.
+  Future<MergedTimeline> _timelineFrom(
+    ChatRepository repository,
+    String chatId,
+  ) async {
+    final timeline = await repository.timelineFor(chatId);
+    final only = widget.only;
+    if (only == null) return timeline;
+    return MergedTimeline(
+      sources: [
+        timeline.sources.firstWhere(
+          (source) => source.roomId == only.roomId,
+          orElse: () => throw StateError('That room did not open'),
+        ),
+      ],
+    );
   }
 
   /// A reply folded into a thread has no bubble in the room's list; its
@@ -703,8 +750,10 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     }
     // Ephemeral state rides the same heartbeat but not the same
     // fingerprint: someone starting to type changes no message.
-    final typing = repository.typingIn(_chatId);
-    final peer = repository.presenceFor(_chatId);
+    // Of a merged chat, neither says on which network.
+    final alone = widget.only != null;
+    final typing = alone ? const <String>[] : repository.typingIn(_chatId);
+    final peer = alone ? null : repository.presenceFor(_chatId);
     final online = peer?.online ?? false;
     final lastSeen = peer?.lastActiveAt;
     final presence = _presence.value;
@@ -889,7 +938,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     _reportOnScreen(chatId);
     try {
       _timelineEpoch = repository.timelineEpoch;
-      var timeline = await repository.timelineFor(chatId);
+      var timeline = await _timelineFrom(repository, chatId);
       if (overtaken()) return;
       // Before anything is drawn, and over what the timeline holds as well as
       // what the index does: a message that arrived while this chat was closed
@@ -904,7 +953,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         // Forgetting invalidated the timeline; the reopened one leaves the
         // deleted messages out.
         _timelineEpoch = repository.timelineEpoch;
-        timeline = await repository.timelineFor(chatId);
+        timeline = await _timelineFrom(repository, chatId);
         if (overtaken()) return;
       }
       _stopAwaitingRooms();
@@ -2969,19 +3018,22 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     // through [_syncRefresh], which is still on that heartbeat and rebuilds
     // only when one of them did.
     final chatId = _chatId;
-    final chat = ref
-        .watch(
-          chatsProvider.select(
-            (chats) => ChatContent.find(chats.value, chatId),
-          ),
-        )
-        ?.chat;
+    final chat = _alone(
+      ref
+          .watch(
+            chatsProvider.select(
+              (chats) => ChatContent.find(chats.value, chatId),
+            ),
+          )
+          ?.chat,
+    );
     _peerMarkers = ref.read(chatRepositoryProvider).peerReadUpTo(chatId);
     // Uploads sit *below* the settled messages in a reversed list, which is the
     // bottom of the thread: a photo the user just picked belongs where the next
     // message would go, not above the history they were reading.
-    final uploads =
-        ref.watch(chatUploadsProvider(_chatId)).value ?? const <UploadTask>[];
+    final uploads = widget.only != null
+        ? const <UploadTask>[]
+        : ref.watch(chatUploadsProvider(_chatId)).value ?? const <UploadTask>[];
     if (chat == null) {
       // Still syncing, or genuinely gone; either way there is nothing to draw
       // yet and the timeline load will settle it.
@@ -3080,11 +3132,13 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     // within a day. The value, not the provider's state: the trust is re-asked
     // on a timer, and "asking again" is not a reason to rebuild the
     // conversation under the notice.
-    final trust = ref.watch(
-      chatTrustProvider(
-        _chatId,
-      ).select((trust) => trust.value ?? RoomTrust.none),
-    );
+    final trust = widget.only != null
+        ? RoomTrust.none
+        : ref.watch(
+            chatTrustProvider(
+              _chatId,
+            ).select((trust) => trust.value ?? RoomTrust.none),
+          );
     final showsTrust = _showsTrust(trust);
     final sign = _trustSign(trust, open: showsTrust);
 
@@ -3133,6 +3187,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
           policy: OrderedTraversalPolicy(),
           child: ChatBody(
             above: [
+              if (widget.only case final only?) _SingleChatLine(only),
               if (showsTrust)
                 UnverifiedDevicesBanner(
                   trust: trust,
@@ -5777,6 +5832,36 @@ class _ChatBarName extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Whose chat is being looked at. The bar has the name they chose and may cut
+/// off the rest; this has room for all of it.
+class _SingleChatLine extends StatelessWidget {
+  const _SingleChatLine(this.chat);
+
+  final SingleChat chat;
+
+  @override
+  Widget build(BuildContext context) => ChatReadingColumn(
+    enabled: context.isMac,
+    child: WeftNoticeCard(
+      padding: const EdgeInsets.all(WeftSpace.md),
+      child: MergeSemantics(
+        child: Row(
+          children: [
+            NetworkGlyph(network: chat.network, size: 20, semanticsLabel: ''),
+            const SizedBox(width: WeftSpace.md),
+            Expanded(
+              child: Text(
+                networkAddress(chat.network, chat.address),
+                style: context.text.bodyMedium,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// In place of a blocked person's message: that one is here, and a tap to

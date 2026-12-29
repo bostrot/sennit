@@ -929,6 +929,47 @@ void main() {
       expect(account.historyAsked, isEmpty);
     });
 
+    test('its accounts have the user names their bridge gives', () async {
+      account.identifiers[maraWhatsApp] = ['tel:$number', 'whatsapp:mia.s'];
+      await before(say: answered);
+      final repository = await settled();
+      final chats = repository.nameMerges.merges.single.chats;
+      final own = chats.firstWhere((c) => c.matrixUserId == maraWhatsApp);
+      expect(await repository.usernameOf(own), 'mia.s');
+      expect(repository.lastMessageIn(own)?.body, 'Hello!');
+      final other = chats.firstWhere((c) => c != own);
+      expect(repository.lastMessageIn(other)?.body, 'Hello');
+
+      // One that could not be asked about is asked about again.
+      const late = '@whatsapp_4915100054321:example.org';
+      account.identifiers[late] = ['whatsapp:late'];
+      const another = NetworkHandle(
+        id: late,
+        network: ChatNetwork.whatsapp,
+        remoteId: '4915100054321',
+        matrixUserId: late,
+      );
+      account.offline = true;
+      expect(await repository.usernameOf(another), isNull);
+      account.offline = false;
+      expect(await repository.usernameOf(another), 'late');
+
+      // Anybody's own server can say anything about its accounts.
+      const stranger = '@whatsapp_4915100012345:elsewhere.example';
+      account.identifiers[stranger] = ['whatsapp:mia.s'];
+      expect(
+        await repository.usernameOf(
+          const NetworkHandle(
+            id: stranger,
+            network: ChatNetwork.whatsapp,
+            remoteId: '4915100012345',
+            matrixUserId: stranger,
+          ),
+        ),
+        isNull,
+      );
+    });
+
     test('a renamed account is marked and stays', () async {
       final room = await before(called: 'Somebody Else', say: answered);
       account.member(room, maraWhatsApp, name);

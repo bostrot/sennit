@@ -47,4 +47,20 @@ void main() {
     expect(phoneFromIdentifier('signal:ada.01'), isNull);
     expect(phoneFromIdentifier(7), isNull);
   });
+
+  test('only a user name of that network among the identifiers is one', () {
+    String? of(Object? identifier) =>
+        usernameFromIdentifier(identifier, ChatNetwork.telegram);
+    expect(of('telegram:mia_sample'), 'mia_sample');
+    expect(of('telegram:@mia_sample'), 'mia_sample');
+    expect(of('discord:mia_sample'), isNull);
+    expect(of('tel:+4915112345678'), isNull);
+    // An id, and what would show as something else.
+    expect(of('telegram:424242'), isNull);
+    expect(of('telegram:mia sample'), isNull);
+    expect(of('telegram:mia\u202esample'), isNull);
+    expect(of('telegram:${'m' * 65}'), isNull);
+    expect(of('telegram:'), isNull);
+    expect(of(7), isNull);
+  });
 }

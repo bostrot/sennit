@@ -3,10 +3,15 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/data/name_merges.dart';
+import 'package:weft/features/chat/chat_view.dart';
+import 'package:weft/features/chat/message_bubble.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/inbox/name_merges_note.dart';
 import 'package:weft/features/merge/merge_screen.dart';
 import 'package:weft/features/merge/name_merges_screen.dart';
+import 'package:weft_design/weft_design.dart';
+import 'package:weft_domain/weft_domain.dart';
 
 import 'support/golden_harness.dart';
 import 'support/name_merges.dart';
@@ -87,13 +92,172 @@ void main() {
     tester,
   ) async {
     await pump(tester, const NameMergesScreen());
-    expect(find.text('Signal'), findsWidgets);
-    expect(find.text('\u2066+4915100012345\u2069'), findsOneWidget);
-    expect(find.text('\u2066424242\u2069'), findsOneWidget);
+    expect(find.text('Signal · \u2066+4915100012345\u2069'), findsOneWidget);
+    expect(find.text('Telegram · \u2066424242\u2069'), findsOneWidget);
     expect(
       find.text('Renamed: was “Somebody Else” when you first answered.'),
       findsOneWidget,
     );
+  });
+
+  group('one chat of a contact', () {
+    const room = '!anna_sg_room:example.org';
+    const id = '0a1b2c3d-0000-4000-8000-000000000001';
+    const other = NetworkHandle(
+      id: 'anna_wa',
+      network: ChatNetwork.whatsapp,
+      remoteId: '4915100067890',
+      matrixUserId: '@whatsapp_4915100067890:example.org',
+      roomId: '!anna_wa_room:example.org',
+      displayName: 'Anna Maven',
+      phoneE164: '+4915100067890',
+    );
+
+    /// The merged demo chat, whose account on Signal is [chat].
+    Future<void> list(
+      WidgetTester tester,
+      NetworkHandle chat, {
+      WeftGoldenVariant variant = weftGoldenBaseline,
+    }) async {
+      repository = NameMergeRepository([
+        NameMerge(
+          contactId: 'contact_anna',
+          name: 'Anna Maven',
+          chats: [chat, other],
+          decisions: const [],
+        ),
+      ]);
+      repository.usernames['anna_sg'] = 'anna.01';
+      repository.lastMessages['anna_sg'] = WeftMessage(
+        eventId: r'$last',
+        roomId: room,
+        network: ChatNetwork.signal,
+        senderId: '@signal_$id:example.org',
+        senderName: 'Snowdrop',
+        timestamp: DateTime(2026, 8, 12, 9),
+        kind: MessageKind.text,
+        body: 'See you at six',
+        isOwn: false,
+      );
+      await pump(tester, const NameMergesScreen(), variant: variant);
+      await tester.pumpAndSettle();
+    }
+
+    NetworkHandle signal({
+      String? name = 'Snowdrop',
+      ChatNetwork network = ChatNetwork.signal,
+      String remoteId = id,
+    }) => NetworkHandle(
+      id: 'anna_sg',
+      network: network,
+      remoteId: remoteId,
+      matrixUserId: '@signal_$id:example.org',
+      roomId: room,
+      displayName: name,
+      avatarUrl: 'https://example.org/snowdrop.png',
+    );
+
+    WeftAvatar avatarOf(WidgetTester tester, String label) => tester.widget(
+      find.byWidgetPredicate((w) => w is WeftAvatar && w.label == label),
+    );
+
+    testWidgets('has its own picture and names', (tester) async {
+      await list(tester, signal());
+      expect(find.text('Snowdrop'), findsOneWidget);
+      expect(find.text('\u2066@anna.01\u2069'), findsOneWidget);
+      expect(find.text('Signal · \u2066$id\u2069'), findsOneWidget);
+      expect(find.text('Aug 12 · See you at six'), findsOneWidget);
+      expect(
+        avatarOf(tester, 'Snowdrop').imageUrl,
+        'https://example.org/snowdrop.png',
+      );
+    });
+
+    testWidgets('has no name that is only its number or id', (tester) async {
+      await list(tester, signal(name: 'Signal $id'));
+      expect(find.text('Signal $id'), findsNothing);
+      expect(find.text('Signal · \u2066$id\u2069'), findsOneWidget);
+    });
+
+    testWidgets('has none from the address book', (tester) async {
+      await list(
+        tester,
+        signal(network: ChatNetwork.sms, remoteId: '+4915100012345'),
+      );
+      expect(find.text('Snowdrop'), findsNothing);
+      expect(avatarOf(tester, 'SMS').imageUrl, isNull);
+      expect(find.text('SMS · \u2066+4915100012345\u2069'), findsOneWidget);
+    });
+
+    for (final locale in const [Locale('en'), Locale('ar')]) {
+      testWidgets('keeps network and id beside any name: $locale', (
+        tester,
+      ) async {
+        final long = 'WhatsApp · +49 151 00012345\n' * 20;
+        await list(
+          tester,
+          signal(name: long),
+          variant: WeftGoldenVariant(name: 'x', locale: locale, textScale: 2),
+        );
+        final line = find.text('Signal · \u2066$id\u2069');
+        final screen = Offset.zero & const Size(390, 844);
+        void whole() {
+          expect(line, findsOneWidget);
+          final rect = tester.getRect(line);
+          expect(screen.expandToInclude(rect), screen);
+          final text = tester.renderObject<RenderParagraph>(
+            find.descendant(of: line, matching: find.byType(RichText)),
+          );
+          expect(text.didExceedMaxLines, isFalse);
+        }
+
+        await tester.ensureVisible(line);
+        await tester.pumpAndSettle();
+        whole();
+        await tester.tap(line);
+        await tester.pumpAndSettle();
+        expect(find.byType(ChatView), findsOneWidget);
+        whole();
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('opens to look at, and leads back', (tester) async {
+      await list(tester, signal());
+      final unread = (await repository.watchChats().first)
+          .firstWhere((chat) => chat.id == 'merged:anna')
+          .unreadCount;
+      expect(unread, isPositive);
+
+      await tester.tap(find.text('Snowdrop'));
+      await tester.pumpAndSettle();
+      final view = find.byType(ChatView);
+      expect(
+        find.descendant(of: view, matching: find.text('Snowdrop')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: view, matching: find.text('Anna Maven')),
+        findsNothing,
+      );
+      expect(find.byType(EditableText), findsNothing);
+      final shown = tester
+          .widgetList<MessageBubble>(find.byType(MessageBubble))
+          .map((bubble) => bubble.message.roomId)
+          .toSet();
+      expect(shown, {room});
+      expect(
+        (await repository.watchChats().first)
+            .firstWhere((chat) => chat.id == 'merged:anna')
+            .unreadCount,
+        unread,
+      );
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(view, findsNothing);
+      expect(find.byType(NameMergesScreen), findsOneWidget);
+    });
   });
 
   testWidgets('Keep and Separate each answer for one contact', (tester) async {

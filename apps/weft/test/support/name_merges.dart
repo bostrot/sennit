@@ -25,6 +25,16 @@ class NameMergeRepository extends DemoChatRepository
   );
 
   @override
+  WeftMessage? lastMessageIn(NetworkHandle chat) => lastMessages[chat.id];
+
+  /// Both by handle id.
+  final Map<String, WeftMessage> lastMessages = {};
+  final Map<String, String> usernames = {};
+
+  @override
+  Future<String?> usernameOf(NetworkHandle chat) async => usernames[chat.id];
+
+  @override
   void keepNameMerge(NameMerge merge) => _then(() => kept.add(merge));
 
   @override
@@ -56,6 +66,7 @@ List<NameMerge> sampleNameMerges() {
     id: '@${network.id}_$remoteId:example.org',
     network: network,
     remoteId: remoteId,
+    roomId: '!${network.id}_$remoteId:example.org',
     matrixUserId: '@${network.id}_$remoteId:example.org',
     displayName: name,
     phoneE164: phone,

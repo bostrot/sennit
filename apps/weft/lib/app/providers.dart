@@ -1080,6 +1080,25 @@ final nameMergesProvider = Provider<NameMerges>((ref) {
   };
 });
 
+/// The newest message in one of the chats in them.
+final nameMergeLastMessageProvider = Provider.autoDispose
+    .family<WeftMessage?, NetworkHandle>((ref, chat) {
+      ref.watch(chatsProvider);
+      return switch (ref.watch(chatRepositoryProvider)) {
+        final NameMergeSource source => source.lastMessageIn(chat),
+        _ => null,
+      };
+    });
+
+/// The user name of an account in one of them, where it is known.
+final nameMergeUsernameProvider = FutureProvider.autoDispose
+    .family<String?, NetworkHandle>(
+      (ref, chat) => switch (ref.watch(chatRepositoryProvider)) {
+        final NameMergeSource source => source.usernameOf(chat),
+        _ => Future.value(),
+      },
+    );
+
 /// Whether to ask the user to look through them: once, on one device, and when
 /// it is known which they are.
 final nameMergesNoteProvider = Provider<bool>((ref) {

@@ -6144,6 +6144,49 @@ class MatrixChatRepository
   }
 
   @override
+  WeftMessage? lastMessageIn(NetworkHandle chat) {
+    final room = _client.getRoomById(chat.roomId ?? '');
+    if (room != null) return _chatFromRoom(room).lastMessage;
+    return _sms?.chats
+        .where((thread) => thread.id == chat.roomId)
+        .firstOrNull
+        ?.lastMessage;
+  }
+
+  final Map<String, Future<String?>> _usernames = {};
+
+  @override
+  Future<String?> usernameOf(NetworkHandle chat) {
+    final id = chat.matrixUserId;
+    if (!isBridgeAccount(id, chat.network, ownId: _client.userID, bot: false)) {
+      return Future.value();
+    }
+    return _usernames[id] ??= _askForUsername(id, chat.network);
+  }
+
+  Future<String?> _askForUsername(String userId, ChatNetwork network) {
+    final answer = Completer<String?>();
+    _profileLane.add(() async {
+      try {
+        final profile = await _client.getUserProfile(userId);
+        final stated = profile.additionalProperties[bridgeIdentifiersKey];
+        answer.complete(
+          (stated is List ? stated : const <Object?>[])
+              .map((id) => usernameFromIdentifier(id, network))
+              .nonNulls
+              .firstOrNull,
+        );
+      } on Object catch (error) {
+        debugPrint('weft: profile fetch failed: ${error.runtimeType}');
+        // Asked again the next time it is wanted.
+        _usernames.remove(userId)?.ignore();
+        answer.complete(null);
+      }
+    });
+    return answer.future;
+  }
+
+  @override
   void keepNameMerge(NameMerge merge) {
     _graph.confirmMerges([for (final d in merge.decisions) d.pair]);
     _mergesChanged();

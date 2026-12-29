@@ -82,6 +82,7 @@ import 'features/companion/companion_chat_screen.dart';
 import 'features/chat/media_window.dart';
 import 'features/chat/missing_media.dart' show showMediaRecoveryNote;
 import 'app/media_recovery.dart' show mediaRecoveryNoteProvider;
+import 'app/single_chat.dart';
 import 'features/chat/room_link.dart';
 import 'features/chat/target_chat_view.dart';
 import 'features/inbox/inbox_notes.dart'
@@ -204,6 +205,7 @@ void main(List<String> args) async {
             Navigator.of(context).push(chatRoute(chatId, eventId: eventId)),
           ),
         ),
+        singleChatOpenerProvider.overrideWithValue(openSingleChat),
         unlockScreenProvider.overrideWithValue(
           (onDone) => VerificationScreen(onContinue: onDone),
         ),

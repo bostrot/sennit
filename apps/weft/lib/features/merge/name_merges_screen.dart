@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart' show KnownPhone;
@@ -8,6 +9,7 @@ import '../../app/a11y.dart';
 import '../../app/localisation.dart';
 import '../../app/phone_search.dart';
 import '../../app/providers.dart';
+import '../../app/single_chat.dart';
 import '../../data/name_merges.dart';
 import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 import 'merge_screen.dart' show addressToShow;
@@ -166,7 +168,6 @@ class _NameMergeCard extends ConsumerWidget {
               _ChatRow(
                 chat: chat,
                 address: _addressOf(chat, ownId),
-                otherName: chat.displayName == name ? null : chat.displayName,
                 renamedFrom: merge.renamed[chat.id],
               ),
             SizedBox(
@@ -232,84 +233,156 @@ class _NameMergeCard extends ConsumerWidget {
   }
 }
 
-class _ChatRow extends StatelessWidget {
+class _ChatRow extends ConsumerWidget {
   const _ChatRow({
     required this.chat,
     required this.address,
-    required this.otherName,
     required this.renamedFrom,
   });
 
   final NetworkHandle chat;
   final String address;
-
-  /// What they are called on this network, where that is another name.
-  final String? otherName;
   final String? renamedFrom;
 
+  static const double _face = 40;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final quiet = context.text.bodyMedium?.copyWith(
       color: context.colors.onSurfaceVariant,
     );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: WeftSpace.md),
-      child: MergeSemantics(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: WeftSpace.xxs),
-              child: NetworkGlyph(
-                network: chat.network,
-                size: 20,
-                semanticsLabel: '',
-              ),
+    final name = _ownName(chat);
+    final picture = chat.network == ChatNetwork.sms ? null : chat.avatarUrl;
+    final username = ref.watch(nameMergeUsernameProvider(chat)).value;
+    final last = ref.watch(nameMergeLastMessageProvider(chat));
+    final opener = ref.watch(singleChatOpenerProvider);
+    final roomId = chat.roomId;
+    final open = opener == null || roomId == null
+        ? null
+        : () => opener(
+            context,
+            SingleChat(
+              roomId: roomId,
+              network: chat.network,
+              name: name ?? chat.network.label,
+              address: address,
+              avatarUrl: picture,
             ),
-            const SizedBox(width: WeftSpace.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    otherName == null
-                        ? chat.network.label
-                        : l10n.mergeHandleLabel(otherName!, chat.network.label),
-                    style: context.text.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(address, style: quiet),
-                  if (renamedFrom case final before?)
-                    Padding(
-                      padding: const EdgeInsets.only(top: WeftSpace.xs),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.warning_amber_rounded,
-                            size: 20,
-                            color: context.colors.error,
+          );
+    return MergeSemantics(
+      child: Semantics(
+        button: open != null,
+        onTapHint: open == null ? null : l10n.todoOpenChat,
+        child: InkWell(
+          onTap: open,
+          borderRadius: BorderRadius.circular(WeftSpace.md),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                WeftAvatar(
+                  label: name ?? chat.network.label,
+                  imageUrl: picture,
+                  imageHeaders: ref.watch(mediaHeadersProvider),
+                  networks: [chat.network],
+                  size: _face,
+                  semanticsLabel: '',
+                ),
+                const SizedBox(width: WeftSpace.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (name != null)
+                        Text(
+                          name,
+                          // They chose it; it must not push the rest away.
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.text.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
                           ),
-                          const SizedBox(width: WeftSpace.xs),
-                          Expanded(
-                            child: Text(
-                              l10n.nameMergesRenamed(before),
-                              style: context.text.bodyMedium?.copyWith(
+                        ),
+                      if (username != null)
+                        // l10n-ignore: a user name, kept left to right.
+                        Text('\u2066@$username\u2069', style: quiet),
+                      Text(
+                        networkAddress(chat.network, address),
+                        style: context.text.bodySmall?.copyWith(
+                          color: context.colors.onSurfaceVariant,
+                        ),
+                      ),
+                      if (last != null)
+                        Text(
+                          // l10n-ignore: a date and the message's own words.
+                          '${_day(last.timestamp, ref.watch(clockProvider)())} · ${messageLine(context, last)}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: quiet,
+                        ),
+                      if (renamedFrom case final before?)
+                        Padding(
+                          padding: const EdgeInsets.only(top: WeftSpace.xs),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.warning_amber_rounded,
+                                size: 20,
                                 color: context.colors.error,
                               ),
-                            ),
+                              const SizedBox(width: WeftSpace.xs),
+                              Expanded(
+                                child: Text(
+                                  l10n.nameMergesRenamed(before),
+                                  style: context.text.bodyMedium?.copyWith(
+                                    color: context.colors.error,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (open != null)
+                  SizedBox(
+                    height: _face,
+                    child: Icon(
+                      Icons.chevron_right_rounded,
+                      color: context.colors.onSurfaceVariant,
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
+  }
+
+  static String _day(DateTime at, DateTime now) {
+    final day = at.toLocal();
+    return (day.year == now.toLocal().year
+            ? DateFormat.MMMd()
+            : DateFormat.yMMMd())
+        .format(day);
+  }
+
+  /// What they call themselves on the network. Null where that is only the
+  /// number or id again, and for a text message: its names and pictures come
+  /// from the address book.
+  static String? _ownName(NetworkHandle chat) {
+    if (chat.network == ChatNetwork.sms) return null;
+    String bare(String text) =>
+        text.toLowerCase().replaceAll(RegExp(r'[\s+()_.\-]'), '');
+    final name = chat.displayName?.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
+    final id = bare(chat.remoteId);
+    return name.isEmpty || id.isNotEmpty && bare(name).contains(id)
+        ? null
+        : name;
   }
 }

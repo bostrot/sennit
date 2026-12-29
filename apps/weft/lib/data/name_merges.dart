@@ -43,6 +43,13 @@ abstract interface class NameMergeSource {
   /// They are not. Returns what [restoreNameMerge] needs to take that back.
   List<MergeDecision> separateNameMerge(NameMerge merge);
 
+  /// The newest message in [chat] alone.
+  WeftMessage? lastMessageIn(NetworkHandle chat);
+
+  /// The user name of [chat]'s account on its network, where its bridge knows
+  /// one.
+  Future<String?> usernameOf(NetworkHandle chat);
+
   /// Takes back an answer, so that the contact is up for one again.
   void restoreNameMerge(List<MergeDecision> before);
 }
