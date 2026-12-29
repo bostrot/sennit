@@ -202,6 +202,25 @@ void main() {
   });
 
   group('messages', () {
+    test("Google Messages' mark reaches neither list, chat nor index", () async {
+      const mark =
+          'proto:CjoKImNvbS5nb29nbGUuYW5kcm9pZC5hcHBzLm1lc3NhZ2luZy4SFCIAKhAB';
+      final indexed = <String>[];
+      platform.threads = [smsThreadRow(snippet: mark)];
+      platform.messages = [smsRow(body: 'Coming on Friday?', subject: mark)];
+      await start();
+      sms.indexer = (_, messages, {String chatTitle = ''}) =>
+          indexed.addAll(messages.map((m) => m.body));
+      expect(sms.chats.single.lastMessage?.body, isEmpty);
+
+      final source = await sms.openTimeline('sms:thread:7');
+      await source!.loadMore();
+
+      expect(source.loaded.single.body, 'Coming on Friday?');
+      expect(sms.chats.single.lastMessage?.body, 'Coming on Friday?');
+      expect(indexed.toSet(), {'Coming on Friday?'});
+    });
+
     test('provider rows become WeftMessages with ChatNetwork.sms', () async {
       platform.threads = [smsThreadRow(title: 'Anna')];
       platform.messages = [

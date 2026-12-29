@@ -70,6 +70,10 @@ enum RcsStanding {
   /// Another app holds the role, and RCS is off for exactly the reason it
   /// would be off for Sennit. Nothing is lost by switching.
   offForOther,
+
+  /// The phone does not say who holds the role, so RCS may well be on.
+  /// Android answers nothing for an app that Sennit is not allowed to see.
+  unknown,
 }
 
 /// Where RCS stands, from the two facts the platform reports.
@@ -80,6 +84,9 @@ RcsStanding rcsStanding({
 }) {
   if (!supported) return RcsStanding.unavailable;
   if (sennitIsDefault) return RcsStanding.offForSennit;
+  if (defaultPackage == null || defaultPackage.trim().isEmpty) {
+    return RcsStanding.unknown;
+  }
   return isRcsCapableApp(defaultPackage)
       ? RcsStanding.withGoogleMessages
       : RcsStanding.offForOther;

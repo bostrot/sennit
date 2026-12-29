@@ -239,6 +239,7 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
           RcsStanding.withGoogleMessages => l10n.smsRcsWithGoogleMessages,
           RcsStanding.offForSennit => l10n.smsRcsOffForSennit,
           RcsStanding.offForOther => l10n.smsRcsOffForOther(holder),
+          RcsStanding.unknown => l10n.smsRcsUnknown,
           RcsStanding.unavailable => '',
         },
       ),

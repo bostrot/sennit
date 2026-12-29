@@ -184,6 +184,30 @@ void main() {
     });
   });
 
+  group("Google Messages' own mark in the subject", () {
+    const mark =
+        'proto:CjoKImNvbS5nb29nbGUuYW5kcm9pZC5hcHBzLm1lc3NhZ2luZy4SFCIAKhAB';
+
+    test('is not shown above the text', () {
+      expect(message(subject: mark).toWeftMessage().body, 'on my way');
+      expect(message(subject: '$mark==\n').toWeftMessage().body, 'on my way');
+    });
+
+    test('is told from a subject somebody wrote', () {
+      for (final subject in [
+        'Weekend',
+        'proto: the first drawings',
+        'proto:type',
+        'About proto:CjoKImNvbS5nb29nbGUuYW5kcm9pZA',
+      ]) {
+        expect(
+          message(subject: subject).toWeftMessage().body,
+          '$subject\non my way',
+        );
+      }
+    });
+  });
+
   group('SmsThread.toChat', () {
     test('produces a single-source chat on the SMS network', () {
       final thread = SmsThread(

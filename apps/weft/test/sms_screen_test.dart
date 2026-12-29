@@ -277,6 +277,21 @@ void main() {
       expect(find.textContaining('RCS is already off'), findsOne);
     });
 
+    testWidgets('an unnamed SMS app is never taken for RCS being off', (
+      tester,
+    ) async {
+      channel.status = notDefault(holder: null);
+      await repository.start();
+      await pump(tester);
+
+      expect(find.textContaining('RCS is already off'), findsNothing);
+      expect(find.textContaining('costs you no chat features'), findsNothing);
+      expect(
+        find.textContaining('RCS chats in Google Messages, they may stop'),
+        findsOne,
+      );
+    });
+
     testWidgets('holding the role says the phone has no RCS, and why', (
       tester,
     ) async {

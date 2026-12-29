@@ -110,6 +110,12 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
 
   bool _refreshing = false;
 
+  /// Whether the look for messengers begun on open is still running.
+  bool _searching = true;
+
+  /// Whether the last look could not ask the server.
+  bool _searchFailed = false;
+
   /// Whether the messengers after the best known ones are listed too.
   bool _showAll = false;
 
@@ -209,10 +215,22 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
   /// Failures are silent — a server that will not answer profile lookups for
   /// strangers, or publishes no bridges, is not an error to report.
   Future<void> _discover({bool fresh = false}) async {
+    var failed = false;
+    Future<T> look<T>(Future<T> answer, T none) async {
+      try {
+        return await answer;
+      } on BridgeSearchFailed {
+        failed = true;
+        return none;
+      }
+    }
+
+    Future<Map<String, Uri>> lookAfresh() =>
+        look(ref.read(freshBridgeEndpointsProvider.future), const {});
     final endpoints = fresh
-        ? ref.read(freshBridgeEndpointsProvider.future)
+        ? lookAfresh()
         : ref.read(bridgeEndpointsProvider.future);
-    final probed = _probeBots();
+    final probed = look(_probeBots(), const <DetectedBridge>[]);
     final invitedTo = _invitedNetworks();
     var (found, bots, invited) = await (endpoints, probed, invitedTo).wait;
     if (!mounted) return;
@@ -232,14 +250,16 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     // A server that publishes its bridges but not one whose bot answers has
     // most likely just added it, after the copy here was cached. Without the
     // fresh copy that bridge would go through its bot's chat, which cannot
-    // do a sign-in in the browser.
+    // do a sign-in in the browser. Nothing found at all is asked for afresh
+    // too, before saying that there is nothing.
     final published = {
       for (final key in found.keys) ?_endpointBridge(key)?.key,
     };
     if (!fresh &&
-        found.isNotEmpty &&
-        bots.any((bot) => !published.contains(bot.key))) {
-      final fresh = await ref.read(freshBridgeEndpointsProvider.future);
+        (found.isEmpty
+            ? bots.isEmpty && _networks.isEmpty
+            : bots.any((bot) => !published.contains(bot.key)))) {
+      final fresh = await lookAfresh();
       if (!mounted) return;
       if (fresh.isNotEmpty) {
         found = {
@@ -259,6 +279,8 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
         };
       }
       if (bots.isNotEmpty || !fresh) _probed = bots;
+      _searching = false;
+      _searchFailed = failed;
       _detect();
     });
     await Future.wait(_networks.map(_check));
@@ -739,13 +761,17 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Padding(
                   padding: const EdgeInsets.all(WeftSpace.xl),
-                  child: Text(
-                    context.l10n.bridgesNoneOffered,
-                    textAlign: TextAlign.center,
-                    style: context.text.bodyMedium?.copyWith(
-                      color: context.colors.onSurfaceVariant,
-                    ),
-                  ),
+                  child: _searching || _refreshing
+                      ? const MessengersSearching()
+                      : Text(
+                          _searchFailed
+                              ? context.l10n.bridgesSearchFailed
+                              : context.l10n.bridgesNoneOffered,
+                          textAlign: TextAlign.center,
+                          style: context.text.bodyMedium?.copyWith(
+                            color: context.colors.onSurfaceVariant,
+                          ),
+                        ),
                 ),
               ),
             )
@@ -988,8 +1014,33 @@ const List<DetectedBridge> _demoDetected = [
   DetectedBridge(network: ChatNetwork.slack, roomCount: 7),
 ];
 
+/// Says that Sennit is still asking the server which messengers it offers.
+class MessengersSearching extends StatelessWidget {
+  const MessengersSearching({super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const SizedBox.square(
+        dimension: 24,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+      const SizedBox(height: WeftSpace.md),
+      Text(
+        context.l10n.bridgesSearching,
+        textAlign: TextAlign.center,
+        style: context.text.bodyMedium?.copyWith(
+          color: context.colors.onSurfaceVariant,
+        ),
+      ),
+    ],
+  );
+}
+
 /// Asks the server which bridge bots exist, skipping the networks already
-/// known. A provider so tests can hand the screen bots of their own.
+/// known. A provider so tests can hand the screen bots of their own. Throws
+/// [BridgeSearchFailed] when the server could not be asked.
 final bridgeBotProbeProvider =
     Provider<Future<List<DetectedBridge>> Function(Set<ChatNetwork> skip)>((
       ref,
@@ -1010,6 +1061,8 @@ final bridgeBotProbeProvider =
             accessToken: client.accessToken,
             skip: skip,
           );
+        } on BridgeSearchFailed {
+          rethrow;
         } on Object {
           return const [];
         }

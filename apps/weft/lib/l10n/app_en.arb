@@ -4677,6 +4677,10 @@
       }
     }
   },
+  "smsRcsUnknown": "Sennit can’t tell whether RCS is on: Android doesn’t say which app is your SMS app. If you use RCS chats in Google Messages, they may stop when you make Sennit your SMS app.",
+  "@smsRcsUnknown": {
+    "description": "Subtitle under 'RCS' when Android does not say which app holds the messaging role, so Sennit cannot tell whether RCS is on. 'Sennit' and 'Google Messages' are product names."
+  },
   "smsAnotherApp": "Another app",
   "@smsAnotherApp": {
     "description": "Stands in for the name of whichever app holds the messaging role when Android will not say which it is. Appears at the start of a sentence."
@@ -6554,6 +6558,10 @@
   "@matrixInfoSelfHostBody": {
     "description": "Under matrixInfoSelfHostTitle, followed by a list of links."
   },
+  "matrixInfoLinkSennit": "Sennit’s server setup, bridges included (Docker)",
+  "@matrixInfoLinkSennit": {
+    "description": "First link under matrixInfoSelfHostBody: Sennit's own guide for setting up a server with its bridges in Docker. 'Sennit' and 'Docker' are product names."
+  },
   "matrixInfoLinkServers": "Overview of Matrix server software",
   "@matrixInfoLinkServers": {
     "description": "Link to matrix.org/ecosystem/servers."
@@ -7830,6 +7838,14 @@
   "bridgesNoneOffered": "Your server doesn’t offer any other messengers to connect yet.",
   "@bridgesNoneOffered": {
     "description": "Empty state when the user's server offers no messengers to connect."
+  },
+  "bridgesSearching": "Looking for messengers…",
+  "@bridgesSearching": {
+    "description": "Beside a spinner while Sennit asks the server which messengers it offers."
+  },
+  "bridgesSearchFailed": "Couldn’t look for messengers. Check your connection and refresh.",
+  "@bridgesSearchFailed": {
+    "description": "Shown instead of the list of messengers when the server could not be asked which ones it offers. A Refresh button is next to it or at the top of the page."
   },
   "bridgeInputCodeHeading": "Enter the code you were sent",
   "@bridgeInputCodeHeading": {
