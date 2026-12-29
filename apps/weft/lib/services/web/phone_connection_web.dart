@@ -188,7 +188,9 @@ Future<RemoteChatRepository> _connectAt(String path, {String? token}) async {
     throw const PhoneConnectionException(PhoneConnectionProblem.notPaired);
   }
   final self = await _browserKey(path);
-  final seed = await self.exportSeed();
+  // As it is kept: a key that was loaded is written out in another way than
+  // the same key when it was made.
+  final seed = _addresses.browserAt(path) ?? await self.exportSeed();
   final socket = await _openSocket(path);
 
   final initiator = HandshakeInitiator(
