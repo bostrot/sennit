@@ -34,6 +34,30 @@ class SmsTextsTest {
         assertNull(card(asked = null, received = null))
     }
 
+    @Test
+    fun `a reply that cannot use its card says so, and only then`() {
+        fun gone(asked: Int?, received: Int?): Int? {
+            var gone: Int? = null
+            SmsSender.replyCard(asked, { received }, { it in setOf(1, 2) }, { gone = it })
+            return gone
+        }
+
+        assertEquals(7, gone(asked = null, received = 7))
+        assertEquals(7, gone(asked = 7, received = null))
+        assertNull(gone(asked = null, received = 2))
+        assertNull(gone(asked = 7, received = 2))
+        // Nothing received, or the phone never noted the card.
+        assertNull(gone(asked = null, received = null))
+        assertNull(gone(asked = -1, received = -1))
+    }
+
+    @Test
+    fun `a missing card is said once per conversation`() {
+        assertTrue(SmsOtherCard.isNews(said = -1, gone = 7))
+        assertFalse(SmsOtherCard.isNews(said = 7, gone = 7))
+        assertTrue(SmsOtherCard.isNews(said = 7, gone = 8))
+    }
+
     /// Type, transaction id, version, then From, as a carrier sends them.
     private fun notice(vararg from: Int): ByteArray =
         (listOf(0x8C, 0x82, 0x98, 0x54, 0x31, 0x00, 0x8D, 0x92, 0x89) + from.toList())

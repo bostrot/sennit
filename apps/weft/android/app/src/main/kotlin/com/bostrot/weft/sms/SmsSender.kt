@@ -58,15 +58,18 @@ object SmsSender {
         subscriptionId: Int? = null,
         timestampMs: Long = System.currentTimeMillis(),
     ): Map<String, Any?>? {
+        var gone: Int? = null
         val card = replyCard(
             asked = subscriptionId,
             received = { SmsProvider.lastReceivedOn(context, address) },
             isInPhone = { isInPhone(context, it) },
+            onGone = { gone = it },
         )
         val manager = smsManager(context, card) ?: run {
             Log.w(TAG, "no SmsManager; device has no telephony")
             return null
         }
+        gone?.let { SmsOtherCard.say(context, address, it) }
 
         val rowUri = SmsProvider.writeOutbox(context, address, body, timestampMs, card)
         val parts = manager.divideMessage(body)
@@ -108,14 +111,25 @@ object SmsSender {
 
     /// The SIM card a message goes out through, or null for the phone's own
     /// choice: the one the caller [asked] for, else the one the conversation
-    /// came in on. A card that is no longer in the phone cannot send.
+    /// came in on. A card that is no longer in the phone cannot send; when
+    /// that leaves the choice to the phone, [onGone] hears which one it was.
     fun replyCard(
         asked: Int?,
         received: () -> Int?,
         isInPhone: (Int) -> Boolean,
+        onGone: (Int) -> Unit = {},
     ): Int? {
-        fun usable(card: Int?) = card?.takeIf { it >= 0 && isInPhone(it) }
-        return usable(asked) ?: usable(received())
+        val wanted = sequence {
+            yield(asked)
+            yield(received())
+        }.filterNotNull().filter { it >= 0 }
+        var gone: Int? = null
+        for (card in wanted) {
+            if (isInPhone(card)) return card
+            gone = card
+        }
+        gone?.let(onGone)
+        return null
     }
 
     /// Asked without a permission: before Android 10 by the state of the card,

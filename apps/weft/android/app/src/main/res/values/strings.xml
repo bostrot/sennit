@@ -111,5 +111,6 @@
     <string name="sms_hidden_preview">New message</string>
     <string name="sms_you">You</string>
     <string name="sms_not_sent">Message not sent.</string>
+    <string name="sms_other_card">This goes out with the phone\'s current SIM card. The one this chat used isn\'t available.</string>
     <string name="sms_mms_not_loaded">Picture or group message (MMS). Sennit can\'t load these yet.</string>
 </resources>

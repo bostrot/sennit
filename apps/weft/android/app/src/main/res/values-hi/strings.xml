@@ -52,5 +52,6 @@
     <string name="sms_hidden_preview">नया मैसेज</string>
     <string name="sms_you">आप</string>
     <string name="sms_not_sent">मैसेज नहीं भेजा गया।</string>
+    <string name="sms_other_card">यह मौजूदा SIM से जा रहा है। इस चैट वाला SIM उपलब्ध नहीं है।</string>
     <string name="sms_mms_not_loaded">तस्वीर या ग्रुप वाला मैसेज (MMS)। Sennit इन्हें अभी लोड नहीं कर सकता।</string>
 </resources>
