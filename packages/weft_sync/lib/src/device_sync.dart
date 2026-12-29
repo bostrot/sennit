@@ -38,6 +38,9 @@ abstract interface class SyncLocal {
   /// where the later edit wins.
   SyncMerge? mergeFor(String key);
 
+  /// See [SyncHold].
+  bool holds(String key, String value);
+
   /// See [SyncExpiry].
   bool expired(String key, String? value, Hlc? hlc);
 
@@ -185,6 +188,7 @@ class DeviceSync {
         clock: _clock,
         lost: local.lost,
         mergeFor: local.mergeFor,
+        holds: local.holds,
         expired: local.expired,
       );
       if (result.apply.isNotEmpty) await local.apply(result.apply);
