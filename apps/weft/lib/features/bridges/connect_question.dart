@@ -154,7 +154,7 @@ class _ConnectQuestionState extends ConsumerState<ConnectQuestion> {
         horizontal: WeftSpace.md,
         vertical: WeftSpace.sm,
       ),
-      padding: const EdgeInsets.fromLTRB(
+      padding: const EdgeInsetsDirectional.fromSTEB(
         WeftSpace.md,
         WeftSpace.md,
         WeftSpace.md,
