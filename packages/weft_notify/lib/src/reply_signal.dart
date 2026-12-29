@@ -65,10 +65,27 @@ bool expectsAnswer(WeftMessage message) {
   final line = text.trim();
   if (line.isEmpty) return false;
   if (looksAutomatedText(line)) return false;
-  return _question.hasMatch(line) ||
-      _questionOpening.hasMatch(line) ||
-      _request.hasMatch(line);
+  return _asks(line);
 }
+
+bool _asks(String text) =>
+    _question.hasMatch(text) ||
+    _questionOpening.hasMatch(text) ||
+    _request.hasMatch(text);
+
+/// The sentences of [text] that ask something, by the rules of
+/// [expectsAnswer]: without the greeting before them and what else is told.
+/// Empty when it asks nothing.
+List<String> askingSentences(String text) {
+  if (looksAutomatedText(text)) return const [];
+  return [
+    for (final sentence in text.split(_sentenceEnd))
+      if (sentence.trim() case final line when line.isNotEmpty && _asks(line))
+        line,
+  ];
+}
+
+final RegExp _sentenceEnd = RegExp(r'(?<=[.!?？؟。！])\s*(?=\S)|\n+');
 
 /// Whether [text] reads like a machine wrote it: a one-time code, a no-reply
 /// notice, an unsubscribe line, or a long text built around a link.
@@ -136,3 +153,175 @@ final RegExp _request = RegExp(
   r'me avisa|me diz)([^a-zäöü]|$)',
   caseSensitive: false,
 );
+
+/// Whether [text] does nothing but give a greeting back: "Happy new year to
+/// you too!", "Danke, dir auch :)". It is itself the answer to something the
+/// user wrote, so nobody waits for another.
+///
+/// Every word has to be one such a message is made of, all in one language,
+/// and one of them has to say "you too": a name, a day or anything else said
+/// beside it, and it is not only that. A greeting that opens a conversation
+/// is not one, and neither is a mere "thanks", which often stands alone below
+/// the request it is for.
+bool returnsGreeting(String text) {
+  if (text.length > 160 || _question.hasMatch(text)) return false;
+  final line = text
+      .toLowerCase()
+      .replaceAll(_emoticon, ' ')
+      .replaceAll('’', "'")
+      // Arabic: vowel signs, and the ways to write an alif.
+      .replaceAll(RegExp('[\u064B-\u0652\u0640]'), '')
+      .replaceAll(RegExp('[أإآ]'), 'ا');
+  final words = [for (final m in _word.allMatches(line)) m[0]!];
+  if (words.isEmpty) return false;
+  return _returned.any((language) => language.matches(words)) ||
+      _returnedChinese(words.join());
+}
+
+final RegExp _emoticon = RegExp(
+  r"[:;=x]['-]?[)(dp3*]+(?!\p{L})|<3",
+  unicode: true,
+);
+
+final RegExp _word = RegExp(r"[\p{L}\p{M}\p{N}']+", unicode: true);
+
+final RegExp _yearNumber = RegExp(r'^20\d\d$');
+
+/// The words of a greeting given back in one language.
+class _Returned {
+  _Returned({
+    String alone = '',
+    required String too,
+    required String you,
+    String opening = '',
+    required String rest,
+  }) : _alone = _set(alone),
+       _too = _set(too),
+       _you = _set(you),
+       _opening = _set(opening),
+       _rest = _set(rest);
+
+  /// Say "you too" by themselves.
+  final Set<String> _alone;
+
+  /// Say it together: one of each.
+  final Set<String> _too;
+  final Set<String> _you;
+
+  /// Say it as the first word of several.
+  final Set<String> _opening;
+
+  /// What may stand beside them.
+  final Set<String> _rest;
+
+  static Set<String> _set(String words) =>
+      words.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toSet();
+
+  bool matches(List<String> words) =>
+      words.every(
+        (word) =>
+            _alone.contains(word) ||
+            _too.contains(word) ||
+            _you.contains(word) ||
+            _opening.contains(word) ||
+            _rest.contains(word) ||
+            _yearNumber.hasMatch(word),
+      ) &&
+      (words.any(_alone.contains) ||
+          (words.any(_too.contains) && words.any(_you.contains)) ||
+          (words.length > 1 && _opening.contains(words.first)));
+}
+
+final List<_Returned> _returned = [
+  // English
+  _Returned(
+    alone: 'likewise',
+    too: 'too also same',
+    you: 'you u',
+    rest:
+        'yes yeah oh aw aww thank thanks thx so much very many to a an and '
+        'the your family all everyone happy merry new year year\'s christmas '
+        'xmas easter eid mubarak diwali holiday holidays good great nice '
+        'lovely wonderful healthy day evening night weekend week start wish '
+        'wishing wishes best i we have of',
+  ),
+  // German
+  _Returned(
+    alone: 'gleichfalls ebenfalls ebenso',
+    too: 'auch',
+    you: 'dir euch ihnen',
+    rest:
+        'ja oh ach danke dankeschön vielen lieben herzlichen dank sehr und '
+        'deiner deinen eurer euren ihrer familie allen ein eine einen das '
+        'ich wir wünsche wünsch wünschen alles gute gutes guten beste liebe '
+        'frohes frohe frohen fröhliche schöne schönes schönen gesundes '
+        'gesegnete tolles neues neue neuen jahr weihnachten weihnachtsfest '
+        'fest ostern feiertage festtage advent rutsch start ins tag abend '
+        'nacht woche wochenende',
+  ),
+  // Spanish
+  _Returned(
+    alone: 'igualmente',
+    too: 'también tambien mismo',
+    you: 'ti tú tu vos usted ustedes vosotros vosotras',
+    rest:
+        'sí si gracias muchas muchísimas a para y e lo te os le les la los '
+        'toda todos su familia deseo deseamos que tengas tengáis tengan un '
+        'una feliz felices próspero año nuevo navidad navidades fiestas '
+        'pascua fin de semana buen buena buenas buenos día noche tarde',
+  ),
+  // French
+  _Returned(
+    alone: 'également egalement pareillement',
+    too: 'aussi même',
+    you: 'toi vous',
+    rest:
+        'oui merci beaucoup bien à a et de te ta ton tes votre vos toute '
+        'famille tous je nous souhaite souhaitons une un très bonne bon '
+        'belle beau excellente joyeux joyeuses heureuse année annee noël '
+        'noel fêtes fetes pâques santé meilleurs vœux voeux journée soirée '
+        'nuit semaine week end weekend',
+  ),
+  // Portuguese
+  _Returned(
+    alone: 'igualmente',
+    too: 'também tambem mesmo',
+    you: 'você voce vocês voces vc vcs ti',
+    rest:
+        'sim obrigado obrigada muito valeu para pra a e o um uma toda todos '
+        'sua tua família familia desejo desejamos te lhe feliz felizes '
+        'próspero ano novo natal boas festas páscoa bom boa ótimo ótima dia '
+        'tarde noite fim de semana',
+  ),
+  // Hindi
+  _Returned(
+    too: 'भी',
+    you: 'आपको तुम्हें तुमको तुझे आप आपके',
+    rest:
+        'हाँ हां जी धन्यवाद शुक्रिया बहुत और को की का के परिवार पूरे सभी '
+        'नया नए नये नव साल वर्ष नववर्ष शुभ हार्दिक शुभकामना शुभकामनाएँ '
+        'शुभकामनाएं मुबारक बधाई हो दिवाली दीपावली होली ईद क्रिसमस दिन '
+        'रात्रि',
+  ),
+  // Arabic, written as [returnsGreeting] folds it.
+  _Returned(
+    too: 'ايضا كذلك بالمثل',
+    you: 'لك ولك لكم ولكم انت وانت انتم وانتم',
+    opening: 'وانت وانتم',
+    rest:
+        'نعم شكرا جزيلا بخير كل عام سنة سعيدة سعيد جديدة مبارك مباركة عيد '
+        'عيدكم يوم يوما ليلة مساء صباح الخير النور عائلتك وعائلتك ولعائلتك',
+  ),
+];
+
+/// Chinese has no spaces: the message has to be made of these alone.
+final RegExp _chinesePart = RegExp(
+  '身体健康|万事如意|恭喜发财|新年|元旦|春节|新春|圣诞节|圣诞|中秋|节日|'
+  '周末|晚安|快乐|愉快|顺利|一切|同乐|同喜|同祝|同样|彼此|谢谢|多谢|'
+  '感谢|你们|家人|全家|大家|你|您|也|祝|愿|的|是|好|啊|呀|哦|和',
+);
+
+bool _returnedChinese(String text) =>
+    text.replaceAll(_chinesePart, '').isEmpty &&
+    (RegExp('同乐|同喜|同祝|同样|彼此').hasMatch(text) ||
+        (text.contains('也') && RegExp('[你您]|大家').hasMatch(text)));

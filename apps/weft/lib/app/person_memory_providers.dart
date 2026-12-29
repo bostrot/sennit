@@ -331,6 +331,7 @@ AiMemory? aiMemoryFrom(
   final chatKeys = chatMemoryKeys(chat);
   final examples = ownStyleExamples(ownMessages);
   final direct = chat.isGroup ? null : people.firstOrNull;
+  final usual = book.styleFor(const [kOwnStyleKey]);
   final memory = AiMemory(
     chat: book.memoryFor([...?direct?.keys, ...chatKeys]),
     about: direct?.name,
@@ -342,7 +343,8 @@ AiMemory? aiMemoryFrom(
     ],
     style: AiStyle(
       mine: book.styleFor(chatKeys)?.text ?? '',
-      usual: book.styleFor(const [kOwnStyleKey])?.text ?? '',
+      usual: usual?.text ?? '',
+      usualChecked: usual?.pinned ?? false,
       habits: measureWritingHabits(examples)?.describe() ?? '',
       examples: examples,
       theirs: [
@@ -372,6 +374,7 @@ final ownMessageCacheProvider = Provider<OwnMessageCache>(
 /// The user's own messages in [recent], with those seen earlier this run, are
 /// the examples of how they write — minus an encrypted chat's while learning
 /// from those is off: older messages are more than the feature itself sends.
+/// Nor any from a room that was merged into the chat and is out of it again.
 final aiMemoryForPromptProvider =
     Provider<AiMemory? Function(Chat chat, Iterable<WeftMessage> recent)>((
       ref,
@@ -380,14 +383,18 @@ final aiMemoryForPromptProvider =
         final settings = ref.read(personMemorySettingsProvider);
         if (!settings.useInAi) return null;
         final graph = ref.read(chatRepositoryProvider).identityGraph;
+        final rooms = chat.roomIds.toSet();
         return aiMemoryFrom(
           ref.read(personMemoryProvider),
           chat,
           memoryPeopleFor(graph, chat, recent),
-          ownMessages: ref.read(ownMessageCacheProvider).remember(chat.id, [
-            for (final m in recent)
-              if (settings.mayLearnFrom(encrypted: m.encrypted)) m,
-          ]),
+          ownMessages: ref
+              .read(ownMessageCacheProvider)
+              .remember(chat.id, [
+                for (final m in recent)
+                  if (settings.mayLearnFrom(encrypted: m.encrypted)) m,
+              ])
+              .where((m) => rooms.contains(m.roomId)),
         );
       };
     });

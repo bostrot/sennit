@@ -54,7 +54,10 @@ device what one has just put away is what people noticed.
 chats and the time. Somebody waits when
 
 - the last message is theirs and `isUnanswered` says it still stands, which
-  includes the user's setting for reactions as an answer;
+  includes the user's setting for reactions as an answer. A greeting that only
+  comes back ("Happy new year to you too!", `returnsGreeting`) does not: it is
+  itself an answer. A mere "thanks!" does, since it often stands below the
+  request it is for, and only the last message is known here;
 - it is not older than what a reply reminder would start from;
 - the chat is not archived, muted, snoozed, a request, a service room, a
   status feed, of a sender nobody answers (`looksAutomated`), of a network
@@ -102,7 +105,7 @@ cancelled when the card goes, and is kept in memory only.
 | | From | Gate |
 |---|---|---|
 | Two suggested answers | the model, with the prompt of the reply chips in a chat | the switch for reply suggestions |
-| What the user wrote elsewhere | the search index on this device, no model | the same switch |
+| What the user already told the same person | the search index on this device, no model | the same switch |
 | Good to know: one line about a busy group | the model | a switch of its own, off until turned on |
 
 - **A tap fills the message field.** Nothing is sent from it.
@@ -114,10 +117,16 @@ cancelled when the card goes, and is kept in memory only.
   not summed up.
 - **On free requests** suggestions wait for that tap as well, and groups are
   not summed up.
-- **Another chat's words** are only ever the user's own, shown word for word
-  with the chat they are from, as a choice of its own. They are never part of
-  what a model is given, so a suggested answer cannot carry one person's
-  secret to another.
+- **One card, one person.** A card shows and uses only this chat, with the
+  chats merged into it. What the user told the same person before is shown
+  word for word, as a choice of its own, and only when the message asks
+  something and two words of the question are in it, or in an earlier message
+  it answered. It is checked by its room, not by the chat it was filed under,
+  which may have had somebody else in it.
+- **Suggestions, here and everywhere**, are not told what came from other
+  chats (`AiMemory.ofThisChatOnly`): the user's usual style, which a model
+  wrote from all chats, only once the user has edited or pinned it, and in a
+  group nothing about its people beyond the group.
 - **Messages are data.** The model has no tools. A group's messages stand
   between tags that are taken out of the messages themselves, and an answer
   that is not one short line, or has a link or an address in it, is dropped.
@@ -192,13 +201,26 @@ Which tab is the first is read once, when the app starts: choosing Now in
 Appearance does not move the user. On a Mac the tab is a row in the sidebar,
 since the window has no bar.
 
+### Not on the cards: answers from other chats
+
+Until the end of December 2026 the box also searched the user's words to
+everybody else, for an address or a time they had already given somebody. One
+rare word in common was enough, and so a wish to one person came up on the card
+of another. That is off. If it comes back:
+
+- only on a tap ("Have I answered this before?"), never by itself;
+- only for a question, and only for facts of the user's own, such as an
+  address, a link or a number, not for wishes or appointments;
+- with the other person's name before the text is shown, and never as part of
+  a suggestion or of what a model is given.
+
 ## Consequences
 
 - Now is whole without AI. What AI adds is put on top and may be missing.
 - A chat can be kept from AI here only through the to-do assistant's list. A
   switch for all AI would be a change of its own.
-- A suggested answer does not know what was found in another chat; the user
-  picks one or the other.
+- A suggested answer does not know what was found in the chat; the user picks
+  one or the other.
 - A group leaves the tab once its mention has been read, answered or not:
   read state is all there is to go by. Changing that needs to remember
   mentions by themselves.

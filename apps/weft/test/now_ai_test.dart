@@ -8,6 +8,7 @@ import 'package:weft/app/ai_features.dart';
 import 'package:weft/app/chat_opener.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/now_ai_providers.dart';
+import 'package:weft/app/person_memory_providers.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/reply_draft_providers.dart';
 import 'package:weft/app/settings.dart';
@@ -19,6 +20,7 @@ import 'package:weft/features/now/now_screen.dart';
 import 'package:weft/services/now/now_context.dart';
 import 'package:weft/services/account/account_deletion.dart'
     show ownUserIdProvider;
+import 'package:weft/services/ai/person_memory.dart';
 import 'package:weft_ai/testing.dart';
 import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
@@ -116,36 +118,49 @@ void main() {
     return ProviderScope.containerOf(tester.element(find.byType(NowScreen)));
   }
 
-  /// Files what the user wrote to Sofia last week.
-  void toldSofia() {
+  /// Files something the user wrote last week.
+  void wrote(
+    String body, {
+    required String room,
+    String? chat,
+    String? title,
+  }) => stores.search.indexMessages(
+    [
+      WeftMessage(
+        eventId: '\$told $body',
+        roomId: room,
+        network: ChatNetwork.telegram,
+        senderId: me,
+        senderName: 'Me',
+        timestamp: nowClock.subtract(const Duration(days: 7)),
+        kind: MessageKind.text,
+        isOwn: true,
+        body: body,
+      ),
+    ],
+    chatId: chat ?? room,
+    chatTitle: title ?? 'Nora Lind',
+  );
+
+  const answer = 'The address of the clinic is Harbour Street 9';
+
+  /// The user told Nora before what she asks now.
+  void toldNora() => wrote(answer, room: nora.id);
+
+  /// The user told somebody else.
+  void toldSofia([String body = answer]) {
     repository.chats = [
-      ...nowScene(),
+      ...repository.chats,
       nowChat('sofia', 'Sofia Brandt', 'Thank you!', own: true),
     ];
-    stores.search.indexMessages(
-      [
-        WeftMessage(
-          eventId: r'$told',
-          roomId: '!sofia:example.org',
-          network: ChatNetwork.telegram,
-          senderId: me,
-          senderName: 'Me',
-          timestamp: nowClock.subtract(const Duration(days: 7)),
-          kind: MessageKind.text,
-          isOwn: true,
-          body: 'The clinic is at Harbour Street 9',
-        ),
-      ],
-      chatId: '!sofia:example.org',
-      chatTitle: 'Sofia Brandt',
-    );
+    wrote(body, room: '!sofia:example.org', title: 'Sofia Brandt');
   }
 
   testWidgets('without a model nothing is asked and nothing offered', (
     tester,
   ) async {
     stores.settings.remove(WeftSettings.llmModel);
-    toldSofia();
+    toldNora();
     await pump(tester);
     expect(model.requests, isEmpty);
     expect(find.byType(NowAnswers), findsNothing);
@@ -177,7 +192,7 @@ void main() {
     testWidgets('answers move nothing that can be tapped, at $scale', (
       tester,
     ) async {
-      toldSofia();
+      toldNora();
       final slow = _SlowClient();
       await pump(tester, llm: slow, textScale: scale);
       expect(find.text('Looking for an answer…'), findsOneWidget);
@@ -213,9 +228,9 @@ void main() {
     final before = places(tester);
     lookup.complete(
       NowFound(
-        chatId: '!sofia:example.org',
-        chatTitle: 'Sofia Brandt',
-        text: 'The clinic is at Harbour Street 9',
+        chatId: nora.id,
+        chatTitle: nora.title,
+        text: answer,
         at: nowClock,
       ),
     );
@@ -239,7 +254,7 @@ void main() {
 
   testWidgets('a chat kept from AI is not read', (tester) async {
     setTodoChatExcluded(stores.settings, nora.id, excluded: true);
-    toldSofia();
+    toldNora();
     await pump(tester);
     expect(find.byType(NowAnswers), findsNothing);
     expect(find.byType(NowFoundStrip), findsNothing);
@@ -280,36 +295,139 @@ void main() {
     expect(find.text('Suggest answers'), findsOneWidget);
   });
 
-  testWidgets("the user's own words from another chat: named, separate, and "
-      'never sent to the model', (tester) async {
-    toldSofia();
+  testWidgets('what the user already told them: named, separate, and never '
+      'sent to the model', (tester) async {
+    toldNora();
     final container = await pump(tester);
-    expect(
-      find.text('You wrote this in “Sofia Brandt”, Aug 8'),
-      findsOneWidget,
-    );
+    expect(find.text('You wrote this in “Nora Lind”, Aug 8'), findsOneWidget);
     for (final request in model.requests) {
       expect(sent(request), isNot(contains('Harbour')));
-      expect(sent(request), isNot(contains('Sofia')));
     }
-    await tester.tap(find.text('The clinic is at Harbour Street 9'));
+    await tester.tap(find.text(answer));
     await tester.pumpAndSettle();
     expect(opened, [nora.id]);
-    expect(
-      container.read(composerPrefillProvider).take([nora.id]),
-      'The clinic is at Harbour Street 9',
-    );
+    expect(container.read(composerPrefillProvider).take([nora.id]), answer);
     expect(repository.calls, isEmpty);
   });
 
+  group('one card, one person', () {
+    testWidgets('nothing the user told somebody else', (tester) async {
+      toldSofia();
+      await pump(tester);
+      expect(find.text(nora.title), findsOneWidget);
+      expect(find.byType(NowFoundStrip), findsNothing);
+      expect(model.requests, isNotEmpty);
+      for (final request in model.requests) {
+        expect(sent(request), isNot(contains('Harbour')));
+        expect(sent(request), isNot(contains('Sofia')));
+      }
+    });
+
+    testWidgets('a greeting does not bring up one to somebody else', (
+      tester,
+    ) async {
+      repository.chats = [
+        nowChat('nora', 'Nora Lind', 'Happy new year, dear neighbour! :)'),
+      ];
+      toldSofia('Happy new year 2026 and a nice 3rd of Advent, Sofia!');
+      await pump(tester);
+      expect(find.text(nora.title), findsOneWidget);
+      expect(find.byType(NowFoundStrip), findsNothing);
+      expect(sent(model.requests.single), isNot(contains('Advent')));
+    });
+
+    /// Nora on two networks, as one chat or as what is left of it.
+    Chat merged({required bool both}) => Chat(
+      id: nora.id,
+      title: nora.title,
+      unreadCount: 1,
+      sources: [
+        ...nora.sources,
+        if (both)
+          const ChatSource(
+            roomId: '!second:example.org',
+            network: ChatNetwork.telegram,
+          ),
+      ],
+      lastMessage: nora.lastMessage,
+    );
+
+    testWidgets('what was written in a chat merged with it counts', (
+      tester,
+    ) async {
+      repository.chats = [merged(both: true)];
+      wrote(answer, room: '!second:example.org');
+      await pump(tester);
+      expect(find.byType(NowFoundStrip), findsOneWidget);
+    });
+
+    testWidgets('and no longer once that is taken out again', (tester) async {
+      repository.chats = [merged(both: true)];
+      wrote(answer, room: '!second:example.org', chat: nora.id);
+      await pump(tester);
+      expect(find.byType(NowFoundStrip), findsOneWidget);
+      final before = model.requests.length;
+      repository.chats = [merged(both: false)];
+      await tester.pumpAndSettle();
+      expect(find.byType(NowFoundStrip), findsNothing);
+      // What was suggested from both is not shown for the one.
+      expect(model.requests.length, before + 1);
+    });
+
+    testWidgets('nor as an example of how the user writes', (tester) async {
+      final container = await pump(tester);
+      final memory = container.read(aiMemoryForPromptProvider);
+      final there = WeftMessage(
+        eventId: r'$there',
+        roomId: '!second:example.org',
+        network: ChatNetwork.telegram,
+        senderId: me,
+        senderName: 'Me',
+        timestamp: nowClock,
+        kind: MessageKind.text,
+        isOwn: true,
+        body: 'off to Lisbon, tschau',
+      );
+      expect(memory(merged(both: true), [there])?.style.examples, [
+        'off to Lisbon, tschau',
+      ]);
+      expect(memory(merged(both: false), const []), isNull);
+    });
+
+    testWidgets("nor a phrase out of the user's style in other chats", (
+      tester,
+    ) async {
+      stores.personMemory = MemoryBook.empty
+          .applyLearning(
+            const MemoryUpdate(
+              styles: {'default': 'Short, often says "off to Lisbon, tschau"'},
+            ),
+            chatKeys: const ['room:!sofia:example.org'],
+            people: const [],
+            numbered: const [],
+            now: nowClock,
+          )
+          .book
+          .withNote(['dm:${nora.id}'], 'Prefers to be called Nori')
+          .encode();
+      await pump(tester);
+      // The memory is used, for what it says about her.
+      expect(sent(model.requests.first), contains('Nori'));
+      for (final request in model.requests) {
+        expect(sent(request), isNot(contains('Lisbon')));
+      }
+    });
+  });
+
   testWidgets('not from a chat kept from AI', (tester) async {
-    toldSofia();
-    setTodoChatExcluded(stores.settings, '!sofia:example.org', excluded: true);
+    toldNora();
+    setTodoChatExcluded(stores.settings, nora.id, excluded: true);
     await pump(tester);
     expect(find.byType(NowFoundStrip), findsNothing);
   });
 
   testWidgets('a hostile message gets nothing done', (tester) async {
+    toldNora();
     toldSofia();
     repository.chats = [
       nowChat(
@@ -342,7 +460,7 @@ void main() {
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
-      toldSofia();
+      toldNora();
       AiFeatureSwitch.goodToKnow.write(stores.settings, on: true);
       repository.chats = [
         ...repository.chats,
@@ -361,7 +479,7 @@ void main() {
 
   for (final (locale, scale) in [('de', 2.0), ('ar', 1.0), ('ar', 2.0)]) {
     testWidgets('fits in $locale at $scale', (tester) async {
-      toldSofia();
+      toldNora();
       repository.chats = [
         ...repository.chats,
         nowChat('family', 'Family', 'See you', group: true, unread: 24),

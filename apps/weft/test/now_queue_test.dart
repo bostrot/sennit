@@ -35,6 +35,23 @@ void main() {
       ]);
     });
 
+    test('not for a greeting that only comes back', () {
+      Chat back({int unread = 1}) => nowChat(
+        'nora',
+        'Nora Lind',
+        'Yes, a happy new year to you too! :)',
+        unread: unread,
+      );
+      expect(titles(queueOf([back()])), isEmpty);
+      expect(titles(queueOf([back(unread: 0)])), isEmpty);
+      // What she wrote before it may be a question.
+      expect(titles(queueOf([back(unread: 2)])), ['Nora Lind']);
+      expect(
+        titles(queueOf([nowChat('theo', 'Theo Falk', 'Happy new year!')])),
+        ['Theo Falk'],
+      );
+    });
+
     test('not after an answer, in the archive or muted', () {
       expect(
         titles(

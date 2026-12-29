@@ -120,8 +120,8 @@ class NowAnswers extends StatelessWidget {
   }
 }
 
-/// What the user wrote in another chat, in their words and with its source. A
-/// choice of its own, never part of a suggested answer.
+/// What the user already told the same person, in their words and with its
+/// source. A choice of its own, never part of a suggested answer.
 class NowFoundStrip extends StatelessWidget {
   const NowFoundStrip({super.key, required this.found, required this.onUse});
 

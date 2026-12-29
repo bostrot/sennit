@@ -44,6 +44,7 @@ class AiStyle {
   const AiStyle({
     this.mine = '',
     this.usual = '',
+    this.usualChecked = false,
     this.habits = '',
     this.examples = const [],
     this.theirs = const [],
@@ -56,6 +57,10 @@ class AiStyle {
 
   /// The user's style across chats, for a chat with no [mine] yet.
   final String usual;
+
+  /// Whether the user edited or pinned [usual]. Until then it is what a model
+  /// made of all chats, typical phrases included.
+  final bool usualChecked;
 
   /// [WritingHabits.describe] of the user's own messages here, or empty.
   final String habits;

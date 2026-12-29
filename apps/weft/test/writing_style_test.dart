@@ -385,6 +385,54 @@ void main() {
       expect(memory.people, isEmpty);
     });
 
+    test('for a suggestion, only what belongs to the chat', () {
+      const tom = (name: 'Tom', keys: ['user:@tom:example.org']);
+      MemoryBook learned() => MemoryBook.empty
+          .withNote(tom.keys, 'Told me he is moving out')
+          .applyLearning(
+            const MemoryUpdate(
+              styles: {'default': 'Kurz, sagt gern Moin', 'Tom': 'Formal'},
+            ),
+            chatKeys: const [],
+            people: const [tom],
+            numbered: const [],
+            now: DateTime(2026, 11, 24),
+          )
+          .book;
+      final direct = aiMemoryFrom(learned(), _anna, const [_annaPerson])!;
+      expect(direct.style.usual, isNotEmpty);
+      expect(direct.ofThisChatOnly.isEmpty, isTrue);
+
+      // What the user checked is theirs to have used.
+      final style = learned().styleFor(const [kOwnStyleKey])!;
+      final checked = learned().pinLearned(
+        const [kOwnStyleKey],
+        style,
+        pinned: true,
+      );
+      final kept = aiMemoryFrom(checked, _anna, const [_annaPerson])!;
+      expect(kept.ofThisChatOnly.style.usual, 'Kurz, sagt gern Moin');
+
+      // In a group, not what one of them told the user alone.
+      const group = Chat(
+        id: '!group:example.org',
+        title: 'Climbing',
+        isGroup: true,
+        sources: [
+          ChatSource(
+            roomId: '!group:example.org',
+            network: ChatNetwork.whatsapp,
+          ),
+        ],
+      );
+      final book = learned().withNote(chatMemoryKeys(group), 'Meets on Monday');
+      final memory = aiMemoryFrom(book, group, const [tom])!;
+      expect(memory.people, isNotEmpty);
+      expect(memory.ofThisChatOnly.people, isEmpty);
+      expect(memory.ofThisChatOnly.style.theirs, isEmpty);
+      expect(memory.ofThisChatOnly.chat, contains('Monday'));
+    });
+
     test('nothing at all is no memory', () {
       expect(aiMemoryFrom(MemoryBook.empty, _anna, const []), isNull);
     });

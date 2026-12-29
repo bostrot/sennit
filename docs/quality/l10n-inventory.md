@@ -58,4 +58,4 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/main.dart` | 1644 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/services/backup/backup_service.dart` | 69 | `'Sennit backup'` | the name of Sennit's own file format, as the system file dialog lists it. |
 | `apps/weft/lib/services/notifications/waiting_pushes.dart` | 162 | `'Sennit'` | the app's own name, never translated. |
-| `apps/weft/lib/services/now/now_context.dart` | 81 | `'"$word"'` | a search for one word of the question, not shown. |
+| `apps/weft/lib/services/now/now_context.dart` | 84 | `'"$word"'` | a search for one word of the question, not shown. |

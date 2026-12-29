@@ -278,8 +278,10 @@ enum ReplyReminderSkip {
 /// The one rule both reply reminders and the inbox's "needs reply" filter go
 /// by. A chat whose last event is not a message — a membership change, a
 /// redaction, a bridge notice — is not waiting on anyone, whatever came before
-/// it. With [reactionsCount], the user's own reaction on that message or a
-/// later one answers it too; see [answeredByReaction].
+/// it. Neither is one whose last message only gives the user's greeting back,
+/// see [returnsGreeting], unless more than that one is unread. With
+/// [reactionsCount], the user's own reaction on that message or a later one
+/// answers it too; see [answeredByReaction].
 bool isUnanswered(Chat chat, {bool reactionsCount = true}) =>
     _unansweredSkip(chat, reactionsCount: reactionsCount) == null;
 
@@ -312,6 +314,12 @@ ReplyReminderSkip? _unansweredSkip(Chat chat, {required bool reactionsCount}) {
   }
   if (reactionsCount && answeredByReaction(chat)) {
     return ReplyReminderSkip.answered;
+  }
+  // With more unread, what came before it may be a question.
+  if (last.kind == MessageKind.text &&
+      chat.unreadCount <= 1 &&
+      returnsGreeting(last.body)) {
+    return ReplyReminderSkip.noAnswerExpected;
   }
   return null;
 }

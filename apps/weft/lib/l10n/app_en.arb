@@ -18410,12 +18410,12 @@
   },
   "nowFound": "You wrote this in “{chat}”, {date}",
   "@nowFound": {
-    "description": "On the start tab, over the user’s own words from another chat that may answer the question. Says where they are from. Short.",
+    "description": "On the start tab, over the user’s own earlier words to the same person that may answer the question. Says where they are from. Short.",
     "placeholders": {
       "chat": {
         "type": "String",
-        "description": "Another chat’s name.",
-        "example": "Sofia"
+        "description": "The chat’s name.",
+        "example": "Nora"
       },
       "date": {
         "type": "String",

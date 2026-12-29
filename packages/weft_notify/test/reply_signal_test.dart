@@ -279,4 +279,72 @@ void main() {
       });
     });
   });
+
+  group('a greeting given back', () {
+    test('needs no answer, in every language of the app', () {
+      for (final text in [
+        'Yes, a happy new year to you too! :)',
+        'You too 😊',
+        'Thank you, same to you and your family!',
+        'Likewise!',
+        'Ja, dir auch ein frohes neues Jahr! :)',
+        'Danke, gleichfalls 🎄',
+        'Euch auch einen guten Rutsch',
+        '谢谢，也祝你新年快乐！',
+        '同乐同乐',
+        '你也是',
+        'धन्यवाद, आपको भी नए साल की शुभकामनाएँ!',
+        'आपको भी 🙏',
+        '¡Igualmente, feliz año nuevo!',
+        'Gracias, para ti también',
+        'شكرًا، ولك أيضًا!',
+        'وأنت بخير',
+        'Merci, bonne année à toi aussi !',
+        'À vous également, joyeuses fêtes',
+        'Obrigada, para você também! Feliz ano novo 2027',
+      ]) {
+        expect(returnsGreeting(text), isTrue, reason: text);
+        expect(isUnanswered(chat(body: text)), isFalse, reason: text);
+      }
+    });
+
+    test('anything beside it does', () {
+      for (final text in [
+        'Happy new year!',
+        'Frohes neues Jahr!',
+        '新年快乐！',
+        'नया साल मुबारक हो!',
+        '¡Feliz año nuevo!',
+        'كل عام وأنت بخير',
+        'Bonne année !',
+        'Feliz ano novo!',
+        // On its own it often stands below what it thanks for.
+        'Thanks!',
+        'Danke schon mal',
+        'You too?',
+        'And you?',
+        'وأنت؟',
+        '你呢',
+        'Happy new year to you too, call me tomorrow',
+        'Dir auch! Hast du die Schlüssel',
+        'Ich auch',
+        'Me too',
+        'También voy yo',
+        '也好',
+        '👍',
+        '',
+      ]) {
+        expect(returnsGreeting(text), isFalse, reason: text);
+      }
+    });
+  });
+
+  test('only the sentences that ask', () {
+    expect(
+      askingSentences('Happy new year! Are you coming on Friday? See you.'),
+      ['Are you coming on Friday?'],
+    );
+    expect(askingSentences('新年快乐！你周五来吗？'), ['你周五来吗？']);
+    expect(askingSentences('Happy new year to you too!'), isEmpty);
+  });
 }

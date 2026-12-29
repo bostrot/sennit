@@ -83,8 +83,8 @@ void main() {
           ],
         ),
         found: NowFound(
-          chatId: '!sofia:example.org',
-          chatTitle: 'Sofia Brandt',
+          chatId: '!nora:example.org',
+          chatTitle: 'Nora Lind',
           text: 'The clinic is at Mill Lane 12',
           at: nowClock.subtract(const Duration(days: 7)),
         ),

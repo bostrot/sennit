@@ -1291,6 +1291,26 @@ class AiMemory {
   /// write a message the user sends, see [stylePromptBlock].
   final AiStyle style;
 
+  /// This without what may come from a chat with somebody else, for replies
+  /// that are suggested without the user asking for one.
+  ///
+  /// In a direct chat that is the user's usual style, unless they checked it:
+  /// a model wrote it from all chats, with their typical phrases. In a group
+  /// it is also what is known about its people, most of which they told the
+  /// user alone.
+  AiMemory get ofThisChatOnly => AiMemory(
+    chat: chat,
+    about: about,
+    style: AiStyle(
+      mine: style.mine,
+      usual: style.usualChecked ? style.usual : '',
+      usualChecked: style.usualChecked,
+      habits: style.habits,
+      examples: style.examples,
+      theirs: about == null ? const [] : style.theirs,
+    ),
+  );
+
   bool get isEmpty =>
       chat.trim().isEmpty &&
       people.every((p) => p.note.trim().isEmpty) &&
