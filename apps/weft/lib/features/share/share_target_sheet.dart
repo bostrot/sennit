@@ -50,14 +50,19 @@ import '../chat/send_network_chip.dart';
 /// once. The Direct Share path has worked this way since Phase 04 task 4 — a
 /// pre-selected target lands on the confirmation rather than sending — and this
 /// is that same step, reached from the list as well as from a launcher face.
-Future<void> showShareTargetSheet(BuildContext context, SharedPayload payload) {
-  return showWeftPanel<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (_) => _ShareTargetSheet(payload: payload),
-  );
-}
+///
+/// Whether it was sent, false when the user closed the sheet instead.
+Future<bool> showShareTargetSheet(
+  BuildContext context,
+  SharedPayload payload,
+) async =>
+    await showWeftPanel<bool>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _ShareTargetSheet(payload: payload),
+    ) ??
+    false;
 
 /// One message, written once, sent to several conversations — each its own
 /// copy, so nobody sees who else got it.
@@ -295,7 +300,7 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
     // report that a share went anywhere, and a share is a fire-and-forget
     // gesture: there is no screen left afterwards to check.
     if (mounted) announce(context, report);
-    navigator.pop();
+    navigator.pop(delivered > 0);
   }
 
   /// Ticks [list]'s people, on the networks picked for them, adding to
@@ -655,22 +660,29 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: WeftSpace.xs),
-                // Live: this line says "Reading 3 files…" and then, some
-                // seconds later, what those files turned out to be. Both the
-                // wait and its end were silent, on the one screen where what is
-                // about to be sent is the only thing worth knowing.
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _summary(text, resolved),
-                    style: context.text.bodySmall?.copyWith(
-                      color: context.colors.onSurfaceVariant,
+                // Not over the field that holds the same words.
+                if (!(confirming &&
+                    !widget.compose &&
+                    resolved != null &&
+                    text.isNotEmpty &&
+                    _content.isTextOnly)) ...[
+                  const SizedBox(height: WeftSpace.xs),
+                  // Live: this line says "Reading 3 files…" and then, some
+                  // seconds later, what those files turned out to be. Both the
+                  // wait and its end were silent, on the one screen where what is
+                  // about to be sent is the only thing worth knowing.
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _summary(text, resolved),
+                      style: context.text.bodySmall?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
+                ],
                 if (resolved != null && resolved.sources.isNotEmpty)
                   _SharedFileStrip(sources: resolved.sources),
                 // Rejections are shown here rather than after the tap: a file
@@ -1297,7 +1309,13 @@ class _ConfirmStep extends StatelessWidget {
         Expanded(
           child: ListView(
             controller: controller,
-            padding: const EdgeInsets.symmetric(horizontal: WeftSpace.xl),
+            // The field's label stands on its upper edge.
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              WeftSpace.xl,
+              WeftSpace.sm,
+              WeftSpace.xl,
+              0,
+            ),
             children: [
               TextField(
                 controller: caption,
@@ -1306,7 +1324,9 @@ class _ConfirmStep extends StatelessWidget {
                 // A message to several chats is written here, so start here.
                 autofocus: !canSend,
                 minLines: 1,
-                maxLines: 4,
+                // Text is what is being sent, so as much of it as fits is seen
+                // before it goes; a caption stays small under its picture.
+                maxLines: textOnly ? 12 : 4,
                 decoration: InputDecoration(
                   isDense: true,
                   labelText: textOnly

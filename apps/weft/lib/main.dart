@@ -47,6 +47,7 @@ import 'app/reply_reminder_providers.dart';
 import 'app/retention_providers.dart';
 import 'app/search_providers.dart';
 import 'app/session_providers.dart';
+import 'app/share_opener.dart';
 import 'app/share_providers.dart';
 import 'app/shortcuts.dart';
 import 'app/snapshot_providers.dart';
@@ -204,6 +205,7 @@ void main(List<String> args) async {
             Navigator.of(context).push(chatRoute(chatId, eventId: eventId)),
           ),
         ),
+        shareOpenerProvider.overrideWithValue(showShareTargetSheet),
         unlockScreenProvider.overrideWithValue(
           (onDone) => VerificationScreen(onContinue: onDone),
         ),
