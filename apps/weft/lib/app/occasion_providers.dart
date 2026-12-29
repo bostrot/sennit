@@ -9,6 +9,7 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
 import '../data/device_contact_finder.dart';
+import '../data/timely_sender.dart';
 import '../services/ai/event_title.dart' show recentConversationTranscript;
 import '../services/ai/image_reading.dart' show kImageReadWait;
 import '../services/ai/quick_messages.dart';
@@ -656,7 +657,19 @@ final occasionServiceProvider = Provider<OccasionService>((ref) {
       );
     },
     write: (due, chat) => writeGreeting(ref, due, chat),
-    send: (chat, text) => ref.read(chatRepositoryProvider).send(chat.id, text),
+    send: (chat, text, {required id, required until}) async {
+      final repository = ref.read(chatRepositoryProvider);
+      if (repository case final TimelySender timely) {
+        return timely.sendBefore(chat.id, text, id: id, until: until);
+      }
+      await repository.send(chat.id, text);
+      return true;
+    },
+    settleSend: (chat, text, {required id}) async =>
+        switch (ref.read(chatRepositoryProvider)) {
+          final TimelySender timely => timely.settleSend(chat.id, text, id: id),
+          _ => false,
+        },
     saveDraft: (chat, text) {
       // Over nothing the user typed: their own draft stays, and the greeting
       // is added after it when the chat opens.
@@ -672,6 +685,7 @@ final occasionServiceProvider = Provider<OccasionService>((ref) {
             occasionNoticeTitle(l10n, kind, holiday, name),
         ready: l10n.occasionNoticeReady,
         sent: l10n.occasionNoticeSent,
+        notSent: l10n.occasionNoticeNotSent,
         upcoming: l10n.occasionNoticeUpcoming,
       );
     },

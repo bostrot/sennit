@@ -23,7 +23,7 @@ class _Session extends WeftMatrixSession {
   bool get isInitialized => true;
 }
 
-class _SignedInClient extends sdk.Client {
+class _SignedInClient extends sdk.Client with ExpiringSends {
   _SignedInClient(
     super.clientName, {
     required super.database,
@@ -69,7 +69,11 @@ void main() {
 
   const roomId = '!friend:example.org';
 
-  Future<sdk.Client> account(String name, _Server server) async {
+  Future<sdk.Client> account(
+    String name,
+    _Server server, {
+    Duration timeout = const Duration(milliseconds: 300),
+  }) async {
     final client =
         _SignedInClient(
             name,
@@ -78,7 +82,7 @@ void main() {
               database: await openWeftSqfliteDatabase(inMemoryDatabasePath),
             ),
             httpClient: server.client,
-            sendTimelineEventTimeout: const Duration(milliseconds: 300),
+            sendTimelineEventTimeout: timeout,
           )
           ..homeserver = Uri.parse('https://example.org')
           ..accessToken = 'token';
@@ -186,6 +190,152 @@ void main() {
     await repository.discardFailedSend(roomId, eventId);
 
     expect(repository.sendFailures, isEmpty);
+  });
+
+  group('what is worth nothing later', () {
+    Future<void> echo(sdk.Client client, String id, sdk.EventStatus status) =>
+        client.database.storeEventUpdate(
+          roomId,
+          sdk.MatrixEvent(
+            type: 'm.room.message',
+            content: {'msgtype': 'm.text', 'body': 'all the best'},
+            eventId: status.isSent ? r'$out' : id,
+            senderId: '@me:example.org',
+            originServerTs: DateTime.now(),
+            unsigned: {
+              sdk.messageSendingStatusKey: status.intValue,
+              'transaction_id': id,
+            },
+          ),
+          sdk.EventUpdateType.timeline,
+          client,
+        );
+    DateTime soon() => DateTime.now().add(const Duration(minutes: 5));
+
+    test('offline is given up, while what was typed still waits', () async {
+      final db = WeftDatabase.openAt(':memory:');
+      addTearDown(db.dispose);
+      final server = _Server();
+      final client = await account('timely-offline', server);
+      final repository = MatrixChatRepository(
+        _Session(client),
+        settings: SettingsStore(db),
+      );
+      addTearDown(repository.dispose);
+      final chatId = repository.chatForRoom(roomId)!.id;
+
+      syncStatus(client, sdk.SyncStatus.error);
+      expect(
+        await repository.sendBefore(
+          chatId,
+          'all the best',
+          id: 'g1',
+          until: soon(),
+        ),
+        isFalse,
+      );
+      expect(repository.sendFailures, isEmpty);
+      await repository.send(chatId, 'see you at six');
+
+      server.online = true;
+      syncStatus(client, sdk.SyncStatus.finished);
+      await expectLater(repository.sendFailureChanges, emitsThrough(isEmpty));
+      expect(server.sent, ['see you at six']);
+      final room = client.getRoomById(roomId)!;
+      expect(await client.database.getEventById('g1', room), isNull);
+    });
+
+    test('goes out in time, once', () async {
+      final server = _Server()..online = true;
+      final client = await account('timely-online', server);
+      final repository = MatrixChatRepository(_Session(client));
+      addTearDown(repository.dispose);
+      final chatId = repository.chatForRoom(roomId)!.id;
+      expect(
+        await repository.sendBefore(
+          chatId,
+          'all the best',
+          id: 'g1',
+          until: soon(),
+        ),
+        isTrue,
+      );
+      expect(
+        await repository.settleSend(chatId, 'all the best', id: 'g1'),
+        isTrue,
+      );
+      expect(server.transactions, ['g1']);
+    });
+
+    test('is not sent once its time is over, by the SDK either', () async {
+      final server = _Server();
+      final client = await account(
+        'timely-late',
+        server,
+        timeout: const Duration(seconds: 20),
+      );
+      final repository = MatrixChatRepository(_Session(client));
+      addTearDown(repository.dispose);
+      final chatId = repository.chatForRoom(roomId)!.id;
+      // As when the app was asleep: the SDK is still trying when the
+      // connection is back, but too late.
+      final sent = repository.sendBefore(
+        chatId,
+        'all the best',
+        id: 'g1',
+        until: DateTime.now().add(const Duration(milliseconds: 500)),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      server.online = true;
+      expect(await sent, isFalse);
+      expect(server.sent, isEmpty);
+      expect(repository.sendFailures, isEmpty);
+      final room = client.getRoomById(roomId)!;
+      expect(await client.database.getEventById('g1', room), isNull);
+    });
+
+    for (final (status, out) in [
+      (sdk.EventStatus.sending, false),
+      (sdk.EventStatus.error, false),
+      (sdk.EventStatus.synced, true),
+    ]) {
+      test('left by a stopped app as ${status.name}', () async {
+        final server = _Server()..online = true;
+        final client = await account('timely-${status.name}', server);
+        final repository = MatrixChatRepository(_Session(client));
+        addTearDown(repository.dispose);
+        final chatId = repository.chatForRoom(roomId)!.id;
+        await echo(client, 'g1', status);
+        expect(
+          await repository.settleSend(chatId, 'all the best', id: 'g1'),
+          out,
+        );
+        syncStatus(client, sdk.SyncStatus.finished);
+        await pumpEventQueue();
+        expect(server.sent, isEmpty);
+        final room = client.getRoomById(roomId)!;
+        expect(await client.database.getEventById('g1', room), isNull);
+      });
+    }
+
+    test('is refused', () async {
+      final server = _Server()
+        ..online = true
+        ..refusal = {'errcode': 'M_FORBIDDEN', 'error': 'Not allowed'};
+      final client = await account('timely-refused', server);
+      final repository = MatrixChatRepository(_Session(client));
+      addTearDown(repository.dispose);
+      expect(
+        await repository.sendBefore(
+          repository.chatForRoom(roomId)!.id,
+          'all the best',
+          id: 'g1',
+          until: soon(),
+        ),
+        isFalse,
+      );
+      expect(repository.sendFailures, isEmpty);
+    });
   });
 
   group('a reply typed on a push', () {

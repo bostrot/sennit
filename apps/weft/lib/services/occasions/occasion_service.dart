@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
 
 import 'package:clock/clock.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart';
@@ -17,6 +19,11 @@ const String kOccasionLedgerKey = 'notify.occasions_done';
 /// device's own bookkeeping; not synced.
 const String kOccasionQueuedKey = 'notify.occasions_queued';
 
+/// The settings key of the greetings being sent, by [DueOccasion.key]: one the
+/// app was stopped in is looked at again at the next start. This device's own;
+/// not synced.
+const String kOccasionSendingKey = 'notify.occasions_sending';
+
 /// How many days a ledger entry is kept: long enough for every time zone and
 /// a device that syncs late, short enough to stay a handful of rows. A
 /// birthday's stays for [kBirthdayGreetedDays].
@@ -30,6 +37,7 @@ typedef OccasionWords = ({
   String Function(OccasionKind kind, Holiday? holiday, String? name) title,
   String ready,
   String sent,
+  String notSent,
   String upcoming,
 });
 
@@ -40,6 +48,10 @@ typedef OccasionWords = ({
 /// a greeting due is written ([write] with the user's AI, else [template]),
 /// then either sent ([send]) or left in the chat as a draft ([saveDraft]),
 /// and announced with a notification that opens the chat.
+///
+/// A greeting goes out in that time or not at all. Without a connection it is
+/// not queued like what the user writes, but left as a draft, and the
+/// notification says that it was not sent.
 ///
 /// Each occasion is prepared once: its key goes into the ledger before
 /// anything is written, so a crash halfway, a second pass or a second device
@@ -58,7 +70,15 @@ class OccasionService {
     required OccasionSettings Function() settings,
     required List<OccasionTarget> Function(List<Chat> chats) targets,
     required String Function(DueOccasion due, Chat chat) template,
-    required Future<void> Function(Chat chat, String text) send,
+    required Future<bool> Function(
+      Chat chat,
+      String text, {
+      required String id,
+      required DateTime until,
+    })
+    send,
+    required Future<bool> Function(Chat chat, String text, {required String id})
+    settleSend,
     required void Function(Chat chat, String text) saveDraft,
     required OccasionNotices notices,
     required OccasionWords Function() words,
@@ -73,6 +93,7 @@ class OccasionService {
        _targets = targets,
        _template = template,
        _send = send,
+       _settleSend = settleSend,
        _saveDraft = saveDraft,
        _notices = notices,
        _words = words,
@@ -86,7 +107,15 @@ class OccasionService {
   final OccasionSettings Function() _settings;
   final List<OccasionTarget> Function(List<Chat> chats) _targets;
   final String Function(DueOccasion due, Chat chat) _template;
-  final Future<void> Function(Chat chat, String text) _send;
+  final Future<bool> Function(
+    Chat chat,
+    String text, {
+    required String id,
+    required DateTime until,
+  })
+  _send;
+  final Future<bool> Function(Chat chat, String text, {required String id})
+  _settleSend;
   final void Function(Chat chat, String text) _saveDraft;
   final OccasionNotices _notices;
   final OccasionWords Function() _words;
@@ -156,19 +185,24 @@ class OccasionService {
       handled: _ledger(),
     );
     final byId = {for (final chat in chats) chat.id: chat};
+    _settleLeft(chats);
     for (final due in plan.due) {
       final chat = byId[due.chatId];
       if (chat == null || !_inFlight.add(due.key)) continue;
       _remember(due.key);
-      late final Future<void> job;
-      job = _prepare(due, chat, settings).whenComplete(() {
-        _inFlight.remove(due.key);
-        _pending.remove(job);
-      });
-      _pending.add(job);
+      _start(due.key, _prepare(due, chat, settings));
     }
     _schedule(plan, settings);
     await _queueReminders(plan, settings, targets, byId);
+  }
+
+  void _start(String key, Future<void> work) {
+    late final Future<void> job;
+    job = work.whenComplete(() {
+      _inFlight.remove(key);
+      _pending.remove(job);
+    });
+    _pending.add(job);
   }
 
   Future<void> _prepare(
@@ -184,16 +218,113 @@ class OccasionService {
       debugPrint('weft: occasions: AI greeting failed (${error.runtimeType})');
     }
     if (text == null || text.trim().isEmpty) text = _template(due, chat);
-    var sent = false;
-    if (due.send && _mayAutoSend() && !_wroteSince(chat, due, settings)) {
-      try {
-        await _send(chat, text);
-        sent = true;
-      } on Object catch (error) {
-        debugPrint('weft: occasions: send failed (${error.runtimeType})');
-      }
+    if (!due.send || !_mayAutoSend() || _wroteSince(chat, due, settings)) {
+      _saveDraft(chat, text);
+      await _announce(due, chat, _words().ready);
+      debugPrint('weft: occasions: ${due.kind.name} greeting drafted');
+      return;
     }
+    final midnight = DateTime(due.day.year, due.day.month, due.day.day + 1);
+    final late = _setTime(due, settings).add(kOccasionAutoSendGrace);
+    final until = late.isBefore(midnight) ? late : midnight;
+    _noteSending(due, chat, text);
+    final greeting = text;
+    await _finish(
+      due.key,
+      due,
+      chat,
+      text,
+      () => _send(chat, greeting, id: _sendId(due.key), until: until),
+    );
+  }
+
+  /// Waits for [send] and says what became of it. If the greeting is not out,
+  /// it is left in the chat as a draft.
+  Future<void> _finish(
+    String key,
+    DueOccasion due,
+    Chat chat,
+    String text,
+    Future<bool> Function() send,
+  ) async {
+    var sent = false;
+    try {
+      sent = await send();
+    } on Object catch (error) {
+      debugPrint('weft: occasions: send failed (${error.runtimeType})');
+    }
+    // What takes over from this one finds it among those being sent.
+    if (_disposed) return;
     if (!sent) _saveDraft(chat, text);
+    final words = _words();
+    await _announce(due, chat, sent ? words.sent : words.notSent);
+    _forgetSending(key);
+    debugPrint(
+      'weft: occasions: ${due.kind.name} greeting '
+      '${sent ? 'sent' : 'not sent'}',
+    );
+  }
+
+  /// Greetings a run of the app was stopped in while sending them.
+  void _settleLeft(List<Chat> chats) {
+    for (final MapEntry(:key, :value) in _sending().entries) {
+      final day = occasionKeyDay(key);
+      if (value is! Map || day == null) continue;
+      final what = key.split('|').first;
+      final (at, text) = (value['room'], value['text']);
+      if (text is! String) continue;
+      // The chat may be merged with another since.
+      final chat = chats
+          .where((chat) => chat.id == at || chat.roomIds.contains(at))
+          .firstOrNull;
+      if (chat == null || !_inFlight.add(key)) continue;
+      final due = DueOccasion(
+        chatId: chat.id,
+        kind: what == OccasionKind.birthday.name
+            ? OccasionKind.birthday
+            : OccasionKind.holiday,
+        holiday: Holiday.byId(what),
+        day: day,
+        send: false,
+      );
+      _start(
+        key,
+        _finish(
+          key,
+          due,
+          chat,
+          text,
+          () => _settleSend(chat, text, id: _sendId(key)),
+        ),
+      );
+    }
+  }
+
+  Map<String, Object?> _sending() => {...?_store?.getJson(kOccasionSendingKey)};
+
+  void _noteSending(DueOccasion due, Chat chat, String text) {
+    _store?.setJson(kOccasionSendingKey, {
+      ..._sending(),
+      due.key: {'room': chat.roomIds.firstOrNull ?? chat.id, 'text': text},
+    });
+  }
+
+  void _forgetSending(String key) {
+    final left = _sending();
+    if (left.remove(key) == null) return;
+    if (left.isEmpty) {
+      _store?.remove(kOccasionSendingKey);
+    } else {
+      _store?.setJson(kOccasionSendingKey, left);
+    }
+  }
+
+  /// What the message with the greeting [key] is called on its way: the same
+  /// after a restart.
+  static String _sendId(String key) =>
+      'greeting-${sha256.convert(utf8.encode(key)).toString().substring(0, 24)}';
+
+  Future<void> _announce(DueOccasion due, Chat chat, String body) async {
     if (_disposed) return;
     final words = _words();
     final name = _showNames() ? _nameOf(chat) : null;
@@ -202,26 +333,23 @@ class OccasionService {
         id: occasionNoticeId(due.key),
         chatId: chat.id,
         title: words.title(due.kind, due.holiday, name),
-        body: sent ? words.sent : words.ready,
+        body: body,
       ),
     );
-    debugPrint(
-      'weft: occasions: ${due.kind.name} greeting '
-      '${sent ? 'sent' : 'drafted'}',
-    );
   }
+
+  DateTime _setTime(DueOccasion due, OccasionSettings settings) => DateTime(
+    due.day.year,
+    due.day.month,
+    due.day.day,
+  ).add(Duration(minutes: settings.minuteOfDay));
 
   /// Whether the user wrote to [chat] since the set time on the day: then
   /// they greeted already, or another device sent the greeting.
   bool _wroteSince(Chat chat, DueOccasion due, OccasionSettings settings) {
     final last = chat.lastMessage;
     if (last == null || !last.isOwn) return false;
-    final at = DateTime(
-      due.day.year,
-      due.day.month,
-      due.day.day,
-    ).add(Duration(minutes: settings.minuteOfDay));
-    return !last.timestamp.toLocal().isBefore(at);
+    return !last.timestamp.toLocal().isBefore(_setTime(due, settings));
   }
 
   void _schedule(OccasionPlan plan, OccasionSettings settings) {
@@ -349,7 +477,9 @@ class OccasionService {
     for (final id in _queued()) {
       await _notices.cancel(id);
     }
-    _store?.remove(kOccasionQueuedKey);
+    _store
+      ?..remove(kOccasionQueuedKey)
+      ..remove(kOccasionSendingKey);
     _queuedSignature = null;
     _requeued = false;
     _chats = null;

@@ -2828,6 +2828,7 @@
   "occasionTemplateNewYear": "سنة جديدة سعيدة، {name}! 🎆",
   "occasionNoticeReady": "التهنئة جاهزة",
   "occasionNoticeSent": "أُرسلت التهنئة",
+  "occasionNoticeNotSent": "لم تُرسل التهنئة. افتح المحادثة لإرسالها بنفسك",
   "occasionNoticeUpcoming": "افتح المحادثة لتجهيز تهنئة",
   "occasionNoticeBirthday": "عيد ميلاد: {name}",
   "occasionNoticeBirthdayNoName": "عيد ميلاد اليوم",

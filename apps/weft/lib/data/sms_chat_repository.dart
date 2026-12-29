@@ -421,7 +421,52 @@ class SmsChatRepository {
   ///
   /// Throws rather than returning a failure, matching the Matrix send path: a
   /// message that could not leave the composer has to reach the composer.
-  Future<void> send(String roomId, String body) async {
+  Future<void> send(String roomId, String body) => _send(roomId, body);
+
+  /// [send], and whether the message went out: what the phone says about it
+  /// within [_verdictWithin]. Without a word it counts as not sent.
+  Future<bool> sendConfirmed(String roomId, String body) async {
+    final said = <String, DeliveryState?>{};
+    final changed = StreamController<void>.broadcast();
+    // Listened to first: the answer may be there before the message is.
+    final updates = _gateway.statusUpdates.listen((message) {
+      said[message.id] = message.deliveryState;
+      changed.add(null);
+    });
+    try {
+      final sent = await _send(roomId, body);
+      DeliveryState? state() => said[sent.id] ?? sent.deliveryState;
+      final over = Stopwatch()..start();
+      while (state() == DeliveryState.sending) {
+        final left = _verdictWithin - over.elapsed;
+        if (left <= Duration.zero) return false;
+        await changed.stream.first.timeout(left, onTimeout: () {});
+      }
+      return state() != DeliveryState.failed;
+    } on StateError {
+      return false;
+    } finally {
+      await updates.cancel();
+      await changed.close();
+    }
+  }
+
+  static const Duration _verdictWithin = Duration(minutes: 1);
+
+  /// Whether [body] is among the last messages that went out in the thread.
+  Future<bool> sentLately(String roomId, String body) async {
+    final thread = _threads[roomId];
+    if (thread == null) return false;
+    return (await _gateway.messages(thread.id, limit: 20)).any(
+      (message) =>
+          message.isOutgoing &&
+          message.body == body &&
+          message.deliveryState != DeliveryState.sending &&
+          message.deliveryState != DeliveryState.failed,
+    );
+  }
+
+  Future<SmsMessage> _send(String roomId, String body) async {
     final thread = _threads[roomId];
     if (thread == null) {
       throw StateError('SMS thread $roomId is no longer in the provider');
@@ -442,6 +487,7 @@ class SmsChatRepository {
       throw StateError('The device would not accept that message');
     }
     _ingest(sent, incoming: false);
+    return sent;
   }
 
   /// Marks every message in a thread read, in the provider itself.

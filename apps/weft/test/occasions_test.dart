@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
@@ -343,6 +345,10 @@ void main() {
     late List<(String, String)> sent;
     late List<(String, String)> drafts;
     late bool unlocked;
+    late bool goesOut;
+    late List<(String, DateTime)> attempts;
+    late List<String> settled;
+    Future<void>? sending;
     Future<String?> Function(DueOccasion, Chat)? write;
     OccasionService? service;
 
@@ -368,7 +374,16 @@ void main() {
       ],
       template: (due, chat) => 'Happy birthday!',
       write: write,
-      send: (chat, text) async => sent.add((chat.id, text)),
+      send: (chat, text, {required id, required until}) async {
+        attempts.add((id, until));
+        await sending;
+        if (goesOut) sent.add((chat.id, text));
+        return goesOut;
+      },
+      settleSend: (chat, text, {required id}) async {
+        settled.add(id);
+        return goesOut;
+      },
       saveDraft: (chat, text) => drafts.add((chat.id, text)),
       notices: notices,
       words: () => (
@@ -376,6 +391,7 @@ void main() {
             name == null ? 'Birthday today' : 'Birthday: $name',
         ready: 'Greeting ready',
         sent: 'Greeting sent',
+        notSent: 'Greeting not sent',
         upcoming: 'Open the chat',
       ),
       nameOf: (chat) => chat.title,
@@ -389,6 +405,10 @@ void main() {
       sent = [];
       drafts = [];
       unlocked = true;
+      goesOut = true;
+      attempts = [];
+      settled = [];
+      sending = null;
       write = null;
     });
     tearDown(() {
@@ -425,6 +445,60 @@ void main() {
       expect(drafts, isEmpty);
       expect(notices.shown.single.body, 'Greeting sent');
     });
+
+    test('one that does not get out is a draft, and says so', () async {
+      current = const OccasionSettings(autoSend: true);
+      goesOut = false;
+      final s = make();
+      await runAt(DateTime(2027, 3, 14, 9, 10), s, [chat()]);
+      expect(sent, isEmpty);
+      expect(drafts, [('!anna:example.org', 'Happy birthday!')]);
+      expect(notices.shown.single.body, 'Greeting not sent');
+      // Nor is it tried again when the connection is back.
+      goesOut = true;
+      await runAt(DateTime(2027, 3, 14, 9, 30), s, [chat()]);
+      expect(attempts, hasLength(1));
+      expect(settled, isEmpty);
+    });
+
+    test('has an hour to get out, and never past midnight', () async {
+      current = const OccasionSettings(autoSend: true);
+      await runAt(DateTime(2027, 3, 14, 9, 10), make(), [chat()]);
+      expect(attempts.single.$2, DateTime(2027, 3, 14, 10));
+      stores.settings.remove(kOccasionLedgerKey);
+      current = current.copyWith(minuteOfDay: 23 * 60 + 30);
+      await runAt(DateTime(2027, 3, 14, 23, 40), make(), [chat()]);
+      expect(attempts.last.$2, DateTime(2027, 3, 15));
+    });
+
+    for (final gotOut in [true, false]) {
+      test('stopped while sending, it got out: $gotOut', () async {
+        current = const OccasionSettings(autoSend: true);
+        sending = Completer<void>().future;
+        final stopped = make();
+        await withClock(
+          Clock.fixed(DateTime(2027, 3, 14, 9, 10)),
+          () => stopped.onChats([chat()]),
+        );
+        await pumpEventQueue();
+        expect(attempts, hasLength(1));
+        stopped.dispose();
+
+        goesOut = gotOut;
+        await runAt(DateTime(2027, 3, 17, 12), make(), [chat()]);
+        expect(attempts, hasLength(1));
+        expect(settled, [attempts.single.$1]);
+        expect(drafts, hasLength(gotOut ? 0 : 1));
+        expect(
+          notices.shown.single.body,
+          gotOut ? 'Greeting sent' : 'Greeting not sent',
+        );
+        expect(notices.shown.single.title, 'Birthday: Anna Müller');
+
+        await runAt(DateTime(2027, 3, 17, 13), make(), [chat()]);
+        expect(settled, hasLength(1));
+      });
+    }
 
     test('never sends late: caught up later that day as a draft', () async {
       current = const OccasionSettings(autoSend: true);
@@ -477,7 +551,8 @@ void main() {
             OccasionTarget(chatId: c.id, birthday: const YearlyDate(3, 14)),
         ],
         template: (due, chat) => 'Happy birthday!',
-        send: (chat, text) async {},
+        send: (chat, text, {required id, required until}) async => true,
+        settleSend: (chat, text, {required id}) async => true,
         saveDraft: (chat, text) {},
         notices: notices,
         words: () => (
@@ -485,6 +560,7 @@ void main() {
               name == null ? 'Birthday today' : 'Birthday: $name',
           ready: 'Greeting ready',
           sent: 'Greeting sent',
+          notSent: 'Greeting not sent',
           upcoming: 'Open the chat',
         ),
         nameOf: (chat) => chat.title,

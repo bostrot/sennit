@@ -21,6 +21,7 @@ export 'src/call_signalling.dart';
 export 'src/database.dart';
 export 'src/device_unlock.dart';
 export 'src/devices.dart';
+export 'src/expiring_sends.dart';
 export 'src/ghost_names.dart';
 export 'src/history.dart';
 export 'src/homeserver.dart';

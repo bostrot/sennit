@@ -52,6 +52,7 @@ import 'send_queue_source.dart';
 import 'sms_chat_repository.dart';
 import 'thread_activity.dart';
 import 'thread_reader.dart';
+import 'timely_sender.dart';
 import '../services/diagnostics/log_scrubber.dart';
 import '../services/occasions/occasions.dart' show YearlyDate;
 import '../services/sync/accepted_requests.dart';
@@ -94,6 +95,7 @@ class MatrixChatRepository
         StoryReplyTransport,
         SendQueueSource,
         OnceSender,
+        TimelySender,
         ThreadReader,
         FirstSyncState,
         RoomJoiner,
@@ -999,6 +1001,102 @@ class MatrixChatRepository
       }
     }
     return sent;
+  }
+
+  /// The [sendBefore]s under way, by id.
+  final Map<String, Future<bool>> _timely = {};
+
+  @override
+  Future<bool> sendBefore(
+    String chatId,
+    String body, {
+    required String id,
+    required DateTime until,
+  }) => _timely[id] ??= _sendBefore(chatId, body, id: id, until: until)
+      .whenComplete(() {
+        // Not returned: it would wait for itself.
+        unawaited(_timely.remove(id));
+      });
+
+  Future<bool> _sendBefore(
+    String chatId,
+    String body, {
+    required String id,
+    required DateTime until,
+  }) async {
+    final source = _sendSource(chatId);
+    if (source.network == ChatNetwork.sms) {
+      return DateTime.now().isBefore(until) &&
+          await _requireSms().sendConfirmed(source.roomId, body);
+    }
+    final room = _roomFor(source);
+    for (final (i, piece) in _piecesFor(source.network, body).indexed) {
+      final txid = i == 0 ? id : '$id.$i';
+      String? eventId;
+      try {
+        // Not through [_trackSend]: what it writes down is sent again at any
+        // later time.
+        eventId = await sendUntil(
+          _client,
+          txid,
+          until,
+          () => _sendPiece(room, piece, txid: txid),
+        );
+      } on Object catch (error) {
+        debugPrint('weft: timely send failed (${error.runtimeType})');
+      }
+      if (eventId == null && !await _takeBack(room, txid)) return false;
+    }
+    return true;
+  }
+
+  @override
+  Future<bool> settleSend(
+    String chatId,
+    String body, {
+    required String id,
+  }) async {
+    if (_timely[id] case final running?) return running;
+    var out = false;
+    for (final leg in _chatById[chatId]?.sources ?? const <ChatSource>[]) {
+      if (leg.network == ChatNetwork.sms) {
+        // An SMS has no name to find it by.
+        out = await _requireSms().sentLately(leg.roomId, body) || out;
+        continue;
+      }
+      final room = _client.getRoomById(leg.roomId);
+      final known = room == null ? null : await _knownSend(room, id);
+      if (room == null || known == null) continue;
+      if (!known.status.isSent) {
+        // It may have arrived without the answer: the next sync says so.
+        try {
+          await _client.firstSyncReceived?.timeout(const Duration(seconds: 8));
+        } on Object {
+          // Without a connection it cannot be known.
+        }
+      }
+      var all = true;
+      for (final i in _piecesFor(leg.network, body).indexed.map((p) => p.$1)) {
+        if (!await _takeBack(room, i == 0 ? id : '$id.$i')) all = false;
+      }
+      out = out || all;
+    }
+    return out;
+  }
+
+  /// Removes the message sent as [txid] unless it is out, which is the
+  /// answer.
+  Future<bool> _takeBack(sdk.Room room, String txid) async {
+    try {
+      final known = await _knownSend(room, txid);
+      if (known == null) return false;
+      if (known.status.isSent) return true;
+      await known.cancelSend();
+      _scheduleRebuild();
+    } on Object catch (error) {
+      debugPrint('weft: could not take a send back (${error.runtimeType})');
+    }
+    return false;
   }
 
   /// The message sent as [txid], in whatever state it is, from this device's

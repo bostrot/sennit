@@ -2828,6 +2828,7 @@
   "occasionTemplateNewYear": "Bonne année, {name} ! 🎆",
   "occasionNoticeReady": "Vœux prêts",
   "occasionNoticeSent": "Vœux envoyés",
+  "occasionNoticeNotSent": "Vœux non envoyés. Ouvre la conversation pour les envoyer",
   "occasionNoticeUpcoming": "Ouvre la conversation pour préparer des vœux",
   "occasionNoticeBirthday": "Anniversaire : {name}",
   "occasionNoticeBirthdayNoName": "Un anniversaire aujourd’hui",

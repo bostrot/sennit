@@ -391,6 +391,32 @@ void main() {
       expect(preview?.deliveryState, DeliveryState.sending);
     });
 
+    for (final (type, out) in [
+      (SmsProviderType.sent, true),
+      (SmsProviderType.failed, false),
+    ]) {
+      test('waits for what became of it: $out', () async {
+        platform.threads = [smsThreadRow()];
+        platform.sentRow = smsRow(id: '20', type: SmsProviderType.outbox);
+        await start();
+        final sent = sms.sendConfirmed('sms:thread:7', 'hello');
+        await pumpEventQueue();
+        await platform.emit('onSmsStatus', smsRow(id: '20', type: type));
+        expect(await sent, out);
+
+        platform.messages = [smsRow(id: '20', type: type)];
+        expect(await sms.sentLately('sms:thread:7', 'hello'), out);
+        expect(await sms.sentLately('sms:thread:7', 'hello again'), isFalse);
+      });
+    }
+
+    test('what the device refuses is not sent', () async {
+      platform.threads = [smsThreadRow()];
+      platform.sentRow = null;
+      await start();
+      expect(await sms.sendConfirmed('sms:thread:7', 'hello'), isFalse);
+    });
+
     test('a refusal by the device reaches the composer', () async {
       platform.threads = [smsThreadRow()];
       platform.sentRow = null;
