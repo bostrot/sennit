@@ -36,6 +36,7 @@ import 'models_screen.dart';
 import 'notifications_screen.dart';
 import 'person_memory_settings_screen.dart';
 import 'security_screen.dart';
+import 'settings_details.dart';
 import 'sennit_web_screen.dart';
 import 'sms_screen.dart';
 import 'storage_screen.dart';
@@ -51,6 +52,7 @@ class SettingsSearchEntry {
   const SettingsSearchEntry({
     required this.title,
     this.subtitle,
+    this.more,
     this.trail = const [],
     this.icon,
     this.open,
@@ -59,6 +61,10 @@ class SettingsSearchEntry {
 
   final String title;
   final String? subtitle;
+
+  /// What [subtitle] leaves out, folded under "Show more". Searched, and not
+  /// shown in the result.
+  final String? more;
   final List<String> trail;
   final IconData? icon;
 
@@ -76,7 +82,12 @@ class SettingsSearchEntry {
   /// hide everything.
   bool matches(String query) {
     final words = query.toLowerCase().split(RegExp(r'\s+'));
-    final haystack = [title, subtitle ?? '', ...trail].join('\n').toLowerCase();
+    final haystack = [
+      title,
+      subtitle ?? '',
+      more ?? '',
+      ...trail,
+    ].join('\n').toLowerCase();
     return words.where((w) => w.isNotEmpty).every(haystack.contains);
   }
 
@@ -125,6 +136,8 @@ List<SettingsSearchEntry> nestedSettingsEntries(
       ? openPro(context)
       : push(context, screen);
 
+  final details = settingsDetails(l10n);
+
   List<SettingsSearchEntry> under(
     List<String> trail,
     IconData icon,
@@ -135,6 +148,7 @@ List<SettingsSearchEntry> nestedSettingsEntries(
       SettingsSearchEntry(
         title: title,
         subtitle: subtitle,
+        more: details[title],
         trail: trail,
         icon: icon,
         open: open,
@@ -351,7 +365,7 @@ List<SettingsSearchEntry> nestedSettingsEntries(
       to(const LinkPreviewsScreen()),
       [
         (l10n.linkPreviewsShowTitle, l10n.linkPreviewsShowSubtitle),
-        (l10n.linkPreviewsEncryptedTitle, l10n.linkPreviewsEncryptedSubtitle),
+        (l10n.linkPreviewsEncryptedTitle, l10n.linkPreviewsEncryptedWarning),
         (l10n.linkPreviewsCacheTitle, l10n.linkPreviewsCacheSubtitle),
       ],
     ),

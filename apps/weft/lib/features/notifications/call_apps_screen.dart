@@ -6,6 +6,7 @@ import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
+import '../../app/show_more.dart';
 import '../../app/providers.dart';
 import '../../services/notifications/call_apps.dart';
 
@@ -70,8 +71,9 @@ class _CallAppsScreenState extends ConsumerState<CallAppsScreen> {
             return ListView(
               padding: const EdgeInsets.all(WeftSpace.lg),
               children: [
-                Text(
+                ShortText(
                   l10n.callAppsIntro,
+                  more: l10n.callAppsMore,
                   style: context.text.bodyMedium?.copyWith(
                     color: context.colors.onSurfaceVariant,
                     height: 1.4,

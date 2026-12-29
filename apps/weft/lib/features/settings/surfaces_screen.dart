@@ -44,7 +44,10 @@ class SurfacesScreen extends ConsumerWidget {
         child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            PrivacyNotice(message: context.l10n.surfacesNotice),
+            PrivacyNotice(
+              message: context.l10n.surfacesNotice,
+              more: context.l10n.surfacesNoticeMore,
+            ),
             const SizedBox(height: WeftSpace.lg),
 
             SwitchListTile(
@@ -66,6 +69,10 @@ class SurfacesScreen extends ConsumerWidget {
               value: settings.watch,
               onChanged: (v) => _write(ref, settings.copyWith(watch: v)),
               contentPadding: EdgeInsets.zero,
+            ),
+            ShowMore(
+              context.l10n.surfacesWatchMore,
+              about: context.l10n.surfacesWatchTitle,
             ),
 
             if (settings.anySurface) ...[
@@ -90,22 +97,23 @@ class SurfacesScreen extends ConsumerWidget {
                   title: context.l10n.surfacesNamesTitle,
                   warning: context.l10n.surfacesNamesWarning,
                 ),
-                subtitle: Text(
-                  // A row's networks are what it is called instead.
-                  context.l10n.surfacesNamesSubtitle(
-                    ChatNetwork.whatsapp.label,
-                  ),
-                ),
+                subtitle: Text(context.l10n.surfacesNamesSubtitle),
                 value: settings.includeSenderNames,
                 onChanged: (v) =>
                     _write(ref, settings.copyWith(includeSenderNames: v)),
                 contentPadding: EdgeInsets.zero,
+              ),
+              ShowMore(
+                // A row's networks are what it is called instead.
+                context.l10n.surfacesNamesMore(ChatNetwork.whatsapp.label),
+                about: context.l10n.surfacesNamesTitle,
               ),
 
               const Divider(height: WeftSpace.xl),
               SettingsSectionHeader(
                 title: context.l10n.settingsNetworksSectionTitle,
                 subtitle: context.l10n.surfacesNetworksSubtitle,
+                more: context.l10n.surfacesNetworksMore,
               ),
               for (final network in networks)
                 NetworkToggleRow(

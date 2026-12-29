@@ -13,57 +13,70 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/localisation.dart';
+import '../../app/show_more.dart';
 
+export '../../app/show_more.dart';
 export '../../app/text_prompt_dialog.dart';
 
 /// The red box at the top of a screen that can send something off the device.
 ///
 /// Deliberately not a tooltip, an info icon or an expandable: the whole point
 /// is that the reader cannot switch the feature on without having been shown
-/// what it costs.
+/// what it costs. [message] is that, always in full; only detail beyond it
+/// may go into [more], which stands folded under "Show more".
 class PrivacyNotice extends StatelessWidget {
-  const PrivacyNotice({super.key, required this.message});
+  const PrivacyNotice({super.key, required this.message, this.more});
 
   final String message;
+  final String? more;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      container: true,
-      // Named as a warning rather than left as a paragraph. The red box and the
-      // shield glyph are the entire signal that this is not more explanatory
-      // copy, and both are invisible to a reader — who otherwise hears four
-      // sentences of prose indistinguishable from the section blurbs below it.
-      label: context.l10n.settingsPrivacyWarningSemantics(message),
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.all(WeftSpace.md),
-        decoration: BoxDecoration(
-          color: context.colors.errorContainer.withValues(alpha: 0.5),
-          borderRadius: WeftRadius.allMd,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              Icons.privacy_tip_outlined,
-              size: 20,
-              color: context.colors.onErrorContainer,
-            ),
-            const SizedBox(width: WeftSpace.md),
-            Expanded(
-              child: Text(
-                message,
-                style: context.text.bodySmall?.copyWith(
-                  color: context.colors.onErrorContainer,
+    final color = context.colors.onErrorContainer;
+    return Container(
+      padding: const EdgeInsets.all(WeftSpace.md),
+      decoration: BoxDecoration(
+        color: context.colors.errorContainer.withValues(alpha: 0.5),
+        borderRadius: WeftRadius.allMd,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            container: true,
+            // Named as a warning rather than left as a paragraph. The red box
+            // and the shield glyph are the entire signal that this is not more
+            // explanatory copy, and both are invisible to a reader — who
+            // otherwise hears sentences of prose indistinguishable from the
+            // section blurbs below it.
+            label: context.l10n.settingsPrivacyWarningSemantics(message),
+            excludeSemantics: true,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.privacy_tip_outlined, size: 20, color: color),
+                const SizedBox(width: _textStart - 20),
+                Expanded(
+                  child: Text(
+                    message,
+                    style: context.text.bodySmall?.copyWith(color: color),
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+          if (more case final more?)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: _textStart),
+              child: ShowMore(more, color: color),
+            ),
+        ],
       ),
     );
   }
+
+  /// Where the words start behind the shield.
+  static const double _textStart = 20 + WeftSpace.md;
 }
 
 /// A switch's title, with the cost of turning it on attached to it.
@@ -108,11 +121,15 @@ class SettingsSectionHeader extends StatelessWidget {
     super.key,
     required this.title,
     required this.subtitle,
+    this.more,
     this.inset = false,
   });
 
   final String title;
   final String subtitle;
+
+  /// What [subtitle] leaves out, folded under "Show more".
+  final String? more;
 
   /// Keeps it off the edges, in a list whose rows have a padding of their
   /// own.
@@ -120,6 +137,19 @@ class SettingsSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final header = _header(context);
+    final more = this.more;
+    if (more == null) return header;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        ShowMore(more, about: title, start: inset ? ShowMore.inRow : 0),
+      ],
+    );
+  }
+
+  Widget _header(BuildContext context) {
     // One header node carrying both lines. A settings screen is a list of
     // sections, and heading navigation is how a reader skips the six they did
     // not come for — which needs the title to *be* a heading, not a bold run.
@@ -133,7 +163,7 @@ class SettingsSectionHeader extends StatelessWidget {
           inset ? WeftSpace.lg : 0,
           0,
           inset ? WeftSpace.lg : 0,
-          WeftSpace.sm,
+          more == null ? WeftSpace.sm : 0,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

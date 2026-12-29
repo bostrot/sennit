@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/localisation.dart';
+import '../../app/show_more.dart';
 
 /// Above this many chats a list page gets a search field: a short list is
 /// read at a glance, a long one is looked up.
@@ -49,6 +50,7 @@ class ChatListPage extends StatefulWidget {
     super.key,
     required this.title,
     required this.explanation,
+    this.more,
     required this.empty,
     required this.ids,
     required this.titles,
@@ -58,6 +60,9 @@ class ChatListPage extends StatefulWidget {
 
   final String title;
   final String explanation;
+
+  /// What [explanation] leaves out, folded under "Show more".
+  final String? more;
   final String empty;
   final List<String> ids;
   final Map<String, String> titles;
@@ -97,7 +102,12 @@ class _ChatListPageState extends State<ChatListPage> {
         child: ListView(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            Text(widget.explanation, style: muted),
+            ShortText(
+              widget.explanation,
+              more: widget.more,
+              about: widget.title,
+              style: muted,
+            ),
             const SizedBox(height: WeftSpace.md),
             if (searchable) ...[
               TextField(

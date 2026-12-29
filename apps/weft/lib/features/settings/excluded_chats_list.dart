@@ -21,6 +21,7 @@ class ExcludedChatsRow extends ConsumerWidget {
     super.key,
     required this.title,
     required this.explanation,
+    this.more,
     required this.excluded,
     required this.onChanged,
     required this.icon,
@@ -31,6 +32,7 @@ class ExcludedChatsRow extends ConsumerWidget {
 
   final String title;
   final String explanation;
+  final String? more;
   final ProviderListenable<Set<String>> excluded;
 
   /// Called with a chat and whether it is now excluded.
@@ -51,6 +53,7 @@ class ExcludedChatsRow extends ConsumerWidget {
     page: (_) => ExcludedChatsScreen(
       title: title,
       explanation: explanation,
+      more: more,
       excluded: excluded,
       onChanged: onChanged,
       icon: icon,
@@ -67,6 +70,7 @@ class ExcludedChatsScreen extends ConsumerWidget {
     super.key,
     required this.title,
     required this.explanation,
+    this.more,
     required this.excluded,
     required this.onChanged,
     required this.icon,
@@ -77,6 +81,7 @@ class ExcludedChatsScreen extends ConsumerWidget {
 
   final String title;
   final String explanation;
+  final String? more;
   final ProviderListenable<Set<String>> excluded;
   final void Function(String chatId, {required bool excluded}) onChanged;
   final IconData icon;
@@ -98,6 +103,7 @@ class ExcludedChatsScreen extends ConsumerWidget {
     return ChatListPage(
       title: title,
       explanation: explanation,
+      more: more,
       empty: empty ?? context.l10n.replyRemindersNoneExcluded,
       ids: ids,
       titles: titles,

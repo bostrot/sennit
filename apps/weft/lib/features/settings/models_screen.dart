@@ -135,8 +135,9 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
         child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            Text(
+            ShortText(
               context.l10n.modelsIntro,
+              more: context.l10n.modelsMore,
               style: context.text.bodySmall?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
@@ -148,6 +149,7 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
               SettingsSectionHeader(
                 title: context.l10n.modelsChatSection,
                 subtitle: context.l10n.endpointsOnDeviceIntro,
+                more: context.l10n.endpointsOnDeviceMore,
               ),
               const OnDeviceModelPanel(),
               const SizedBox(height: WeftSpace.xl),
@@ -181,7 +183,7 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
                         _selectedVoiceModel == spec.id ? null : spec.id,
                       ),
                     ),
-                  if (spec.capability == ModelCapability.embedding)
+                  if (spec.capability == ModelCapability.embedding) ...[
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
@@ -192,6 +194,11 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
                         _selectedSearchModel == spec.id ? null : spec.id,
                       ),
                     ),
+                    ShowMore(
+                      context.l10n.modelsUseForSearchMore,
+                      about: context.l10n.modelsUseForSearchTitle,
+                    ),
+                  ],
                 ],
               ),
           ],
@@ -210,6 +217,12 @@ String modelDescription(BuildContext context, ModelSpec spec) =>
       ModelText.smallChat => context.l10n.endpointsOnDeviceSmallModel,
       null => spec.description,
     };
+
+/// What [modelDescription] leaves out, for a model that has more to say.
+String? modelDescriptionMore(BuildContext context, ModelSpec spec) =>
+    spec.text == ModelText.cohereNano
+    ? context.l10n.modelsCohereNanoMore
+    : null;
 
 /// A model's size in the unit that reads best: megabytes up to a gigabyte.
 String modelSizeLabel(int bytes) {
@@ -335,7 +348,12 @@ class ModelCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: WeftSpace.xs),
-            Text(description, style: context.text.bodySmall),
+            ShortText(
+              description,
+              more: modelDescriptionMore(context, spec),
+              about: name,
+              style: context.text.bodySmall,
+            ),
             const SizedBox(height: WeftSpace.xs),
             Text(
               l10n.modelsMemoryNeed(modelSizeLabel(spec.memoryBytes)),

@@ -274,6 +274,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               SettingsSectionHeader(
                 title: context.l10n.settingsNetworksSectionTitle,
                 subtitle: context.l10n.notificationsNetworksSubtitle,
+                more: context.l10n.notificationsNetworksMore,
               ),
               for (final network in networks)
                 _NetworkRow(
@@ -365,6 +366,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 onChanged: (v) => _update((p) => p.copyWith(showPreviews: v)),
                 contentPadding: EdgeInsets.zero,
               ),
+              ShowMore(
+                context.l10n.notificationsShowPreviewsMore,
+                about: context.l10n.notificationsShowPreviewsTitle,
+              ),
               const _SmartRepliesTile(),
               // Reply reminders and greetings, each drawing its own row.
               for (final entry
@@ -447,6 +452,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             SettingsSectionHeader(
               title: context.l10n.notificationsPushTitle,
               subtitle: context.l10n.notificationsPushSubtitle,
+              more: context.l10n.notificationsPushMore,
             ),
             const _PushStatus(),
             RadioGroup<PushGatewayMode>(
@@ -1133,6 +1139,11 @@ class _BuiltInConnectionSectionState
             value: _enabled,
             onChanged: (v) => unawaited(_setEnabled(v)),
           ),
+          ShowMore(
+            context.l10n.notificationsStayConnectedMore,
+            about: context.l10n.notificationsStayConnectedTitle,
+            start: ShowMore.besideIcon,
+          ),
           if (_enabled && !_batteryExempt)
             ListTile(
               leading: Icon(
@@ -1202,10 +1213,14 @@ class _UnifiedPushSectionState extends ConsumerState<_UnifiedPushSection> {
               ],
             ),
             const SizedBox(height: WeftSpace.xs),
-            Text(
+            ShortText(
               configured
                   ? context.l10n.notificationsUnifiedPushOn
                   : context.l10n.notificationsUnifiedPushOff,
+              more: configured
+                  ? null
+                  : context.l10n.notificationsUnifiedPushOffMore,
+              about: context.l10n.notificationsUnifiedPushTitle,
               style: context.text.bodySmall?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),

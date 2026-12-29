@@ -39,7 +39,10 @@ class DeviceSyncScreen extends ConsumerWidget {
         child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            PrivacyNotice(message: l10n.deviceSyncNotice),
+            PrivacyNotice(
+              message: l10n.deviceSyncNotice,
+              more: l10n.deviceSyncNoticeMore,
+            ),
             const SizedBox(height: WeftSpace.lg),
             SwitchListTile(
               title: Text(l10n.deviceSyncEnableTitle),
@@ -95,13 +98,7 @@ class DeviceSyncScreen extends ConsumerWidget {
             SettingsSectionHeader(
               title: l10n.deviceSyncSharedTitle,
               subtitle: l10n.deviceSyncSharedBody,
-            ),
-            const SizedBox(height: WeftSpace.sm),
-            Text(
-              l10n.deviceSyncLocalBody,
-              style: context.text.bodySmall?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
+              more: l10n.deviceSyncLocalBody,
             ),
           ],
         ),

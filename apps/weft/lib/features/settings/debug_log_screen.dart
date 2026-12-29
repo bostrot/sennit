@@ -8,6 +8,7 @@ import 'package:weft_design/weft_design.dart';
 
 import '../../app/billing_providers.dart';
 import '../../app/localisation.dart';
+import '../../app/show_more.dart';
 import '../../services/diagnostics/debug_report.dart';
 
 /// "Send debug log": what is in it, the log itself, and the share sheet.
@@ -85,8 +86,9 @@ class _DebugLogScreenState extends ConsumerState<DebugLogScreen> {
                     WeftSpace.lg,
                     WeftSpace.md,
                   ),
-                  child: Text(
+                  child: ShortText(
                     l10n.debugLogExplanation,
+                    more: l10n.debugLogMore,
                     style: context.text.bodyMedium,
                   ),
                 ),

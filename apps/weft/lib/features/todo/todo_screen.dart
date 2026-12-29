@@ -667,6 +667,7 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
               ExcludedChatsRow(
                 title: l10n.todoExcludedTitle,
                 explanation: l10n.todoExcludedSubtitle,
+                more: l10n.todoExcludedMore,
                 excluded: todoPreferencesProvider.select(
                   (p) => p.excludedChats,
                 ),

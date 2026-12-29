@@ -6,6 +6,7 @@ import 'package:weft_design/weft_design.dart';
 
 import '../../app/apple_reminders_providers.dart';
 import '../../app/localisation.dart';
+import '../../app/show_more.dart';
 import '../../services/todo/reminders/apple_reminders.dart';
 import '../../services/todo/reminders/reminder_sync.dart';
 
@@ -161,7 +162,11 @@ class _TodoRemindersSettingsState extends ConsumerState<TodoRemindersSettings> {
             onChanged: _busy ? null : (id) => _choose(status, id),
           ),
           const SizedBox(height: WeftSpace.sm),
-          Text(l10n.todoRemindersListHint, style: muted),
+          ShortText(
+            l10n.todoRemindersListHint,
+            more: l10n.todoRemindersListHintMore,
+            style: muted,
+          ),
         ],
       ],
     );

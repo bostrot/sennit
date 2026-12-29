@@ -90,7 +90,11 @@ class OccasionsScreen extends ConsumerWidget {
           children: [
             Padding(
               padding: const EdgeInsets.all(WeftSpace.lg),
-              child: Text(l10n.occasionsIntro, style: introStyle),
+              child: ShortText(
+                l10n.occasionsIntro,
+                more: l10n.occasionsMore,
+                style: introStyle,
+              ),
             ),
             SwitchListTile(
               key: const ValueKey('occasions-enabled'),
@@ -174,6 +178,11 @@ class OccasionsScreen extends ConsumerWidget {
                   );
                 },
               ),
+              ShowMore(
+                l10n.occasionsAutoSendMore,
+                about: l10n.occasionsAutoSendTitle,
+                start: ShowMore.besideIcon,
+              ),
               const ContactGreetingsQuestion(),
               const Divider(height: WeftSpace.xl),
               _Header(
@@ -222,6 +231,7 @@ class OccasionsScreen extends ConsumerWidget {
               _Header(
                 title: l10n.occasionsUpcomingTitle,
                 subtitle: l10n.occasionsUpcomingSubtitle,
+                more: l10n.occasionsUpcomingMore,
               ),
               const _UpcomingBirthdays(),
             ],
@@ -238,15 +248,16 @@ class OccasionsScreen extends ConsumerWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.title, required this.subtitle});
+  const _Header({required this.title, required this.subtitle, this.more});
 
   final String title;
   final String subtitle;
+  final String? more;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: WeftSpace.lg),
-    child: SettingsSectionHeader(title: title, subtitle: subtitle),
+    child: SettingsSectionHeader(title: title, subtitle: subtitle, more: more),
   );
 }
 

@@ -178,8 +178,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
 
     // A row with state of its own, found by its fixed title and description.
-    SettingsSearchEntry row(Widget child, String title, [String? subtitle]) =>
-        SettingsSearchEntry(title: title, subtitle: subtitle, child: child);
+    // What the description leaves out stands folded under the row, and search
+    // finds it too.
+    SettingsSearchEntry row(
+      Widget child,
+      String title, [
+      String? subtitle,
+      String? more,
+    ]) => SettingsSearchEntry(
+      title: title,
+      subtitle: subtitle,
+      more: more,
+      child: more == null
+          ? child
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                child,
+                ShowMore(more, about: title, start: ShowMore.besideIcon),
+              ],
+            ),
+    );
 
     // Sennit Web only: forget the phone and start over at the connect screen.
     void unpairBrowser() => forgetPhone();
@@ -343,6 +363,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const _AiComposerButtonToggle(),
               l10n.aiComposerButtonTitle,
               l10n.aiComposerButtonSubtitle,
+              l10n.aiComposerButtonMore,
             ),
             row(
               const _AgendaToggle(),
@@ -391,12 +412,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const _ReadReceiptsToggle(),
               l10n.settingsReadReceiptsTitle,
               l10n.settingsReadReceiptsSubtitle,
+              l10n.settingsReadReceiptsMore,
             ),
             if (!kNoMatrix)
               row(
                 const _SharePresenceToggle(),
                 l10n.settingsSharePresenceTitle,
                 l10n.settingsSharePresenceSubtitle,
+                l10n.settingsSharePresenceMore,
               ),
             row(
               const _ContactNamesToggle(),
@@ -408,6 +431,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const _ScreenShieldToggle(),
                 l10n.settingsScreenShieldTitle,
                 _screenShieldSubtitle(l10n),
+                defaultTargetPlatform == TargetPlatform.iOS
+                    ? null
+                    : l10n.settingsScreenShieldMore,
               ),
               // System AI reads notifications as well as the screen; the
               // switch for that lives with the other notification settings.

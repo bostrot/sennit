@@ -8,6 +8,7 @@ import '../services/companion/companion_tools.dart';
 import 'companion_tool_texts.dart';
 import 'companion_tools_providers.dart';
 import 'localisation.dart';
+import 'show_more.dart';
 
 /// How much the companion asks before it uses a tool, to pick one. The same
 /// in the settings and in the sheet its chat opens.
@@ -42,7 +43,7 @@ class CompanionModePicker extends ConsumerWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final m in CompanionToolMode.values)
+          for (final m in CompanionToolMode.values) ...[
             RadioListTile<CompanionToolMode>(
               key: ValueKey('companion-mode-${m.id}'),
               value: m,
@@ -55,6 +56,13 @@ class CompanionModePicker extends ConsumerWidget {
                     : null,
               ),
             ),
+            if (m == CompanionToolMode.askActions)
+              ShowMore(
+                l10n.companionModeAskMore,
+                about: companionModeLabel(l10n, m),
+                start: ShowMore.besideIcon,
+              ),
+          ],
         ],
       ),
     );

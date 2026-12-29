@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/localisation.dart';
+import '../../app/show_more.dart';
 
 import 'login_screen.dart' show kDefaultHomeserver;
 
@@ -181,7 +182,11 @@ class BridgePrivacyNote extends StatelessWidget {
             l10n.communityMediaNoteTitle,
             style: style?.copyWith(fontWeight: FontWeight.w600),
           ),
-          Text(l10n.communityMediaNote, style: style),
+          ShortText(
+            l10n.communityMediaNote,
+            more: l10n.communityMediaNoteMore,
+            style: style,
+          ),
         ],
       ],
     );
@@ -276,7 +281,11 @@ class MatrixServerSheet extends StatelessWidget {
               ),
             ),
             const SizedBox(height: WeftSpace.md),
-            Text(l10n.matrixInfoBody, style: body),
+            ShortText(
+              l10n.matrixInfoBody,
+              more: l10n.matrixInfoMore,
+              style: body,
+            ),
 
             const SizedBox(height: WeftSpace.xl),
             Text(l10n.matrixInfoPublicTitle, style: heading),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/localisation.dart';
+import '../../app/show_more.dart';
 
 /// Asks whether the user wants notifications, *before* the OS asks.
 ///
@@ -56,8 +57,9 @@ class _NotificationRationaleSheet extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: WeftSpace.md),
-            Text(
+            ShortText(
               context.l10n.notificationRationaleBody,
+              more: context.l10n.notificationRationaleMore,
               style: theme.textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),

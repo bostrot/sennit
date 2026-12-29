@@ -538,12 +538,16 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
               ),
             ),
             const SizedBox(height: WeftSpace.md),
-            PrivacyNotice(message: context.l10n.endpointsNotice),
+            PrivacyNotice(
+              message: context.l10n.endpointsNotice,
+              more: context.l10n.endpointsNoticeMore,
+            ),
             const SizedBox(height: WeftSpace.xl),
 
             SettingsSectionHeader(
               title: context.l10n.endpointsLlmTitle,
               subtitle: context.l10n.endpointsLlmSubtitle,
+              more: context.l10n.endpointsLlmMore,
             ),
             _field(
               _llmUrl,
@@ -569,6 +573,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
             SettingsSectionHeader(
               title: context.l10n.endpointsEmbeddingsTitle,
               subtitle: context.l10n.endpointsEmbeddingsSubtitle,
+              more: context.l10n.endpointsEmbeddingsMore,
             ),
             SwitchListTile(
               title: PrivacyGatedTitle(
@@ -610,6 +615,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
             SettingsSectionHeader(
               title: context.l10n.endpointsTranscriptionTitle,
               subtitle: context.l10n.endpointsTranscriptionSubtitle,
+              more: context.l10n.endpointsTranscriptionMore,
             ),
             SwitchListTile(
               title: PrivacyGatedTitle(
@@ -671,6 +677,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
       SettingsSectionHeader(
         title: l10n.endpointsLimitsTitle,
         subtitle: l10n.endpointsLimitsSubtitle,
+        more: l10n.endpointsLimitsMore,
       ),
       Padding(
         padding: const EdgeInsets.only(bottom: WeftSpace.md),
@@ -724,6 +731,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
         onChanged: (v) => setState(() => _llmVision = v),
         contentPadding: EdgeInsets.zero,
       ),
+      ShowMore(l10n.endpointsVisionMore, about: l10n.endpointsVisionTitle),
       Padding(
         padding: const EdgeInsets.only(bottom: WeftSpace.md),
         child: TextField(

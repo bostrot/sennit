@@ -152,7 +152,15 @@ class _AccessCard extends StatelessWidget {
               color: context.colors.primary,
             ),
             const SizedBox(width: WeftSpace.md),
-            Expanded(child: Text(message, style: context.text.bodyMedium)),
+            Expanded(
+              child: ShortText(
+                message,
+                more: access == CalendarAccess.notAsked
+                    ? l10n.deviceCalendarMore
+                    : null,
+                style: context.text.bodyMedium,
+              ),
+            ),
           ],
         ),
         if (action != null) ...[
@@ -376,7 +384,11 @@ class _PhoneCalendarState extends ConsumerState<_PhoneCalendar> {
               ? null
               : (value) => unawaited(_run(value ? _turnOn : _turnOff)),
         ),
-        if (on && shared)
+        ShowMore(
+          l10n.deviceCalendarMirrorMore,
+          about: l10n.deviceCalendarMirrorTitle,
+        ),
+        if (on && shared) ...[
           SwitchListTile(
             key: const ValueKey('phone-calendar-subscribed'),
             contentPadding: EdgeInsets.zero,
@@ -399,6 +411,11 @@ class _PhoneCalendarState extends ConsumerState<_PhoneCalendar> {
                     }),
                   ),
           ),
+          ShowMore(
+            l10n.deviceCalendarMirrorSubscribedMore,
+            about: l10n.deviceCalendarMirrorSubscribedTitle,
+          ),
+        ],
       ],
     );
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
 
 import 'localisation.dart';
+import 'show_more.dart';
 
 /// One page of the first start, and of connecting a messenger: a way back and
 /// where it is at the top, then words that scroll, then the buttons, which
@@ -289,12 +290,16 @@ class FirstStartNote extends StatelessWidget {
     super.key,
     required this.icon,
     required this.text,
+    this.more,
     this.link,
     this.onLink,
   });
 
   final IconData icon;
   final String text;
+
+  /// What [text] leaves out, folded under "Show more".
+  final String? more;
 
   /// Null for a note with nothing more to say.
   final String? link;
@@ -310,8 +315,9 @@ class FirstStartNote extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            ShortText(
               text,
+              more: more,
               style: context.text.bodyMedium?.copyWith(
                 color: context.colors.onSurfaceVariant,
                 height: 1.4,

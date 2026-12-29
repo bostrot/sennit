@@ -406,9 +406,8 @@ class _AutoReplyRuleEditorState extends ConsumerState<AutoReplyRuleEditor> {
 
             SettingsSectionHeader(
               title: l10n.autoReplyCooldownTitle,
-              subtitle: l10n.autoReplyCooldownSubtitle(
-                kAutoReplyMaxPerConversation,
-              ),
+              subtitle: l10n.autoReplyCooldownSubtitle,
+              more: l10n.autoReplyCooldownMore(kAutoReplyMaxPerConversation),
             ),
             Semantics(
               // A slider announces "45" and nothing else. The unit and the

@@ -11,6 +11,7 @@ import '../../app/a11y.dart';
 import '../../app/companion_mode_picker.dart';
 import '../../app/companion_tool_texts.dart';
 import '../../app/localisation.dart';
+import '../../app/show_more.dart';
 import '../../app/mcp_service.dart';
 import '../../app/outgoing_tools_providers.dart'
     show companionToolSettingsProvider;
@@ -209,8 +210,9 @@ class _McpScreenState extends ConsumerState<McpScreen> {
         child: ListView(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            Text(
+            ShortText(
               context.l10n.mcpIntro,
+              more: context.l10n.mcpMore,
               style: context.text.bodySmall?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
@@ -246,6 +248,11 @@ class _McpScreenState extends ConsumerState<McpScreen> {
               ),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => unawaited(showCompanionModeSheet(context)),
+            ),
+            ShowMore(
+              context.l10n.mcpAskMore,
+              about: context.l10n.companionModeTitle,
+              start: ShowMore.besideIconFlush,
             ),
             const Divider(height: WeftSpace.xl),
 
@@ -382,7 +389,7 @@ class McpTunnelTile extends StatelessWidget {
         final state = snapshot.data ?? TunnelState.stopped;
         final url = tunnel.publicUrl;
 
-        return ListTile(
+        final tile = ListTile(
           contentPadding: EdgeInsets.zero,
           // Dimmed on a platform that cannot run one, the same way a disabled
           // control reads everywhere else: the row is information, not an
@@ -425,6 +432,18 @@ class McpTunnelTile extends StatelessWidget {
                     child: Text(context.l10n.commonStop),
                   ),
                 },
+        );
+        if (supported) return tile;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            tile,
+            ShowMore(
+              context.l10n.mcpTunnelUnsupportedMore,
+              about: context.l10n.mcpTunnelTitle,
+              start: ShowMore.besideIconFlush,
+            ),
+          ],
         );
       },
     );

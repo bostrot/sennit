@@ -300,6 +300,7 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
         SettingsSectionHeader(
           title: context.l10n.devicesSectionTitle,
           subtitle: context.l10n.devicesSectionSubtitle,
+          more: context.l10n.devicesSectionMore,
         ),
         const SizedBox(height: WeftSpace.sm),
         for (final device in devices)
