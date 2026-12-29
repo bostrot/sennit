@@ -563,6 +563,7 @@
   "roomLinkJoinBody": "आप अभी इस रूम में नहीं हैं। जुड़ने पर इसके सदस्य देखेंगे कि आप जुड़ गए हैं।",
   "roomLinkJoin": "जुड़ें",
   "roomLinkJoinFailed": "नहीं जुड़ सके। हो सकता है रूम निजी हो या लिंक पुराना हो।",
+  "linkOpensSignedIn": "साइन इन करने के बाद लिंक खुलेगा।",
   "chatOpening": "यह चैट लोड हो रही है…",
   "chatUnavailableNoRooms": "यह चैट अभी नहीं खुल पा रही है।",
   "chatUnavailableNoRoomsHint": "अपना कनेक्शन जाँचें, या Sennit बंद करके फिर से खोलें।",

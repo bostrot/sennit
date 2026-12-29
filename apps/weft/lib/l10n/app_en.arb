@@ -3248,6 +3248,10 @@
   "@roomLinkJoinFailed": {
     "description": "Shown in the join-room dialog when joining failed. The dialog stays open so the user can try again."
   },
+  "linkOpensSignedIn": "The link opens once you’re signed in.",
+  "@linkOpensSignedIn": {
+    "description": "Short note on the welcome page when a link to a chat or room was opened while nobody is signed in. The link is kept and opens by itself after signing in or creating an account."
+  },
   "chatOpening": "Loading this chat…",
   "@chatOpening": {
     "description": "Under the spinner while a conversation that was tapped is still arriving on this device."

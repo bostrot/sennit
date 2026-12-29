@@ -33,6 +33,7 @@ import 'app/intents.dart';
 import 'app/design_strings.dart';
 import 'app/error_view.dart';
 import 'app/first_start.dart';
+import 'app/kept_link.dart';
 import 'app/l10n_labels.dart';
 import 'app/localisation.dart';
 import 'app/lost_sign_in_providers.dart';
@@ -76,6 +77,7 @@ import 'features/bridges/connect_messengers.dart';
 import 'features/bridges/network_connection.dart';
 import 'features/call/call_overlay.dart';
 import 'data/chat_repository.dart';
+import 'data/first_sync.dart';
 import 'data/once_sender.dart';
 import 'data/people_directory.dart';
 import 'features/chat/chat_view.dart';
@@ -550,21 +552,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         _pendingShare = null;
         _handleShare(pending);
       }
-      // A "send a message to …" that cold-started the app, for the same reason:
-      // the name can only be resolved against an inbox that exists.
-      final compose = _pendingCompose;
-      if (compose != null) {
-        _pendingCompose = null;
-        _handleLink(compose);
-      }
-      if (_pendingSignIn case final signIn?) {
-        _pendingSignIn = null;
-        _handleLink(signIn);
-      }
-      if (_pendingChat case final chat?) {
-        _pendingChat = null;
-        _handleLink(chat);
-      }
+      // And for a link, which cold-started the app or came before a sign-in.
+      _openKept();
       _chatArrival.onChats();
       // A button on a push that waited for a connection, or for its chat.
       unawaited(_pushActions?.retry());
@@ -1167,10 +1156,15 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // Whatever is opened now is what the user wants to see.
     _chatArrival.cancel();
 
+    if (_mustWait(link)) {
+      _keep(link);
+      return;
+    }
+
     switch (link) {
       case OpenPushedChatLink(:final roomId):
         if (ref.read(chatsProvider).value == null) {
-          _pendingChat = link;
+          _keep(link);
           return;
         }
         if (ref.read(chatRepositoryProvider).chatForRoom(roomId) == null) {
@@ -1183,7 +1177,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         // conversation screen reads the repository in its first frame, and
         // before the session is up there is none: a blank screen for good.
         if (ref.read(chatsProvider).value == null) {
-          _pendingChat = link;
+          _keep(link);
           return;
         }
         _openChat(navigator, chatId, eventId: eventId);
@@ -1238,33 +1232,102 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   /// A matrix.to or `matrix:` room link from outside the app: opens the
   /// room, or asks before joining one the user is not in.
   void _openRoom(NavigatorState navigator, OpenRoomLink link) {
-    final ChatRepository repository;
-    try {
-      repository = ref.read(chatRepositoryProvider);
-    } on Object {
-      // Signed out, or no client yet: nothing to open or join with.
-      return;
-    }
     unawaited(
       openRoomLink(
         navigator.context,
-        repository: repository,
+        repository: ref.read(chatRepositoryProvider),
         link: link,
         open: (chatId) => _openChat(navigator, chatId, eventId: link.eventId),
       ),
     );
   }
 
-  /// A voice assistant's "send a message to … on Sennit", held until the
-  /// inbox exists — see [_compose].
-  ComposeMessageLink? _pendingCompose;
+  /// What is to be opened once there is an inbox to open it in.
+  final _kept = KeptLink();
 
-  /// A tap on "WhatsApp is signed out" that started the app; it waits for the
-  /// chats like [_pendingCompose].
-  OpenSignInLink? _pendingSignIn;
+  /// Whether [link] is about a conversation and nobody is signed in yet to
+  /// have it. Not asked of the chat list: signed out, that is an empty list
+  /// and not a missing one.
+  ///
+  /// A room link can ask the user something, so it also waits for the steps
+  /// after a sign-in, and for the rooms: before the first sync every room
+  /// looks like one the user is not in.
+  bool _mustWait(WeftLink link) => switch (link) {
+    OpenRoomLink() => !ref.read(sessionSignedInProvider) || !_canAskAboutRooms,
+    OpenChatLink() ||
+    OpenPushedChatLink() ||
+    OpenTodoLink() ||
+    ComposeSmsLink() ||
+    ComposeMessageLink() ||
+    OpenSignInLink() => !ref.read(sessionSignedInProvider),
+    _ => false,
+  };
 
-  /// A conversation to open once there is an inbox to open it from.
-  WeftLink? _pendingChat;
+  bool get _canAskAboutRooms =>
+      ref.read(signInStepsDoneProvider) &&
+      switch (ref.read(chatRepositoryProvider)) {
+        final FirstSyncState state => !state.receivingFirstSync,
+        _ => true,
+      };
+
+  /// The account signed in to, where there is one.
+  String? get _account {
+    if (kNoMatrix) return null;
+    final session = ref.read(matrixSessionProvider);
+    return session.isInitialized ? session.client.userID : null;
+  }
+
+  void _keep(WeftLink link) {
+    final signedIn = ref.read(sessionSignedInProvider);
+    _kept.keep(link, account: signedIn ? _account : null);
+    _keptSignedOut(ref.read(sessionStateProvider).value);
+  }
+
+  /// Says that the kept link opens after signing in, when [state] is that
+  /// nobody is signed in and it was not said yet.
+  void _keptSignedOut(WeftSessionState? state) {
+    final say = switch (state) {
+      WeftSessionState.loggedOut => _kept.signedOut(),
+      WeftSessionState.softLoggedOut => _kept.sessionEnded(
+        ref.read(matrixSessionProvider).endedSession?.userId,
+      ),
+      _ => false,
+    };
+    if (!say) return;
+    // The page that says so may only be on its way.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = _navigatorKey.currentContext;
+      if (context == null || !context.mounted) return;
+      final samples = ref.read(sampleChatsHandleProvider);
+      if (samples.isOpen) return samples.explain();
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(context.l10n.linkOpensSignedIn)));
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  /// Opens the kept link if its time has come.
+  void _openKept() {
+    final waiting = _kept.link;
+    if (waiting == null || _mustWait(waiting)) return;
+    final fromNobody = _kept.fromNobody;
+    if (fromNobody && !_canAskAboutRooms) return;
+    final link = _kept.take(_account);
+    if (link == null) return;
+    // Kept while nobody was signed in, it can be another account's chat.
+    final chatId = switch (link) {
+      OpenChatLink(:final chatId) => chatId,
+      OpenPushedChatLink(:final roomId) => roomId,
+      _ => null,
+    };
+    if (fromNobody &&
+        chatId != null &&
+        ref.read(chatRepositoryProvider).chatForRoom(chatId) == null) {
+      return;
+    }
+    _handleLink(link);
+  }
 
   /// The chat of a tapped push that the inbox does not have yet.
   late final _chatArrival = ChatArrival(
@@ -1289,7 +1352,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     OpenSignInLink link,
   ) async {
     if (ref.read(chatsProvider).value == null) {
-      _pendingSignIn = link;
+      _keep(link);
       return;
     }
     final answered = await ref
@@ -1349,7 +1412,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   void _compose(NavigatorState navigator, ComposeMessageLink link) {
     final chats = ref.read(chatsProvider).value;
     if (chats == null) {
-      _pendingCompose = link;
+      _keep(link);
       return;
     }
 
@@ -1397,7 +1460,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     ComposeSmsLink link,
   ) async {
     if (ref.read(chatsProvider).value == null) {
-      _pendingChat = link;
+      _keep(link);
       return;
     }
     navigator.popUntil((route) => route.isFirst);
@@ -1483,7 +1546,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     final context = _navigatorKey.currentContext;
     // The sheet needs the repository, which exists only past the auth gate —
     // and on a cold start that is seconds away, not never. Hold the share.
-    if (context == null || ref.read(chatsProvider).value == null) {
+    if (context == null ||
+        !ref.read(sessionSignedInProvider) ||
+        ref.read(chatsProvider).value == null) {
       _pendingShare = payload;
       return;
     }
@@ -1506,6 +1571,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       switch (next.value) {
         case WeftSessionState.unverified || WeftSessionState.ready
             when sessionBegins(previous?.value, next.value):
+          _kept.claim(_account);
           unawaited(_startNotifications());
           _startInboxSurfaces();
           // Its own line rather than a step inside `_startNotifications`,
@@ -1570,6 +1636,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         // costs a re-auth nothing.
         case WeftSessionState.loggedOut || WeftSessionState.softLoggedOut:
           _stopInboxSurfaces();
+          _keptSignedOut(next.value);
           // The account stays with a login the server ended, and so does a
           // reply that waits; signing out takes everything along.
           _pushActions?.stop();
@@ -1594,6 +1661,11 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         case _:
           break;
       }
+    });
+
+    // A kept room link may ask now.
+    ref.listen(signInStepsDoneProvider, (_, done) {
+      if (done) _openKept();
     });
 
     // The gate, pushed at the container the moment it changes rather than on

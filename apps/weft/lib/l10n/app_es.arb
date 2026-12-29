@@ -563,6 +563,7 @@
   "roomLinkJoinBody": "Todavía no estás en esta sala. Sus miembros verán que te has unido.",
   "roomLinkJoin": "Unirme",
   "roomLinkJoinFailed": "No se pudo entrar. La sala puede ser privada o el enlace estar caducado.",
+  "linkOpensSignedIn": "El enlace se abrirá cuando inicies sesión.",
   "chatOpening": "Cargando este chat…",
   "chatUnavailableNoRooms": "Este chat no se puede abrir ahora mismo.",
   "chatUnavailableNoRoomsHint": "Comprueba tu conexión, o cierra Sennit y vuelve a abrirlo.",
