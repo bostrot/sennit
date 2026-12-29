@@ -548,24 +548,40 @@ void main() {
       expect(roomsOf(repository, textsRoom), {textsRoom});
     });
 
+    /// Too many questions; the next one after [wait].
+    void limit(Duration wait) => account.historyOf = (_) => http.Response(
+      '{"errcode":"M_LIMIT_EXCEEDED","error":"",'
+      '"retry_after_ms":${wait.inMilliseconds}}',
+      429,
+    );
+
     test('not again before it says so', () async {
       final room = await chats();
       await account.say(room, r'$one', me, 'Hello!');
-      account.historyOf = (_) => http.Response(
-        '{"errcode":"M_LIMIT_EXCEEDED","error":"","retry_after_ms":3000}',
-        429,
-      );
+      // Longer than any test takes, however busy the machine.
+      limit(const Duration(hours: 1));
       final repository = await start();
       final first = account.historyAsked.length;
-      await passes(repository);
-      await Future<void>.delayed(const Duration(seconds: 2));
+      expect(first, isPositive);
       await passes(repository);
       expect(account.historyAsked, hasLength(first));
       expect(roomsOf(repository, textsRoom), {textsRoom});
+    });
+
+    test('again once it may be', () async {
+      final room = await chats();
+      await account.say(room, r'$one', me, 'Hello!');
+      limit(const Duration(seconds: 1));
+      final repository = await start();
+      expect(account.historyAsked, isNotEmpty);
+      expect(roomsOf(repository, textsRoom), {textsRoom});
 
       account.historyOf = null;
-      await Future<void>.delayed(const Duration(milliseconds: 1200));
-      await passes(repository);
+      final waited = Stopwatch()..start();
+      while (roomsOf(repository, textsRoom).length < 2 &&
+          waited.elapsed < const Duration(seconds: 20)) {
+        await passes(repository);
+      }
       expect(roomsOf(repository, textsRoom), hasLength(2));
     });
   });
