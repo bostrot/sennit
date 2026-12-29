@@ -216,6 +216,29 @@ class SmsTextsTest {
     }
 
     @Test
+    fun `a report names its text and part, and no other`() {
+        val report = SmsReport(rowId = 7, writtenAtMs = 1_700_000_000_123, part = 1, parts = 3)
+        assertEquals(report, SmsReport.decode(report.encode()))
+        // Two that differ in anything are two intents.
+        val others = listOf(
+            report.copy(rowId = 8),
+            report.copy(writtenAtMs = 1),
+            report.copy(part = 2),
+        )
+        assertEquals(4, (others + report).map { it.encode() }.toSet().size)
+        assertNull(SmsReport.decode(null))
+        assertNull(SmsReport.decode("7/1"))
+        assertNull(SmsReport.decode("a/b/c/d"))
+    }
+
+    @Test
+    fun `a late report does not land on the text that took the row's number`() {
+        val report = SmsReport(rowId = 7, writtenAtMs = 1000, part = 0, parts = 1)
+        assertTrue(report.isAbout(mapOf("id" to "7", "timestamp" to 1000L)))
+        assertFalse(report.isAbout(mapOf("id" to "7", "timestamp" to 2000L)))
+    }
+
+    @Test
     fun `a missing card is said once per conversation`() {
         assertTrue(SmsOtherCard.isNews(said = -1, gone = 7))
         assertFalse(SmsOtherCard.isNews(said = 7, gone = 7))

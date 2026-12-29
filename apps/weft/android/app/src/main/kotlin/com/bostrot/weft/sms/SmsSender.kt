@@ -3,6 +3,7 @@ package com.bostrot.weft.sms
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -31,10 +32,6 @@ import android.util.Log
 /// started it.
 object SmsSender {
     private const val TAG = "WeftSms"
-
-    /// Long enough that no plausible clock skew collides two sends, short
-    /// enough to stay an `Int` request code.
-    private var requestCode = 0
 
     /// Why a text was not even handed to Android. The strings are what Dart gets.
     enum class Refusal(val code: String) {
@@ -95,21 +92,9 @@ object SmsSender {
                     address,
                     null,
                     parts,
-                    // One PendingIntent per part. The last part's result is the
-                    // one that decides the message: an earlier part failing takes
-                    // the whole thing down with it, and a status receiver that
-                    // moved the row to "sent" on part one would then be
-                    // overwriting its own failure.
-                    ArrayList(
-                        parts.indices.map {
-                            statusIntent(context, SmsStatusReceiver.ACTION_SENT, row, it == parts.lastIndex)
-                        },
-                    ),
-                    ArrayList(
-                        parts.indices.map {
-                            statusIntent(context, SmsStatusReceiver.ACTION_DELIVERED, row, it == parts.lastIndex)
-                        },
-                    ),
+                    // One PendingIntent per part.
+                    reports(context, SmsStatusReceiver.ACTION_SENT, row, timestampMs, parts.size),
+                    reports(context, SmsStatusReceiver.ACTION_DELIVERED, row, timestampMs, parts.size),
                 )
             },
             accepted = { gone?.let { SmsOtherCard.say(context, address, it) } },
@@ -248,27 +233,28 @@ object SmsSender {
         null
     }
 
-    private fun statusIntent(
+    private fun reports(
         context: Context,
         action: String,
-        rowUri: Uri,
-        last: Boolean,
-    ): PendingIntent {
-        val intent = Intent(context, SmsStatusReceiver::class.java).apply {
-            this.action = action
-            putExtra(SmsStatusReceiver.EXTRA_ROW_URI, rowUri.toString())
-            putExtra(SmsStatusReceiver.EXTRA_LAST_PART, last)
-        }
-        return PendingIntent.getBroadcast(
-            context,
-            requestCode++,
-            intent,
-            // MUTABLE: the system fills in the result code and, for a delivery
-            // report, the PDU. An immutable one arrives with neither, which
-            // looks exactly like a message that was never acknowledged.
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-        )
-    }
+        row: Uri,
+        timestampMs: Long,
+        parts: Int,
+    ): ArrayList<PendingIntent> = ArrayList(
+        (0 until parts).map { part ->
+            val report = SmsReport(ContentUris.parseId(row), timestampMs, part, parts)
+            PendingIntent.getBroadcast(
+                context,
+                0,
+                Intent(context, SmsStatusReceiver::class.java)
+                    .setAction(action)
+                    .setData(Uri.fromParts(SmsReport.SCHEME, report.encode(), null)),
+                // MUTABLE: the system fills in the result code and, for a delivery
+                // report, the PDU. An immutable one arrives with neither, which
+                // looks exactly like a message that was never acknowledged.
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+            )
+        },
+    )
 }
 
 /// Send outcomes and delivery reports, landing as broadcasts.
@@ -282,14 +268,17 @@ class SmsStatusReceiver : BroadcastReceiver() {
         // Only the last part decides the message's state; the earlier ones are
         // received and dropped so that a three-segment message does not report
         // three outcomes for one bubble.
-        if (!intent.getBooleanExtra(EXTRA_LAST_PART, true)) return
-        val uri = intent.getStringExtra(EXTRA_ROW_URI)?.let(Uri::parse) ?: return
+        val report = SmsReport.decode(intent.data?.schemeSpecificPart) ?: return
+        if (report.part != report.parts - 1) return
         val app = context.applicationContext
         val sent = resultCode == Activity.RESULT_OK
-        SmsWork.run(this) { update(app, intent, uri, sent) }
+        SmsWork.run(this) { update(app, intent, report, sent) }
     }
 
-    private fun update(context: Context, intent: Intent, uri: Uri, sent: Boolean) {
+    private fun update(context: Context, intent: Intent, report: SmsReport, sent: Boolean) {
+        val uri = ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, report.rowId)
+        // Deleted since, or another text in its place.
+        if (SmsProvider.messageAt(context, uri)?.let(report::isAbout) != true) return
         var notSent = false
         when (intent.action) {
             ACTION_SENT -> {
@@ -349,7 +338,5 @@ class SmsStatusReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_SENT = "com.bostrot.weft.sms.SENT"
         const val ACTION_DELIVERED = "com.bostrot.weft.sms.DELIVERED"
-        const val EXTRA_ROW_URI = "rowUri"
-        const val EXTRA_LAST_PART = "lastPart"
     }
 }
