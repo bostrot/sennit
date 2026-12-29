@@ -35,6 +35,7 @@ class FakeAppStore:
         self.versions = versions
         self.writes = []
         self.fail_on = None
+        self.apps = [{'id': 'app', 'attributes': {'bundleId': promote.PACKAGE}}]
 
     def call(self, method, url, token, body=None, form=None):
         path = url.split('/v1/', 1)[1]
@@ -64,7 +65,7 @@ class FakeAppStore:
 
     def get(self, bare, parts):
         if bare == 'apps':
-            return {'data': [{'id': 'app'}]}
+            return {'data': self.apps}
         if bare == 'builds':
             return {'data': [{
                 'id': 'b412',
@@ -216,6 +217,25 @@ class PromoteTextsTest(unittest.TestCase):
             self.assertFalse(decision.promote)
         self.assertEqual(store.writes, [])
         self.assertIn('differs from 1.0.15 on sale', output)
+
+    def test_only_the_app_with_exactly_our_bundle_id_is_taken(self):
+        ours = {'id': 'app', 'attributes': {'bundleId': promote.PACKAGE}}
+        other = {'id': 'other', 'attributes': {'bundleId': f'{promote.PACKAGE}.beta'}}
+        store = FakeAppStore({'live': on_sale()})
+        store.apps = [other, ours]
+        self.run_appstore(store)
+        self.assertTrue(store.submitted())
+
+        nameless = {'id': 'other', 'attributes': {}}
+        for apps, given in (([], 'none'), ([other], 'beta'), ([nameless], 'None'),
+                            ([ours, dict(ours, id='twin')], '2 apps')):
+            for apply in (True, False):
+                store = FakeAppStore({'live': on_sale()})
+                store.apps = apps
+                with self.assertRaisesRegex(ApiError, 'expected exactly one') as raised:
+                    self.run_appstore(store, apply=apply)
+                self.assertIn(given, str(raised.exception))
+                self.assertEqual(store.writes, [])
 
     def test_unchanged_texts_are_not_written(self):
         same = {locale: current_texts(locale) for locale in ('en-US', 'de-DE')}
