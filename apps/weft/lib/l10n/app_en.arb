@@ -361,9 +361,9 @@
       }
     }
   },
-  "separatedNoteBody": "Were merged automatically: {chats}. Check who it is before you answer. If you gave someone a nickname, you may have to set it again. You can merge them again yourself.",
+  "separatedNoteBody": "Were merged automatically: {chats}. Check who it is before you answer. They are no longer on your broadcast lists, and a nickname may have to be set again. You can merge them again yourself.",
   "@separatedNoteBody": {
-    "description": "Under 'N chats are separate again': which chats, by name and Matrix address, and that the user should look who it is before answering. {chats} is a list such as 'Anna Maven (@anna:example.org)'. The button below opens the merged-chats screen, where they can be merged by hand. A nickname the user had given the contact was taken off these chats.",
+    "description": "Under 'N chats are separate again': which chats, by name and Matrix address, and that the user should look who it is before answering. {chats} is a list such as 'Anna Maven (@anna:example.org)'. The button below opens the merged-chats screen, where they can be merged by hand. The chats were taken off the broadcast lists the contact is on, and lost a nickname the user had given the contact.",
     "placeholders": {
       "chats": {
         "type": "String"

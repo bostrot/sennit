@@ -76,7 +76,7 @@
   "settingsKeepArchivedTitle": "Garder les discussions archivées",
   "settingsKeepArchivedSubtitle": "Les discussions archivées restent archivées et silencieuses à l’arrivée d’un message. Désactivé, elles reviennent dans la boîte de réception.",
   "separatedNoteTitle": "{count, plural, =1{1 discussion est à nouveau séparée} other{{count} discussions sont à nouveau séparées}}",
-  "separatedNoteBody": "Fusion automatique annulée : {chats}. Vérifie de qui il s''agit avant de répondre. Il faudra peut-être redonner un surnom. Tu peux les fusionner à nouveau toi-même.",
+  "separatedNoteBody": "Fusion automatique annulée : {chats}. Vérifie de qui il s''agit avant de répondre. Ces discussions ne sont plus dans tes listes de diffusion, et il faudra peut-être redonner un surnom. Tu peux les fusionner à nouveau toi-même.",
   "archiveNoteTitle": "{count, plural, =1{1 discussion déplacée dans les archives} other{{count} discussions déplacées dans les archives}}",
   "archiveNoteBody": "Une discussion revient quand quelqu’un écrit, sauf si « {setting} » est activé dans les réglages.",
   "archiveNoteShow": "Afficher",

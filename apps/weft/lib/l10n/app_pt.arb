@@ -77,7 +77,7 @@
   "settingsKeepArchivedTitle": "Manter conversas arquivadas",
   "settingsKeepArchivedSubtitle": "As conversas arquivadas continuam arquivadas e em silêncio quando chega uma mensagem. Desligado, elas voltam para a caixa de entrada.",
   "separatedNoteTitle": "{count, plural, =1{1 conversa está separada de novo} other{{count} conversas estão separadas de novo}}",
-  "separatedNoteBody": "Tinham sido mescladas automaticamente: {chats}. Verifique quem é antes de responder. Talvez seja preciso definir um apelido de novo. Você pode mesclá-las de novo.",
+  "separatedNoteBody": "Tinham sido mescladas automaticamente: {chats}. Verifique quem é antes de responder. Elas saíram das suas listas de transmissão, e talvez seja preciso definir um apelido de novo. Você pode mesclá-las de novo.",
   "archiveNoteTitle": "{count, plural, =1{1 conversa foi para o arquivo} other{{count} conversas foram para o arquivo}}",
   "archiveNoteBody": "Uma conversa volta quando alguém escreve, a menos que “{setting}” esteja ativado nas Configurações.",
   "archiveNoteShow": "Mostrar",

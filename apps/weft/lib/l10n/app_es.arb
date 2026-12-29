@@ -76,7 +76,7 @@
   "settingsKeepArchivedTitle": "Mantener chats archivados",
   "settingsKeepArchivedSubtitle": "Los chats archivados siguen archivados y en silencio al llegar un mensaje nuevo. Desactivado, vuelven a la bandeja de entrada.",
   "separatedNoteTitle": "{count, plural, =1{1 chat vuelve a estar separado} other{{count} chats vuelven a estar separados}}",
-  "separatedNoteBody": "Se habían combinado automáticamente: {chats}. Comprueba quién es antes de responder. Puede que tengas que volver a poner un apodo. Puedes volver a combinarlos tú.",
+  "separatedNoteBody": "Se habían combinado automáticamente: {chats}. Comprueba quién es antes de responder. Ya no están en tus listas de difusión, y puede que tengas que volver a poner un apodo. Puedes volver a combinarlos tú.",
   "archiveNoteTitle": "{count, plural, =1{1 chat se ha movido al archivo} other{{count} chats se han movido al archivo}}",
   "archiveNoteBody": "Un chat vuelve cuando alguien escribe, salvo que actives «{setting}» en Ajustes.",
   "archiveNoteShow": "Mostrar",

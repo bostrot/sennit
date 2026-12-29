@@ -63,6 +63,7 @@ void main() {
       expect(find.text('1 chat is separate again'), findsOneWidget);
       expect(find.textContaining('Mia Sample ('), findsOneWidget);
       expect(find.textContaining(account), findsOneWidget);
+      expect(find.textContaining('broadcast lists'), findsOneWidget);
 
       await tester.tap(find.byKey(SeparatedNote.closeKey));
       await tester.pumpAndSettle();
