@@ -211,14 +211,13 @@ void main() {
 
   group('merged by itself:', () {
     test('two chats the bridges filed, also after a restart', () async {
-      await signal();
       await whatsApp();
-      await known(account.bridged(telegramRoom, telegram, '$name (Telegram)'));
-      const all = {maraSignalRoom, maraWhatsAppRoom, telegramRoom};
+      await known(account.bridged(textsRoom, texts, name));
+      const all = {maraWhatsAppRoom, textsRoom};
       for (var run = 0; run < 2; run++) {
         final repository = await start();
-        expect(roomsOf(repository, maraSignalRoom), all, reason: 'run $run');
-        expect(repository.identityGraph.decisions, hasLength(2));
+        expect(roomsOf(repository, textsRoom), all, reason: 'run $run');
+        expect(repository.identityGraph.decisions, hasLength(1));
         expect(
           repository.identityGraph.decisions.map((d) => d.source).toSet(),
           {MergeDecisionSource.auto},
@@ -227,7 +226,7 @@ void main() {
     });
 
     test('a request only once it was answered', () async {
-      await signal();
+      await known(account.bridged(textsRoom, texts, name));
       final asks = account.bridged(maraWhatsAppRoom, maraWhatsApp, name);
       await account.say(asks, r'$ask', maraWhatsApp, 'Hello?');
       final repository = await start();
@@ -237,13 +236,13 @@ void main() {
       await account.say(asks, r'$answer', me, 'Hello!');
       await settle(repository);
       expect(roomsOf(repository, maraWhatsAppRoom), {
-        maraSignalRoom,
+        textsRoom,
         maraWhatsAppRoom,
       });
     });
 
     test('once the bridge has filed it', () async {
-      await signal();
+      await known(account.bridged(textsRoom, texts, name));
       final room = await known(
         account.direct(maraWhatsAppRoom, maraWhatsApp, '$name (WA)'),
       );
@@ -253,6 +252,58 @@ void main() {
       await settle(repository);
       expect(roomsOf(repository, maraWhatsAppRoom), hasLength(2));
     });
+
+    test('two numbers of one entry in the address book', () async {
+      const second = '+4915100054321';
+      const other = '@imessage_4915100054321:example.org';
+      ContactBook book(List<List<String>> entries) => ContactBook.fromEntries([
+        for (final numbers in entries)
+          (name: name, numbers: numbers, photoPath: null, birthday: null),
+      ]);
+      await whatsApp();
+      await known(account.bridged(textsRoom, other, name));
+      final repository = await start();
+      expect(roomsOf(repository, textsRoom), {textsRoom});
+
+      // Two people of one name.
+      repository.setDeviceContacts(
+        book([
+          [number],
+          [second],
+        ]),
+      );
+      await settle(repository);
+      await settle(repository);
+      expect(roomsOf(repository, textsRoom), {textsRoom});
+
+      final entry = book([
+        [number, second],
+      ]);
+      // As stored, it does not say that both numbers are one entry's.
+      final stored = entry.toCache();
+      repository.setDeviceContacts(
+        ContactBook.fromCache(stored.names, stored.photos),
+      );
+      await settle(repository);
+      await settle(repository);
+      expect(roomsOf(repository, textsRoom), {textsRoom});
+      repository.setDeviceContacts(entry);
+      await settle(repository);
+      await settle(repository);
+      expect(roomsOf(repository, textsRoom), {maraWhatsAppRoom, textsRoom});
+    });
+  });
+
+  test('two chats that have only the name in common are suggested', () async {
+    await signal();
+    await whatsApp();
+    await known(account.bridged(telegramRoom, telegram, name));
+    final repository = await start(contacts: true);
+    await settle(repository);
+    for (final room in [maraSignalRoom, maraWhatsAppRoom, telegramRoom]) {
+      expect(roomsOf(repository, room), {room});
+    }
+    expect(repository.identityGraph.suggestions(), hasLength(3));
   });
 
   group('under the name the user said yes to:', () {
@@ -497,6 +548,7 @@ void main() {
       test('stays a request$what', () async {
         await signal();
         await whatsApp();
+        decided(maraSignal, maraWhatsApp, MergeDecisionSource.auto);
         final repository = await start(contacts: true);
         final chat = repository.chatForRoom(maraWhatsAppRoom)!.id;
         await invite(maraWhatsApp, also: also);
@@ -687,7 +739,7 @@ void main() {
     for (var i = 0; i < 1500; i++) {
       for (final (network, id) in [
         ('whatsapp', '49151${10000000 + i}'),
-        ('signal', i.toRadixString(16).padLeft(8, '0')),
+        ('imessage', '49151${10000000 + i}'),
       ]) {
         final room = account.bridged(
           '!$network$i:example.org',

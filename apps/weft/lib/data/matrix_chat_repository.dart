@@ -2256,8 +2256,11 @@ class MatrixChatRepository
     // SMS titles come from the same book, and an SMS repository told about it
     // rebuilds whether or not anything here changed.
     _sms?.setContacts(contacts);
-    if (contacts == _contacts) return;
+    // The stored copy no longer knows which numbers are one entry's, so the
+    // book just read replaces it even when both say the same.
+    if (contacts.isEmpty && _contacts.isEmpty) return;
     _contacts = contacts;
+    _handlesDirty = true;
     _scheduleRebuild();
   }
 
@@ -5961,13 +5964,24 @@ class MatrixChatRepository
   /// without asking.
   ///
   /// The one place that decides it. Both sides are chats that are what they
-  /// say, and nobody still waiting for an answer. Asking for more than the
-  /// name, such as [MergeSignal.phoneExact] or an entry in the address book,
-  /// belongs here.
+  /// say, and nobody still waiting for an answer. And more than a name says
+  /// that they are one person, since anybody may have that: one phone number,
+  /// or numbers in one entry of the address book. The rest is only suggested.
   bool _mayMergeByItself(MergeCandidate pair) {
+    if (!pair.signals.contains(MergeSignal.phoneExact) &&
+        !_inOneContact(pair.a, pair.b)) {
+      return false;
+    }
     // Both, so that what has to be asked about them is asked at once.
     final settled = [_isSettled(pair.a), _isSettled(pair.b)];
     return !settled.contains(false);
+  }
+
+  /// The same entry and not only one that looks the same: two people of one
+  /// name have two.
+  bool _inOneContact(NetworkHandle a, NetworkHandle b) {
+    final contact = _contacts.lookup(a.phoneE164);
+    return contact != null && identical(contact, _contacts.lookup(b.phoneE164));
   }
 
   bool _isSettled(NetworkHandle handle) {

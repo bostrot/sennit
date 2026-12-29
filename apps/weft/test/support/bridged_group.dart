@@ -9,7 +9,9 @@ import 'package:weft/data/matrix_chat_repository.dart';
 import 'package:weft/data/sms_chat_repository.dart';
 import 'package:weft_domain/weft_domain.dart' show bridgeIdentifiersKey;
 import 'package:weft_matrix/weft_matrix.dart';
-import 'package:weft_store/weft_store.dart' show IdentityStore, SettingsStore;
+import 'package:weft_merge/weft_merge.dart';
+import 'package:weft_store/weft_store.dart'
+    show IdentityStore, SettingsStore, WeftDatabase;
 
 /// An account with a bridged Signal group, and chats with one of its members
 /// on several networks: all invented, all offline.
@@ -498,6 +500,16 @@ class BridgedGroup {
     repository.debugRebuild();
     return repository;
   }
+
+  /// What this device stored when it once merged the accounts [a] and [b] by
+  /// itself.
+  static IdentityStore mergedBefore(String a, String b) =>
+      IdentityStore(WeftDatabase.openAt(':memory:'))..saveDecision((
+        pair: pairKey(a, b),
+        verdict: MergeVerdict.merged.name,
+        source: MergeDecisionSource.auto.name,
+        decidedAt: DateTime.utc(2026, 12),
+      ));
 
   static Future<void> settle() async {
     for (var i = 0; i < 5; i++) {

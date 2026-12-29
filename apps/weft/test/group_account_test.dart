@@ -78,7 +78,7 @@ void main() {
     await account.say(signal, r'$signal', me, 'Hello');
     await account.say(whatsApp, r'$whatsapp', me, 'Hello');
     await openGroup();
-    await start();
+    await start(store: BridgedGroup.mergedBefore(tomSignal, tomWhatsApp));
 
     expect(contactOf(tomMatrix), {tomMatrix, tomSignal, tomWhatsApp});
     expect(await members(), contains('Tom Example'));

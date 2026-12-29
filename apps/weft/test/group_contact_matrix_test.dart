@@ -34,8 +34,8 @@ void main() {
     return {for (final m in view.messages) m.eventId: m};
   }
 
-  /// The three chats with Mara, merged by hand, or the two of the bridges
-  /// alike enough in name to be merged without being asked.
+  /// The three chats with Mara, merged by hand, or the two of the bridges as
+  /// they were once merged without being asked.
   Future<void> start({required bool byHand, required String inGroup}) async {
     account
       ..direct(maraMatrixRoom, maraMatrix, byHand ? null : 'Mara Sample')
@@ -76,7 +76,11 @@ void main() {
       html: 'Thanks ${mentionOf(inGroup, 'marasample')}!',
     );
     await account.react(room, r'$like', inGroup, r'$three');
-    repository = await account.repository();
+    repository = await account.repository(
+      store: byHand
+          ? null
+          : BridgedGroup.mergedBefore(maraWhatsApp, maraSignal),
+    );
     if (byHand) {
       await repository.mergeHandles(maraMatrix, maraWhatsApp);
       await repository.mergeHandles(maraMatrix, maraSignal);
