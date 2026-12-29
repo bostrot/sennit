@@ -493,7 +493,7 @@
   },
   "nameMergesUnsureHint": "Takes all of them apart and removes nothing. Scheduled messages and broadcast lists wait for you.",
   "@nameMergesUnsureHint": {
-    "description": "Over that button: what it does. 'Scheduled messages' are the ones to send later; 'broadcast lists' as in broadcastListsTitle."
+    "description": "Under that button: what it does. 'Scheduled messages' are the ones to send later; 'broadcast lists' as in broadcastListsTitle."
   },
   "nameMergesTakenOut": "{count, plural, =1{1 chat no longer belongs to {name}.} other{{count} chats no longer belong to {name}.}}",
   "@nameMergesTakenOut": {

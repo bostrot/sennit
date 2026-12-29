@@ -321,7 +321,13 @@ void main() {
     await pump(tester, const NameMergesScreen());
     await tester.tap(find.text('Separate').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(NameMergeQuestion.unsureKey));
+    final unsure = find.byKey(NameMergeQuestion.unsureKey);
+    // Over it, it would read as what Separate does.
+    expect(
+      tester.getTopLeft(find.textContaining('Takes all of them apart')).dy,
+      greaterThan(tester.getBottomLeft(unsure).dy),
+    );
+    await tester.tap(unsure);
     await tester.pumpAndSettle();
     expect(repository.separated.single.name, 'Ben Sample');
     expect(repository.picked, isEmpty);
@@ -389,7 +395,11 @@ void main() {
         );
         await tester.pumpAndSettle();
         look(NameMergeQuestion);
-        final end = find.byKey(NameMergeQuestion.unsureKey);
+        final end = find.text(
+          AppL10n.of(
+            tester.element(find.byType(NameMergeQuestion)),
+          ).nameMergesUnsureHint,
+        );
         await tester.scrollUntilVisible(
           end,
           200,
