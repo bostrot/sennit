@@ -549,7 +549,7 @@ void main() {
       // than behind a link — the same shape as the endpoints screen's notices.
       expect(find.byType(PrivacyNotice), findsOneWidget);
       expect(
-        find.textContaining('the homeserver learns a link it could otherwise'),
+        find.textContaining('it learns a link it could otherwise never read'),
         findsOneWidget,
       );
       final switches = tester
@@ -561,7 +561,14 @@ void main() {
         isFalse,
         reason: 'the disclosure that is not free starts closed',
       );
-      expect(find.byType(PrivacyGatedTitle), findsOneWidget);
+      // And once more as the line under the switch itself.
+      expect(
+        find.text(
+          'Turning this on tells your homeserver the links you are sent in '
+          'end-to-end encrypted chats.',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('turning encrypted chats on is what writes the setting', (

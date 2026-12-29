@@ -5662,11 +5662,11 @@
   "@mcpTunnelStopped": {
     "description": "Subtitle of the tunnel row while it is off. 'cloudflared' is the binary's name and is never translated."
   },
-  "mcpTunnelUnsupported": "Not on a phone. A tunnel is a program that has to keep running, and Android and iOS do not let an app run one.",
+  "mcpTunnelUnsupported": "Not on a phone. Reach this server over your local network instead, or run the tunnel on a computer that stays on and point it at this port.",
   "@mcpTunnelUnsupported": {
     "description": "Subtitle of the tunnel row on Android and iOS, where no cloudflared process can exist. Replaces an error that told the user to install a binary and put it on PATH — advice a phone cannot follow. Says what to do instead. 'cloudflared' is not mentioned because there is nothing to install."
   },
-  "mcpTunnelUnsupportedMore": "Reach this server over your local network instead, or run the tunnel on a computer that stays on and point it at this port.",
+  "mcpTunnelUnsupportedMore": "A tunnel is a program that has to keep running, and Android and iOS do not let an app run one.",
   "@mcpTunnelUnsupportedMore": {
     "description": "Unfolds under mcpTunnelUnsupported when “Show more” is tapped: the rest of that explanation."
   },
@@ -19806,15 +19806,6 @@
   "broadcastNoFilesLater": "Photos and files can only be sent now, not later.",
   "@broadcastNoFilesLater": {
     "description": "On 'Message several chats' while files are attached: only text can be sent later."
-  },
-  "mcpAskSubtitle": "{mode}.",
-  "@mcpAskSubtitle": {
-    "description": "On the MCP server page, below the title 'When it asks first' and the chosen mode: what it means for connected programs.",
-    "placeholders": {
-      "mode": {
-        "type": "String"
-      }
-    }
   },
   "mcpAskMore": "Holds for every program that wants to send, schedule or change a message, and for the AI companion. The question comes in Sennit; a program can’t answer it.",
   "@mcpAskMore": {

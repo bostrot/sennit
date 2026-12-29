@@ -241,11 +241,7 @@ class _McpScreenState extends ConsumerState<McpScreen> {
               contentPadding: EdgeInsets.zero,
               leading: Icon(companionModeIcon(mode)),
               title: Text(context.l10n.companionModeTitle),
-              subtitle: Text(
-                context.l10n.mcpAskSubtitle(
-                  companionModeLabel(context.l10n, mode),
-                ),
-              ),
+              subtitle: Text(companionModeLabel(context.l10n, mode)),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => unawaited(showCompanionModeSheet(context)),
             ),

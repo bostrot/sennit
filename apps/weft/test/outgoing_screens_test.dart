@@ -192,7 +192,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, const McpScreen());
-    expect(find.textContaining('Ask every time. Holds for'), findsOneWidget);
+    expect(find.text('Ask every time'), findsOneWidget);
 
     await tap(tester, find.byKey(const ValueKey('mcp-ask-mode')));
     await tap(tester, find.byKey(const ValueKey('companion-mode-ask_actions')));

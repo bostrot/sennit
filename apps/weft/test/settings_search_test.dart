@@ -44,6 +44,15 @@ void main() {
       expect(quiet.matches('notifications quiet'), isTrue);
     });
 
+    test('a word folded under Show more counts', () {
+      const receipts = SettingsSearchEntry(
+        title: 'Read receipts',
+        subtitle: 'Off, nobody sees that you read a message.',
+        more: 'Your own devices still sync.',
+      );
+      expect(receipts.matches('devices sync'), isTrue);
+    });
+
     test('title hits come before description hits', () {
       const describes = SettingsSearchEntry(
         title: 'Reply reminders',
@@ -70,6 +79,17 @@ void main() {
       await tester.enterText(find.byType(SettingsSearchField), query);
       await tester.pumpAndSettle();
     }
+
+    testWidgets('finds a setting by its folded words', (tester) async {
+      await pump(tester);
+      // On the settings screen itself: the switch, still foldable there.
+      await type(tester, 'own devices still sync');
+      expect(find.text(en.settingsReadReceiptsTitle), findsOneWidget);
+      expect(find.text(en.showMore), findsOneWidget);
+      // And on a screen further down.
+      await type(tester, 'send nothing anywhere');
+      expect(find.text(en.replyRemindersEnableTitle), findsOneWidget);
+    });
 
     // A tablet is often typed on with a keyboard case, and the composer's
     // Return and Ctrl/⌘+Return work there, so the sheet saying so is offered;

@@ -41,7 +41,7 @@ const _mayBeLonger = <String, String>{
   'securityYourKeySubtitle': 'losing the recovery key',
   'settingsEncryptionKeyUnsaved': 'losing the recovery key',
   // What is missing, and what to do about it.
-  'mcpTunnelUnsupported': 'why it is not available',
+  'mcpTunnelUnsupported': 'what to do instead',
   'notificationsPushModeOffDetail': 'how messages arrive without push',
   'notificationsReactionsSoundAndroid': 'where to find it',
   'notificationsSmartRepliesDisabled': 'what is missing',
