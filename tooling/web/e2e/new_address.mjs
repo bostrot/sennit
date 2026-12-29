@@ -329,7 +329,11 @@ async function dropped(tab) {
   await tab.inbox('the chats while the new line is down');
   await control('/drop?back=1');
   await until('the page to move once the line is back', () => pagesAt(here, 1), 60000);
-  await until('one pairing', () => pairedAt(tab, [here]));
+  // One of an address that ended at once may be there as well.
+  await until('the end of the old pairing', async () => {
+    const now = await pairings(tab);
+    return now.includes(here) && !now.includes(before);
+  });
   await tab.click('Konrad Majewski');
   await until('the draft', async () => /Draft: ha+lf/.test((await tab.text()) ?? ''), 8000);
   console.log('ok  the new line drops while somebody types: the page stays, and moves once it is back');
@@ -380,7 +384,10 @@ async function unpaired(tab) {
   const before = (await state()).path;
   await tab.click('Anna Maven');
   const here = await newAddress();
-  await until('the pairing at both addresses', () => pairedAt(tab, [before, here]), 8000);
+  await until('the pairing at both addresses', async () => {
+    const now = await pairings(tab);
+    return now.includes(before) && now.includes(here);
+  }, 8000);
   await tab.click('More');
   await tab.click('Settings');
   await tab.scrollTo('Unpair this browser');

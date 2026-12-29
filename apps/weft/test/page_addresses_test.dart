@@ -145,6 +145,15 @@ void main() {
     expect(storage.values, isEmpty);
   });
 
+  test('unpaired after an address ended at once: nothing is left there', () {
+    // Paired at the new one with a QR code: nothing links the two.
+    tab
+      ..pair(b, 'phone')
+      ..keepBrowser(b, 'new seed')
+      ..forget(b);
+    expect(storage.values, isEmpty);
+  });
+
   test('unpairing leaves another phone alone', () {
     tab
       ..pair(c, 'another phone')

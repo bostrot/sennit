@@ -49,12 +49,19 @@ class PageAddresses {
   }
 
   /// Unpairs this browser from the phone at [path], at every address the phone
-  /// had or has: a move that has begun left a pairing at the next one too.
+  /// had or has: a move that has begun left a pairing at the next one too, and
+  /// an address that ended at once may have left one that leads nowhere.
   void forget(String path) {
     final phone = phoneAt(path);
-    for (final address in all(path)) {
+    final paired = [
+      for (final key in _storage.keys)
+        if (key.startsWith('$_phone/')) key.substring(_phone.length),
+    ];
+    for (final address in {...all(path), ...paired}) {
       final there = phoneAt(address);
-      if (there == null || there == phone) drop(address);
+      if (there == null || there == phone) {
+        drop(address);
+      }
     }
   }
 
