@@ -31,6 +31,8 @@ import '../../sennit_features.dart';
 import '../bridges/bridges_screen.dart';
 import '../../services/backup/backup_service.dart' show kSennitVersion;
 import '../../services/account/account_deletion.dart';
+import '../../services/analytics/browser_stats_off.dart';
+import '../../services/analytics/daily_count.dart';
 import '../../services/audio/voice_earpiece.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
@@ -827,7 +829,8 @@ class _ScreenShieldToggle extends ConsumerWidget {
 
 /// Whether anonymous usage statistics go to Sennit's Plausible server.
 ///
-/// Read at every event, so flipping it stops or starts the very next one.
+/// Read at every event, so flipping it stops or starts the very next one. In
+/// Sennit Web it can only take this browser out of what the phone allows.
 class _UsageStatsToggle extends ConsumerWidget {
   const _UsageStatsToggle();
 
@@ -841,18 +844,35 @@ class _UsageStatsToggle extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
+    final l10n = context.l10n;
+    final settings = stores.settings;
+    final allowed = settings.getBool(WeftSettings.usageStats);
     return SwitchListTile(
       secondary: const Icon(Icons.insights_outlined),
-      title: Text(context.l10n.settingsUsageStatsTitle),
-      subtitle: Text(context.l10n.settingsUsageStatsSubtitle),
-      value: stores.settings.getBool(WeftSettings.usageStats),
-      onChanged: (value) {
-        stores.settings
-          ..setBool(WeftSettings.usageStats, value: value)
-          // Answered here, so the first-start question never comes.
-          ..setBool(WeftSettings.usageStatsAsked, value: true);
-        ref.read(settingsRevisionProvider.notifier).bump();
-      },
+      title: Text(l10n.settingsUsageStatsTitle),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.settingsUsageStatsSubtitle),
+          if (allowed && !coversSystemVersion(settings))
+            Padding(
+              padding: const EdgeInsets.only(top: WeftSpace.sm),
+              child: Text(l10n.settingsUsageStatsEarlierYes),
+            ),
+        ],
+      ),
+      value: allowed && !(kRemoteClient && browserStatsOff),
+      onChanged: kRemoteClient && !allowed
+          ? null
+          : (value) {
+              if (kRemoteClient) {
+                browserStatsOff = !value;
+              } else {
+                // Answered here, so the question never comes.
+                answerUsageStats(settings, allowed: value);
+              }
+              ref.read(settingsRevisionProvider.notifier).bump();
+            },
     );
   }
 }

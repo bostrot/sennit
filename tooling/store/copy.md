@@ -76,7 +76,8 @@ and 16:9 tablet shots, `iphone_69_*` and `ipad_13_*` Apple's 6.9" iPhone and
 ## Data collection
 
 Both questionnaires: **optional usage data only** — anonymous usage
-statistics (screens opened and a few feature events) go to our self-hosted
+statistics (once a day that the app was opened, with app version and system;
+screens opened and a few feature events) go to our self-hosted
 Plausible only if the user opts in; no crash SDKs, nothing linked to the
 user's identity, nothing used for tracking or advertising. Play Data safety:
 App activity → App interactions, collected, optional, analytics, not shared,

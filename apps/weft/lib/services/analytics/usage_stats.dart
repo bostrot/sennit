@@ -1,11 +1,12 @@
 /// Anonymous usage statistics, and only for someone who said yes to them.
 ///
 /// Sennit's own Plausible server (self-hosted, no cookies, no stored IP
-/// addresses) is told which screens are opened and a handful of feature
-/// events. What may go out is fixed here, in types rather than in strings: a
-/// screen is named after the widget that draws it, never after the chat or
-/// person on it, and every event detail is an enum value. There is no way to
-/// pass free text, a room, a user or a message into this file.
+/// addresses) is told once a day that the app was opened, which screens are
+/// opened and a handful of feature events. What may go out is fixed here, in
+/// types rather than in strings: a screen is named after the widget that draws
+/// it, never after the chat or person on it, and every event detail is an enum
+/// value or a version number. There is no way to pass free text, a room, a
+/// user or a message into this file.
 library;
 
 import 'package:flutter/widgets.dart';
@@ -22,6 +23,9 @@ typedef UsageSender =
       required String page,
       required Map<String, String> props,
     });
+
+/// The one event a day that says a device is in use.
+const String kAppOpenedEvent = 'App opened';
 
 /// The AI features worth counting: the ones a person starts by hand.
 enum AiUsage { translate, quickMessage, transcribe }
@@ -67,6 +71,13 @@ class UsageStats {
 
   /// A screen was opened.
   void screen(String page) => _event('pageview', page: page);
+
+  /// This device used Sennit today; see `DailyCount`, which keeps it to once
+  /// a day.
+  void appOpened({int? systemVersion}) => _event(
+    kAppOpenedEvent,
+    detail: {'system_version': ?systemVersion?.toString()},
+  );
 
   void bridgeConnected(ChatNetwork network) =>
       _event('Bridge connected', detail: {'network': network.id});

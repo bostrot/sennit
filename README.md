@@ -101,9 +101,10 @@ Sennit AI are optional.
 - 🔕 Read receipts, typing indicators and presence — sent and shown, with a
   privacy switch for each.
 - 📊 **No analytics unless you opt in.** Sennit asks once whether it may send
-  anonymous usage statistics — screens opened and a few feature events — to
-  our self-hosted, cookie-free Plausible; no is the default and can be changed
-  any time. See [PRIVACY.md](PRIVACY.md).
+  anonymous usage statistics — one count per day with app version and system,
+  screens opened and a few feature events — to our self-hosted, cookie-free
+  Plausible; no is the default and can be changed any time. See
+  [PRIVACY.md](PRIVACY.md).
 - ⏳ **Disappearing messages**, per conversation: erase after an hour, a day or
   ninety days, counted from when a message arrived or from when you read it.
   Your own messages are redacted for everyone; the rest — text, photos and the

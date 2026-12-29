@@ -4,6 +4,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
 
 import '../../app/localisation.dart';
+import '../../services/analytics/daily_count.dart';
 
 /// Where the privacy policy says what usage statistics contain.
 final Uri kUsageStatsPolicy = Uri.parse(
@@ -28,7 +29,11 @@ Future<bool> askUsageStatsOnce(
     context: context,
     builder: (_) => const UsageStatsConsentDialog(),
   );
-  settings.setBool(WeftSettings.usageStats, value: allowed ?? false);
+  // Answered in Settings or on another device while it was open: that stands,
+  // unless there was an answer here too.
+  if (allowed != null || !settings.getBool(WeftSettings.usageStats)) {
+    answerUsageStats(settings, allowed: allowed ?? false);
+  }
   onChanged();
   return true;
 }

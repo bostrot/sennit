@@ -13734,7 +13734,11 @@
     "description": "Title of a switch row in Settings → Privacy. Off by default; on sends anonymous usage statistics. Keep under ~40 chars.",
     "maxLength": 48
   },
-  "settingsUsageStatsSubtitle": "Screens opened, a few features used, and your answer if Sennit asks what stopped you from connecting a messenger. Via Plausible. No personal data, no message content.",
+  "settingsUsageStatsEarlierYes": "You allowed this before the system’s version number was part of it, so that number is not sent.",
+  "@settingsUsageStatsEarlierYes": {
+    "description": "Added after the subtitle of the usage-statistics switch, for somebody who said yes to an earlier wording that did not name the system's version number."
+  },
+  "settingsUsageStatsSubtitle": "Once a day that Sennit was opened, the screens opened, a few features used, and your answer if Sennit asks what stopped you from connecting a messenger. With the app version, the system and its main version number, and the screen width. Via Plausible. No personal data, no message content.",
   "@settingsUsageStatsSubtitle": {
     "description": "Subtitle under the 'Share anonymous usage statistics' switch. 'Plausible' is the name of the analytics tool and stays."
   },
@@ -13743,7 +13747,7 @@
     "description": "Title of the one-time dialog asking whether Sennit may send anonymous usage statistics. Neutral, not pushy. Keep under ~36 chars.",
     "maxLength": 48
   },
-  "usageStatsConsentBody": "Sennit can send anonymous usage statistics to Plausible Analytics on our own server: which screens are opened, a few features used (such as connecting a messenger or using AI), the app version and the platform. If you leave connecting a messenger unfinished, Sennit may ask what stopped you; the answer you pick and the messenger’s name are sent too. Plausible derives the country from the connection and does not store the IP address. No cookies.",
+  "usageStatsConsentBody": "Sennit can send anonymous usage statistics to Plausible Analytics on our own server: once a day that the app was opened, which screens are opened, a few features used (such as connecting a messenger or using AI), the app version, the system with its main version number and the width of the screen. If you leave connecting a messenger unfinished, Sennit may ask what stopped you; the answer you pick and the messenger’s name are sent too. Plausible derives the country from the connection and does not store the IP address. No cookies.",
   "@usageStatsConsentBody": {
     "description": "Body of the usage-statistics dialog: what is sent. 'Plausible Analytics' is a product name and stays."
   },

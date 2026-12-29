@@ -183,6 +183,21 @@ void main() {
 
       expect(stores.settings.getBool(WeftSettings.usageStats), isFalse);
       expect(stores.settings.getBool(WeftSettings.usageStatsAsked), isTrue);
+
+      // Closed with a tap beside it: the same no, and never again either.
+      stores.settings
+        ..remove(WeftSettings.usageStatsAsked)
+        ..remove(WeftSettings.usageStats);
+      await tester.tap(find.text('ask'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.byType(UsageStatsConsentDialog), findsNothing);
+      expect(stores.settings.getString(WeftSettings.usageStats), 'false');
+      await tester.tap(find.text('ask'));
+      await tester.pumpAndSettle();
+      expect(find.byType(UsageStatsConsentDialog), findsNothing);
+      expect(shown, [true, true, false]);
     });
 
     testWidgets('both answers carry the same weight', (tester) async {

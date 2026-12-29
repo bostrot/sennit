@@ -422,6 +422,7 @@ class SennitWebController extends Notifier<SennitWebServing> {
     for (final row in stores.db.raw.select('SELECT key, value FROM settings'))
       if (!(row['key'] as String).startsWith('web.') &&
           !(row['key'] as String).startsWith('sync.') &&
+          row['key'] != WeftSettings.usageCountedDay &&
           !(row['key'] as String).startsWith(kCompanionPrefix) &&
           !(row['key'] as String).startsWith('schedule.') &&
           row['key'] != kOutgoingRequestsKey)

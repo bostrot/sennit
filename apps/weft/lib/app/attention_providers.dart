@@ -109,6 +109,7 @@ class Attention extends Notifier<AttentionCard?> {
       firstStart: !kNoMatrix && FirstStart(settings).open,
       inCall: ref.read(currentCallProvider).hasCall,
       typing: typing,
+      chatOpen: ref.read(selectedChatProvider) != null,
       somethingElse:
           ref.read(signInNoteProvider) != null ||
           ref.read(separatedChatsProvider).isNotEmpty ||
@@ -240,7 +241,8 @@ class Attention extends Notifier<AttentionCard?> {
       case AttentionKind.design:
         return parts.designDue(ref);
       case AttentionKind.statistics:
-        return !kDemoMode && !settings.getBool(WeftSettings.usageStatsAsked);
+        // Sennit Web has the phone's answer, and nowhere to keep one.
+        return !kNoMatrix && !settings.getBool(WeftSettings.usageStatsAsked);
       case AttentionKind.rating:
         return returned && (prompter?.due ?? false);
       case AttentionKind.star:

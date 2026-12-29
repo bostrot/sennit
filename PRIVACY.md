@@ -3,7 +3,7 @@
 *Published at <https://erictrenkel.com/apps/sennit/privacy.html> — that
 hosted copy is the one the app stores link to.*
 
-*Effective: 28 December 2026*
+*Effective: 29 December 2026*
 
 Sennit is a messenger for Matrix and the networks bridged into it. No ads, no
 tracking, and no telemetry unless you opt in to anonymous usage statistics.
@@ -26,14 +26,23 @@ described under *Sennit Pro* and *Push notifications* below.
 
 Sennit uses **Plausible Analytics**, a privacy-friendly, cookie-free analytics
 tool, **only if you opt in**. It is off until you say yes: Sennit asks once,
-after sign-in, and nothing is sent before you answer.
+in the chat list some days after sign-in, and nothing is sent before you
+answer. Closing the question is a no.
 
-- **What is sent:** the screens you open, named after the screen (for
-  example `/settings` or `/chat`, never which chat), and a few feature
-  events: a messenger connected (which network), an AI feature used
-  (translate, quick message or transcription), device sync switched on, and
-  Sennit Pro bought (store or licence key). Every event carries the app
-  version, the platform and the screen width. Plausible derives the country
+- **What is sent:** at most once per calendar day (UTC), that Sennit was
+  opened, with the app version, the system (such as Android) and its main
+  version number (such as 16; on Linux the kernel's). The day of the last
+  count is kept on your device. Sennit Web leaves this count to your phone.
+  If you allowed usage statistics before the system's version number was part
+  of the question, it is not sent.
+  Also the screens you open, named after the screen (for example `/settings`
+  or `/chat`, never which chat), and a few feature events: a messenger
+  connected (which network), an AI feature used (translate, quick message or
+  transcription), device sync switched on, and Sennit Pro bought (store or
+  licence key). These carry the app version, the system without its version
+  number, and the screen width. In Sennit Web your browser adds what it sends
+  with every request: its own name and version, and the address Sennit Web
+  was opened at, without the page. Plausible derives the country
   from the connection and the device type from the screen width, and does
   not store the IP address. If you have allowed usage statistics and leave
   connecting a messenger without a connection, Sennit may ask what stopped
@@ -49,7 +58,8 @@ after sign-in, and nothing is sent before you answer.
 - **Legal basis:** your consent, Art. 6(1)(a) GDPR.
 - **Withdrawing:** switch off Settings → Privacy & security → *Share
   anonymous usage statistics* at any time; it takes effect immediately. The
-  setting syncs to your other devices if you use device sync. In Sennit Web,
+  setting syncs to your other devices if you use device sync. Sennit Web
+  follows your phone, and can be switched off for one browser. There,
   a browser set to send "Do Not Track" or Global Privacy Control sends
   nothing, whatever the setting says.
 - **Retention:** Plausible keeps only aggregated counts, with no record of

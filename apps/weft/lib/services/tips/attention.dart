@@ -9,6 +9,10 @@ import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
 ///
 /// In the order they are considered when several are due.
 enum AttentionKind {
+  /// Whether anonymous usage statistics may be sent. First, because it is
+  /// asked once ever and nothing is counted before it.
+  statistics,
+
   /// The names out of the phone's address book.
   contacts,
 
@@ -17,9 +21,6 @@ enum AttentionKind {
 
   /// What changed in the version just installed.
   whatsNew,
-
-  /// Whether anonymous usage statistics may be sent.
-  statistics,
 
   /// The store's own rating sheet.
   rating,
@@ -62,6 +63,7 @@ class AttentionMoment {
     this.firstStart = false,
     this.inCall = false,
     this.typing = false,
+    this.chatOpen = false,
     this.somethingElse = false,
     this.quietHours = false,
     this.hadError = false,
@@ -72,6 +74,9 @@ class AttentionMoment {
   final bool firstStart;
   final bool inCall;
   final bool typing;
+
+  /// A chat is open beside the chat list, where the window is wide enough.
+  final bool chatOpen;
 
   /// A note that does not wait is in the chat list: a messenger signed out,
   /// another device's settings.
@@ -86,6 +91,8 @@ class AttentionMoment {
       !inCall &&
       !typing &&
       !somethingElse &&
+      // The one that covers the whole window.
+      (kind != AttentionKind.statistics || !chatOpen) &&
       (!kind.needsCalm || (!quietHours && !hadError && !offline));
 }
 

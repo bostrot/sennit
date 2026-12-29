@@ -509,6 +509,15 @@ abstract final class WeftSettings {
   /// comes once — per account rather than per device, since it syncs too.
   static const String usageStatsAsked = 'privacy.usage_stats_asked';
 
+  /// Which wording the yes to [usageStats] was given to, as a number that
+  /// goes up when the question covers more. Absent for a yes from before
+  /// there was a second one. Synced with the answer it belongs to.
+  static const String usageStatsTerms = 'privacy.usage_stats_terms';
+
+  /// The last calendar day (UTC) this device was counted as in use. Never
+  /// leaves the device.
+  static const String usageCountedDay = 'usage.counted_day';
+
   /// Whether the timeline fetches pictures by itself. Off, each one waits for
   /// a tap. Per device, like the limit below: a phone on mobile data and a
   /// desktop on fibre want different answers.
