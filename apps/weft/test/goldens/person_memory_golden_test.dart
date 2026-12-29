@@ -18,13 +18,14 @@ import '../support/golden_harness.dart';
 /// The editor frame is the one that matters. A learned fact has to read as
 /// learned — marked, dated, one pinned, a temporary one with the day it goes
 /// — and apart from the user's own note above it, with the last automatic
-/// update one tap from undone. The writing styles stand apart from the
+/// update one tap from undone. One pinned in an older version says that it is
+/// not used, with a button to use it. The writing styles stand apart from the
 /// facts: the user's here and Anna's in the chat's memory, the usual one on
 /// the settings screen.
 void main() {
   setUpAll(loadGoldenFonts);
 
-  const window = Size(620, 1180);
+  const window = Size(620, 1320);
   const chat = Chat(
     id: '!dm:example.org',
     title: 'Anna',
@@ -36,9 +37,22 @@ void main() {
   const MemoryPerson anna = (name: 'Anna', keys: ['dm:!dm:example.org']);
 
   WeftStores stores() {
-    var book = MemoryBook.empty
-        .withNote(keys, '## Tone in this chat\nGerman, du, lots of emojis')
-        .withNote(anna.keys, '- Annie, my sister');
+    var book =
+        MemoryBook(
+              learned: {
+                anna.keys.single: [
+                  // Pinned in an older version, which kept no chat with it.
+                  LearnedFact(
+                    'Looking for a flat in Hamburg',
+                    at: DateTime(2026, 10, 30),
+                    pinned: true,
+                    checked: true,
+                  ),
+                ],
+              },
+            )
+            .withNote(keys, '## Tone in this chat\nGerman, du, lots of emojis')
+            .withNote(anna.keys, '- Annie, my sister');
     book = book
         .applyLearning(
           const MemoryUpdate(
@@ -59,12 +73,13 @@ void main() {
           chatKeys: keys,
           people: const [anna],
           numbered: const [],
+          rooms: const {'!dm:example.org'},
           now: DateTime(2026, 11, 18, 9, 30),
         )
         .book;
     book = book.pinLearned(
       anna.keys,
-      book.learnedFor(anna.keys).first,
+      book.learnedFor(anna.keys).firstWhere((f) => !f.pinned),
       pinned: true,
     );
     book = book
@@ -81,6 +96,7 @@ void main() {
           chatKeys: keys,
           people: const [anna],
           numbered: const [],
+          rooms: const {'!dm:example.org'},
           now: DateTime(2026, 11, 24, 18, 5),
         )
         .book;
