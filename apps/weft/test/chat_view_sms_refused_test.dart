@@ -88,4 +88,12 @@ void main() {
       'on my way',
     );
   });
+
+  testWidgets('a no to the phone permission says why nothing goes out', (
+    tester,
+  ) async {
+    await send(tester, SmsRefusal.fromCode('phone_state'));
+
+    expect(find.textContaining('has the “Phone” permission'), findsOneWidget);
+  });
 }

@@ -36,7 +36,7 @@ object SmsRole {
     const val REQUEST_CODE = 0x5E15
 
     /// The same for the question [askForPhoneState] puts.
-    private const val PHONE_STATE_REQUEST_CODE = 0x5354
+    const val PHONE_STATE_REQUEST_CODE = 0x5354
 
     /// How a role request ended, as the wire strings Dart decodes.
     ///
@@ -164,15 +164,18 @@ object SmsRole {
     fun needsPhoneState(sdk: Int, granted: Boolean): Boolean =
         sdk == Build.VERSION_CODES.O && !granted
 
-    /// Asks for it, when it is missing and there is a screen to ask on.
-    fun askForPhoneState(activity: Activity?) {
-        val permission = Manifest.permission.READ_PHONE_STATE
-        val host = activity ?: return
-        val granted = host.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
-        if (needsPhoneState(Build.VERSION.SDK_INT, granted)) {
-            host.requestPermissions(arrayOf(permission), PHONE_STATE_REQUEST_CODE)
-        }
-    }
+    fun needsPhoneState(context: Context): Boolean = needsPhoneState(
+        Build.VERSION.SDK_INT,
+        context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) ==
+            PackageManager.PERMISSION_GRANTED,
+    )
+
+    /// Asks for it. The answer comes to `MainActivity.onRequestPermissionsResult`,
+    /// at once when the user said "Don't ask again" before.
+    fun askForPhoneState(activity: Activity) = activity.requestPermissions(
+        arrayOf(Manifest.permission.READ_PHONE_STATE),
+        PHONE_STATE_REQUEST_CODE,
+    )
 
     fun hasPermissions(context: Context): Boolean = REQUIRED.all {
         context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED

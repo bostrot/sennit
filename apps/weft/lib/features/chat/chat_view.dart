@@ -1694,6 +1694,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       if (!mounted) return false;
       showMessage(switch (error.refusal) {
         SmsRefusal.notStored => context.l10n.smsNotStored,
+        SmsRefusal.needsPhonePermission => context.l10n.smsNeedsPhonePermission,
         SmsRefusal.other => failed,
       });
       return false;

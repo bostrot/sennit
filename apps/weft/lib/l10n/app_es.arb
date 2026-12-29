@@ -774,6 +774,7 @@
   "smsStatusUnsupportedSemantics": "SMS no está disponible en este dispositivo.",
   "smsMissingPermissions": "Sennit tiene el rol pero no los permisos de SMS, así que no puede leer ningún hilo. Concédelos en los ajustes de la app en Android y vuelve a comprobar.",
   "smsNotStored": "No enviado. El teléfono no pudo guardar este SMS.",
+  "smsNeedsPhonePermission": "No enviado. En esta versión de Android, los SMS solo salen si Sennit tiene el permiso «Teléfono». Puedes concederlo en los ajustes de Android para Sennit.",
   "smsRoleTitle": "Qué implica el rol",
   "smsRoleSubtitle": "Android lo concede todo de golpe. La app de SMS se entera de cada mensaje nuevo, es la única que puede escribir en el almacén de mensajes del teléfono y se abre cuando eliges «enviar un mensaje» en tus contactos o en el marcador. Sennit guarda en ese mismo almacén los SMS que recibe y envía, así que siguen ahí cuando cambias a otra app. Todavía no puede cargar ni enviar mensajes con imágenes o de grupo (MMS).",
   "smsNoMms": "Los mensajes nuevos con imágenes o de grupo (MMS) no llegan a Sennit. Mientras Sennit sea la app de SMS, tampoco los recibe ninguna otra app.",

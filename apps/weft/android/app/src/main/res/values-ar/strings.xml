@@ -56,6 +56,7 @@
     <string name="sms_hidden_preview">رسالة جديدة</string>
     <string name="sms_you">أنت</string>
     <string name="sms_not_sent">لم تُرسل الرسالة.</string>
+    <string name="sms_open_to_send">لم تُرسل الرسالة. افتح Sennit وأرسلها من هناك: يحتاج Android إلى إذنك أولًا.</string>
     <string name="sms_other_card">تُرسل عبر شريحة SIM الحالية. شريحة هذه المحادثة غير متاحة.</string>
     <string name="sms_mms_not_loaded">رسالة مصوّرة أو جماعية (MMS). لا يستطيع Sennit تحميلها بعد.</string>
 </resources>

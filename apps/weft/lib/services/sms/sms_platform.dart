@@ -276,11 +276,15 @@ enum SmsRefusal {
   /// The phone could not store it, and Sennit sends nothing it cannot show.
   notStored,
 
+  /// Android 8.0 wants the "Phone" permission for it, was asked and got a no.
+  needsPhonePermission,
+
   /// Any other reason, among them ones a newer platform side knows.
   other;
 
   static SmsRefusal fromCode(String code) => switch (code) {
     'not_stored' => notStored,
+    'phone_state' => needsPhonePermission,
     _ => other,
   };
 }

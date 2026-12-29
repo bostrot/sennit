@@ -4585,6 +4585,10 @@
   "@smsNotStored": {
     "description": "Toast after Send on an SMS: the phone's own message store refused the text, for example because it is full, so it was not sent. Its words are back in the text field."
   },
+  "smsNeedsPhonePermission": "Not sent. On this Android version, texts go out only if Sennit has the “Phone” permission. You can allow it in Android''s settings for Sennit.",
+  "@smsNeedsPhonePermission": {
+    "description": "Toast after Send on an SMS, on Android 8.0 only: Android asked for the Phone permission and the user said no. That version refuses every text without it. The words are back in the text field."
+  },
   "smsRoleTitle": "What the role does",
   "@smsRoleTitle": {
     "description": "Section heading on the SMS screen, above the description of everything Android's messaging role grants. Keep under ~26 chars."

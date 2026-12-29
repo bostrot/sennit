@@ -52,6 +52,7 @@
     <string name="sms_hidden_preview">新消息</string>
     <string name="sms_you">你</string>
     <string name="sms_not_sent">消息未发送。</string>
+    <string name="sms_open_to_send">消息未发送。请打开 Sennit 并在那里发送：Android 需要先获得你的许可。</string>
     <string name="sms_other_card">将用当前的 SIM 卡发送。此会话原来的 SIM 卡不可用。</string>
     <string name="sms_mms_not_loaded">图片或群组消息（彩信）。Sennit 暂时无法加载。</string>
 </resources>

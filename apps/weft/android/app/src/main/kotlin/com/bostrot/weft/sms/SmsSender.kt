@@ -44,6 +44,10 @@ object SmsSender {
         /// The phone would not store it. It is not sent then: what the user is
         /// told about a text, and when it is sent again, hangs on that row.
         NOT_STORED("not_stored"),
+
+        /// Android 8.0 without the permission it wants for every text; see
+        /// [SmsRole.needsPhoneState]. Only the app can ask for it.
+        NEEDS_PHONE_STATE("phone_state"),
     }
 
     /// What became of a text: its row in the store, or the reason there is none.
@@ -71,6 +75,7 @@ object SmsSender {
         subscriptionId: Int? = null,
         timestampMs: Long = System.currentTimeMillis(),
     ): Outcome {
+        if (SmsRole.needsPhoneState(context)) return Outcome(null, Refusal.NEEDS_PHONE_STATE)
         var gone: Int? = null
         val card = replyCard(
             asked = subscriptionId,

@@ -162,18 +162,28 @@ object SmsNotifications {
     }
 
     /// Says that a text did not go out, when the chat is not there to show it.
-    fun showNotSent(context: Context, threadId: String, address: String) {
+    fun showNotSent(
+        context: Context,
+        threadId: String,
+        address: String,
+        refusal: SmsSender.Refusal? = null,
+    ) {
         val rules = rules(context)
         val chatId = rules.chatId(threadId)
         if (isOnScreen(chatId)) return
         val name = rules.title(threadId) ?: contactName(context, rules, address) ?: address
+        val text = context.getString(
+            if (refusal == SmsSender.Refusal.NEEDS_PHONE_STATE) R.string.sms_open_to_send
+            else R.string.sms_not_sent,
+        )
         post(
             context,
             threadTag(threadId),
             ID_FAILED,
             base(context, channelFor(context, rules.sound("")), chatId)
                 .setContentTitle(name)
-                .setContentText(context.getString(R.string.sms_not_sent))
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setCategory(NotificationCompat.CATEGORY_ERROR)
                 .build(),
         )
@@ -411,7 +421,7 @@ class SmsNotificationReceiver : BroadcastReceiver() {
         if (!outcome.isOnItsWay) {
             // Drawn again as it was, unread, which also ends the spinner.
             SmsNotifications.showThread(context, threadId)
-            SmsNotifications.showNotSent(context, threadId, address)
+            SmsNotifications.showNotSent(context, threadId, address, outcome.refusal)
         } else {
             markRead(context, threadId)
             SmsNotifications.showReply(context, threadId, reply)

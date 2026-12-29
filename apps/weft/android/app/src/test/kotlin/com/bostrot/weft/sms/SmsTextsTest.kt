@@ -168,6 +168,39 @@ class SmsTextsTest {
     }
 
     @Test
+    fun `a text waits for the answer to the question it raised`() {
+        var missing = true
+        var asked = 0
+        val sent = mutableListOf<String>()
+        val question = SmsQuestion(isOpen = { missing }, ask = { asked++; true })
+        fun send(text: String) = question.before { sent += if (missing) "$text refused" else text }
+
+        send("one")
+        send("two")
+        assertEquals(1, asked)
+        assertEquals(emptyList<String>(), sent)
+        missing = false
+        question.answered()
+        assertEquals(listOf("one", "two"), sent)
+
+        send("three")
+        assertEquals(1, asked)
+        assertEquals("three", sent.last())
+    }
+
+    @Test
+    fun `after a no, or with no screen to ask on, a text says why`() {
+        val sent = mutableListOf<String>()
+        val question = SmsQuestion(isOpen = { true }, ask = { true })
+        question.before { sent += "refused" }
+        question.answered()
+        assertEquals(listOf("refused"), sent)
+
+        SmsQuestion(isOpen = { true }, ask = { false }).before { sent += "nowhere to ask" }
+        assertEquals("nowhere to ask", sent.last())
+    }
+
+    @Test
     fun `a missing card is said once per conversation`() {
         assertTrue(SmsOtherCard.isNews(said = -1, gone = 7))
         assertFalse(SmsOtherCard.isNews(said = 7, gone = 7))

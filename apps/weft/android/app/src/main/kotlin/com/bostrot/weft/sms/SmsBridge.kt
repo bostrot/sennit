@@ -44,6 +44,16 @@ object SmsBridge {
     /// the Dart call that asked for it is still waiting.
     private var roleRequest: MethodChannel.Result? = null
 
+    /// Texts written in the app wait for the answer; one from a notification or
+    /// the call screen has no screen to ask on.
+    private val phoneState = SmsQuestion(
+        isOpen = { activity?.let(SmsRole::needsPhoneState) == true },
+        ask = {
+            activity?.let(SmsRole::askForPhoneState)
+            activity != null
+        },
+    )
+
     /// Wires the channel to [engine] and remembers [host] for the role request.
     fun attach(host: Activity, engine: FlutterEngine) {
         activity = host
@@ -64,6 +74,8 @@ object SmsBridge {
     /// holds the role instead, and falls back to `interrupted` rather than to a
     /// decline the user never made.
     fun detach() {
+        // The question is gone with the activity. Not answered means not sent.
+        phoneState.answered()
         channel?.setMethodCallHandler(null)
         channel = null
         val waiting = roleRequest
@@ -144,6 +156,14 @@ object SmsBridge {
         val waiting = roleRequest ?: return true
         roleRequest = null
         waiting.success(SmsRole.outcomeFor(activity, SmsRole.Outcome.DENIED))
+        return true
+    }
+
+    /// The answer to [SmsRole.askForPhoneState], whatever it is: the texts that
+    /// waited for it look for themselves. From `onRequestPermissionsResult`.
+    fun onPermissionResult(requestCode: Int): Boolean {
+        if (requestCode != SmsRole.PHONE_STATE_REQUEST_CODE) return false
+        phoneState.answered()
         return true
     }
 
@@ -236,13 +256,12 @@ object SmsBridge {
                     // is the honest failure.
                     result.error("not_default", "Sennit is not the default SMS app", null)
                 } else {
-                    // This one still fails without it and says so; the next
-                    // attempt goes out.
-                    SmsRole.askForPhoneState(activity)
-                    answer(
-                        result,
-                        SmsSender.send(context, address, body, args.int("subscriptionId")),
-                    )
+                    phoneState.before {
+                        answer(
+                            result,
+                            SmsSender.send(context, address, body, args.int("subscriptionId")),
+                        )
+                    }
                 }
             }
 
