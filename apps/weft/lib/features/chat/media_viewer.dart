@@ -921,6 +921,7 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
     if (missing != null) {
       final recovery = ref.read(mediaRecoveryProvider.notifier);
       final action = missingMediaAction(context.l10n, missing, message.network);
+      final route = watchMessengerRoute(ref, message, missing);
       return Semantics(
         liveRegion: true,
         child: _Message(
@@ -936,6 +937,15 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
           ),
           action: action,
           onAction: () => unawaited(recovery.load(message)),
+          note: route == null
+              ? null
+              : messengerReachNote(context.l10n, route, message.timestamp),
+          open: route == null
+              ? null
+              : context.l10n.attachmentOpenIn(route.network.label),
+          onOpen: route == null
+              ? null
+              : () => unawaited(openInMessenger(context, ref, route)),
         ),
       );
     }
@@ -1348,7 +1358,15 @@ class _Message extends StatelessWidget {
     this.busy = false,
     this.action,
     this.onAction,
+    this.note,
+    this.open,
+    this.onOpen,
   });
+
+  /// A second button, which opens the messenger, and what it cannot do.
+  final String? open;
+  final VoidCallback? onOpen;
+  final String? note;
 
   /// A spinner instead of [icon].
   final bool busy;
@@ -1397,6 +1415,24 @@ class _Message extends StatelessWidget {
                   side: const BorderSide(color: Colors.white70),
                 ),
                 child: Text(action),
+              ),
+            ],
+            if (open case final open?) ...[
+              const SizedBox(height: WeftSpace.md),
+              if (note case final note?)
+                Text(
+                  note,
+                  textAlign: TextAlign.center,
+                  style: context.text.bodySmall?.copyWith(
+                    color: Colors.white70,
+                  ),
+                ),
+              TextButton.icon(
+                key: const ValueKey('open-in-messenger'),
+                onPressed: onOpen,
+                style: TextButton.styleFrom(foregroundColor: Colors.white),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: Text(open),
               ),
             ],
           ],

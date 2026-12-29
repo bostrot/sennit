@@ -2562,6 +2562,42 @@
       }
     }
   },
+  "attachmentOpenIn": "Open in {network}",
+  "@attachmentOpenIn": {
+    "description": "Button under \"No longer on the server\" and entry in a message's menu: opens the messenger the picture came from. {network} is a messenger's name. Keep short.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentOpensChat": "Opens the chat\nSent {when}",
+  "@attachmentOpensChat": {
+    "description": "Line above \"Open in …\" when that opens the chat but not the message itself, so that the picture can be found by its time. {when} is a date with time. Two short lines, split by \\n, in a box about 200 px wide. No full stops.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentOpensApp": "Opens only the app\nSent {when}",
+  "@attachmentOpensApp": {
+    "description": "As attachmentOpensChat, when only the messenger opens and not the chat.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentOpenFailed": "Could not open {network}",
+  "@attachmentOpenFailed": {
+    "description": "Toast after a tap on \"Open in {network}\" when nothing opened. {network} is a messenger's name. No full stop.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
   "mediaRecoveryNoteTitle": "Your server can see this file",
   "@mediaRecoveryNoteTitle": {
     "description": "Title of a dialog shown once, before the first old picture or file from an encrypted chat is loaded again from the messenger."

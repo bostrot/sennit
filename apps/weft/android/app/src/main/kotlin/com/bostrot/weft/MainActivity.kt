@@ -2,6 +2,7 @@ package com.bostrot.weft
 
 import android.content.ContentResolver
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
@@ -167,6 +168,17 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(openAppNotificationSettings(target))
                     }
                 }
+                "canOpenInApp", "openInApp" -> {
+                    val target = call.argument<String>("package")
+                    val uri = call.argument<String>("uri")
+                    if (target == null) {
+                        result.error("bad_args", "package is required", null)
+                    } else if (call.method == "canOpenInApp") {
+                        result.success(appIntent(target, uri) != null)
+                    } else {
+                        result.success(openInApp(target, uri))
+                    }
+                }
                 "publishShareTargets" -> {
                     val slots = call.argument<List<Map<String, Any?>>>("slots")
                     if (slots == null) {
@@ -272,6 +284,33 @@ class MainActivity : FlutterFragmentActivity() {
         packageManager.getPackageInfo(target, 0)
         true
     } catch (e: Exception) {
+        false
+    }
+
+    /// What opens [uri] in the app [target], or the app itself without one.
+    /// Null when the app is not installed or does not take the link. The
+    /// intent names the app, so no browser or other app ever gets the link.
+    private fun appIntent(target: String, uri: String?): Intent? {
+        if (uri == null) return packageManager.getLaunchIntentForPackage(target)
+        val data = Uri.parse(uri)
+        val intent = if (data.scheme == "smsto") {
+            Intent(Intent.ACTION_SENDTO, data)
+        } else {
+            Intent(Intent.ACTION_VIEW, data).addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+        intent.setPackage(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        @Suppress("DEPRECATION")
+        val handler = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        return if (handler == null) null else intent
+    }
+
+    private fun openInApp(target: String, uri: String?): Boolean = try {
+        appIntent(target, uri)?.let {
+            startActivity(it)
+            true
+        } ?: false
+    } catch (e: Exception) {
+        // Not logged: the message can hold the link.
         false
     }
 

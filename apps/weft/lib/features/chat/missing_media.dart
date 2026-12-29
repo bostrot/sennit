@@ -3,12 +3,17 @@ library;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/a11y.dart';
 import '../../app/localisation.dart';
 import '../../app/media_recovery.dart';
+import '../../app/open_in_messenger.dart';
+import '../../services/messenger_link/messenger_link.dart';
+import '../../services/messenger_link/messenger_opener.dart';
 
 /// The first full minute that is not before [at], as the reader's clock writes
 /// it. With the weekday when that is another day.
@@ -57,10 +62,52 @@ String? missingMediaAction(
     ? l10n.attachmentLoadFrom(network.label)
     : l10n.commonRetry;
 
+/// The way to [message] in its own messenger, once it is known that its file
+/// is missing and nothing is being fetched. Null when there is none.
+MessengerRoute? watchMessengerRoute(
+  WidgetRef ref,
+  WeftMessage message,
+  MediaRecoveryPhase? phase,
+) => phase != null && phase.settled
+    ? ref.watch(messengerRouteProvider(messengerRouteKeyOf(message))).value
+    : null;
+
+/// Says what [route] cannot do, and when the message was sent so that it can
+/// be found by hand. Null when the message itself is opened.
+String? messengerReachNote(
+  AppL10n l10n,
+  MessengerRoute route,
+  DateTime sentAt,
+) {
+  final when = DateFormat.yMMMd(
+    l10n.localeName,
+  ).addClock().format(sentAt.toLocal());
+  return switch (route.reach) {
+    MessengerReach.message => null,
+    MessengerReach.chat => l10n.attachmentOpensChat(when),
+    MessengerReach.app => l10n.attachmentOpensApp(when),
+  };
+}
+
+/// Opens [route] after a tap, or says that it did not work.
+Future<void> openInMessenger(
+  BuildContext context,
+  WidgetRef ref,
+  MessengerRoute route,
+) async {
+  final opened = await ref.read(messengerOpenerProvider).open(route);
+  if (!opened && context.mounted) {
+    showWeftMessage(
+      context,
+      context.l10n.attachmentOpenFailed(route.network.label),
+    );
+  }
+}
+
 /// The calm stand-in inside a picture's box.
 ///
-/// Draws only; the box around it is the tap target and says the same words to
-/// a screen reader.
+/// The box around it is the tap target for loading and says the same words to
+/// a screen reader. Only "Open in…" is a button of its own.
 class MissingMediaView extends StatelessWidget {
   const MissingMediaView({
     super.key,
@@ -68,7 +115,15 @@ class MissingMediaView extends StatelessWidget {
     required this.network,
     this.retryAt,
     this.compact = false,
-  });
+    this.route,
+    this.sentAt,
+    this.onOpen,
+  }) : assert(route == null || (sentAt != null && onOpen != null));
+
+  /// The way to the message in its own messenger; see [watchMessengerRoute].
+  final MessengerRoute? route;
+  final DateTime? sentAt;
+  final VoidCallback? onOpen;
 
   final MediaRecoveryPhase phase;
   final ChatNetwork network;
@@ -100,9 +155,13 @@ class MissingMediaView extends StatelessWidget {
         phase == MediaRecoveryPhase.ready) {
       return symbol;
     }
+    final route = this.route;
+    final note = route == null
+        ? null
+        : messengerReachNote(context.l10n, route, sentAt!);
     // Shrinks rather than overflows: the box keeps the picture's shape, which
     // can be a flat one, and the words get longer with the text size.
-    return FittedBox(
+    Widget words({bool withSymbol = true}) => FittedBox(
       fit: BoxFit.scaleDown,
       child: Container(
         width: 204,
@@ -110,8 +169,7 @@ class MissingMediaView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            symbol,
-            const SizedBox(height: WeftSpace.xs),
+            if (withSymbol) ...[symbol, const SizedBox(height: WeftSpace.xs)],
             Text(
               missingMediaText(context.l10n, phase, network, retryAt: retryAt),
               textAlign: TextAlign.center,
@@ -127,9 +185,43 @@ class MissingMediaView extends StatelessWidget {
                 ),
               ),
             ],
+            if (note != null) ...[
+              const SizedBox(height: WeftSpace.xs),
+              Text(
+                note,
+                textAlign: TextAlign.center,
+                style: context.text.bodySmall?.copyWith(color: muted),
+              ),
+            ],
           ],
         ),
       ),
+    );
+    if (route == null) return words();
+    // The button keeps its size, so that it can be hit in a flat box too; the
+    // words get the rest.
+    return LayoutBuilder(
+      builder: (context, box) {
+        final roomy = box.maxHeight >= 140;
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(child: words(withSymbol: roomy)),
+            SizedBox(
+              height: roomy ? 48 : 40,
+              child: TextButton.icon(
+                key: const ValueKey('open-in-messenger'),
+                onPressed: onOpen,
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(context.l10n.attachmentOpenIn(network.label)),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

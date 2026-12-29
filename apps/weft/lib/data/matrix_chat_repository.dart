@@ -36,6 +36,7 @@ import 'direct_peer.dart';
 import 'group_photo_editor.dart';
 import 'media_sender.dart';
 import 'mention_content.dart';
+import 'messenger_place_source.dart';
 import 'missing_media_source.dart';
 import 'note_to_self.dart';
 import 'once_sender.dart';
@@ -54,6 +55,7 @@ import 'thread_activity.dart';
 import 'thread_reader.dart';
 import 'timely_sender.dart';
 import '../services/diagnostics/log_scrubber.dart';
+import '../services/messenger_link/messenger_link.dart';
 import '../services/occasions/occasions.dart' show YearlyDate;
 import '../services/sync/accepted_requests.dart';
 
@@ -106,6 +108,7 @@ class MatrixChatRepository
         DeviceContactFinder,
         PeopleDirectory,
         MissingMediaSource,
+        MessengerPlaceSource,
         NoteToSelfOpener {
   MatrixChatRepository(
     this._session, {
@@ -2463,15 +2466,6 @@ class MatrixChatRepository
     });
   }
 
-  /// The number a bridge lists in [profile]. Several do not say which one is
-  /// the network's own.
-  static String? _statedPhone(sdk.CachedProfileInformation profile) {
-    final stated = profile.additionalProperties[bridgeIdentifiersKey];
-    if (stated is! List) return null;
-    final phones = {for (final id in stated) ?phoneFromIdentifier(id)};
-    return phones.length == 1 ? phones.single : null;
-  }
-
   /// The address-book name for any of [phones], or null.
   ///
   /// The matching rules are [ContactBook]'s, so an SMS thread and a bridged
@@ -4204,6 +4198,68 @@ class MatrixChatRepository
     final found = await probeMedia(roomId, eventId);
     if (found != MediaAvailability.available) _recoveredMedia.remove(eventId);
     return found;
+  }
+
+  @override
+  Future<MessengerPlace?> messengerPlaceOf(
+    String roomId,
+    String eventId,
+  ) async {
+    final room = _client.getRoomById(roomId);
+    if (room == null) return null;
+    final network = _networkOf(room);
+    final portal = portalOf(room, network);
+    if (portal == null) return null;
+    Map<String, Object?> content = const {};
+    try {
+      content = (await room.getEventById(eventId))?.content ?? const {};
+    } on Object catch (error) {
+      // The chat can still be opened without the message.
+      debugPrint('weft: could not read message: ${error.runtimeType}');
+    }
+    final url = content['external_url'];
+    final media = content['url'] ?? encryptedAttachmentOf(content)?.mxc;
+    return MessengerPlace(
+      chatId: portal.chatId,
+      spaceId: portal.spaceId,
+      phone: portal.group ? null : await _phoneForPlace(room, network),
+      messageUrl: url is String ? url : null,
+      mediaUri: media is String ? media : null,
+    );
+  }
+
+  /// The number of the person [room] is a chat with, where [network] opens a
+  /// chat by number. Looks in the person's profile on the server if the id
+  /// does not say it.
+  Future<String?> _phoneForPlace(sdk.Room room, ChatNetwork network) async {
+    const byNumber = {
+      ChatNetwork.signal,
+      ChatNetwork.whatsapp,
+      ChatNetwork.telegram,
+      ChatNetwork.gmessages,
+    };
+    if (!byNumber.contains(network)) return null;
+    final peerId = _peerOf(room);
+    // Only the bridge's stand-ins: anybody else may put any number into their
+    // name or profile.
+    if (peerId == null ||
+        !isBridgeAccount(peerId, network, ownId: _client.userID, bot: false)) {
+      return null;
+    }
+    final known =
+        phoneOfPortal(room) ??
+        phoneFromRemoteId(network, _remoteIdFor(peerId, network)) ??
+        _statedPhones[peerId] ??
+        _graph.handleFor(peerId)?.phoneE164;
+    if (known != null) return known;
+    try {
+      final phone = _statedPhone(await _client.getUserProfile(peerId));
+      if (phone != null) _statedPhones[peerId] = phone;
+      return phone;
+    } on Object catch (error) {
+      debugPrint('weft: profile fetch failed: ${error.runtimeType}');
+      return null;
+    }
   }
 
   // --------------------------------------------------------------- send path
@@ -6157,6 +6213,15 @@ class MatrixChatRepository
   /// The numbers bridges gave for hidden ids on this run.
   final Map<String, String> _statedPhones = {};
   final Set<String> _phonesAsked = {};
+
+  /// The number a bridge put into somebody's [profile], or null.
+  static String? _statedPhone(sdk.ProfileInformation profile) {
+    final stated = profile.additionalProperties[bridgeIdentifiersKey];
+    if (stated is! List) return null;
+    final phones = {for (final id in stated) ?phoneFromIdentifier(id)};
+    // Several numbers do not say which one is the messenger's.
+    return phones.length == 1 ? phones.single : null;
+  }
 
   /// Asks once per run whose number the hidden id [peerId] stands for, while
   /// there is an address book to find it in.

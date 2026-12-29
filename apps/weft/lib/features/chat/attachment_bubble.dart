@@ -28,6 +28,7 @@ import '../../app/localisation.dart';
 import '../../app/media_recovery.dart';
 import '../../app/providers.dart';
 import '../../app/text_size.dart';
+import '../../services/messenger_link/messenger_opener.dart';
 import '../../services/attachments/attachment_byte_cache.dart';
 import '../../services/attachments/local_media_storage.dart';
 import '../../services/attachments/media_exporter.dart';
@@ -533,6 +534,7 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
     final missing = _failed && !_videoPending && _bytes == null
         ? ref.watch(recoveryOf)
         : null;
+    final route = watchMessengerRoute(ref, widget.message, missing);
     final video = _video;
     final loops = video != null && widget.message.loopsInline && _moves;
     // A GIF or animated sticker held on its first frame: a play badge over it,
@@ -605,6 +607,8 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
                 .retryAtOf(widget.message),
           ),
           missingMediaAction(context.l10n, missing, widget.message.network),
+          if (route != null)
+            messengerReachNote(context.l10n, route, widget.message.timestamp),
         ] else if (heldStill)
           context.l10n.attachmentTapToPlay
         else if (_failed && !_videoPending)
@@ -612,10 +616,18 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
         else if (_bytes == null)
           context.l10n.attachmentLoading,
       ]),
-      // The pause button below is inside this node's excluded subtree, so a
-      // screen reader gets it here, as an action on the picture itself.
+      // The pause and "Open in…" buttons below are inside this node's excluded
+      // subtree, so a screen reader gets them here, as actions on the picture
+      // itself.
       customSemanticsActions: pausable
           ? {CustomSemanticsAction(label: pauseLabel): _pause}
+          : route != null
+          ? {
+              CustomSemanticsAction(
+                label: context.l10n.attachmentOpenIn(route.network.label),
+              ): () =>
+                  unawaited(openInMessenger(context, ref, route)),
+            }
           : null,
       borderRadius: WeftRadius.allSm,
       child: Column(
@@ -682,7 +694,12 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
                     ),
                     (_, final broken) => _loopOver(
                       loops ? video : null,
-                      _placeholder(context, broken: broken, missing: missing),
+                      _placeholder(
+                        context,
+                        broken: broken,
+                        missing: missing,
+                        route: route,
+                      ),
                     ),
                   },
                   // Over the picture rather than under it: a poster with a
@@ -750,6 +767,7 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
     BuildContext context, {
     required bool broken,
     MediaRecoveryPhase? missing,
+    MessengerRoute? route,
   }) {
     // A video whose event carried no thumbnail has nothing to show and nothing
     // wrong with it: the sender's client simply did not make one, which is
@@ -784,6 +802,11 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
           retryAt: ref
               .read(mediaRecoveryProvider.notifier)
               .retryAtOf(widget.message),
+          route: route,
+          sentAt: widget.message.timestamp,
+          onOpen: route == null
+              ? null
+              : () => unawaited(openInMessenger(context, ref, route)),
         ),
         // Nothing at all: the caller draws a play control over this, dead
         // centre, and a film glyph behind it is two symbols stacked on the
