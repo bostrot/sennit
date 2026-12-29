@@ -363,7 +363,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const _AiComposerButtonToggle(),
               l10n.aiComposerButtonTitle,
               l10n.aiComposerButtonSubtitle,
-              l10n.aiComposerButtonMore,
             ),
             row(
               const _AgendaToggle(),
@@ -419,7 +418,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const _SharePresenceToggle(),
                 l10n.settingsSharePresenceTitle,
                 l10n.settingsSharePresenceSubtitle,
-                l10n.settingsSharePresenceMore,
               ),
             row(
               const _ContactNamesToggle(),

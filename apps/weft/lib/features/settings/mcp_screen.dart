@@ -217,7 +217,7 @@ class _McpScreenState extends ConsumerState<McpScreen> {
                 color: context.colors.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: WeftSpace.lg),
+            const ShowMoreGap(WeftSpace.lg),
             SwitchListTile(
               title: Text(context.l10n.mcpRunServerTitle),
               subtitle: Text(

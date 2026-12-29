@@ -79,7 +79,7 @@ class _CallAppsScreenState extends ConsumerState<CallAppsScreen> {
                     height: 1.4,
                   ),
                 ),
-                const SizedBox(height: WeftSpace.lg),
+                const ShowMoreGap(WeftSpace.lg),
                 for (final entry in apps)
                   ListTile(
                     contentPadding: EdgeInsets.zero,

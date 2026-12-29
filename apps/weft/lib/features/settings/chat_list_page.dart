@@ -108,7 +108,9 @@ class _ChatListPageState extends State<ChatListPage> {
               about: widget.title,
               style: muted,
             ),
-            const SizedBox(height: WeftSpace.md),
+            widget.more == null
+                ? const SizedBox(height: WeftSpace.md)
+                : const ShowMoreGap(WeftSpace.md),
             if (searchable) ...[
               TextField(
                 controller: _query,

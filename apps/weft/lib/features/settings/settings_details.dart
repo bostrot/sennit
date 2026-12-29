@@ -7,9 +7,7 @@ import '../../app/localisation.dart';
 /// still leads to its setting. `short_settings_test.dart` checks that no
 /// folded text of a row in search is missing.
 Map<String, String> settingsDetails(AppL10n l10n) => {
-  l10n.notificationsShowPreviewsTitle: l10n.notificationsShowPreviewsMore,
   l10n.callAppsTitle: l10n.callAppsMore,
-  l10n.notificationsPushTitle: l10n.notificationsPushMore,
   l10n.notificationsStayConnectedTitle: l10n.notificationsStayConnectedMore,
   l10n.aiAdvancedTitle: l10n.aiAdvancedMore,
   l10n.endpointsLlmTitle: l10n.endpointsLlmMore,
@@ -29,5 +27,4 @@ Map<String, String> settingsDetails(AppL10n l10n) => {
   l10n.occasionsUpcomingTitle: l10n.occasionsUpcomingMore,
   l10n.replyRemindersEnableTitle: l10n.replyRemindersEnableMore,
   l10n.companionEnableTitle: l10n.companionSettingsMore,
-  l10n.companionToolsWriteTitle: l10n.companionToolsWriteMore,
 };

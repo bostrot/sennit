@@ -63,7 +63,7 @@ class _NotificationRationaleSheet extends StatelessWidget {
               style: theme.textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: WeftSpace.md),
+            const ShowMoreGap(WeftSpace.md),
             Text(
               // The one thing worth saying about the mechanism, because it is
               // the thing a self-hoster actually wants to know before granting.

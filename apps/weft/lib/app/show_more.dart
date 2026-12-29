@@ -6,6 +6,8 @@
 /// goes in here: that is the short line, or a line of its own.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
 
@@ -123,33 +125,65 @@ class _ShowMoreState extends State<ShowMore>
         start: widget.start,
         end: widget.start > 0 ? WeftSpace.lg : 0,
       ),
-      child: AnimatedSize(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : WeftMotion.fast,
-        alignment: AlignmentDirectional.topStart,
-        child: Column(
-          crossAxisAlignment: widget.centered
-              ? CrossAxisAlignment.center
-              : CrossAxisAlignment.start,
-          children: [
-            if (_open)
-              Padding(
-                padding: const EdgeInsets.only(top: WeftSpace.xs),
-                child: Text(
-                  widget.text,
-                  textAlign: widget.centered ? TextAlign.center : null,
-                  style: context.text.bodySmall?.copyWith(
-                    color: widget.color ?? context.colors.onSurfaceVariant,
+      // Takes the width, so that it stands at the start in a column that
+      // centres its children too.
+      child: Align(
+        alignment: widget.centered
+            ? Alignment.topCenter
+            : AlignmentDirectional.topStart,
+        heightFactor: 1,
+        child: AnimatedSize(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : WeftMotion.fast,
+          alignment: AlignmentDirectional.topStart,
+          child: Column(
+            crossAxisAlignment: widget.centered
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
+            children: [
+              if (_open)
+                Padding(
+                  padding: const EdgeInsets.only(top: WeftSpace.xs),
+                  child: Text(
+                    widget.text,
+                    textAlign: widget.centered ? TextAlign.center : null,
+                    style: context.text.bodySmall?.copyWith(
+                      color: widget.color ?? context.colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
-            button,
-          ],
+              button,
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// The [gap] after a [ShowMore], less the empty space its tap target already
+/// leaves under the words, so that folding a text does not leave a hole.
+class ShowMoreGap extends StatelessWidget {
+  const ShowMoreGap(this.gap, {super.key});
+
+  final double gap;
+
+  /// How much of the button's height is empty, below its words.
+  static double _empty(BuildContext context) {
+    final target = context.isDesktop
+        ? kWeftMinPointerTarget
+        : kWeftMinTapTarget;
+    final style = context.text.bodySmall;
+    final line = MediaQuery.textScalerOf(
+      context,
+    ).scale((style?.fontSize ?? 12) * (style?.height ?? 1.3));
+    return math.max(0, target - 2 * WeftSpace.xs - math.max(18, line));
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SizedBox(height: math.max(0, gap - _empty(context)));
 }
 
 /// A line on a page of its own, with the rest of it under "Show more".

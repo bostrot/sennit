@@ -96,11 +96,6 @@ class CompanionToolsSection extends ConsumerWidget
           value: settings.write,
           onChanged: (on) => change((s) => s.copyWith(write: on)),
         ),
-        ShowMore(
-          l10n.companionToolsWriteMore,
-          about: l10n.companionToolsWriteTitle,
-          start: ShowMore.besideIcon,
-        ),
         if (settings.read || settings.write)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: WeftSpace.lg),

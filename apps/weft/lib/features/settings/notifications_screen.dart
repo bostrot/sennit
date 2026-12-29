@@ -274,7 +274,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               SettingsSectionHeader(
                 title: context.l10n.settingsNetworksSectionTitle,
                 subtitle: context.l10n.notificationsNetworksSubtitle,
-                more: context.l10n.notificationsNetworksMore,
               ),
               for (final network in networks)
                 _NetworkRow(
@@ -366,10 +365,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 onChanged: (v) => _update((p) => p.copyWith(showPreviews: v)),
                 contentPadding: EdgeInsets.zero,
               ),
-              ShowMore(
-                context.l10n.notificationsShowPreviewsMore,
-                about: context.l10n.notificationsShowPreviewsTitle,
-              ),
               const _SmartRepliesTile(),
               // Reply reminders and greetings, each drawing its own row.
               for (final entry
@@ -452,7 +447,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             SettingsSectionHeader(
               title: context.l10n.notificationsPushTitle,
               subtitle: context.l10n.notificationsPushSubtitle,
-              more: context.l10n.notificationsPushMore,
             ),
             const _PushStatus(),
             RadioGroup<PushGatewayMode>(
@@ -1225,7 +1219,10 @@ class _UnifiedPushSectionState extends ConsumerState<_UnifiedPushSection> {
                 color: context.colors.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: WeftSpace.md),
+            if (configured)
+              const SizedBox(height: WeftSpace.md)
+            else
+              const ShowMoreGap(WeftSpace.md),
             Align(
               alignment: AlignmentDirectional.centerEnd,
               child: _busy

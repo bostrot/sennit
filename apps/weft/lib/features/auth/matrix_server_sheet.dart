@@ -286,8 +286,7 @@ class MatrixServerSheet extends StatelessWidget {
               more: l10n.matrixInfoMore,
               style: body,
             ),
-
-            const SizedBox(height: WeftSpace.xl),
+            const ShowMoreGap(WeftSpace.xl),
             Text(l10n.matrixInfoPublicTitle, style: heading),
             const SizedBox(height: WeftSpace.xs),
             Text(l10n.matrixInfoPublicBody(kDefaultHomeserver), style: body),

@@ -39,10 +39,7 @@ class DeviceSyncScreen extends ConsumerWidget {
         child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            PrivacyNotice(
-              message: l10n.deviceSyncNotice,
-              more: l10n.deviceSyncNoticeMore,
-            ),
+            PrivacyNotice(message: l10n.deviceSyncNotice),
             const SizedBox(height: WeftSpace.lg),
             SwitchListTile(
               title: Text(l10n.deviceSyncEnableTitle),

@@ -155,7 +155,7 @@ class AiAdvancedScreen extends ConsumerWidget {
                 color: context.colors.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: WeftSpace.lg),
+            const ShowMoreGap(WeftSpace.lg),
             ...section(AiCapability.chat),
             ...section(AiCapability.search),
             ...section(AiCapability.voice),

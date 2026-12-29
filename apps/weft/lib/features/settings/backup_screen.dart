@@ -134,7 +134,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 color: context.colors.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: WeftSpace.lg),
+            const ShowMoreGap(WeftSpace.lg),
 
             SettingsSectionHeader(
               title: l10n.backupExportSectionTitle,

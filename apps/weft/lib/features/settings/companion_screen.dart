@@ -132,13 +132,19 @@ class CompanionScreen extends ConsumerWidget {
           padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
           children: [
             Padding(
-              padding: const EdgeInsets.all(WeftSpace.lg),
+              padding: const EdgeInsets.fromLTRB(
+                WeftSpace.lg,
+                WeftSpace.lg,
+                WeftSpace.lg,
+                0,
+              ),
               child: ShortText(
                 l10n.companionSettingsIntro,
                 more: l10n.companionSettingsMore,
                 style: introStyle,
               ),
             ),
+            const ShowMoreGap(WeftSpace.lg),
             SwitchListTile(
               key: const ValueKey('companion-enabled'),
               secondary: const Icon(Icons.auto_awesome_rounded),

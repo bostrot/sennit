@@ -89,13 +89,19 @@ class OccasionsScreen extends ConsumerWidget {
           padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
           children: [
             Padding(
-              padding: const EdgeInsets.all(WeftSpace.lg),
+              padding: const EdgeInsets.fromLTRB(
+                WeftSpace.lg,
+                WeftSpace.lg,
+                WeftSpace.lg,
+                0,
+              ),
               child: ShortText(
                 l10n.occasionsIntro,
                 more: l10n.occasionsMore,
                 style: introStyle,
               ),
             ),
+            const ShowMoreGap(WeftSpace.lg),
             SwitchListTile(
               key: const ValueKey('occasions-enabled'),
               secondary: const Icon(Icons.cake_outlined),

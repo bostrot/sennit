@@ -136,7 +136,7 @@ class AiPrivacyScreen extends ConsumerWidget {
               more: l10n.aiPrivacyEncryptedMore,
               style: context.text.bodyMedium,
             ),
-            const SizedBox(height: WeftSpace.sm),
+            const ShowMoreGap(WeftSpace.sm),
             ListTile(
               key: const ValueKey('ai-privacy-memory'),
               contentPadding: EdgeInsets.zero,

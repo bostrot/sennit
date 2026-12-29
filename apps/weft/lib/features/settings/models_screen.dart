@@ -142,7 +142,7 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
                 color: context.colors.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: WeftSpace.lg),
+            const ShowMoreGap(WeftSpace.lg),
             // Windows, Linux and the web cannot run a chat model: no section
             // offering one they could download and never use.
             if (onDeviceLlmSupported) ...[

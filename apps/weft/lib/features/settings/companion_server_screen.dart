@@ -224,7 +224,7 @@ class _CompanionServerScreenState extends ConsumerState<CompanionServerScreen> {
                     more: l10n.companionServerMore,
                     style: muted,
                   ),
-                  const SizedBox(height: WeftSpace.lg),
+                  const ShowMoreGap(WeftSpace.lg),
                   TextField(
                     key: const ValueKey('companion-server-name'),
                     controller: _name,
