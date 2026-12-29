@@ -453,14 +453,19 @@ class SmsChatRepository {
 
   static const Duration _verdictWithin = Duration(minutes: 1);
 
-  /// Whether [body] is among the last messages that went out in the thread.
-  Future<bool> sentLately(String roomId, String body) async {
+  /// Whether [body] went out in the thread since [since].
+  Future<bool> sentLately(
+    String roomId,
+    String body, {
+    required DateTime since,
+  }) async {
     final thread = _threads[roomId];
     if (thread == null) return false;
-    return (await _gateway.messages(thread.id, limit: 20)).any(
+    return (await _gateway.messages(thread.id)).any(
       (message) =>
           message.isOutgoing &&
           message.body == body &&
+          !message.timestamp.isBefore(since) &&
           message.deliveryState != DeliveryState.sending &&
           message.deliveryState != DeliveryState.failed,
     );

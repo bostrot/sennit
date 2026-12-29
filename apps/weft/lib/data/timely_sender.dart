@@ -15,6 +15,12 @@ abstract interface class TimelySender {
   });
 
   /// What became of a [sendBefore] the app was stopped in: whether it got
-  /// out. If not, it is taken back, so that it never does.
-  Future<bool> settleSend(String chatId, String body, {required String id});
+  /// out. If not, it is taken back, so that it never does. It was sent after
+  /// [since]; the same words before that are another message.
+  Future<bool> settleSend(
+    String chatId,
+    String body, {
+    required String id,
+    required DateTime since,
+  });
 }

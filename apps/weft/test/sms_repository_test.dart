@@ -405,8 +405,17 @@ void main() {
         expect(await sent, out);
 
         platform.messages = [smsRow(id: '20', type: type)];
-        expect(await sms.sentLately('sms:thread:7', 'hello'), out);
-        expect(await sms.sentLately('sms:thread:7', 'hello again'), isFalse);
+        // When the row says it was sent.
+        final since = DateTime.fromMillisecondsSinceEpoch(1700000000000);
+        Future<bool> sentLately(String body, DateTime since) =>
+            sms.sentLately('sms:thread:7', body, since: since);
+        expect(await sentLately('hello', since), out);
+        expect(await sentLately('hello again', since), isFalse);
+        // The same words of last year are another message.
+        expect(
+          await sentLately('hello', since.add(const Duration(days: 365))),
+          isFalse,
+        );
       });
     }
 

@@ -348,6 +348,7 @@ void main() {
     late bool goesOut;
     late List<(String, DateTime)> attempts;
     late List<String> settled;
+    DateTime? settledSince;
     Future<void>? sending;
     Future<String?> Function(DueOccasion, Chat)? write;
     OccasionService? service;
@@ -380,8 +381,9 @@ void main() {
         if (goesOut) sent.add((chat.id, text));
         return goesOut;
       },
-      settleSend: (chat, text, {required id}) async {
+      settleSend: (chat, text, {required id, required since}) async {
         settled.add(id);
+        settledSince = since;
         return goesOut;
       },
       saveDraft: (chat, text) => drafts.add((chat.id, text)),
@@ -408,6 +410,7 @@ void main() {
       goesOut = true;
       attempts = [];
       settled = [];
+      settledSince = null;
       sending = null;
       write = null;
     });
@@ -488,6 +491,7 @@ void main() {
         await runAt(DateTime(2027, 3, 17, 12), make(), [chat()]);
         expect(attempts, hasLength(1));
         expect(settled, [attempts.single.$1]);
+        expect(settledSince, DateTime(2027, 3, 14, 9));
         expect(drafts, hasLength(gotOut ? 0 : 1));
         expect(
           notices.shown.single.body,
@@ -497,6 +501,36 @@ void main() {
 
         await runAt(DateTime(2027, 3, 17, 13), make(), [chat()]);
         expect(settled, hasLength(1));
+      });
+    }
+
+    for (final (automatic, body) in [
+      (true, 'Greeting not sent'),
+      (false, 'Greeting ready'),
+    ]) {
+      test('stopped while the AI writes, automatic: $automatic', () async {
+        current = OccasionSettings(autoSend: automatic);
+        final answer = Completer<String?>();
+        write = (due, chat) => answer.future;
+        final stopped = make();
+        await withClock(
+          Clock.fixed(DateTime(2027, 3, 14, 9, 10)),
+          () => stopped.onChats([chat()]),
+        );
+        await pumpEventQueue();
+        expect(drafts, isEmpty);
+        stopped.dispose();
+
+        await runAt(DateTime(2027, 3, 14, 9, 20), make(), [chat()]);
+        // Too late: what was started in its place has seen to it.
+        answer.complete('Alles Gute!');
+        await pumpEventQueue();
+        await runAt(DateTime(2027, 3, 14, 9, 30), make(), [chat()]);
+        expect(attempts, isEmpty);
+        expect(settled, isEmpty);
+        expect(drafts, [('!anna:example.org', 'Happy birthday!')]);
+        expect(notices.shown.single.body, body);
+        expect(stores.settings.getJson(kOccasionSendingKey), isNull);
       });
     }
 
@@ -552,7 +586,7 @@ void main() {
         ],
         template: (due, chat) => 'Happy birthday!',
         send: (chat, text, {required id, required until}) async => true,
-        settleSend: (chat, text, {required id}) async => true,
+        settleSend: (chat, text, {required id, required since}) async => true,
         saveDraft: (chat, text) {},
         notices: notices,
         words: () => (

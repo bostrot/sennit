@@ -1048,7 +1048,10 @@ class MatrixChatRepository
       } on Object catch (error) {
         debugPrint('weft: timely send failed (${error.runtimeType})');
       }
-      if (eventId == null && !await _takeBack(room, txid)) return false;
+      if (eventId == null) {
+        await _awaitAnswer(room, txid);
+        if (_disposed || !await _takeBack(room, txid)) return false;
+      }
     }
     return true;
   }
@@ -1058,13 +1061,16 @@ class MatrixChatRepository
     String chatId,
     String body, {
     required String id,
+    required DateTime since,
   }) async {
     if (_timely[id] case final running?) return running;
     var out = false;
     for (final leg in _chatById[chatId]?.sources ?? const <ChatSource>[]) {
       if (leg.network == ChatNetwork.sms) {
         // An SMS has no name to find it by.
-        out = await _requireSms().sentLately(leg.roomId, body) || out;
+        out =
+            await _requireSms().sentLately(leg.roomId, body, since: since) ||
+            out;
         continue;
       }
       final room = _client.getRoomById(leg.roomId);
@@ -1085,6 +1091,39 @@ class MatrixChatRepository
       out = out || all;
     }
     return out;
+  }
+
+  /// How long [sendBefore] waits for a sync to say whether a message without
+  /// an answer arrived: longer than one the server has nothing to tell in.
+  @visibleForTesting
+  static Duration answerPatience = const Duration(seconds: 75);
+
+  /// Waits until the message sent as [txid] is known to be out, or a sync
+  /// asked for from now on came back without it. The server may have taken it
+  /// and only the answer got lost.
+  Future<void> _awaitAnswer(sdk.Room room, String txid) async {
+    if ((await _knownSend(room, txid))?.status.isSent ?? false) return;
+    var asked = false;
+    final over = Completer<void>();
+    // Not [sdk.Client.onSync]: what came is not in the database then.
+    final syncs = _client.onSyncStatus.stream.listen((update) async {
+      switch (update.status) {
+        case sdk.SyncStatus.waitingForResponse:
+          asked = true;
+        case sdk.SyncStatus.error:
+          asked = false;
+        case sdk.SyncStatus.finished:
+          final last = asked;
+          final out = (await _knownSend(room, txid))?.status.isSent ?? false;
+          if ((out || last) && !over.isCompleted) over.complete();
+        case _:
+      }
+    });
+    try {
+      await over.future.timeout(answerPatience, onTimeout: () {});
+    } finally {
+      await syncs.cancel();
+    }
   }
 
   /// Removes the message sent as [txid] unless it is out, which is the

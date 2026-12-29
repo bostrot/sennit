@@ -38,6 +38,9 @@ class _SignedInClient extends sdk.Client with ExpiringSends {
 /// A homeserver that can be unplugged, or made to refuse.
 class _Server {
   bool online = false;
+
+  /// Takes messages, but its answers do not arrive.
+  bool mute = false;
   Map<String, Object?>? refusal;
   final sent = <String>[];
   final transactions = <String>[];
@@ -52,6 +55,7 @@ class _Server {
       }
       sent.add((jsonDecode(request.body) as Map)['body'] as String);
       transactions.add(request.url.pathSegments.last);
+      if (mute) throw http.ClientException('Connection closed');
       return http.Response(
         jsonEncode({'event_id': r'$sent${sent.length}'}),
         200,
@@ -210,6 +214,12 @@ void main() {
           sdk.EventUpdateType.timeline,
           client,
         );
+    late Duration patience;
+    setUp(() {
+      patience = MatrixChatRepository.answerPatience;
+      MatrixChatRepository.answerPatience = const Duration(milliseconds: 400);
+    });
+    tearDown(() => MatrixChatRepository.answerPatience = patience);
     DateTime soon() => DateTime.now().add(const Duration(minutes: 5));
 
     test('offline is given up, while what was typed still waits', () async {
@@ -261,7 +271,12 @@ void main() {
         isTrue,
       );
       expect(
-        await repository.settleSend(chatId, 'all the best', id: 'g1'),
+        await repository.settleSend(
+          chatId,
+          'all the best',
+          id: 'g1',
+          since: DateTime(2026),
+        ),
         isTrue,
       );
       expect(server.transactions, ['g1']);
@@ -307,13 +322,65 @@ void main() {
         final chatId = repository.chatForRoom(roomId)!.id;
         await echo(client, 'g1', status);
         expect(
-          await repository.settleSend(chatId, 'all the best', id: 'g1'),
+          await repository.settleSend(
+            chatId,
+            'all the best',
+            id: 'g1',
+            since: DateTime(2026),
+          ),
           out,
         );
         syncStatus(client, sdk.SyncStatus.finished);
         await pumpEventQueue();
         expect(server.sent, isEmpty);
         final room = client.getRoomById(roomId)!;
+        expect(await client.database.getEventById('g1', room), isNull);
+      });
+    }
+
+    for (final arrived in [true, false]) {
+      test('without an answer the next sync says: $arrived', () async {
+        // Only the syncs end the waiting.
+        MatrixChatRepository.answerPatience = const Duration(seconds: 20);
+        final server = _Server()
+          ..online = true
+          ..mute = true;
+        final client = await account('timely-mute-$arrived', server);
+        final repository = MatrixChatRepository(_Session(client));
+        addTearDown(repository.dispose);
+        final room = client.getRoomById(roomId)!;
+        bool? said;
+        final sent = repository
+            .sendBefore(
+              repository.chatForRoom(roomId)!.id,
+              'all the best',
+              id: 'g1',
+              until: soon(),
+            )
+            .then((out) => said = out);
+        for (
+          var i = 0;
+          i < 100 &&
+              !((await client.database.getEventById(
+                    'g1',
+                    room,
+                  ))?.status.isError ??
+                  false);
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        // One that was asked for before is not the last word.
+        syncStatus(client, sdk.SyncStatus.finished);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(said, isNull);
+
+        syncStatus(client, sdk.SyncStatus.waitingForResponse);
+        if (arrived) await echo(client, 'g1', sdk.EventStatus.synced);
+        syncStatus(client, sdk.SyncStatus.finished);
+        expect(await sent, arrived);
+        expect(server.transactions.toSet(), {'g1'});
         expect(await client.database.getEventById('g1', room), isNull);
       });
     }

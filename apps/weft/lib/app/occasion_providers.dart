@@ -668,9 +668,14 @@ final occasionServiceProvider = Provider<OccasionService>((ref) {
       await repository.send(chat.id, text);
       return true;
     },
-    settleSend: (chat, text, {required id}) async =>
+    settleSend: (chat, text, {required id, required since}) async =>
         switch (ref.read(chatRepositoryProvider)) {
-          final TimelySender timely => timely.settleSend(chat.id, text, id: id),
+          final TimelySender timely => timely.settleSend(
+            chat.id,
+            text,
+            id: id,
+            since: since,
+          ),
           _ => false,
         },
     saveDraft: (chat, text) {

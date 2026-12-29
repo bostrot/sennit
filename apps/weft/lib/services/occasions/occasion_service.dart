@@ -19,9 +19,9 @@ const String kOccasionLedgerKey = 'notify.occasions_done';
 /// device's own bookkeeping; not synced.
 const String kOccasionQueuedKey = 'notify.occasions_queued';
 
-/// The settings key of the greetings being sent, by [DueOccasion.key]: one the
-/// app was stopped in is looked at again at the next start. This device's own;
-/// not synced.
+/// The settings key of the greetings being written or sent, by
+/// [DueOccasion.key]: one the app was stopped in is looked at again at the next
+/// start. This device's own; not synced.
 const String kOccasionSendingKey = 'notify.occasions_sending';
 
 /// How many days a ledger entry is kept: long enough for every time zone and
@@ -55,7 +55,9 @@ typedef OccasionWords = ({
 ///
 /// Each occasion is prepared once: its key goes into the ledger before
 /// anything is written, so a crash halfway, a second pass or a second device
-/// never prepares it twice. A greeting is sent only within
+/// never prepares it twice. What a crash leaves is under
+/// [kOccasionSendingKey]: the next start says whether it got out, or else
+/// leaves the greeting as a draft. A greeting is sent only within
 /// [kOccasionAutoSendGrace] of the set time, only with [mayAutoSend] (Sennit
 /// Pro), and not when the user has written to the chat since the set time —
 /// they greeted already, or another device did.
@@ -77,7 +79,12 @@ class OccasionService {
       required DateTime until,
     })
     send,
-    required Future<bool> Function(Chat chat, String text, {required String id})
+    required Future<bool> Function(
+      Chat chat,
+      String text, {
+      required String id,
+      required DateTime since,
+    })
     settleSend,
     required void Function(Chat chat, String text) saveDraft,
     required OccasionNotices notices,
@@ -114,7 +121,12 @@ class OccasionService {
     required DateTime until,
   })
   _send;
-  final Future<bool> Function(Chat chat, String text, {required String id})
+  final Future<bool> Function(
+    Chat chat,
+    String text, {
+    required String id,
+    required DateTime since,
+  })
   _settleSend;
   final void Function(Chat chat, String text) _saveDraft;
   final OccasionNotices _notices;
@@ -185,10 +197,12 @@ class OccasionService {
       handled: _ledger(),
     );
     final byId = {for (final chat in chats) chat.id: chat};
-    _settleLeft(chats);
+    _settleLeft(chats, settings);
     for (final due in plan.due) {
       final chat = byId[due.chatId];
       if (chat == null || !_inFlight.add(due.key)) continue;
+      // Before it counts as done: stopped in between, nobody would hear of it.
+      _note(due, chat, _template(due, chat), settings);
       _remember(due.key);
       _start(due.key, _prepare(due, chat, settings));
     }
@@ -217,17 +231,16 @@ class OccasionService {
       // The error, never the chat: it may quote what the model was sent.
       debugPrint('weft: occasions: AI greeting failed (${error.runtimeType})');
     }
+    // What takes over from this one finds it noted, and not yet sent.
+    if (_disposed) return;
     if (text == null || text.trim().isEmpty) text = _template(due, chat);
     if (!due.send || !_mayAutoSend() || _wroteSince(chat, due, settings)) {
-      _saveDraft(chat, text);
-      await _announce(due, chat, _words().ready);
-      debugPrint('weft: occasions: ${due.kind.name} greeting drafted');
-      return;
+      return _leaveDraft(due, chat, text, _words().ready);
     }
     final midnight = DateTime(due.day.year, due.day.month, due.day.day + 1);
     final late = _setTime(due, settings).add(kOccasionAutoSendGrace);
     final until = late.isBefore(midnight) ? late : midnight;
-    _noteSending(due, chat, text);
+    _note(due, chat, text, settings, sending: true);
     final greeting = text;
     await _finish(
       due.key,
@@ -236,6 +249,18 @@ class OccasionService {
       text,
       () => _send(chat, greeting, id: _sendId(due.key), until: until),
     );
+  }
+
+  Future<void> _leaveDraft(
+    DueOccasion due,
+    Chat chat,
+    String text,
+    String words,
+  ) async {
+    _saveDraft(chat, text);
+    await _announce(due, chat, words);
+    _forget(due.key);
+    debugPrint('weft: occasions: ${due.kind.name} greeting drafted');
   }
 
   /// Waits for [send] and says what became of it. If the greeting is not out,
@@ -258,15 +283,15 @@ class OccasionService {
     if (!sent) _saveDraft(chat, text);
     final words = _words();
     await _announce(due, chat, sent ? words.sent : words.notSent);
-    _forgetSending(key);
+    _forget(key);
     debugPrint(
       'weft: occasions: ${due.kind.name} greeting '
       '${sent ? 'sent' : 'not sent'}',
     );
   }
 
-  /// Greetings a run of the app was stopped in while sending them.
-  void _settleLeft(List<Chat> chats) {
+  /// Greetings a run of the app was stopped in while writing or sending them.
+  void _settleLeft(List<Chat> chats, OccasionSettings settings) {
     for (final MapEntry(:key, :value) in _sending().entries) {
       final day = occasionKeyDay(key);
       if (value is! Map || day == null) continue;
@@ -285,8 +310,21 @@ class OccasionService {
             : OccasionKind.holiday,
         holiday: Holiday.byId(what),
         day: day,
-        send: false,
+        send: value['send'] == true,
       );
+      // It may have been stopped before that, too.
+      _remember(key);
+      if (value['sending'] != true) {
+        // Nothing went out, and it may be another day by now.
+        final words = _words();
+        final missed = due.send && !_wroteSince(chat, due, settings);
+        _start(
+          key,
+          _leaveDraft(due, chat, text, missed ? words.notSent : words.ready),
+        );
+        continue;
+      }
+      final since = value['since'];
       _start(
         key,
         _finish(
@@ -294,7 +332,14 @@ class OccasionService {
           due,
           chat,
           text,
-          () => _settleSend(chat, text, id: _sendId(key)),
+          () => _settleSend(
+            chat,
+            text,
+            id: _sendId(key),
+            since: since is int
+                ? DateTime.fromMillisecondsSinceEpoch(since)
+                : _setTime(due, settings),
+          ),
         ),
       );
     }
@@ -302,14 +347,28 @@ class OccasionService {
 
   Map<String, Object?> _sending() => {...?_store?.getJson(kOccasionSendingKey)};
 
-  void _noteSending(DueOccasion due, Chat chat, String text) {
+  /// Notes that [text] is what [due] gets if the app is stopped now. With
+  /// [sending] it may be out already.
+  void _note(
+    DueOccasion due,
+    Chat chat,
+    String text,
+    OccasionSettings settings, {
+    bool sending = false,
+  }) {
     _store?.setJson(kOccasionSendingKey, {
       ..._sending(),
-      due.key: {'room': chat.roomIds.firstOrNull ?? chat.id, 'text': text},
+      due.key: {
+        'room': chat.roomIds.firstOrNull ?? chat.id,
+        'text': text,
+        'send': due.send && _mayAutoSend(),
+        'sending': sending,
+        'since': _setTime(due, settings).millisecondsSinceEpoch,
+      },
     });
   }
 
-  void _forgetSending(String key) {
+  void _forget(String key) {
     final left = _sending();
     if (left.remove(key) == null) return;
     if (left.isEmpty) {
