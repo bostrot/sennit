@@ -60,6 +60,21 @@ void main() {
     }
   });
 
+  test('asks for the phone state on Android 8.0 and older only', () {
+    // Android 8.0 throws on every send without it. Nothing newer needs it, and
+    // nobody else should be asked.
+    expect(
+      manifest,
+      matches(
+        RegExp(
+          r'android:name="android\.permission\.READ_PHONE_STATE"\s+'
+          'android:maxSdkVersion="26"/>',
+        ),
+      ),
+    );
+    expect('READ_PHONE_STATE'.allMatches(manifest), hasLength(1));
+  });
+
   test('declares the SMS_DELIVER receiver, guarded by BROADCAST_SMS', () {
     expect(manifest, contains('android:name=".sms.SmsReceiver"'));
     expect(

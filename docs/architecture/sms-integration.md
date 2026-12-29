@@ -117,7 +117,7 @@ by looking for a fixed set in the merged manifest:
 | `WAP_PUSH_DELIVER` receiver | `.sms.MmsReceiver`, `BROADCAST_WAP_PUSH`, `application/vnd.wap.mms-message` |
 | `ACTION_RESPOND_VIA_MESSAGE` service | `.sms.HeadlessSmsSendService`, `SEND_RESPOND_VIA_MESSAGE` |
 | `ACTION_SENDTO` activity filter | `sms:`, `smsto:`, `mms:`, `mmsto:` on `MainActivity` |
-| Permissions | `READ_SMS`, `SEND_SMS`, `RECEIVE_SMS`, `RECEIVE_MMS` |
+| Permissions | `READ_SMS`, `SEND_SMS`, `RECEIVE_SMS`, `RECEIVE_MMS`; up to Android 8.0 also `READ_PHONE_STATE`, without which that version refuses to send |
 
 Miss one and the app is not offered the role. There is no exception, no log
 line and no failed call — the entry is simply absent from a system list, which

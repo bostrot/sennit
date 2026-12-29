@@ -25,6 +25,11 @@
     <uses-permission android:name="android.permission.READ_SMS"/>
     <uses-permission android:name="android.permission.SEND_SMS"/>
     <uses-permission android:name="android.permission.RECEIVE_SMS"/>
+    <!-- Android 8.0 refuses to send any text without it, a fault of that one
+         version. The role brings it along there; no newer Android asks. -->
+    <uses-permission
+        android:name="android.permission.READ_PHONE_STATE"
+        android:maxSdkVersion="26"/>
     <uses-permission android:name="android.permission.RECEIVE_MMS"/>
     <!-- The fifth, and the one whose absence produced the whole "Nothing
          changed" bug. It is not about receiving a WAP push — `MmsReceiver` is

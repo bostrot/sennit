@@ -35,6 +35,9 @@ object SmsRole {
     /// with another `startActivityForResult` in `MainActivity`.
     const val REQUEST_CODE = 0x5E15
 
+    /// The same for the question [askForPhoneState] puts.
+    private const val PHONE_STATE_REQUEST_CODE = 0x5354
+
     /// How a role request ended, as the wire strings Dart decodes.
     ///
     /// A boolean was the bug. "Granted" has one meaning and every other answer
@@ -152,6 +155,23 @@ object SmsRole {
                 ?.phoneType != TelephonyManager.PHONE_TYPE_NONE
     } catch (e: Exception) {
         false
+    }
+
+    /// Whether Android refuses to send a text until it is asked for one more
+    /// permission. Only Android 8.0 does, and there only for somebody who made
+    /// Sennit the default app before it declared `READ_PHONE_STATE`: the role
+    /// brings it along for everybody else.
+    fun needsPhoneState(sdk: Int, granted: Boolean): Boolean =
+        sdk == Build.VERSION_CODES.O && !granted
+
+    /// Asks for it, when it is missing and there is a screen to ask on.
+    fun askForPhoneState(activity: Activity?) {
+        val permission = Manifest.permission.READ_PHONE_STATE
+        val host = activity ?: return
+        val granted = host.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        if (needsPhoneState(Build.VERSION.SDK_INT, granted)) {
+            host.requestPermissions(arrayOf(permission), PHONE_STATE_REQUEST_CODE)
+        }
     }
 
     fun hasPermissions(context: Context): Boolean = REQUIRED.all {

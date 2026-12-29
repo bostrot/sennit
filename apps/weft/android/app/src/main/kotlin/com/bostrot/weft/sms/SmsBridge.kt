@@ -236,6 +236,9 @@ object SmsBridge {
                     // is the honest failure.
                     result.error("not_default", "Sennit is not the default SMS app", null)
                 } else {
+                    // This one still fails without it and says so; the next
+                    // attempt goes out.
+                    SmsRole.askForPhoneState(activity)
                     result.success(
                         SmsSender.send(context, address, body, args.int("subscriptionId")),
                     )

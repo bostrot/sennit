@@ -122,6 +122,14 @@ class SmsTextsTest {
     }
 
     @Test
+    fun `only Android 8_0 needs one more permission to send`() {
+        assertTrue(SmsRole.needsPhoneState(sdk = 26, granted = false))
+        assertFalse(SmsRole.needsPhoneState(sdk = 26, granted = true))
+        assertFalse(SmsRole.needsPhoneState(sdk = 25, granted = false))
+        assertFalse(SmsRole.needsPhoneState(sdk = 27, granted = false))
+    }
+
+    @Test
     fun `a missing card is said once per conversation`() {
         assertTrue(SmsOtherCard.isNews(said = -1, gone = 7))
         assertFalse(SmsOtherCard.isNews(said = 7, gone = 7))
