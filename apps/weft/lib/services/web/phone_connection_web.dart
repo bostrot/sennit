@@ -10,6 +10,7 @@ import '../../data/remote_chat_repository.dart';
 import '../remote/remote_protocol.dart';
 import 'one_browser.dart';
 import 'page_addresses.dart';
+import 'page_move.dart';
 import 'phone_connection_errors.dart';
 import 'phone_watch.dart';
 
@@ -37,7 +38,14 @@ bool get isOnRelay => PageAddresses.isOnRelay(_here);
 Future<RemoteChatRepository> connectToPhone() async {
   final moved = _moved;
   _moved = null;
-  if (moved != null && !moved.isOver) return moved;
+  if (moved != null) {
+    if (!moved.line.isOver) {
+      _settleAt(moved.path);
+      return moved.line;
+    }
+    // Gone in the last moment. The pairing here is still there.
+    unawaited(moved.line.dispose());
+  }
 
   final fragment = Uri.splitQueryString(
     web.window.location.hash.replaceFirst('#', ''),
@@ -74,7 +82,7 @@ Future<RemoteChatRepository> connectToPhone() async {
 }
 
 /// A page connected at the phone's new address, for the next [connectToPhone].
-RemoteChatRepository? _moved;
+({String path, RemoteChatRepository line})? _moved;
 bool _isMoving = false;
 
 /// This page is at [path] from now on, without loading it all again: the
@@ -98,7 +106,7 @@ void _giveUpAt(String path, PhoneConnectionException e) {
   if (path != _here &&
       e.problem == PhoneConnectionProblem.notPaired &&
       _addresses.phoneAt(_here) != null) {
-    _addresses.forget(path);
+    _addresses.drop(path);
   }
 }
 
@@ -117,20 +125,17 @@ Future<void> _moveTo(
     await Future.any([ready, current.done]);
     if (current.isOver) return;
     final next = await _connectAt(path);
-    while (!current.isOver && (current.isWaiting || _isInUse)) {
-      await Future<void>.delayed(const Duration(milliseconds: 500));
+    // When this one is over, the page is connecting again by itself, and goes
+    // there first.
+    if (!await mayLeave(
+      current,
+      next,
+      isInUse: () => _isInUse,
+      letGo: _letGo,
+    )) {
+      return await next.dispose();
     }
-    // A field that keeps the caret while the screens are built anew comes back
-    // empty when a screen reader is in use.
-    if (web.document.activeElement case final field?
-        when field.isA<web.HTMLElement>()) {
-      (field as web.HTMLElement).blur();
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    }
-    // It is connecting again by itself, and goes there first.
-    if (current.isOver) return await next.dispose();
-    _settleAt(path);
-    _moved = next;
+    _moved = (path: path, line: next);
     await current.hangUp();
   } on PhoneConnectionException catch (e) {
     _giveUpAt(path, e);
@@ -139,6 +144,15 @@ Future<void> _moveTo(
   } finally {
     _isMoving = false;
   }
+}
+
+/// A field that keeps the caret while the screens are built anew comes back
+/// empty when a screen reader is in use.
+Future<void> _letGo() async {
+  final field = web.document.activeElement;
+  if (field == null || !field.isA<web.HTMLElement>()) return;
+  (field as web.HTMLElement).blur();
+  await Future<void>.delayed(const Duration(milliseconds: 200));
 }
 
 /// Whether somebody typed or clicked here just now.
@@ -414,7 +428,7 @@ Future<void> pairWithPhone({required void Function(String code) onCode}) async {
   }
 }
 
-/// Drops this browser's pairing and reloads to the connect screen; the next
+/// Drops this browser's pairing, at every address of the phone, and reloads to the connect screen; the next
 /// connection needs a fresh QR code from the phone.
 void forgetPhone() {
   _addresses.forget(_here);

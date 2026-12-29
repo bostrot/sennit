@@ -48,7 +48,18 @@ class PageAddresses {
       ..write('$_phone${_scope(path)}', phone);
   }
 
+  /// Unpairs this browser from the phone at [path], at every address the phone
+  /// had or has: a move that has begun left a pairing at the next one too.
   void forget(String path) {
+    final phone = phoneAt(path);
+    for (final address in all(path)) {
+      final there = phoneAt(address);
+      if (there == null || there == phone) drop(address);
+    }
+  }
+
+  /// Forgets what is kept for [path] alone.
+  void drop(String path) {
     for (final kind in [_phone, _browser, _note, _moved]) {
       _storage.remove('$kind${_scope(path)}');
     }
@@ -56,7 +67,9 @@ class PageAddresses {
 
   /// Takes the news that the phone with the key [phone] moved from [from] to
   /// [to]. [seed] is the key this page is connected with at [from]: another
-  /// tab may have moved already and taken it along. False when it cannot go.
+  /// tab may have moved already and taken it along. False when it cannot go, or
+  /// when this browser was unpaired meanwhile: a tab that is still open does
+  /// not bring the pairing back.
   bool move({
     required String from,
     required String to,
@@ -69,6 +82,10 @@ class PageAddresses {
     if (there != null && there != phone) return false;
     try {
       if (there == null || browserAt(to) == null) {
+        final isPaired = all(from).any(
+          (address) => phoneAt(address) == phone && browserAt(address) == seed,
+        );
+        if (!isPaired) return false;
         _storage
           ..write('$_browser$to', seed)
           ..write('$_phone$to', phone);

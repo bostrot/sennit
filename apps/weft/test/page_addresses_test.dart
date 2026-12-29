@@ -83,6 +83,8 @@ void main() {
       '$b../x',
       '$b#p=x',
       '$b\n',
+      '/../x/',
+      '/${'b' * 21}./',
     ]) {
       expect(move(tab, a, to), isFalse, reason: to);
     }
@@ -118,6 +120,49 @@ void main() {
     move(tab, a, b);
     move(tab, b, a);
     expect(tab.from(a), [b, a]);
+  });
+
+  test('unpaired while it is about to move: nothing is left', () {
+    expect(move(tab, a, b), isTrue);
+    tab.forget(a);
+    expect(tab.phoneAt(b), isNull);
+    expect(tab.browserAt(b), isNull);
+    expect(storage.values, isEmpty);
+  });
+
+  test('unpaired at the new address: nothing is left at the old', () {
+    expect(move(tab, a, b), isTrue);
+    other.forget(b);
+    expect(storage.values, isEmpty);
+  });
+
+  test('a tab that is still open does not bring the pairing back', () {
+    expect(move(tab, a, b), isTrue);
+    tab.forget(a);
+    // The phone names the address again, and then the next one.
+    expect(move(other, a, b), isFalse);
+    expect(move(other, a, c), isFalse);
+    expect(storage.values, isEmpty);
+  });
+
+  test('unpairing leaves another phone alone', () {
+    tab
+      ..pair(c, 'another phone')
+      ..keepBrowser(c, 'another seed');
+    expect(move(tab, a, b), isTrue);
+    tab.forget(a);
+    expect(storage.pairings, [c]);
+    expect(tab.browserAt(c), 'another seed');
+  });
+
+  test('the news in the wrong order', () {
+    expect(move(tab, a, b), isTrue);
+    expect(move(tab, a, c), isTrue);
+    expect(move(tab, a, b), isTrue);
+    expect(tab.from(a), containsAll([a, b, c]));
+    tab.settle(c);
+    expect(tab.from(a), contains(c));
+    expect(tab.from(c).first, c);
   });
 
   test('tabs find each other at every address of the phone', () {
