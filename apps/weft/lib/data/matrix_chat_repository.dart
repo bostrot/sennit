@@ -49,6 +49,7 @@ import 'room_activity.dart';
 import 'send_queue_source.dart';
 import 'sms_chat_repository.dart';
 import 'thread_activity.dart';
+import 'read_points.dart';
 import 'thread_reader.dart';
 import '../services/diagnostics/log_scrubber.dart';
 import '../services/sync/accepted_requests.dart';
@@ -92,6 +93,7 @@ class MatrixChatRepository
         SendQueueSource,
         OnceSender,
         ThreadReader,
+        ReadPointReader,
         FirstSyncState,
         RoomJoiner,
         PersonBlocker,
@@ -2200,6 +2202,38 @@ class MatrixChatRepository
       ));
     }
     return markers;
+  }
+
+  @override
+  List<ReadPoint> readPoints(String chatId) {
+    final points = <ReadPoint>[];
+    for (final room in _roomsOf(chatId)) {
+      void add(String? eventId, [DateTime? at]) {
+        if (eventId == null || eventId.isEmpty) return;
+        points.add((
+          roomId: room.id,
+          eventId: eventId,
+          at: _threads.eventAt(room.id, eventId) ?? at,
+        ));
+      }
+
+      // Marked unread by hand: [markUnreadFrom] moves only this marker back,
+      // and the receipts still say all of it was read.
+      if (room.markedUnread) {
+        add(room.fullyRead);
+        continue;
+      }
+      final state = room.receiptState;
+      for (final receipt in [
+        state.global.latestOwnReceipt,
+        state.mainThread?.latestOwnReceipt,
+      ]) {
+        add(receipt?.eventId, _receiptAt(room, receipt));
+      }
+      // Ahead of the receipts until the server has echoed this session's.
+      add(_readUpTo[room.id]);
+    }
+    return points;
   }
 
   /// The address book the user opted into; see [setDeviceContacts].

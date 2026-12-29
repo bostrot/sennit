@@ -297,6 +297,51 @@ void main() {
     expect(repository.chatForRoom(forumId)!.unreadCount, 0);
   });
 
+  test('the read point is the receipt, then what this session read', () async {
+    final room = group(forumId);
+    await start();
+    await arrive(message(room, r'$a', 'hello', at(9)));
+    readRoom(room, r'$a', at(9, 30));
+    await arrive(message(room, r'$b', 'anyone?', at(10)));
+    repository.debugRebuild();
+    final chatId = repository.chatForRoom(forumId)!.id;
+
+    // When the message was sent, not when it was read.
+    expect(repository.readPoints(chatId), [
+      (roomId: forumId, eventId: r'$a', at: at(9)),
+    ]);
+
+    await repository.markRead(chatId);
+    expect(
+      repository.readPoints(chatId),
+      contains((roomId: forumId, eventId: r'$b', at: at(10))),
+    );
+  });
+
+  test(
+    'a chat marked unread from a message is read up to the one before',
+    () async {
+      final room = group(forumId);
+      await start();
+      await arrive(message(room, r'$a', 'hello', at(9)));
+      await arrive(message(room, r'$b', 'anyone?', at(10)));
+      readRoom(room, r'$b', at(10, 30));
+      room.roomAccountData['m.marked_unread'] = sdk.BasicEvent(
+        type: 'm.marked_unread',
+        content: {'unread': true},
+      );
+      room.roomAccountData['m.fully_read'] = sdk.BasicEvent(
+        type: 'm.fully_read',
+        content: {'event_id': r'$a'},
+      );
+      repository.debugRebuild();
+
+      expect(repository.readPoints(repository.chatForRoom(forumId)!.id), [
+        (roomId: forumId, eventId: r'$a', at: at(9)),
+      ]);
+    },
+  );
+
   test('marking the whole chat read clears its threads too', () async {
     await forumWithReply();
     final chatId = repository.chatForRoom(forumId)!.id;

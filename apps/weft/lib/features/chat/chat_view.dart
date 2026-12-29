@@ -71,6 +71,7 @@ import '../../data/chat_repository.dart';
 import '../../data/first_sync.dart';
 import '../../data/link_preview_sender.dart';
 import '../../data/people_directory.dart';
+import '../../data/read_points.dart';
 import '../../data/thread_reader.dart';
 import '../../services/now/chat_topics.dart' show kChatTopicsFrom;
 import '../../services/account/account_deletion.dart' show ownUserIdProvider;
@@ -311,6 +312,14 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   /// depth the reader had scrolled the previous one to.
   bool _startAtNewest = false;
 
+  /// Where this visit's "new messages" line goes, from the read points as
+  /// they were before opening moved them. Null in a thread, and where nothing
+  /// is known to be read.
+  UnreadLine? _unreadLine;
+
+  /// Held rather than read in [dispose], like [_drafts].
+  late final OpeningReadPoints _openingReadPoints;
+
   /// Set when the chat cannot be opened at all; rendered instead of a timeline.
   String? _unavailable;
 
@@ -487,6 +496,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   void initState() {
     super.initState();
     _openChats = ref.read(openChatsProvider);
+    _openingReadPoints = ref.read(openingReadPointsProvider);
     _mediaWindows = ref.read(mediaWindowsProvider);
     _composerHandle = ref.read(composerHandleProvider)
       ..register(this, composerFocus, chatId: () => _chatId);
@@ -779,6 +789,8 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     );
     messageKeys.clear();
     highlightEventId = null;
+    _unreadLine = null;
+    _openingReadPoints.forget(oldWidget.chatId);
     _lens.choose(ChatLens.all, const []);
     _startAtNewest = true;
     // The composer's text and what it was answering belong to the chat that
@@ -814,6 +826,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     _latestHandle.release(this);
     _prefill.removeListener(_takePrefill);
     _reportOnScreen(null);
+    _openingReadPoints.forget(widget.chatId);
     // The photos and documents this chat lifted into windows of their own go
     // with it: they were opened to be looked at beside it.
     unawaited(_mediaWindows.closeFor(this));
@@ -872,6 +885,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     final repository = ref.read(chatRepositoryProvider);
     _timelineRepository = repository;
     _reportOnScreen(chatId);
+    // Before the first wait, and once a visit: a reopening after a merge or a
+    // new key finds the chat already read.
+    if (_unreadLine == null && widget.threadRootId == null) {
+      final points = _openingReadPoints.take(repository, chatId);
+      if (points.isNotEmpty) _unreadLine = UnreadLine(points);
+    }
     try {
       _timelineEpoch = repository.timelineEpoch;
       var timeline = await repository.timelineFor(chatId);
@@ -3050,6 +3069,22 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     // the run's newest row.
     final deletedRuns = _deletedRunsFor(visible, grouping);
     final rowIndex = _rowIndexFor(visible);
+    _unreadLine?.follow(shown);
+    final firstUnread = _unreadLine?.eventId;
+    final unreadAt = firstUnread == null ? null : rowIndex.indexOf(firstUnread);
+    bool folded(int i) =>
+        galleries.hidden.contains(i) ||
+        memberships.hidden.contains(i) ||
+        deletedRuns.hidden.contains(i);
+    // The row that draws message [i]: its own, or the one it is folded into.
+    int drawnBy(int i) {
+      while (i > 0 && folded(i)) {
+        i--;
+      }
+      return i;
+    }
+
+    final unreadRow = unreadAt == null ? null : drawnBy(unreadAt);
 
     // After the frame rather than during it: an announcement is a platform call
     // and a build is not the place to make one, and the message being announced
@@ -3198,9 +3233,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                     if (i == visible.length) {
                       return _historyFooter(chat);
                     }
-                    if (galleries.hidden.contains(i) ||
-                        memberships.hidden.contains(i) ||
-                        deletedRuns.hidden.contains(i)) {
+                    if (folded(i)) {
                       // Empty, but keyed: a reply chip that jumps to
                       // one of the album's photos still lands on it.
                       return KeyedSubtree(
@@ -3268,6 +3301,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                                 date: message.timestamp,
                                 onTap: () => jumpToDate(message.timestamp),
                               ),
+                            if (i == unreadRow) const NewMessagesDivider(),
                             if (chat.isMerged &&
                                 NetworkChangeLine.belongs(
                                   context,
@@ -3532,12 +3566,14 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                                   // Not after a folded line either:
                                   // the bubble below it starts afresh.
                                   groupedWithPrevious:
+                                      i != unreadRow &&
                                       !deletedRuns.runs.containsKey(
                                         olderIndex,
                                       ) &&
                                       groupsWith(message, older),
                                   groupedWithNext:
                                       i > 0 &&
+                                      drawnBy(i - 1) != unreadRow &&
                                       !deletedRuns.runs.containsKey(i - 1) &&
                                       !needsDayDivider(
                                         visible[i - 1],
