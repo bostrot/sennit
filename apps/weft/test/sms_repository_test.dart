@@ -56,6 +56,20 @@ void main() {
     expect(platform.calls.where((call) => call == 'getPending'), hasLength(1));
   });
 
+  test('started again later, it does not listen twice', () async {
+    platform.threads = [smsThreadRow(id: '7', unreadCount: 0)];
+    sms = SmsChatRepository(gateway: gateway);
+    await sms.start();
+    platform.threads = [
+      smsThreadRow(id: '7', unreadCount: 0),
+      smsThreadRow(id: '8', unreadCount: 0),
+    ];
+    await sms.start();
+
+    expect(platform.calls.where((call) => call == 'getPending'), hasLength(1));
+    expect(sms.chats, hasLength(2), reason: 'read again all the same');
+  });
+
   group('a number from an sms link', () {
     test('finds the thread however the number is written', () async {
       platform.threads = [

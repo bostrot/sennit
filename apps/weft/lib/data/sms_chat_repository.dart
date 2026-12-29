@@ -261,8 +261,9 @@ class SmsChatRepository {
   /// app is the default: both settle on an empty [chats] and no subscriptions,
   /// which is the state Weft has to work perfectly in anyway.
   ///
-  /// Asked for again while it runs, it is the same start: two of them would
-  /// subscribe twice and take every text twice.
+  /// Asked for again while it runs, it is the same start; asked for after it,
+  /// only the threads are read again. Subscribed twice, every text would be
+  /// taken twice.
   Future<void> start() =>
       _starting ??= _start().whenComplete(() => _starting = null);
 
@@ -274,6 +275,8 @@ class SmsChatRepository {
       _emit();
       return;
     }
+
+    if (_incomingSub != null) return refresh();
 
     // Subscribed before the drain, not after: `drainPending` replays what
     // arrived before Dart was listening, and a listener attached afterwards
