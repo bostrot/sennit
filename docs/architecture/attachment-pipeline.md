@@ -470,6 +470,11 @@ than fetching the same video three times.
 
 ## Not yet handled
 
+- **"Open in …" on a missing picture** trusts only what the bridge's own
+  accounts wrote into the room (`isBridgeAccount`), so a bridge on another
+  server name or with differently named accounts gets no button, and for
+  WhatsApp people with a hidden number the name from the address book can be
+  missing.
 - **Video posters.** `package:image` is a still-image codec and cannot open an
   MP4, so a video is sent with no preview rather than a wrong one. Frame
   extraction is a platform capability, not a pure-Dart one; `uploadThumbnail`

@@ -43,11 +43,43 @@ bool isStatusBroadcastRoom(sdk.Room room) {
   return name is String && name.toLowerCase().contains('status broadcast');
 }
 
-/// What the bridge calls [room] on its own network.
-Iterable<String> _portalIds(sdk.Room room) sync* {
+/// What bridges to [network] call their accounts, where that is not only its
+/// id: `whatsapp` for `@whatsappbot` and `@whatsapp_4915112345678`.
+const _bridgeNames = {
+  ChatNetwork.messenger: ['messenger', 'facebook', 'meta'],
+  ChatNetwork.instagram: ['instagram', 'meta'],
+};
+
+/// Whether [userId] is an account of the bridge to [network] on the user's own
+/// server: its bot, or with [bot] false only somebody's stand-in.
+///
+/// Anybody may write bridge state into a room of their own, with any bot named
+/// in it, and call an account on their own server what they like. On the
+/// user's server the bridge has these names to itself. So only the usual names
+/// count, not every spelling [ChatNetwork.fromBridgeProtocol] understands.
+bool isBridgeAccount(
+  String userId,
+  ChatNetwork network, {
+  required String? ownId,
+  bool bot = true,
+}) {
+  final colon = userId.indexOf(':');
+  final ownColon = ownId?.indexOf(':') ?? -1;
+  if (!userId.startsWith('@') || colon < 0 || ownColon < 0) return false;
+  if (userId.substring(colon) != ownId!.substring(ownColon)) return false;
+  final name = userId.substring(userId.startsWith('@_') ? 2 : 1, colon);
+  return (_bridgeNames[network] ?? [network.id]).any(
+    (bridge) => name == '${bridge}bot' ? bot : name.startsWith('${bridge}_'),
+  );
+}
+
+/// What the bridge calls [room] on its own network. With [trusted], only what
+/// the bridge to that network wrote itself; see [isBridgeAccount].
+Iterable<String> _portalIds(sdk.Room room, {ChatNetwork? trusted}) sync* {
   for (final type in bridgeStateEventTypes) {
     for (final event
         in room.states[type]?.values ?? const <sdk.StrippedStateEvent>[]) {
+      if (trusted != null && !_wrote(event, trusted, room)) continue;
       final channel = event.content['channel'];
       if (channel is Map) {
         if (channel['id'] case final String id) yield id;
@@ -56,15 +88,26 @@ Iterable<String> _portalIds(sdk.Room room) sync* {
   }
 }
 
+/// Whether the bridge to [network] wrote [event].
+///
+/// What comes along with an invitation is checked by no server and stays in
+/// the room after joining, but has no event id.
+bool _wrote(sdk.StrippedStateEvent event, ChatNetwork network, sdk.Room room) =>
+    event is sdk.Event &&
+    event.eventId.startsWith(r'$') &&
+    isBridgeAccount(event.senderId, network, ownId: room.client.userID);
+
 /// What the bridge to [network] calls [room] and the server or workspace
 /// around it, and whether it says that the room is not a chat with one person.
-({String? chatId, String? spaceId, bool group}) portalOf(
+/// Null when the bridge itself says nothing; what others wrote does not count.
+({String chatId, String? spaceId, bool group})? portalOf(
   sdk.Room room,
   ChatNetwork network,
 ) {
   for (final type in bridgeStateEventTypes) {
     for (final event
         in room.states[type]?.values ?? const <sdk.StrippedStateEvent>[]) {
+      if (!_wrote(event, network, room)) continue;
       final content = event.content;
       if (networkFromBridgeStateContent(content) != network) continue;
       final channel = content['channel'];
@@ -80,13 +123,14 @@ Iterable<String> _portalIds(sdk.Room room) sync* {
       );
     }
   }
-  return (chatId: null, spaceId: null, group: false);
+  return null;
 }
 
 /// The phone number a WhatsApp chat with one person is filed under, or null:
-/// `4915112345678@s.whatsapp.net`, but not a hidden id (`…@lid`) or a group.
+/// `4915112345678@s.whatsapp.net`, but not a hidden id (`…@lid`) or a group,
+/// and only if the bridge itself says so.
 String? phoneOfPortal(sdk.Room room) {
-  for (final id in _portalIds(room)) {
+  for (final id in _portalIds(room, trusted: ChatNetwork.whatsapp)) {
     final [user, ...server] = id.split('@');
     if (server.length == 1 && server.single == 's.whatsapp.net') {
       return phoneFromRemoteId(ChatNetwork.whatsapp, user);
@@ -123,7 +167,9 @@ String? phoneBeforeHiding(
 ) {
   final hidden = ghostRemoteId(peerId, ChatNetwork.whatsapp);
   final portal = '${hidden.replaceFirst('lid-', '')}@lid';
-  if (!_portalIds(room).contains(portal)) return null;
+  if (!_portalIds(room, trusted: ChatNetwork.whatsapp).contains(portal)) {
+    return null;
+  }
   final phones = {
     for (final event in left)
       if (event.content['membership'] == 'leave' &&

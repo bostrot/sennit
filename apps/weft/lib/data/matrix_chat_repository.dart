@@ -4264,6 +4264,7 @@ class MatrixChatRepository
     if (room == null) return null;
     final network = _networkOf(room);
     final portal = portalOf(room, network);
+    if (portal == null) return null;
     Map<String, Object?> content = const {};
     try {
       content = (await room.getEventById(eventId))?.content ?? const {};
@@ -4294,7 +4295,12 @@ class MatrixChatRepository
     };
     if (!byNumber.contains(network)) return null;
     final peerId = _peerOf(room);
-    if (peerId == null) return null;
+    // Only the bridge's stand-ins: anybody else may put any number into their
+    // name or profile.
+    if (peerId == null ||
+        !isBridgeAccount(peerId, network, ownId: _client.userID, bot: false)) {
+      return null;
+    }
     final known =
         phoneOfPortal(room) ??
         phoneFromRemoteId(network, _remoteIdFor(peerId, network)) ??
