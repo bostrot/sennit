@@ -191,6 +191,14 @@ phone cannot be reached, the page tries again after 5 to 10 s, then after
 pauses that double up to 2 to 4 minutes, and at once when it wakes. It does
 not try again by itself when the phone does not know this browser.
 
+One try at a time: a connection that does not open within 10 s is closed, since
+a browser opens only one to the same address at once, and one that comes in
+after another try began is hung up. While the page waits for its first chats it
+gives up after 30 s in which nothing at all came. How long all of it takes does
+not matter: a frame of more than 32 KB, such as the first chats or a file, goes
+to the page in pieces (`SecureLink.inPieces`), and each of them is a sign of
+life. The page asks for that in its hello, so an older page gets whole frames.
+
 The bundle's files are read in pieces, at most 8 open at once and none while a
 slow browser takes its time. That makes 136, and leaves 120 to the app.
 
@@ -240,7 +248,7 @@ shows them.
 - `apps/weft/test/one_browser_test.dart`: tabs, reloads and pages that do not
   answer, and one key in two places.
 - `apps/weft/test/phone_watch_test.dart`: a page that wakes, with and without
-  an answer from the phone.
+  an answer from the phone, and tries that hang or come too late.
 - `apps/weft/test/sennit_web_pairing_test.dart`: the Connect screen and the
   phone's dialog.
 - `tooling/web/e2e/pairing.mjs`: headless Chrome against a web build served

@@ -66,6 +66,7 @@ Future<RemoteChatRepository> connectToPhone() async {
   try {
     if (!await frames.moveNext().timeout(const Duration(seconds: 15)) ||
         frames.current is! String) {
+      await socket.close();
       throw PhoneConnectionException(socket.whyClosed);
     }
     session = await initiator.finish(frames.current! as String);
@@ -93,22 +94,16 @@ Future<RemoteChatRepository> connectToPhone() async {
     handlers: _browserNotes().handlers,
   );
   try {
-    // The phone can also hang up halfway: Sennit Web was switched off there.
-    await Future.any([
-      repository.connect(),
-      repository.done.then<void>(
-        (_) => throw const RemoteException(RemoteException.disconnected),
-      ),
-    ]);
+    await connectAndWatch(repository, pageWakes);
   } on RemoteException catch (e) {
     if (e.code == RemoteException.disconnected) _matchedToken = token;
+    unawaited(repository.dispose());
     throw PhoneConnectionException(
       e.code == RemoteException.disconnected
           ? socket.whyClosed
           : PhoneConnectionProblem.versionMismatch,
     );
   }
-  watchPhone(repository, pageWakes);
   return repository;
 }
 
@@ -190,7 +185,7 @@ Future<_BrowserSocket> _openSocket() async {
     web.WebSocket('$scheme://${location.host}${location.pathname}ws'),
   );
   try {
-    await socket.opened.timeout(const Duration(seconds: 10));
+    await openWithin(const Duration(seconds: 10), socket, socket.opened);
   } on Object {
     throw const PhoneConnectionException(PhoneConnectionProblem.unreachable);
   }

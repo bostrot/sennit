@@ -402,6 +402,10 @@ abstract interface class FrameSocket {
 /// on the way out and opened on the way in. A frame that does not open closes
 /// the link — there is no "skip the bad one" in a counter-nonce stream.
 ///
+/// With [inPieces] a large frame goes out in pieces, so that the other end
+/// hears something while it is on its way; it gets `{t: piece}` for each. A
+/// frame is sealed as a whole, so the pieces need no protection of their own.
+///
 /// [onProven] is asked once, with the first frame that opens and before
 /// anybody sees it: false closes the link instead.
 class SecureLink implements RemoteLink {
@@ -411,8 +415,20 @@ class SecureLink implements RemoteLink {
     Stream<Object?>? incoming,
     bool Function()? onProven,
   }) {
-    _sub = (incoming ?? _socket.incoming).listen((data) async {
-      if (data is! List<int>) return;
+    _sub = (incoming ?? _socket.incoming).listen((message) async {
+      if (message == _more) _isPiece = true;
+      if (message is! List<int>) return;
+      if (_isPiece) {
+        _isPiece = false;
+        _pieces.add(message);
+        if (_authenticated.isCompleted && !_in.isClosed) {
+          _in.add(const {'t': 'piece'});
+        }
+        return;
+      }
+      final data = _pieces.isEmpty
+          ? message
+          : (_pieces..add(message)).takeBytes();
       // Decryption is async and the counter must advance in order.
       _queue = _queue.then((_) async {
         try {
@@ -435,6 +451,18 @@ class SecureLink implements RemoteLink {
   late final StreamSubscription<Object?> _sub;
   final _in = StreamController<Map<String, Object?>>();
   final _authenticated = Completer<void>();
+
+  /// Says that the next message is a piece, and that more follow.
+  static const String _more = 'more';
+
+  /// The most bytes in one piece.
+  static const int pieceSize = 32 * 1024;
+
+  /// Only for another end that puts the pieces together again.
+  bool inPieces = false;
+
+  final _pieces = BytesBuilder(copy: false);
+  bool _isPiece = false;
   Future<void> _queue = Future.value();
   Future<void> _sendQueue = Future.value();
 
@@ -450,7 +478,16 @@ class SecureLink implements RemoteLink {
   void send(Map<String, Object?> frame) {
     _sendQueue = _sendQueue.then((_) async {
       if (_in.isClosed) return;
-      _socket.add(await _session.encrypt(frame));
+      final sealed = await _session.encrypt(frame);
+      var sent = 0;
+      if (inPieces) {
+        for (; sealed.length - sent > pieceSize; sent += pieceSize) {
+          _socket
+            ..add(_more)
+            ..add(Uint8List.sublistView(sealed, sent, sent + pieceSize));
+        }
+      }
+      _socket.add(Uint8List.sublistView(sealed, sent));
     });
   }
 

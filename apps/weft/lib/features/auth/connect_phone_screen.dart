@@ -71,6 +71,10 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
   /// The page woke while it was connecting, which may have come too early.
   bool _wokeMeanwhile = false;
 
+  /// Asked for a try that [ConnectPhoneScreen.isTrying] does not tell of yet.
+  /// A page nobody sees is not built again until somebody does.
+  bool _isStarting = false;
+
   @override
   void initState() {
     super.initState();
@@ -81,18 +85,30 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
   void _wake() {
     if (widget.problem != PhoneConnectionProblem.unreachable) return;
     _unanswered = 0;
-    if (widget.isTrying) {
+    if (widget.isTrying || _isStarting) {
       _wokeMeanwhile = true;
     } else {
-      _retry?.cancel();
-      widget.onRetry();
+      _start();
     }
+  }
+
+  /// Tries again, unless it is about to already.
+  void _start() {
+    _retry?.cancel();
+    if (_isStarting) return;
+    _isStarting = true;
+    widget.onRetry();
   }
 
   @override
   void didUpdateWidget(ConnectPhoneScreen old) {
     super.didUpdateWidget(old);
-    if (old.problem != widget.problem || old.isTrying != widget.isTrying) {
+    // Over before anybody saw it begin.
+    final isOver = _isStarting && !widget.isTrying;
+    _isStarting = false;
+    if (isOver ||
+        old.problem != widget.problem ||
+        old.isTrying != widget.isTrying) {
       _tryAgainLater();
     }
   }
@@ -108,7 +124,7 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
     _retry?.cancel();
     final again = switch (widget.problem) {
       PhoneConnectionProblem.crowded ||
-      PhoneConnectionProblem.unreachable => widget.onRetry,
+      PhoneConnectionProblem.unreachable => _start,
       _ when _problem == PhoneConnectionProblem.crowded => () => unawaited(
         _connect(),
       ),
@@ -159,7 +175,7 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
           }
         },
       );
-      if (mounted) widget.onRetry();
+      if (mounted) _start();
     } on PairingException catch (e) {
       if (mounted) {
         setState(() {
@@ -310,7 +326,7 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
             )
           else
             FilledButton(
-              onPressed: widget.isTrying ? null : widget.onRetry,
+              onPressed: widget.isTrying ? null : _start,
               child: Text(l10n.settingsTryAgain),
             ),
         ],

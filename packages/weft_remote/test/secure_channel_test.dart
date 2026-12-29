@@ -146,6 +146,36 @@ void main() {
     },
   );
 
+  test('a long transfer over a slow line is a sign of life', () async {
+    final (b, p) = await handshake(admit: (_, _, _) async => true);
+    final sockets = _sockets();
+    // Every message takes its time, one after the other.
+    // ignore: close_sinks
+    final slow = StreamController<Object?>();
+    var arrives = Duration.zero;
+    sockets.browser.incoming.listen((message) {
+      if (message is List<int>) {
+        arrives += const Duration(milliseconds: 5) * (message.length ~/ 1024);
+      }
+      Timer(arrives, () => slow.add(message));
+    });
+    final large = 'x' * 300000;
+    RpcPeer(
+      SecureLink(sockets.phone, p)..inPieces = true,
+      handlers: {'large': (_) async => large, 'ping': (_) async => true},
+    );
+    final page = RpcPeer(SecureLink(sockets.browser, b, incoming: slow.stream));
+    expect(await page.call('ping'), isTrue);
+    final transfer = page.call('large');
+    // All of it takes 1.5 s.
+    expect(
+      await page.isThere('ping', const Duration(milliseconds: 700)),
+      isTrue,
+    );
+    expect(await transfer, large);
+    expect(await page.call('ping'), isTrue);
+  });
+
   test('a link closes when a frame in flight is altered', () async {
     final (b, p) = await handshake(admit: (_, _, _) async => true);
     final sockets = _sockets();

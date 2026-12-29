@@ -22,7 +22,8 @@
 //      and both stay connected.
 //   6. The page sleeps and its line dies without a goodbye. Awake again, it
 //      connects by itself: with the network there, and when the network comes
-//      back later, both with and without the browser saying so.
+//      back later, both with and without the browser saying so. A try that
+//      hangs is given up, and several signs at once are one try.
 //
 // No dependencies beyond Node 22+ (its WebSocket) and Chrome. CHROME names
 // the binary when it is not in the usual place.
@@ -107,7 +108,8 @@ const browser = spawn(chrome, [
   `--user-data-dir=${profile}`,
   '--window-size=1280,800',
   '--no-first-run',
-  // Or a page that was left keeps its connection for minutes.
+  // Chrome keeps a page that was left in there for minutes, and its connection
+  // with it. The phone counts it on purpose: the user may come back.
   '--disable-features=BackForwardCache',
   // The checks read English.
   '--lang=en-US',
@@ -327,11 +329,20 @@ second.kill('SIGTERM');
 // 6. Sleep. The page comes over a line that can go dead: what is under way
 // is swallowed, nobody hears of it, and new connections fail while it is off.
 let isOnline = true;
+// Takes the next connection for the page's socket and never answers it.
+let isMute = false;
+let muted = 0;
 let knocks = 0;
 const lines = new Set();
 const line = net.createServer((near) => {
   knocks++;
   if (!isOnline) return near.destroy();
+  if (isMute) {
+    isMute = false;
+    muted++;
+    near.on('error', () => {});
+    return near.resume();
+  }
   const far = net.connect(webPort, lanAddress());
   const pair = { near, far, isDead: false };
   lines.add(pair);
@@ -410,6 +421,29 @@ since = Date.now();
 await until('the page to connect once online', () => pages(1), 5000);
 await toInbox('the chat list once online');
 console.log(`ok  the page connects at once when the browser is online again (${Date.now() - since} ms)`);
+
+// The first try hangs: Chrome opens no second one before it is closed.
+front = await fallAsleep();
+isMute = true;
+await wakeUp(front);
+since = Date.now();
+await until('the page to connect after a try that hung', () => pages(1), 30000);
+if (muted !== 1) fail('no try hung');
+await toInbox('the chat list after a try that hung');
+console.log(`ok  a try that hangs does not hold up the next (${Date.now() - since} ms)`);
+
+// Back in front, Chrome says so twice in the same millisecond.
+front = await fallAsleep();
+isOnline = false;
+await wakeUp(front);
+await until('the note that the phone does not answer', isUnreachable, 40000);
+isOnline = true;
+await evaluate(`document.dispatchEvent(new Event('resume')); document.dispatchEvent(new Event('visibilitychange')); 1`);
+await until('the page to connect after two signs', () => pages(1), 10000);
+await toInbox('the chat list after two signs');
+await sleep(2000);
+if (!(await pages(1))) fail('two signs made two connections');
+console.log('ok  two signs at once make one connection');
 
 // Removed on the phone while it slept.
 front = await fallAsleep();

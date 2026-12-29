@@ -110,9 +110,31 @@ class RpcPeer {
     }
   }
 
+  void Function()? _onHeard;
+
+  /// Closes the link once nothing came for [patience], as long as [until] is
+  /// not over.
+  void closeWhenSilent(Duration patience, {required Future<void> until}) {
+    Timer? silence;
+    void listen() {
+      silence?.cancel();
+      silence = Timer(patience, () => unawaited(close()));
+    }
+
+    void stop() {
+      silence?.cancel();
+      _onHeard = null;
+    }
+
+    _onHeard = listen;
+    listen();
+    unawaited(until.then((_) => stop(), onError: (_) => stop()));
+  }
+
   void _hear() {
     _heard?.complete();
     _heard = null;
+    _onHeard?.call();
   }
 
   Future<Object?> call(

@@ -45,10 +45,19 @@ Duration? _retryUnlessPhone(int count, Object error) =>
     ? null
     : ProviderContainer.defaultRetry(count, error);
 
+/// How [remoteRepositoryProvider] gets to the phone. Replaced in tests.
+final phoneConnectorProvider =
+    Provider<Future<RemoteChatRepository> Function()>((_) => connectToPhone);
+
 final remoteRepositoryProvider = FutureProvider<RemoteChatRepository>(
   retry: _retryUnlessPhone,
   (ref) async {
-    final repository = await connectToPhone();
+    final repository = await ref.read(phoneConnectorProvider)();
+    if (!ref.mounted) {
+      // Another try has begun meanwhile, and nobody waits for this one.
+      unawaited(repository.dispose());
+      return repository;
+    }
     ref.onDispose(() => unawaited(repository.dispose()));
     // Pictures come through the phone, which holds the homeserver credentials.
     weftAvatarImageOverride = (url) =>
@@ -56,6 +65,7 @@ final remoteRepositoryProvider = FutureProvider<RemoteChatRepository>(
     // The phone's preferences land in this tab's in-memory settings, so the
     // screens read them exactly as they would on the phone.
     final stores = await ref.read(storesBootstrapProvider.future);
+    if (!ref.mounted) return repository;
     // And what is answered here on the start tab goes back to the phone.
     final answers = NowAnswerMirror(stores.settings, repository.saveNowAnswers);
     void apply(Map<String, String?> changes) {

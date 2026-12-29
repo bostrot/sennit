@@ -242,6 +242,25 @@ void main() {
         expect(tries, 2);
       });
 
+      testWidgets('is tried once for several signs at the same time', (
+        tester,
+      ) async {
+        await show(tester);
+        // Before the page is built again.
+        wakes
+          ..add(null)
+          ..add(null);
+        expect(tries, 1);
+        await tester.tap(find.text('Try again'));
+        expect(tries, 1);
+
+        // Nobody saw the try, as in a hidden tab: it is over, and the signs
+        // since then count.
+        await show(tester);
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(tries, 2);
+      });
+
       testWidgets('is not tried when it does not know this browser', (
         tester,
       ) async {
