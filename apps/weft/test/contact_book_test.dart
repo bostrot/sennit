@@ -6,30 +6,35 @@ import 'package:weft/services/contacts/contact_book.dart';
 void main() {
   ContactBook book({String? defaultCountryCode}) => ContactBook.fromEntries([
     // Saved in national format with spaces, the way it was typed.
-    (
+    ContactEntry(
       name: 'Anna',
       photoPath: '/p/anna.jpg',
       numbers: ['0151 1234 5678'],
       birthday: '--03-14',
     ),
     // Saved internationally with dashes and brackets.
-    (
+    ContactEntry(
       name: 'Ben',
       photoPath: null,
       numbers: ['+49 (30) 1234-5678'],
       birthday: null,
     ),
     // Saved with the 00 international prefix.
-    (
+    ContactEntry(
       name: 'Chloé',
       photoPath: null,
       numbers: ['0044 20 7946 0958'],
       birthday: null,
     ),
     // A short code the user named.
-    (name: 'Bank', photoPath: null, numbers: ['22020'], birthday: null),
+    ContactEntry(
+      name: 'Bank',
+      photoPath: null,
+      numbers: ['22020'],
+      birthday: null,
+    ),
     // A contact with no name is not a name.
-    (
+    ContactEntry(
       name: '  ',
       photoPath: null,
       numbers: ['+33 6 12 34 56 78'],
@@ -101,13 +106,13 @@ void main() {
 
   test('one national number in two countries names nobody', () {
     final two = ContactBook.fromEntries([
-      (
+      ContactEntry(
         name: 'Ada',
         photoPath: null,
         numbers: ['+4915112345678'],
         birthday: null,
       ),
-      (
+      ContactEntry(
         name: 'Bo',
         photoPath: null,
         numbers: ['+4315112345678'],
@@ -121,7 +126,12 @@ void main() {
   test('the ways countries write one number', () {
     String? found(String saved, String asked, {String? country}) =>
         ContactBook.fromEntries([
-          (name: 'Ada', photoPath: null, numbers: [saved], birthday: null),
+          ContactEntry(
+            name: 'Ada',
+            photoPath: null,
+            numbers: [saved],
+            birthday: null,
+          ),
         ], defaultCountryCode: country).lookup(asked)?.name;
 
     for (final (saved, asked, country) in [
@@ -159,23 +169,23 @@ void main() {
     final restored = ContactBook.fromCache(
       cache.names,
       cache.photos,
-      birthdays: cache.birthdays,
       defaultCountryCode: '49',
     );
-    expect(restored, original);
+    expect(restored.namesLike(original), isTrue);
     expect(restored.lookup('+4915112345678')?.photoPath, '/p/anna.jpg');
-    expect(restored.lookup('+4915112345678')?.birthday, '--03-14');
+    expect(original.lookup('+4915112345678')?.birthday, '--03-14');
+    expect(restored.lookup('+4915112345678')?.birthday, isNull);
   });
 
   test('the first contact keeps a shared number', () {
     final shared = ContactBook.fromEntries([
-      (
+      ContactEntry(
         name: 'Office',
         photoPath: null,
         numbers: ['+49 30 1234 5678'],
         birthday: null,
       ),
-      (
+      ContactEntry(
         name: 'Reception',
         photoPath: null,
         numbers: ['030 12345678'],

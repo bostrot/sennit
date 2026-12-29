@@ -11,7 +11,7 @@ import 'package:weft_store/weft_store.dart';
 
 import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 
-import 'contacts_access.dart' show showContactsAccessResult;
+import '../../app/contacts_access.dart';
 import '../../app/account_keys_setup.dart';
 import '../../app/archive_settings.dart';
 import '../../app/billing_providers.dart';

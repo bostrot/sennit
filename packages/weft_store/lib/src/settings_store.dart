@@ -832,6 +832,13 @@ abstract final class WeftSettings {
   /// default: reading contacts is a permission the user grants knowingly.
   static const String useDeviceContactNames = 'contacts.use_device_names';
 
+  /// Whether people whose birthday is out of the address book are greeted
+  /// automatically too: `{yes: […], no: […]}`, each a digest of a contact and
+  /// their birthday. Whoever is in neither is asked about, and not greeted
+  /// automatically until then. Not synced: every device asks about the address
+  /// book it reads.
+  static const String contactGreetings = 'contacts.greetings';
+
   /// Whether bridge status broadcasts (WhatsApp statuses) show as story
   /// rings above the inbox instead of as the broadcast group chat.
   static const String statusRings = 'status.rings';

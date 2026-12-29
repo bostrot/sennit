@@ -68,6 +68,21 @@ String? phoneOfPortal(sdk.Room room) {
   return null;
 }
 
+/// The phone number a Signal chat with one person has in its topic, or null.
+///
+/// Signal's accounts are uuids, and "Signal private chat with +4915112345678"
+/// is where its bridge says whose number one is. Read only when somebody else
+/// than the user wrote it: the bridge does, and nobody on Signal can.
+String? signalPhoneOf(sdk.Room room) {
+  final topic = room.getState(sdk.EventTypes.RoomTopic);
+  if (topic == null || topic.senderId == room.client.userID) return null;
+  final text = topic.content['topic'];
+  if (text is! String) return null;
+  return phoneFromIdentifier('tel:${_signalTopic.firstMatch(text)?.group(1)}');
+}
+
+final RegExp _signalTopic = RegExp(r'^Signal private chat with (\+\d+)$');
+
 /// The phone number the hidden id [peerId] had in [room] before the bridge
 /// moved the chat over to it, read from those who [left].
 ///

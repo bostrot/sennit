@@ -44,7 +44,7 @@ void main() {
     open = true;
     repository.setDeviceContacts(
       ContactBook.fromEntries([
-        (
+        ContactEntry(
           name: saved,
           photoPath: '/wrong.jpg',
           numbers: const [savedNumber],
@@ -64,7 +64,7 @@ void main() {
 
   void isNobodySaved(String name) {
     expect(chat().title, name);
-    expect(repository.deviceContactFor(chat()), isNull);
+    expect(repository.contactBirthdayFor(chat()), isNull);
     expect('${chat().avatarUrl}', isNot(contains('wrong')));
   }
 

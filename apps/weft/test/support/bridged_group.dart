@@ -190,6 +190,20 @@ class BridgedGroup {
     }),
   );
 
+  /// The topic of [room], written by its bridge unless [by] somebody else.
+  void topic(sdk.Room room, String text, {String by = signalBot}) =>
+      room.setState(
+        sdk.Event(
+          type: sdk.EventTypes.RoomTopic,
+          stateKey: '',
+          content: {'topic': text},
+          eventId: '\$topic${room.id}',
+          senderId: by,
+          originServerTs: DateTime(2026, 11, 1),
+          room: room,
+        ),
+      );
+
   /// The bridge taking [userId] out of [room], and why.
   void left(sdk.Room room, String userId, {String? reason}) => room.setState(
     _state(room, sdk.EventTypes.RoomMember, userId, {

@@ -25,6 +25,8 @@ import 'archive_returns.dart';
 import 'attachment_preparer.dart';
 import 'auto_reply_transport.dart';
 import 'calendar_file_sender.dart';
+import '../services/contacts/contact_book.dart'
+    show ContactIdentity, contactAccount;
 import 'device_contact_finder.dart';
 import 'story_reply_transport.dart';
 import 'room_joiner.dart';
@@ -52,6 +54,7 @@ import 'sms_chat_repository.dart';
 import 'thread_activity.dart';
 import 'thread_reader.dart';
 import '../services/diagnostics/log_scrubber.dart';
+import '../services/occasions/occasions.dart' show YearlyDate;
 import '../services/sync/accepted_requests.dart';
 
 /// Reads the whole of a picked file.
@@ -2321,27 +2324,170 @@ class MatrixChatRepository
     // rebuilds whether or not anything here changed.
     _sms?.setContacts(contacts);
     if (contacts == _contacts) return;
+    final sameNames = contacts.namesLike(_contacts);
     _contacts = contacts;
-    _scheduleRebuild();
+    if (!sameNames) _scheduleRebuild();
+    _contactChanges.value++;
+  }
+
+  final ValueNotifier<int> _contactChanges = ValueNotifier(0);
+  bool _disposed = false;
+
+  @override
+  Listenable get contactChanges => _contactChanges;
+
+  @override
+  ContactBirthday? contactBirthdayFor(Chat chat) {
+    if (chat.isGroup || !_contacts.hasBirthdays) return null;
+    final person = _reachedAt(chat);
+    final found = _contacts.birthdayOf(
+      phones: person.phones,
+      accounts: person.accounts,
+      name: chat.title,
+    );
+    if (found == null || !found.certain) _askForNumbers(person.unknown);
+    return found;
   }
 
   @override
-  DeviceContact? deviceContactFor(Chat chat) {
-    if (chat.isGroup || _contacts.isEmpty) return null;
+  ContactIdentity whoIs(Chat chat, {YearlyDate? birthday}) {
+    final person = _reachedAt(chat);
+    // Without contacts nothing is asked: numbers are not needed then.
+    if (!_contacts.isEmpty) _askForNumbers(person.unknown);
+    return _contacts.whoIs(
+      phones: person.phones,
+      accounts: person.accounts,
+      name: chat.title,
+      birthday: birthday,
+    );
+  }
+
+  @override
+  bool get numbersAwaited =>
+      !_contacts.isEmpty &&
+      _numbersOpen.any((id) => _graph.handleFor(id)?.phoneE164 == null);
+
+  /// The numbers and accounts of the person [chat] is with, over all its
+  /// networks, and where a number is still to be asked for.
+  ({
+    Set<String> phones,
+    Set<String> accounts,
+    Map<String, (sdk.Room, ChatNetwork)> unknown,
+  })
+  _reachedAt(Chat chat) {
+    final phones = <String>{};
+    final accounts = <String>{};
+    final unknown = <String, (sdk.Room, ChatNetwork)>{};
     for (final source in chat.sources) {
       if (source.network == ChatNetwork.sms) {
-        final contact = _sms?.contactForRoom(source.roomId);
-        if (contact != null) return contact;
+        phones.addAll(_sms?.numbersOfRoom(source.roomId) ?? const []);
         continue;
       }
       final room = _client.getRoomById(source.roomId);
-      if (room == null) continue;
-      final peerId = _peerOf(room);
-      if (peerId == null) continue;
-      final contact = _contacts.lookup(_graph.handleFor(peerId)?.phoneE164);
-      if (contact != null) return contact;
+      final peerId = room == null ? null : _peerOf(room);
+      if (room == null || peerId == null) continue;
+      final phone = _graph.handleFor(peerId)?.phoneE164 ?? _numbers[peerId];
+      if (phone != null) {
+        phones.add(phone);
+      } else if (const {
+        ChatNetwork.signal,
+        ChatNetwork.telegram,
+      }.contains(source.network)) {
+        unknown[peerId] = (room, source.network);
+      }
+      accounts.add(
+        contactAccount(source.network.id, _remoteIdFor(peerId, source.network)),
+      );
     }
-    return null;
+    return (phones: phones, accounts: accounts, unknown: unknown);
+  }
+
+  void _askForNumbers(Map<String, (sdk.Room, ChatNetwork)> unknown) {
+    for (final MapEntry(key: peerId, value: (room, network))
+        in unknown.entries) {
+      _askForNumber(peerId, room, network);
+    }
+  }
+
+  /// The numbers of people whose account id is none, as their bridge gave
+  /// them on this run. Kept from the identity graph: there a number merges
+  /// chats and names them.
+  final Map<String, String> _numbers = {};
+  final Set<String> _numbersAsked = {};
+
+  /// Whose number nobody has answered about yet, neither with one nor that
+  /// there is none.
+  final Set<String> _numbersOpen = {};
+
+  /// How long after a number was found others are waited for, and for how
+  /// long at most: a start finds hundreds, and each word of it has every
+  /// greeting planned again.
+  static const Duration _numbersRest = Duration(seconds: 1);
+  static const Duration _numbersPatience = Duration(seconds: 10);
+  Timer? _numbersTimer;
+  Stopwatch? _numbersWaiting;
+
+  void _tellNumbers() {
+    final waiting = _numbersWaiting ??= Stopwatch()..start();
+    final left = _numbersPatience - waiting.elapsed;
+    _numbersTimer?.cancel();
+    _numbersTimer = Timer(
+      left < _numbersRest
+          ? (left.isNegative ? Duration.zero : left)
+          : _numbersRest,
+      () {
+        _numbersWaiting = null;
+        _contactChanges.value++;
+      },
+    );
+  }
+
+  /// Asks once per run for the number of [peerId], whose network gives
+  /// accounts ids of their own: the bridge writes it into the profile and,
+  /// for Signal, into the topic of [room]. The profile is kept up to date and
+  /// goes first.
+  void _askForNumber(String peerId, sdk.Room room, ChatNetwork network) {
+    if (!_numbersAsked.add(peerId)) return;
+    _numbersOpen.add(peerId);
+    _profileLane.add(() async {
+      String? phone;
+      var answered = true;
+      try {
+        try {
+          phone = _statedPhone(await _client.getUserProfile(peerId));
+        } on sdk.MatrixException {
+          // No profile, but perhaps a topic.
+        }
+        if (phone == null && network == ChatNetwork.signal) {
+          // The topic is not among the state kept in memory.
+          await room.postLoad();
+          phone = signalPhoneOf(room);
+        }
+      } on Object catch (error) {
+        debugPrint('weft: number lookup failed: ${error.runtimeType}');
+        if (error is! sdk.MatrixException) {
+          // Without a connection nobody has answered yet.
+          answered = false;
+          Timer(
+            const Duration(seconds: 45),
+            () => _numbersAsked.remove(peerId),
+          );
+        }
+      }
+      if (_disposed) return;
+      if (answered) _numbersOpen.remove(peerId);
+      if (phone != null) _numbers[peerId] = phone;
+      if (phone != null || _numbersOpen.isEmpty) _tellNumbers();
+    });
+  }
+
+  /// The number a bridge lists in [profile]. Several do not say which one is
+  /// the network's own.
+  static String? _statedPhone(sdk.CachedProfileInformation profile) {
+    final stated = profile.additionalProperties[bridgeIdentifiersKey];
+    if (stated is! List) return null;
+    final phones = {for (final id in stated) ?phoneFromIdentifier(id)};
+    return phones.length == 1 ? phones.single : null;
   }
 
   /// The address-book name for any of [phones], or null.
@@ -5817,7 +5963,9 @@ class MatrixChatRepository
   bool get _closed => _chatsController.isClosed;
 
   Future<void> dispose() async {
+    _disposed = true;
     _movedTimer?.cancel();
+    _numbersTimer?.cancel();
     await _syncSub?.cancel();
     await _ownReactionSub?.cancel();
     await _syncStatusSub?.cancel();
@@ -6209,11 +6357,8 @@ class MatrixChatRepository
       var failed = false;
       try {
         final profile = await _client.getUserProfile(peerId);
-        final stated = profile.additionalProperties[bridgeIdentifiersKey];
-        if (stated is List) {
-          final phones = {for (final id in stated) ?phoneFromIdentifier(id)};
-          // Several numbers do not say which one is WhatsApp's.
-          if (phones.length == 1) _statedPhones[peerId] = phones.single;
+        if (_statedPhone(profile) case final phone?) {
+          _statedPhones[peerId] = phone;
         }
       } on Object catch (error) {
         failed = error is! sdk.MatrixException;

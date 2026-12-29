@@ -16601,6 +16601,38 @@
       }
     }
   },
+  "contactBirthdayUseContacts": "Show names and birthdays from your contacts?",
+  "@contactBirthdayUseContacts": {
+    "description": "Under the Birthday row on a person’s page while Sennit does not read the phone's address book. A button 'Use my contacts' follows; it turns on both names and birthdays."
+  },
+  "contactBirthdayOffer": "{name} in your contacts: {date}",
+  "@contactBirthdayOffer": {
+    "description": "Under the Birthday row when a contact has the same name but nothing else in common. A button to take it over follows. {name} is the contact, {date} the birthday.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The contact's name.",
+        "example": "Mia Sample"
+      },
+      "date": {
+        "type": "String",
+        "description": "The birthday.",
+        "example": "14 March"
+      }
+    }
+  },
+  "contactBirthdayUse": "Use",
+  "@contactBirthdayUse": {
+    "description": "Button that takes over the birthday offered from the contacts. Keep under ~16 chars."
+  },
+  "contactBirthdayChoose": "Your contacts give different birthdays. Tap to choose.",
+  "@contactBirthdayChoose": {
+    "description": "Under the Birthday row when two contacts with this person's number have different birthdays. Tapping opens the choice."
+  },
+  "contactBirthdayChooseOther": "Another date",
+  "@contactBirthdayChooseOther": {
+    "description": "Last entry of the choice between birthdays: enter a date by hand. Keep under ~24 chars."
+  },
   "contactBirthdayMonth": "Month",
   "@contactBirthdayMonth": {
     "description": "Label of the month field in the birthday dialog. Keep under ~16 chars."
@@ -16640,6 +16672,68 @@
   "contactGreetingsAutoSendSubtitle": "Instead of a draft, at the set time",
   "@contactGreetingsAutoSendSubtitle": {
     "description": "Under the auto-send switch on a person’s page."
+  },
+  "contactGreetingsFound": "{count, plural, =1{1 birthday found in your contacts} other{{count} birthdays found in your contacts}}",
+  "@contactGreetingsFound": {
+    "description": "Title of a question in the chat list and in the greetings settings, for a user who has greetings sent automatically. The names follow, then contactGreetingsAsk. Keep under ~50 chars.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many birthdays.",
+        "example": "12"
+      }
+    }
+  },
+  "contactGreetingsMore": "{count, plural, =1{{names} and 1 more} other{{names} and {count} more}}",
+  "@contactGreetingsMore": {
+    "description": "Under contactGreetingsFound: whose birthdays they are, when there are too many to name.",
+    "placeholders": {
+      "names": {
+        "type": "String",
+        "description": "The first few names.",
+        "example": "Anna, Ben, Mia"
+      },
+      "count": {
+        "type": "int",
+        "description": "How many people are not named.",
+        "example": "9"
+      }
+    }
+  },
+  "contactGreetingsAsk": "{count, plural, =1{Greet this person automatically too?} other{Greet these people automatically too?}}",
+  "@contactGreetingsAsk": {
+    "description": "The question under contactGreetingsFound and the names: whether birthday greetings are sent to them without asking each time. The buttons Yes, Choose and No follow. Until it is answered, Sennit only prepares a draft.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many people.",
+        "example": "12"
+      }
+    }
+  },
+  "contactGreetingsYes": "Yes",
+  "@contactGreetingsYes": {
+    "description": "Button under contactGreetingsAsk: greet all of them automatically. Keep under ~10 chars."
+  },
+  "contactGreetingsChoose": "Choose",
+  "@contactGreetingsChoose": {
+    "description": "Button under contactGreetingsAsk: opens the list of the people to tick those to greet automatically. Keep under ~12 chars."
+  },
+  "contactGreetingsNo": "No",
+  "@contactGreetingsNo": {
+    "description": "Button under contactGreetingsAsk: greet none of them automatically; Sennit still prepares a draft. Keep under ~10 chars."
+  },
+  "contactGreetingsChooseTitle": "Greet automatically",
+  "@contactGreetingsChooseTitle": {
+    "description": "Title of the list where the user ticks whom Sennit greets automatically on their birthday. Keep under ~32 chars."
+  },
+  "contactGreetingsBirthdayTitle": "On their birthday too",
+  "@contactGreetingsBirthdayTitle": {
+    "description": "Second switch on a person’s page, under contactGreetingsAutoSendTitle, when their birthday comes from the phone’s contacts: whether the birthday greeting is sent automatically too. Keep under ~40 chars."
+  },
+  "contactGreetingsBirthdaySubtitle": "The birthday is from your contacts. When this is off, you get a draft.",
+  "@contactGreetingsBirthdaySubtitle": {
+    "description": "Under contactGreetingsBirthdayTitle."
   },
   "todoDifficultyLabel": "Difficulty",
   "@todoDifficultyLabel": {

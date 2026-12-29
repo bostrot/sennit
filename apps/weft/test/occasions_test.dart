@@ -238,6 +238,60 @@ void main() {
     expect(list[1].age, 31);
   });
 
+  test('a birthday nobody agreed to is a draft, a holiday still goes', () {
+    OccasionPlan plan({required bool confirmed}) => planOccasions(
+      now: DateTime(2026, 12, 25, 9, 5),
+      settings: const OccasionSettings(holidays: {Holiday.christmas}),
+      targets: [
+        OccasionTarget(
+          chatId: 'a',
+          birthday: const YearlyDate(12, 25),
+          holidays: true,
+          autoSend: true,
+          sendBirthday: confirmed,
+        ),
+      ],
+    );
+    Map<OccasionKind, bool> sends(OccasionPlan plan) => {
+      for (final due in plan.due) due.kind: due.send,
+    };
+    expect(sends(plan(confirmed: false)), {
+      OccasionKind.birthday: false,
+      OccasionKind.holiday: true,
+    });
+    expect(sends(plan(confirmed: true)), {
+      OccasionKind.birthday: true,
+      OccasionKind.holiday: true,
+    });
+  });
+
+  test('one person is greeted once a year, in whichever chat', () {
+    OccasionPlan plan(CalendarDay greeted, {String chat = 'b'}) =>
+        planOccasions(
+          now: DateTime(2026, 12, 21, 9, 5),
+          settings: const OccasionSettings(),
+          targets: const [
+            OccasionTarget(
+              chatId: 'a',
+              birthday: YearlyDate(12, 21),
+              autoSend: true,
+              samePerson: {'a', 'b'},
+            ),
+          ],
+          handled: {occasionKey(chat, OccasionKind.birthday, greeted)},
+        );
+    // Today, in the other chat: done.
+    expect(plan(const CalendarDay(2026, 12, 21)).due, isEmpty);
+    // Yesterday, before the date was corrected: not by itself again.
+    expect(plan(const CalendarDay(2026, 12, 20)).due.single.send, isFalse);
+    // Last year's, and somebody else's, do not count.
+    expect(plan(const CalendarDay(2025, 12, 21)).due.single.send, isTrue);
+    expect(
+      plan(const CalendarDay(2026, 12, 21), chat: 'c').due.single.send,
+      isTrue,
+    );
+  });
+
   group('settings', () {
     test('survive a round trip and ignore what they do not know', () {
       final s = const OccasionSettings()
