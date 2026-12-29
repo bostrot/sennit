@@ -60,7 +60,7 @@ class CompanionModePicker extends ConsumerWidget {
               ShowMore(
                 l10n.companionModeAskMore,
                 about: companionModeLabel(l10n, m),
-                start: ShowMore.besideIcon,
+                start: ShowMore.besideIcon(context),
               ),
           ],
         ],

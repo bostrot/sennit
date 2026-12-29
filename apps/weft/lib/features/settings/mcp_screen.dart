@@ -248,7 +248,7 @@ class _McpScreenState extends ConsumerState<McpScreen> {
             ShowMore(
               context.l10n.mcpAskMore,
               about: context.l10n.companionModeTitle,
-              start: ShowMore.besideIconFlush,
+              start: ShowMore.besideIconFlush(context),
             ),
             const Divider(height: WeftSpace.xl),
 
@@ -437,7 +437,7 @@ class McpTunnelTile extends StatelessWidget {
             ShowMore(
               context.l10n.mcpTunnelUnsupportedMore,
               about: context.l10n.mcpTunnelTitle,
-              start: ShowMore.besideIconFlush,
+              start: ShowMore.besideIconFlush(context),
             ),
           ],
         );

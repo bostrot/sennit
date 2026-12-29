@@ -43,7 +43,11 @@ class _SceneState extends State<_Scene> {
             setState(() => _on = v);
           },
         ),
-        const ShowMore(_more, about: 'Quiet hours', start: ShowMore.besideIcon),
+        ShowMore(
+          _more,
+          about: 'Quiet hours',
+          start: ShowMore.besideIcon(context),
+        ),
         for (var i = 0; i < widget.below; i++) ...[
           SettingsGroupTitle('Group $i'),
           ListTile(title: Text('Row $i')),
@@ -186,6 +190,21 @@ void main() {
       }
     }
   });
+
+  for (final surface in WeftSurface.values) {
+    testWidgets('starts where the words behind an icon do, ${surface.name}', (
+      tester,
+    ) async {
+      await pumpWeft(tester, const _Scene(), size: phone, surface: surface);
+      expect(
+        tester.getRect(find.text(en.showMore)).left,
+        moreOrLessEquals(
+          tester.getRect(find.text('Quiet hours')).left,
+          epsilon: 1,
+        ),
+      );
+    });
+  }
 
   for (final design in WeftDesign.values) {
     for (final mode in const [WeftThemeMode.light, WeftThemeMode.dark]) {

@@ -196,7 +196,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 child,
-                ShowMore(more, about: title, start: ShowMore.besideIcon),
+                ShowMore(
+                  more,
+                  about: title,
+                  start: ShowMore.besideIcon(context),
+                ),
               ],
             ),
     );

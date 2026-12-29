@@ -187,7 +187,7 @@ class OccasionsScreen extends ConsumerWidget {
               ShowMore(
                 l10n.occasionsAutoSendMore,
                 about: l10n.occasionsAutoSendTitle,
-                start: ShowMore.besideIcon,
+                start: ShowMore.besideIcon(context),
               ),
               const ContactGreetingsQuestion(),
               const Divider(height: WeftSpace.xl),

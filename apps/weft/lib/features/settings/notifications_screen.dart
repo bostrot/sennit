@@ -1136,7 +1136,7 @@ class _BuiltInConnectionSectionState
           ShowMore(
             context.l10n.notificationsStayConnectedMore,
             about: context.l10n.notificationsStayConnectedTitle,
-            start: ShowMore.besideIcon,
+            start: ShowMore.besideIcon(context),
           ),
           if (_enabled && !_batteryExempt)
             ListTile(
