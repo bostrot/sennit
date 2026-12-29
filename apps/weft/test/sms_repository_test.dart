@@ -410,6 +410,41 @@ void main() {
       expect(preview?.deliveryState, DeliveryState.sending);
     });
 
+    for (final (type, out) in [
+      (SmsProviderType.sent, true),
+      (SmsProviderType.failed, false),
+    ]) {
+      test('waits for what became of it: $out', () async {
+        platform.threads = [smsThreadRow()];
+        platform.sentRow = smsRow(id: '20', type: SmsProviderType.outbox);
+        await start();
+        final sent = sms.sendConfirmed('sms:thread:7', 'hello');
+        await pumpEventQueue();
+        await platform.emit('onSmsStatus', smsRow(id: '20', type: type));
+        expect(await sent, out);
+
+        platform.messages = [smsRow(id: '20', type: type)];
+        // When the row says it was sent.
+        final since = DateTime.fromMillisecondsSinceEpoch(1700000000000);
+        Future<bool> sentLately(String body, DateTime since) =>
+            sms.sentLately('sms:thread:7', body, since: since);
+        expect(await sentLately('hello', since), out);
+        expect(await sentLately('hello again', since), isFalse);
+        // The same words of last year are another message.
+        expect(
+          await sentLately('hello', since.add(const Duration(days: 365))),
+          isFalse,
+        );
+      });
+    }
+
+    test('what the device refuses is not sent', () async {
+      platform.threads = [smsThreadRow()];
+      platform.sentRow = null;
+      await start();
+      expect(await sms.sendConfirmed('sms:thread:7', 'hello'), isFalse);
+    });
+
     test('a refusal by the device reaches the composer', () async {
       platform.threads = [smsThreadRow()];
       platform.sentRow = null;

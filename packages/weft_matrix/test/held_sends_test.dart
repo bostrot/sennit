@@ -421,6 +421,76 @@ void main() {
     await closing;
     expect(sent, hasLength(1));
   });
+
+  test(
+    "the session's own client looks at the time after asking the server",
+    () async {
+      final server = await HttpServer.bind('127.0.0.1', 0);
+      addTearDown(() => server.close(force: true));
+      final sent = <String>[];
+      var asked = 0;
+      // The answer whether the room is encrypted, when it takes long.
+      Completer<void>? answering;
+      server.listen((request) async {
+        final path = request.uri.path;
+        if (path.contains('/send/')) sent.add(path.split('/').last);
+        if (path.endsWith('/sync')) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        if (path.contains('/state/m.room.encryption')) {
+          asked++;
+          await answering?.future;
+          request.response.statusCode = 404;
+        }
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode(
+            path.contains('/send/') ? {'event_id': r'$sent'} : _answer(path),
+          ),
+        );
+        await request.response.close();
+      });
+      final session = WeftMatrixSession(
+        withEncryption: false,
+        accountCheckTimeout: const Duration(milliseconds: 200),
+        databaseOverride: () async => sdk.MatrixSdkDatabase.init(
+          'session',
+          database: await openWeftSqfliteDatabase(inMemoryDatabasePath),
+        ),
+      );
+      addTearDown(session.dispose);
+      await session.initialize();
+      await session.checkHomeserver('http://127.0.0.1:${server.port}');
+      await session.loginWithPassword(username: 'ada', password: 'invented');
+      final client = session.client;
+
+      Future<String?> greet(String txid, Duration time) => sendUntil(
+        client,
+        txid,
+        DateTime.now().add(time),
+        () => client.sendMessage('!open:hs.example', 'm.room.message', txid, {
+          'msgtype': 'm.text',
+          'body': 'Happy birthday',
+        }),
+      );
+      answering = Completer();
+      const time = Duration(milliseconds: 500);
+      final late = expectLater(
+        greet('late', time),
+        throwsA(isA<sdk.MatrixException>()),
+      );
+      // Still in time when it asks, and too late when it hears.
+      while (asked == 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      await Future<void>.delayed(time * 1.2);
+      answering.complete();
+      await late;
+      expect(sent, isEmpty);
+      expect(await greet('in-time', const Duration(minutes: 1)), isNotNull);
+      expect(sent, ['in-time']);
+    },
+  );
 }
 
 Map<String, Object?> _answer(String path) {

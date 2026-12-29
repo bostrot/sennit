@@ -54,6 +54,7 @@ import 'send_queue_source.dart';
 import 'sms_chat_repository.dart';
 import 'thread_activity.dart';
 import 'thread_reader.dart';
+import 'timely_sender.dart';
 import '../services/diagnostics/log_scrubber.dart';
 import '../services/messenger_link/messenger_link.dart';
 import '../services/occasions/occasions.dart' show YearlyDate;
@@ -98,6 +99,7 @@ class MatrixChatRepository
         SendQueueSource,
         OnceSender,
         SendOrder,
+        TimelySender,
         ThreadReader,
         FirstSyncState,
         RoomJoiner,
@@ -1118,6 +1120,141 @@ class MatrixChatRepository
       }
     }
     return sent;
+  }
+
+  /// The [sendBefore]s under way, by id.
+  final Map<String, Future<bool>> _timely = {};
+
+  @override
+  Future<bool> sendBefore(
+    String chatId,
+    String body, {
+    required String id,
+    required DateTime until,
+  }) => _timely[id] ??= _sendBefore(chatId, body, id: id, until: until)
+      .whenComplete(() {
+        // Not returned: it would wait for itself.
+        unawaited(_timely.remove(id));
+      });
+
+  Future<bool> _sendBefore(
+    String chatId,
+    String body, {
+    required String id,
+    required DateTime until,
+  }) async {
+    final source = _sendSource(chatId);
+    if (source.network == ChatNetwork.sms) {
+      return DateTime.now().isBefore(until) &&
+          await _requireSms().sendConfirmed(source.roomId, body);
+    }
+    final room = _roomFor(source);
+    for (final (i, piece) in _piecesFor(source.network, body).indexed) {
+      final txid = i == 0 ? id : '$id.$i';
+      String? eventId;
+      try {
+        // Not through [_trackSend]: what it writes down is sent again at any
+        // later time.
+        eventId = await sendUntil(
+          _client,
+          txid,
+          until,
+          () => _sendPiece(room, piece, txid: txid),
+        );
+      } on Object catch (error) {
+        debugPrint('weft: timely send failed (${error.runtimeType})');
+      }
+      if (eventId == null) {
+        await _awaitAnswer(room, txid);
+        if (_disposed || !await _takeBack(room, txid)) return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  Future<bool> settleSend(
+    String chatId,
+    String body, {
+    required String id,
+    required DateTime since,
+  }) async {
+    if (_timely[id] case final running?) return running;
+    var out = false;
+    for (final leg in _chatById[chatId]?.sources ?? const <ChatSource>[]) {
+      if (leg.network == ChatNetwork.sms) {
+        // An SMS has no name to find it by.
+        out =
+            await _requireSms().sentLately(leg.roomId, body, since: since) ||
+            out;
+        continue;
+      }
+      final room = _client.getRoomById(leg.roomId);
+      final known = room == null ? null : await _knownSend(room, id);
+      if (room == null || known == null) continue;
+      if (!known.status.isSent) {
+        // It may have arrived without the answer: the next sync says so.
+        try {
+          await _client.firstSyncReceived?.timeout(const Duration(seconds: 8));
+        } on Object {
+          // Without a connection it cannot be known.
+        }
+      }
+      var all = true;
+      for (final i in _piecesFor(leg.network, body).indexed.map((p) => p.$1)) {
+        if (!await _takeBack(room, i == 0 ? id : '$id.$i')) all = false;
+      }
+      out = out || all;
+    }
+    return out;
+  }
+
+  /// How long [sendBefore] waits for a sync to say whether a message without
+  /// an answer arrived: longer than one the server has nothing to tell in.
+  @visibleForTesting
+  static Duration answerPatience = const Duration(seconds: 75);
+
+  /// Waits until the message sent as [txid] is known to be out, or a sync
+  /// asked for from now on came back without it. The server may have taken it
+  /// and only the answer got lost.
+  Future<void> _awaitAnswer(sdk.Room room, String txid) async {
+    if ((await _knownSend(room, txid))?.status.isSent ?? false) return;
+    var asked = false;
+    final over = Completer<void>();
+    // Not [sdk.Client.onSync]: what came is not in the database then.
+    final syncs = _client.onSyncStatus.stream.listen((update) async {
+      switch (update.status) {
+        case sdk.SyncStatus.waitingForResponse:
+          asked = true;
+        case sdk.SyncStatus.error:
+          asked = false;
+        case sdk.SyncStatus.finished:
+          final last = asked;
+          final out = (await _knownSend(room, txid))?.status.isSent ?? false;
+          if ((out || last) && !over.isCompleted) over.complete();
+        case _:
+      }
+    });
+    try {
+      await over.future.timeout(answerPatience, onTimeout: () {});
+    } finally {
+      await syncs.cancel();
+    }
+  }
+
+  /// Removes the message sent as [txid] unless it is out, which is the
+  /// answer.
+  Future<bool> _takeBack(sdk.Room room, String txid) async {
+    try {
+      final known = await _knownSend(room, txid);
+      if (known == null) return false;
+      if (known.status.isSent) return true;
+      await known.cancelSend();
+      _scheduleRebuild();
+    } on Object catch (error) {
+      debugPrint('weft: could not take a send back (${error.runtimeType})');
+    }
+    return false;
   }
 
   /// The message sent as [txid], in whatever state it is, from this device's
@@ -2343,6 +2480,8 @@ class MatrixChatRepository
   ContactBirthday? contactBirthdayFor(Chat chat) {
     if (chat.isGroup || !_contacts.hasBirthdays) return null;
     final person = _reachedAt(chat);
+    // Not by the name either: it may be the contact's, given for the number.
+    if (person == null) return null;
     final found = _contacts.birthdayOf(
       phones: person.phones,
       accounts: person.accounts,
@@ -2355,6 +2494,7 @@ class MatrixChatRepository
   @override
   ContactIdentity whoIs(Chat chat, {YearlyDate? birthday}) {
     final person = _reachedAt(chat);
+    if (person == null) return _contacts.whoIs(name: chat.title);
     // Without contacts nothing is asked: numbers are not needed then.
     if (!_contacts.isEmpty) _askForNumbers(person.unknown);
     return _contacts.whoIs(
@@ -2371,12 +2511,13 @@ class MatrixChatRepository
       _numbersOpen.any((id) => _graph.handleFor(id)?.phoneE164 == null);
 
   /// The numbers and accounts of the person [chat] is with, over all its
-  /// networks, and where a number is still to be asked for.
+  /// networks, and where a number is still to be asked for. Null when one
+  /// of its rooms only claims to be a bridge's.
   ({
     Set<String> phones,
     Set<String> accounts,
     Map<String, (sdk.Room, ChatNetwork)> unknown,
-  })
+  })?
   _reachedAt(Chat chat) {
     final phones = <String>{};
     final accounts = <String>{};
@@ -2386,9 +2527,16 @@ class MatrixChatRepository
         phones.addAll(_sms?.numbersOfRoom(source.roomId) ?? const []);
         continue;
       }
+      // Nobody is found in the address book by a Matrix account.
+      if (source.network == ChatNetwork.matrix) continue;
       final room = _client.getRoomById(source.roomId);
       final peerId = room == null ? null : _peerOf(room);
       if (room == null || peerId == null) continue;
+      if (!isBridgedChatWith(room, peerId, source.network)) {
+        // Somebody posing as a contact may have been merged with them by the
+        // number, and what is sent may go to either.
+        return null;
+      }
       final phone = _graph.handleFor(peerId)?.phoneE164 ?? _numbers[peerId];
       if (phone != null) {
         phones.add(phone);
@@ -2482,15 +2630,6 @@ class MatrixChatRepository
       if (phone != null) _numbers[peerId] = phone;
       if (phone != null || _numbersOpen.isEmpty) _tellNumbers();
     });
-  }
-
-  /// The number a bridge lists in [profile]. Several do not say which one is
-  /// the network's own.
-  static String? _statedPhone(sdk.CachedProfileInformation profile) {
-    final stated = profile.additionalProperties[bridgeIdentifiersKey];
-    if (stated is! List) return null;
-    final phones = {for (final id in stated) ?phoneFromIdentifier(id)};
-    return phones.length == 1 ? phones.single : null;
   }
 
   /// The address-book name for any of [phones], or null.
@@ -6412,6 +6551,15 @@ class MatrixChatRepository
   /// The numbers bridges gave for hidden ids on this run.
   final Map<String, String> _statedPhones = {};
   final Set<String> _phonesAsked = {};
+
+  /// The number a bridge put into somebody's [profile], or null.
+  static String? _statedPhone(sdk.ProfileInformation profile) {
+    final stated = profile.additionalProperties[bridgeIdentifiersKey];
+    if (stated is! List) return null;
+    final phones = {for (final id in stated) ?phoneFromIdentifier(id)};
+    // Several numbers do not say which one is the messenger's.
+    return phones.length == 1 ? phones.single : null;
+  }
 
   /// Asks once per run whose number the hidden id [peerId] stands for, while
   /// there is an address book to find it in.

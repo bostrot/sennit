@@ -564,6 +564,69 @@ void main() {
         }
       }
 
+      // `b` has the card's other number, but is out of it for a reason of its
+      // own. Then `a` still may be with either of the two.
+      for (final (why, leave) in [
+        (
+          'typed in a further chat with them',
+          (Chat other) {
+            repository.numbers[c] = '+4915100055503';
+            stores.settings.setString('${ChatBirthdays.prefix}$c', '--12-21');
+            return card('9', other.title, ['+4915100055503'], birthday: null);
+          },
+        ),
+        (
+          'removed there',
+          (Chat other) {
+            stores.settings.setString(
+              '${ChatBirthdays.prefix}$b',
+              ChatBirthdays.encode(null),
+            );
+            return null;
+          },
+        ),
+        (
+          'a message request',
+          (Chat other) {
+            repository.requests.add(b);
+            return null;
+          },
+        ),
+      ]) {
+        test('several people on a card, one $why', () async {
+          final kind = table['one contact, two numbers']!;
+          set('--', kind.numberB, kind.cards);
+          final more = leave(await chat(b));
+          repository.setDeviceContacts(
+            ContactBook.fromEntries([...kind.cards, ?more]),
+          );
+          await run();
+          expect(asked(), isEmpty);
+          expect(sentTo(), more == null ? isEmpty : {c});
+          expect(drafted(), isEmpty);
+          expect(
+            container.read(chatBirthdayOfferProvider(await chat(a))),
+            hasLength(1),
+          );
+        });
+      }
+
+      test('a yes is not one for the chat with the other number', () async {
+        final cards = table['one contact, two numbers']!.cards;
+        set('--', null, cards);
+        await run(DateTime(2026, 12, 19, 9, 5));
+        expect(asked(), {a});
+        answers().answer(yes: [await person(a)]);
+        expect(asked(), isEmpty);
+        // The chat goes away, and there is one with the other number.
+        repository.numbers.remove(a);
+        repository.numberAnswered(b, two);
+        await run();
+        expect(repository.sent, isEmpty);
+        expect(drafted(), {b});
+        expect(asked(), {b});
+      });
+
       test('what was offered and taken over is prepared, never sent', () async {
         final kind = table['one contact, two numbers']!;
         set('--', kind.numberB, kind.cards);
@@ -816,8 +879,16 @@ void main() {
         contacts({anna});
         answers().answer(yes: [await person(anna)]);
         final kept = stores.settings.getJson(WeftSettings.contactGreetings)!;
-        expect(kept['yes'], hasLength(1));
-        for (final word in ['Contact', '12-21', 'id ', anna, annaNumber]) {
+        final rooms = (await chat(anna)).roomIds;
+        expect(kept['yes'], hasLength(rooms.length));
+        for (final word in [
+          'Contact',
+          '12-21',
+          'id ',
+          anna,
+          annaNumber,
+          ...rooms,
+        ]) {
           expect('$kept', isNot(contains(word)));
         }
       });
@@ -918,8 +989,21 @@ void main() {
   });
 
   group('the answers', () {
-    BirthdayPerson known(Set<String> keys) => BirthdayPerson(
-      chats: const [],
+    Chat chat(List<String> rooms) => Chat(
+      id: rooms.first,
+      title: 'Somebody',
+      sources: [
+        for (final room in rooms)
+          ChatSource(roomId: room, network: ChatNetwork.signal),
+      ],
+    );
+    BirthdayPerson known(
+      Set<String> keys, [
+      List<List<String>> chats = const [
+        ['!one:example.org'],
+      ],
+    ]) => BirthdayPerson(
+      chats: [for (final rooms in chats) chat(rooms)],
       date: const YearlyDate(12, 21),
       source: BirthdaySource.contacts,
       contacts: keys,
@@ -944,6 +1028,66 @@ void main() {
             .of(known({'a'})),
         isNull,
       );
+    });
+
+    test('a yes is for the chats there were, a no for all', () {
+      const one = '!one:example.org';
+      const two = '!two:example.org';
+      BirthdayPerson at(List<List<String>> chats) => known({'a'}, chats);
+      final yes = const ContactGreetings().answered([
+        at([
+          [one],
+        ]),
+      ], answer: true);
+      final both = const ContactGreetings().answered([
+        at([
+          [one],
+          [two],
+        ]),
+      ], answer: true);
+      final no = const ContactGreetings().answered([
+        at([
+          [one],
+        ]),
+      ], answer: false);
+      for (final (chats, afterOne, afterBoth) in [
+        (
+          [
+            [one],
+          ],
+          true,
+          true,
+        ),
+        (
+          [
+            [two],
+          ],
+          null,
+          true,
+        ),
+        // Greeted in the first; the other one is only there too.
+        (
+          [
+            [one],
+            [two],
+          ],
+          true,
+          true,
+        ),
+        // Merged: it may go out by either.
+        (
+          [
+            [one, two],
+          ],
+          null,
+          true,
+        ),
+      ]) {
+        expect(yes.of(at(chats)), afterOne);
+        expect(both.of(at(chats)), afterBoth);
+        expect(no.of(at(chats)), isFalse);
+        expect(ContactGreetings.fromJson(yes.toJson()).of(at(chats)), afterOne);
+      }
     });
 
     test('that cannot be read are none', () {

@@ -107,6 +107,8 @@ abstract final class SyncPolicy {
     // Occasion reminders this device queued with its OS. Which greetings were
     // prepared is synced, so a second device does not prepare them again.
     'notify.occasions_queued',
+    // Greetings this device is just sending.
+    'notify.occasions_sending',
     // What this device saw of the user's own reactions; the reactions
     // themselves sync through Matrix.
     'notify.own_reactions',

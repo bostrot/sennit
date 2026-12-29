@@ -2852,6 +2852,7 @@
   "occasionTemplateNewYear": "{name}，新年快乐！🎆",
   "occasionNoticeReady": "祝福已备好",
   "occasionNoticeSent": "祝福已发送",
+  "occasionNoticeNotSent": "祝福未发送。打开聊天自行发送",
   "occasionNoticeUpcoming": "打开聊天即可准备祝福",
   "occasionNoticeBirthday": "生日：{name}",
   "occasionNoticeBirthdayNoName": "今天有人过生日",

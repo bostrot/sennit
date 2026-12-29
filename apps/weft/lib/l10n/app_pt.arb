@@ -2852,6 +2852,7 @@
   "occasionTemplateNewYear": "Feliz Ano Novo, {name}! 🎆",
   "occasionNoticeReady": "Felicitação pronta",
   "occasionNoticeSent": "Felicitação enviada",
+  "occasionNoticeNotSent": "Felicitação não enviada. Abra a conversa para enviá-la",
   "occasionNoticeUpcoming": "Abra a conversa para preparar uma felicitação",
   "occasionNoticeBirthday": "Aniversário: {name}",
   "occasionNoticeBirthdayNoName": "Aniversário hoje",

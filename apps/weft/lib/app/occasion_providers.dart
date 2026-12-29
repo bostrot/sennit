@@ -9,6 +9,7 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
 import '../data/device_contact_finder.dart';
+import '../data/timely_sender.dart';
 import '../services/ai/event_title.dart' show recentConversationTranscript;
 import '../services/ai/image_reading.dart' show kImageReadWait;
 import '../services/ai/quick_messages.dart';
@@ -239,12 +240,15 @@ DeviceContactFinder? _finder(Ref ref) =>
   final finder = _finder(ref);
   final found = <BirthdayChat>[];
   for (final chat in chats) {
-    if (!_mayGreet(chat) || chat.isGroup) continue;
-    final own = stored.of(chat);
-    final contact = own == null ? contactBirthdayOf(ref, chat) : null;
+    if (chat.isNoteToSelf || chat.isGroup) continue;
+    final greets = _mayGreet(chat);
+    final own = greets ? stored.of(chat) : null;
+    final contact = own == null ? finder?.contactBirthdayFor(chat) : null;
     final date = own?.date ?? contact?.options.first.date;
     if (date == null) continue;
-    final undecided = contact != null && !contact.certain;
+    final undecided =
+        contact != null &&
+        (!contact.certain || !greets || stored.decided(chat));
     final who = finder?.whoIs(chat, birthday: undecided ? null : date);
     found.add(
       BirthdayChat(
@@ -656,7 +660,24 @@ final occasionServiceProvider = Provider<OccasionService>((ref) {
       );
     },
     write: (due, chat) => writeGreeting(ref, due, chat),
-    send: (chat, text) => ref.read(chatRepositoryProvider).send(chat.id, text),
+    send: (chat, text, {required id, required until}) async {
+      final repository = ref.read(chatRepositoryProvider);
+      if (repository case final TimelySender timely) {
+        return timely.sendBefore(chat.id, text, id: id, until: until);
+      }
+      await repository.send(chat.id, text);
+      return true;
+    },
+    settleSend: (chat, text, {required id, required since}) async =>
+        switch (ref.read(chatRepositoryProvider)) {
+          final TimelySender timely => timely.settleSend(
+            chat.id,
+            text,
+            id: id,
+            since: since,
+          ),
+          _ => false,
+        },
     saveDraft: (chat, text) {
       // Over nothing the user typed: their own draft stays, and the greeting
       // is added after it when the chat opens.
@@ -672,6 +693,7 @@ final occasionServiceProvider = Provider<OccasionService>((ref) {
             occasionNoticeTitle(l10n, kind, holiday, name),
         ready: l10n.occasionNoticeReady,
         sent: l10n.occasionNoticeSent,
+        notSent: l10n.occasionNoticeNotSent,
         upcoming: l10n.occasionNoticeUpcoming,
       );
     },

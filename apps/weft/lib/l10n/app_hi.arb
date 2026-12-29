@@ -2851,6 +2851,7 @@
   "occasionTemplateNewYear": "नया साल मुबारक हो, {name}! 🎆",
   "occasionNoticeReady": "शुभकामना तैयार है",
   "occasionNoticeSent": "शुभकामना भेज दी गई",
+  "occasionNoticeNotSent": "शुभकामना नहीं भेजी गई। खुद भेजने के लिए चैट खोलें",
   "occasionNoticeUpcoming": "शुभकामना तैयार करने के लिए चैट खोलें",
   "occasionNoticeBirthday": "जन्मदिन: {name}",
   "occasionNoticeBirthdayNoName": "आज किसी का जन्मदिन है",

@@ -16426,6 +16426,10 @@
   "@occasionNoticeSent": {
     "description": "Body of the notification when a birthday or holiday greeting was sent automatically. Keep under ~40 chars."
   },
+  "occasionNoticeNotSent": "Greeting not sent. Open the chat to send it",
+  "@occasionNoticeNotSent": {
+    "description": "Body of the notification when a birthday or holiday greeting should have been sent automatically but could not be, for example without a connection. It waits in the chat's composer as a draft; tapping opens the chat. Keep under ~60 chars."
+  },
   "occasionNoticeUpcoming": "Open the chat to get a greeting ready",
   "@occasionNoticeUpcoming": {
     "description": "Body of the reminder that arrives at the set time while Sennit was closed; opening the chat makes Sennit prepare the greeting. Keep under ~60 chars."

@@ -79,7 +79,7 @@ Iterable<String> _portalIds(sdk.Room room, {ChatNetwork? trusted}) sync* {
   for (final type in bridgeStateEventTypes) {
     for (final event
         in room.states[type]?.values ?? const <sdk.StrippedStateEvent>[]) {
-      if (trusted != null && !_wrote(event, trusted, room)) continue;
+      if (trusted != null && !writtenByBridge(event, trusted, room)) continue;
       final channel = event.content['channel'];
       if (channel is Map) {
         if (channel['id'] case final String id) yield id;
@@ -92,7 +92,11 @@ Iterable<String> _portalIds(sdk.Room room, {ChatNetwork? trusted}) sync* {
 ///
 /// What comes along with an invitation is checked by no server and stays in
 /// the room after joining, but has no event id.
-bool _wrote(sdk.StrippedStateEvent event, ChatNetwork network, sdk.Room room) =>
+bool writtenByBridge(
+  sdk.StrippedStateEvent event,
+  ChatNetwork network,
+  sdk.Room room,
+) =>
     event is sdk.Event &&
     event.eventId.startsWith(r'$') &&
     isBridgeAccount(event.senderId, network, ownId: room.client.userID);
@@ -107,7 +111,7 @@ bool _wrote(sdk.StrippedStateEvent event, ChatNetwork network, sdk.Room room) =>
   for (final type in bridgeStateEventTypes) {
     for (final event
         in room.states[type]?.values ?? const <sdk.StrippedStateEvent>[]) {
-      if (!_wrote(event, network, room)) continue;
+      if (!writtenByBridge(event, network, room)) continue;
       final content = event.content;
       if (networkFromBridgeStateContent(content) != network) continue;
       final channel = content['channel'];
@@ -126,6 +130,14 @@ bool _wrote(sdk.StrippedStateEvent event, ChatNetwork network, sdk.Room room) =>
   return null;
 }
 
+/// Whether [room] really is the bridge's chat with [peerId] on [network].
+///
+/// The name of the account alone does not say so: an invitation may claim to
+/// come from anybody, and the room is then kept as a chat with them.
+bool isBridgedChatWith(sdk.Room room, String peerId, ChatNetwork network) =>
+    isBridgeAccount(peerId, network, ownId: room.client.userID, bot: false) &&
+    portalOf(room, network) != null;
+
 /// The phone number a WhatsApp chat with one person is filed under, or null:
 /// `4915112345678@s.whatsapp.net`, but not a hidden id (`…@lid`) or a group,
 /// and only if the bridge itself says so.
@@ -142,11 +154,13 @@ String? phoneOfPortal(sdk.Room room) {
 /// The phone number a Signal chat with one person has in its topic, or null.
 ///
 /// Signal's accounts are uuids, and "Signal private chat with +4915112345678"
-/// is where its bridge says whose number one is. Read only when somebody else
-/// than the user wrote it: the bridge does, and nobody on Signal can.
+/// is where its bridge says whose number one is. Read only when the bridge
+/// itself wrote it.
 String? signalPhoneOf(sdk.Room room) {
   final topic = room.getState(sdk.EventTypes.RoomTopic);
-  if (topic == null || topic.senderId == room.client.userID) return null;
+  if (topic == null || !writtenByBridge(topic, ChatNetwork.signal, room)) {
+    return null;
+  }
   final text = topic.content['topic'];
   if (text is! String) return null;
   return phoneFromIdentifier('tel:${_signalTopic.firstMatch(text)?.group(1)}');

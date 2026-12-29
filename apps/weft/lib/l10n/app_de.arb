@@ -2851,6 +2851,7 @@
   "occasionTemplateNewYear": "Frohes neues Jahr, {name}! 🎆",
   "occasionNoticeReady": "Glückwunsch ist bereit",
   "occasionNoticeSent": "Glückwunsch gesendet",
+  "occasionNoticeNotSent": "Glückwunsch nicht gesendet. Öffne den Chat, um ihn zu senden",
   "occasionNoticeUpcoming": "Öffne den Chat, um einen Glückwunsch vorzubereiten",
   "occasionNoticeBirthday": "Geburtstag: {name}",
   "occasionNoticeBirthdayNoName": "Heute hat jemand Geburtstag",

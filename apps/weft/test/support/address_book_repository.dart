@@ -53,6 +53,9 @@ class AddressBookRepository extends DemoChatRepository
     _changes.value++;
   }
 
+  /// Chats not answered yet, with somebody unknown.
+  final Set<String> requests = {};
+
   /// Chats in the archive.
   final Set<String> archived = {};
 
@@ -84,6 +87,9 @@ class AddressBookRepository extends DemoChatRepository
         if (used[chat.id] case final at?)
           chat.copyWith(
             archived: archived.contains(chat.id),
+            request: requests.contains(chat.id)
+                ? ChatRequestState.pending
+                : null,
             lastMessage: WeftMessage(
               eventId: '\$used_${chat.id}',
               roomId: chat.roomIds.first,
