@@ -162,6 +162,10 @@ class WeftDatabase {
   /// Whether an [erase] is still to be finished.
   bool get eraseOwed => path != ':memory:' && indexEraseOwed(path);
 
+  /// The `mark` of each [erase] still to be finished that was given one.
+  Set<String> get eraseMarks =>
+      path == ':memory:' ? const {} : indexEraseMarks(path);
+
   /// Empties the index, deletes every one [setAside] kept, and runs [also] for
   /// whatever else is to go with it. Every step is tried even when another
   /// fails.
@@ -170,9 +174,13 @@ class WeftDatabase {
   /// disk, and nobody may sign in before the rest is gone: call this again
   /// with [onlyIfOwed], which does nothing once another window has done it.
   ///
+  /// [mark] is noted with it and says whose data is to go, for whoever
+  /// finishes it: letters and digits.
+  ///
   /// [patience] is for whoever has the index's lock just now.
   Future<void> erase({
     List<Future<void> Function()> also = const [],
+    String? mark,
     bool onlyIfOwed = false,
     Duration patience = const Duration(seconds: 10),
   }) async {
@@ -181,6 +189,7 @@ class WeftDatabase {
       return eraseIndex(
         path,
         steps,
+        mark: mark,
         onlyIfOwed: onlyIfOwed,
         patience: patience,
       );

@@ -581,7 +581,31 @@ void _moveAside(String path) {
 // --------------------------------------------------------------- erasing
 
 /// Whether an [eraseIndex] of the index at [path] is still to be finished.
-bool indexEraseOwed(String path) => File('$path$_eraseSuffix').existsSync();
+bool indexEraseOwed(String path) => _eraseNotes(path).isNotEmpty;
+
+/// What [eraseIndex] was told to note, for each that is still to be finished.
+Set<String> indexEraseMarks(String path) => {
+  for (final note in _eraseNotes(path))
+    if (p.basename(note.path).split('$_eraseSuffix-') case [_, final mark])
+      mark,
+};
+
+/// The notes are empty and say it in their name: a full disk has no room for
+/// what a file holds, and a name is there from the first moment.
+List<File> _eraseNotes(String path) {
+  final plain = '${p.basename(path)}$_eraseSuffix';
+  try {
+    return [
+      for (final entity in File(path).parent.listSync())
+        if (entity is File)
+          if (p.basename(entity.path) case final name
+              when name == plain || name.startsWith('$plain-'))
+            entity,
+    ];
+  } on FileSystemException {
+    return const [];
+  }
+}
 
 /// Deletes what [setAsideIndexFile] kept and runs every one of [steps], which
 /// empty the index at [path] and what goes with it. One that fails does not
@@ -590,11 +614,15 @@ bool indexEraseOwed(String path) => File('$path$_eraseSuffix').existsSync();
 /// Throws [IndexEraseException] with the first failure; the erasing is then
 /// owed, and noted on disk where that is possible.
 ///
+/// [mark] is for whoever finishes it, see [indexEraseMarks]. Letters and
+/// digits only.
+///
 /// With [onlyIfOwed] nothing happens when it is not, or no more: somebody else
 /// has finished it, and what is there now may be of a new sign-in.
 Future<void> eraseIndex(
   String path,
   List<Future<void> Function()> steps, {
+  String? mark,
   bool onlyIfOwed = false,
   Duration patience = const Duration(seconds: 10),
 }) async {
@@ -603,8 +631,9 @@ Future<void> eraseIndex(
   Future<void> erase() async {
     if (onlyIfOwed && !indexEraseOwed(path)) return;
     started = true;
-    final note = File('$path$_eraseSuffix');
+    final note = File('$path$_eraseSuffix${mark == null ? '' : '-$mark'}');
     void write() {
+      if (onlyIfOwed) return;
       try {
         note.createSync();
       } on FileSystemException catch (error) {
@@ -623,7 +652,11 @@ Future<void> eraseIndex(
       }
     }
     try {
-      if (failure == null && note.existsSync()) note.deleteSync();
+      if (failure == null) {
+        for (final note in _eraseNotes(path)) {
+          note.deleteSync();
+        }
+      }
     } on FileSystemException catch (error) {
       failure = error;
     }

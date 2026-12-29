@@ -23,9 +23,12 @@ Future<void> setAsideIndexFile(String path) async {}
 
 bool indexEraseOwed(String path) => false;
 
+Set<String> indexEraseMarks(String path) => const {};
+
 Future<void> eraseIndex(
   String path,
   List<Future<void> Function()> steps, {
+  String? mark,
   bool onlyIfOwed = false,
   Duration patience = Duration.zero,
 }) async {

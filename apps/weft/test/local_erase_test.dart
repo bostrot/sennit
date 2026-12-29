@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -108,7 +109,7 @@ void main() {
         fillDisk(stores.db);
         await container.read(forgetAccountProvider)();
         makeRoom(stores.db);
-        File(p.join(directory.path, 'weft.db.erase')).deleteSync();
+        File(p.join(directory.path, 'weft.db.erase-abc')).deleteSync();
         stores.settings.setString('saved', 'after');
         // This window only knows what it saw.
         expect(container.read(localEraseProvider), LocalErase.owed);
@@ -117,24 +118,38 @@ void main() {
         expect(secrets.erased, 1);
         expect(session.cleared, 1);
         expect(stores.settings.getString('saved'), 'after');
+        // Its own account is gone from the device, and from its memory too.
+        expect(session.forgotten, 1);
       },
     );
-  });
 
-  test('what is built on the Matrix client is built again with a new '
-      'one', () async {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-    final built = <WeftMatrixSession>[];
-    final dependent = Provider((ref) {
-      built.add(ref.watch(matrixSessionProvider));
-      return built.length;
+    test(
+      'names the sign-in that is to go, and later only takes that',
+      () async {
+        session.stuck = true;
+        await container.read(forgetAccountProvider)();
+        expect(stores.db.eraseMarks, {'abc'});
+        expect(session.asked, [null]);
+        session.stuck = false;
+        await container.read(localEraseProvider.notifier).erase();
+        expect(session.asked, [
+          null,
+          {'abc'},
+        ]);
+        expect(stores.db.eraseOwed, isFalse);
+      },
+    );
+
+    test('does not wait for good for a keychain that never answers', () async {
+      secrets.silent = true;
+      container.read(localEraseProvider.notifier).patience = const Duration(
+        milliseconds: 20,
+      );
+      await container
+          .read(forgetAccountProvider)()
+          .timeout(const Duration(seconds: 5));
+      expectOwed();
     });
-    container.listen(dependent, (_, _) {});
-    final session = container.read(matrixSessionProvider);
-    session.onReopened!();
-    await container.pump();
-    expect(built, [same(session), same(session)]);
   });
 
   Future<ProviderContainer> pumpGate(
@@ -188,10 +203,12 @@ void main() {
 
     makeRoom(stores.db);
     await tester.tap(find.text('Try again'));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
-    );
-    await tester.pump();
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(EraseOwedScreen), findsNothing);
     expect(find.byType(LoginScreen), findsOneWidget);
@@ -217,6 +234,7 @@ void main() {
 class _Secrets extends SecretStore {
   int erased = 0;
   bool stuck = false;
+  bool silent = false;
 
   @override
   Future<String?> read(String key) async => null;
@@ -226,6 +244,7 @@ class _Secrets extends SecretStore {
 
   @override
   Future<void> eraseAll() async {
+    if (silent) return Completer<void>().future;
     if (stuck) throw const SecretsBusy();
     erased++;
   }
@@ -239,7 +258,18 @@ class _Session implements WeftMatrixSession {
   Future<void> logout() async => throw const SocketException('offline');
 
   @override
-  Future<void> clearLocalData() async {
+  Future<String?> prepareErase() async => 'abc';
+
+  int forgotten = 0;
+
+  @override
+  Future<void> forgetRemoved() async => forgotten++;
+
+  final asked = <Set<String>?>[];
+
+  @override
+  Future<void> clearLocalData({Set<String>? onlyOf}) async {
+    asked.add(onlyOf);
     if (stuck) throw StateError('full');
     cleared++;
   }

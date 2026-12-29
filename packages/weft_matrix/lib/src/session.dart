@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_vodozemac/flutter_vodozemac.dart' as vodozemac;
 import 'package:matrix/encryption.dart' as enc;
@@ -22,6 +23,16 @@ import 'polls.dart';
 import 'registration.dart';
 import 'sticker_packs.dart' show kRoomEmotesType;
 import 'verification.dart';
+
+/// Something only the sign-in stored as [account] has, without telling whose
+/// it is; null for none. The token is part of it: the same account signed in
+/// again on the same device is another sign-in.
+String? _signInOf(Map<String, dynamic>? account) {
+  final token = account?['token'];
+  if (account == null || token is! String) return null;
+  final all = [account['user_id'], account['device_id'], token].join('\n');
+  return sha256.convert(utf8.encode(all)).toString().substring(0, 32);
+}
 
 /// Where the session is in its lifecycle, flattened for the UI.
 enum WeftSessionState {
@@ -319,7 +330,6 @@ class WeftMatrixSession {
   }
 
   Future<sdk.DatabaseApi> _openDatabase() async {
-    _databaseUnencrypted = false;
     final support = await getApplicationSupportDirectory();
     final directory = Directory(p.join(support.path, 'matrix'));
     if (!directory.existsSync()) directory.createSync(recursive: true);
@@ -346,14 +356,20 @@ class WeftMatrixSession {
     final files = Directory(p.join(directory.path, 'files'));
     if (!files.existsSync()) files.createSync(recursive: true);
 
-    return WeftMatrixStore.create(
-      'weft',
-      database: await openWeftMatrixDatabase(
+    Future<Database> connect() {
+      _databaseUnencrypted = false;
+      return openWeftMatrixDatabase(
         p.join(directory.path, 'weft.sqlite'),
         keys: _databaseKeys,
         log: (line) => debugPrint(line),
         onPlain: () => _databaseUnencrypted = true,
-      ),
+      );
+    }
+
+    return WeftMatrixStore.create(
+      'weft',
+      database: await connect(),
+      connect: connect,
       // Attachments are cached on disk with a cap, so a chat full of video
       // doesn't grow the database without bound.
       maxFileSize: 32 * 1024 * 1024,
@@ -1045,40 +1061,61 @@ class WeftMatrixSession {
   /// after a deactivation every token is already dead, and the request would
   /// only fail on its way to the same local clear-out.
   ///
-  /// Asked again after it threw, it goes on from there.
-  Future<void> clearLocalData() async {
+  /// With [onlyOf], which is what [prepareErase] gave for the erasing this
+  /// finishes, only when it is still that sign-in that is on the device.
+  /// Somebody who has signed in since keeps everything.
+  Future<void> clearLocalData({Set<String>? onlyOf}) async {
+    bool goes(String? signIn) => onlyOf == null || onlyOf.contains(signIn);
+    var cached = true;
     try {
-      final client = _client as _WeftClient?;
-      // A sign-out just before may have closed it already.
-      if (client != null && !client.closed) await client.wipe();
-      if (client?.closed ?? false) {
-        _client = null;
-        _reopen = true;
+      if (_client case final _WeftClient client) {
+        final signIn = await client.signIn();
+        cached = signIn == null || goes(signIn);
+        await (goes(signIn) ? client.wipe() : client.forget());
+        return;
       }
-      // The next sign-in needs a client that works.
-      if (_reopen) {
-        await initialize();
-        _reopen = false;
-        onReopened?.call();
+      // Before [initialize].
+      final database = await (_databaseOverride?.call() ?? _openDatabase());
+      try {
+        final signIn = _signInOf(await database.getClient(clientName));
+        cached = signIn == null || goes(signIn);
+        if (goes(signIn)) {
+          if (database is WeftMatrixStore) database.mayDeleteFile = true;
+          await database.clear();
+        }
+      } finally {
+        await database.close();
       }
     } finally {
-      if (_databaseOverride == null) await _deleteAttachmentCache();
+      if (cached && _databaseOverride == null) await _deleteAttachmentCache();
       _emit(WeftSessionState.loggedOut);
     }
   }
 
-  /// Whether [clearLocalData] closed the client and has not opened another.
-  bool _reopen = false;
+  /// Stops the client for good before [clearLocalData], and names the sign-in
+  /// that is to go: not who it is, only something no other sign-in has, the
+  /// same account's next one included. Null when nobody is signed in.
+  ///
+  /// It holds until the token is replaced, which the stopped client no longer
+  /// does.
+  Future<String?> prepareErase() async =>
+      await (_client as _WeftClient?)?.stopForErase();
 
-  /// Called when [clearLocalData] had to put another client in place of the
-  /// one before: whatever holds on to [client] has to start over.
-  void Function()? onReopened;
+  /// Leaves the account here in memory, after another window of the app has
+  /// removed it from the device.
+  Future<void> forgetRemoved() async {
+    await (_client as _WeftClient?)?.forget();
+    _emit(WeftSessionState.loggedOut);
+  }
 
   Future<void> _deleteAttachmentCache() async {
     try {
       final support = await getApplicationSupportDirectory();
       final files = Directory(p.join(support.path, 'matrix', 'files'));
-      if (files.existsSync()) await files.delete(recursive: true);
+      if (!files.existsSync()) return;
+      await files.delete(recursive: true);
+      // The client that goes on looks into it with every sync.
+      await files.create();
     } on Object {
       // A file held open by the platform is not a reason to leave the app
       // signed in to an account that no longer exists.
@@ -1223,6 +1260,12 @@ class _WeftClient extends sdk.Client with HistoryPaging, HeldSends {
 
   static const String _endedMark = 'weft.session_ended';
 
+  /// Null in tests that go without it.
+  WeftMatrixStore? get _store => switch (database) {
+    final WeftMatrixStore store => store,
+    _ => null,
+  };
+
   Future<Map<String, dynamic>?> _stored() async {
     final account = await database.getClient(clientName);
     return account?['user_id'] is String && account?['token'] is String
@@ -1290,25 +1333,63 @@ class _WeftClient extends sdk.Client with HistoryPaging, HeldSends {
   @override
   Future<void> logoutAll() => _wipingWhile(super.logoutAll);
 
-  /// Whether it is closed for good. The SDK does that when its database could
-  /// not be emptied and it deleted the file instead.
-  bool closed = false;
+  /// About to be erased; see [WeftMatrixSession.prepareErase].
+  bool _leaving = false;
+
+  Future<void>? _refreshing;
+
+  Future<String?> stopForErase() async {
+    _leaving = true;
+    await abortSync();
+    try {
+      // One on its way still brings another token.
+      await _refreshing?.timeout(const Duration(seconds: 5));
+    } on Object {
+      // None then.
+    }
+    return signIn();
+  }
+
+  Future<String?> signIn() async {
+    await _store?.reconnect();
+    return _signInOf(await _stored());
+  }
 
   @override
-  Future<void> dispose({bool closeDatabase = true}) {
-    closed = true;
-    return super.dispose(closeDatabase: closeDatabase);
+  Future<void> refreshAccessToken({
+    Duration? customRefreshTokenLifetime,
+  }) async {
+    if (_leaving) throw Exception('The account is being removed');
+    return _refreshing = super.refreshAccessToken(
+      customRefreshTokenLifetime: customRefreshTokenLifetime,
+    );
+  }
+
+  /// Signs out in memory only.
+  Future<void> forget() async {
+    final store = _store;
+    if (store == null) return;
+    store.keepsAll = true;
+    try {
+      await _wipingWhile(clear);
+    } finally {
+      store.keepsAll = false;
+    }
   }
 
   /// Empties everything this device holds for the account.
   Future<void> wipe() => _wipingWhile(clear);
 
   Future<void> _wipingWhile(Future<void> Function() action) async {
+    final store = _store;
     _wiping = true;
+    store?.mayDeleteFile = true;
     try {
       await action();
+      _leaving = false;
     } finally {
       _wiping = false;
+      store?.mayDeleteFile = false;
     }
   }
 
@@ -1452,20 +1533,32 @@ class _WeftClient extends sdk.Client with HistoryPaging, HeldSends {
     }
 
     final server = homeserver;
-    await super.clear();
-    await storeSessions();
-    homeserver = server;
-    ended = null;
+    final store = _store;
+    // They never leave the file, so that nothing can come in between.
+    store?.keepsMessageKeys = true;
     try {
-      await start();
-    } on Object {
-      // Back to what was there, for the next try. [clear] may have emptied
-      // the database.
-      await _putBack(account);
-      await storeSessions();
-      ended = _endedOf(account);
-      homeserver = server;
-      rethrow;
+      // Nothing is changed when this fails.
+      await super.clear();
+      try {
+        await storeSessions();
+        homeserver = server;
+        ended = null;
+        await start();
+      } on Object {
+        ended = _endedOf(account);
+        homeserver = server;
+        try {
+          // Back to what was there, for the next try. [clear] may have emptied
+          // the database.
+          await _putBack(account);
+          await storeSessions();
+        } on Object catch (error) {
+          debugPrint('weft: ended session not put back: ${error.runtimeType}');
+        }
+        rethrow;
+      }
+    } finally {
+      store?.keepsMessageKeys = false;
     }
   }
 

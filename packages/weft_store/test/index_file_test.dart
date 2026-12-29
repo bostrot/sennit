@@ -761,6 +761,23 @@ void main() {
       expect(db.eraseOwed, isFalse);
     });
 
+    test('notes whose data is to go until all of it is gone', () async {
+      fillDisk();
+      await expectLater(db.erase(mark: 'abc1'), owed);
+      expect(db.eraseMarks, {'abc1'});
+      await expectLater(erase(onlyIfOwed: true), owed);
+      expect(db.eraseMarks, {'abc1'});
+      makeRoom();
+      Set<String>? seen;
+      await db.erase(
+        onlyIfOwed: true,
+        also: [() async => seen = db.eraseMarks],
+      );
+      expect(seen, {'abc1'});
+      expect(db.eraseOwed, isFalse);
+      expect(db.eraseMarks, isEmpty);
+    });
+
     test('of an index in memory carries on as well', () async {
       final memory = WeftDatabase.openAt(':memory:');
       addTearDown(memory.dispose);

@@ -1,6 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -12,6 +13,7 @@ import '../../app/session_providers.dart';
 import '../../app/person_memory_providers.dart';
 import '../../app/stores.dart';
 import '../../features/bridges/bridges_screen.dart';
+import '../notifications/client_lease.dart' show releaseHeadlessClient;
 
 /// One bridge to sign out of before the account goes, and the network it
 /// serves, for the sentence that says which one would not answer.
@@ -184,20 +186,40 @@ class LocalEraseController extends Notifier<LocalErase> {
 
   Future<void> _erase(WeftStores stores, {required bool onlyIfOwed}) async {
     state = LocalErase.running;
+    final session = ref.read(matrixSessionProvider);
     var after = LocalErase.owed;
+    var found = false;
     try {
+      String? signIn;
+      if (!onlyIfOwed) {
+        try {
+          signIn = await session.prepareErase();
+        } on Object catch (error) {
+          debugPrint('weft: no name for the sign-in: ${error.runtimeType}');
+        }
+      }
       await stores.db.erase(
         onlyIfOwed: onlyIfOwed,
+        mark: signIn,
         also: [
-          () => ref.read(matrixSessionProvider).clearLocalData(),
-          _deleteDirectories,
+          () async {
+            found = true;
+            await session.clearLocalData(
+              onlyOf: onlyIfOwed ? stores.db.eraseMarks : null,
+            );
+          },
+          _deleteUnreadable,
+          _deleteDownloads,
           () async => _forget(stores),
           // On Windows and Linux, where another program can hold the store, it
           // is done as soon as that is over, before anything new is written;
-          // until then nothing in it reads as there.
-          stores.secrets.eraseAll,
+          // until then nothing in it reads as there. Elsewhere one that never
+          // answers must not keep the person waiting for good.
+          () => stores.secrets.eraseAll().timeout(patience),
         ],
       );
+      // Another window has done it; here the account is still in memory.
+      if (!found) await session.forgetRemoved();
       after = LocalErase.none;
       _noted = false;
     } on Object catch (error) {
@@ -210,6 +232,10 @@ class LocalEraseController extends Notifier<LocalErase> {
       }
     }
   }
+
+  /// How long the keychain may take, as at the start.
+  @visibleForTesting
+  Duration patience = const Duration(seconds: 20);
 
   void _forget(WeftStores stores) {
     stores
@@ -236,12 +262,55 @@ final localEraseProvider = NotifierProvider<LocalEraseController, LocalErase>(
 Future<void> wipeLocalData(Ref ref) =>
     ref.read(localEraseProvider.notifier).erase();
 
-Future<void> _deleteDirectories() async {
+/// What the start of the app does besides the index and the secrets to finish
+/// an erasing that an earlier one left: before the session opens, and only to
+/// the sign-ins in [marks].
+List<Future<void> Function()> finishLocalErase(Ref ref, Set<String> marks) => [
+  () async {
+    await releaseHeadlessClient();
+    await ref.read(matrixSessionProvider).clearLocalData(onlyOf: marks);
+  },
+  _deleteDownloads,
+];
+
+/// Completes once nothing is owed any more, for the session to wait for: it
+/// would sign in the account that is to go.
+Future<void> localEraseFinished(Ref ref) {
+  final done = Completer<void>();
+  void look() {
+    if (done.isCompleted || ref.read(localEraseProvider) != LocalErase.none) {
+      return;
+    }
+    if (!ref.read(storesProvider).db.eraseOwed) done.complete();
+  }
+
+  final erase = ref.listen(localEraseProvider, (_, _) => look());
+  // Another window of the app may finish it.
+  final timer = Timer.periodic(const Duration(seconds: 1), (_) => look());
+  ref.onDispose(timer.cancel);
+  look();
+  return done.future.whenComplete(() {
+    timer.cancel();
+    erase.close();
+  });
+}
+
+/// The Matrix databases nobody could open. Only right when it is asked for:
+/// later nobody can say whose they are. They go by themselves after a month.
+Future<void> _deleteUnreadable() async {
   try {
     final support = await getApplicationSupportDirectory();
     await deleteUnreadableMatrixDatabases(
       p.join(support.path, 'matrix', 'weft.sqlite'),
     );
+  } on Object {
+    // Best effort: a file held open by the platform.
+  }
+}
+
+Future<void> _deleteDownloads() async {
+  try {
+    final support = await getApplicationSupportDirectory();
     final cache = await getApplicationCacheDirectory();
     for (final directory in [
       Directory(p.join(support.path, 'media')),
