@@ -987,6 +987,20 @@ void main() {
       expectNone(repository, complete: true);
     });
 
+    test('nor is one also held together by hand', () async {
+      const telegram = '@telegram_424242:example.org';
+      const telegramRoom = '!dm-telegram:example.org';
+      await before(say: answered);
+      await known(account.bridged(telegramRoom, telegram, name));
+      final repository = await settled();
+      expect(repository.nameMerges.merges, hasLength(1));
+      await repository.mergeHandles(maraSignal, telegram);
+      expect(repository.nameMerges.merges.single.parts, hasLength(2));
+      await repository.mergeHandles(maraWhatsApp, telegram);
+      expect(roomsOf(repository, maraWhatsAppRoom), {...both, telegramRoom});
+      expectNone(repository, complete: true);
+    });
+
     test('nor is one of the same number', () async {
       await whatsApp();
       final room = account.bridged(textsRoom, texts, name);

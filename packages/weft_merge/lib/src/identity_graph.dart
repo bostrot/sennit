@@ -105,10 +105,23 @@ class IdentityGraph {
   /// Splits [members] of one contact where no merge connects them. The first
   /// of them, and whoever is merged with it, keep the contact id.
   void _splitUnmerged(List<String> members) {
-    if (members.length < 2) return;
-    // Connected components over the merged decisions among these members.
+    // The first component keeps the stored contact id.
+    for (final component in _components(members).skip(1)) {
+      final fresh = _freshId();
+      for (final handle in component) {
+        _contactOf[handle] = fresh;
+      }
+    }
+  }
+
+  /// The groups [members] are in over the merged decisions among them, in
+  /// their order. Those about [without] do not count.
+  List<Set<String>> _components(
+    List<String> members, {
+    Set<String> without = const {},
+  }) {
+    final components = <Set<String>>[];
     final unassigned = {...members};
-    var first = true;
     while (unassigned.isNotEmpty) {
       final seed = unassigned.first;
       final component = <String>{seed};
@@ -117,24 +130,18 @@ class IdentityGraph {
       while (queue.isNotEmpty) {
         final current = queue.removeLast();
         for (final other in [...unassigned]) {
-          final decision = _decisions[pairKey(current, other)];
-          if (decision?.verdict == MergeVerdict.merged) {
+          final pair = pairKey(current, other);
+          if (_decisions[pair]?.verdict == MergeVerdict.merged &&
+              !without.contains(pair)) {
             component.add(other);
             unassigned.remove(other);
             queue.add(other);
           }
         }
       }
-      if (first) {
-        // The first component keeps the stored contact id.
-        first = false;
-        continue;
-      }
-      final fresh = _freshId();
-      for (final handle in component) {
-        _contactOf[handle] = fresh;
-      }
+      components.add(component);
     }
+    return components;
   }
 
   /// A new contact id that provably belongs to nobody, whatever the factory
@@ -389,6 +396,13 @@ class IdentityGraph {
           decision.pair.split('|').every(_handles.containsKey))
         decision,
   ];
+
+  /// What [contactId] would come apart into if [pairs] were not merged: one
+  /// group where something else holds it together.
+  List<Set<String>> partsWithout(String contactId, Set<String> pairs) =>
+      _components([
+        for (final h in handlesInContact(contactId)) h.id,
+      ], without: pairs);
 
   /// What two handles have in common, also when they are merged already. Null
   /// when it would not be enough to suggest it.

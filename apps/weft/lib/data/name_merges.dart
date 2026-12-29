@@ -9,7 +9,7 @@ class NameMerge {
   const NameMerge({
     required this.contactId,
     required this.name,
-    required this.chats,
+    required this.parts,
     required this.decisions,
     this.renamed = const {},
   });
@@ -17,8 +17,11 @@ class NameMerge {
   final String contactId;
   final String name;
 
-  /// Everybody in the contact who has a chat here.
-  final List<NetworkHandle> chats;
+  /// Everybody in the contact who has a chat here, in the groups that more
+  /// than the name holds together. At least two.
+  final List<List<NetworkHandle>> parts;
+
+  List<NetworkHandle> get chats => [for (final part in parts) ...part];
 
   /// What those of [chats] who go by another name now were called when the
   /// user first answered them, by handle id.

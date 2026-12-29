@@ -78,7 +78,9 @@ List<NameMerge> sampleNameMerges() {
   }) => NameMerge(
     contactId: 'contact_$name',
     name: name,
-    chats: chats,
+    parts: [
+      for (final chat in chats) [chat],
+    ],
     renamed: renamed,
     decisions: [
       MergeDecision(

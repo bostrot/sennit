@@ -6104,10 +6104,20 @@ class MatrixChatRepository
     final merges = <NameMerge>[];
     for (final MapEntry(key: contactId, value: decisions) in found.entries) {
       final ids = {for (final d in decisions) ...d.pair.split('|')};
-      final chats = [
-        for (final handle in _graph.handlesInContact(contactId))
-          if (hasChat(handle)) handle,
-      ];
+      final parts = [
+        for (final part in _graph.partsWithout(contactId, {
+          for (final d in decisions) d.pair,
+        }))
+          [
+            for (final id in part)
+              if (_graph.handleFor(id) case final handle? when hasChat(handle))
+                handle,
+          ],
+      ]..removeWhere((part) => part.isEmpty);
+      // The user merged them another way as well: there is nothing to take
+      // apart.
+      if (parts.length < 2) continue;
+      final chats = [for (final part in parts) ...part];
       final renamed = <String, String>{};
       var known = true;
       for (final handle in chats) {
@@ -6133,7 +6143,7 @@ class MatrixChatRepository
                 (name) => name.isNotEmpty,
                 orElse: () => chats.first.remoteId,
               ),
-          chats: chats,
+          parts: parts,
           decisions: decisions,
           renamed: renamed,
         ),

@@ -123,7 +123,10 @@ void main() {
         NameMerge(
           contactId: 'contact_anna',
           name: 'Anna Maven',
-          chats: [chat, other],
+          parts: [
+            [chat],
+            [other],
+          ],
           decisions: const [],
         ),
       ]);
