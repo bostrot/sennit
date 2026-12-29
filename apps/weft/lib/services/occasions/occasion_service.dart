@@ -72,14 +72,14 @@ class OccasionService {
     required OccasionSettings Function() settings,
     required List<OccasionTarget> Function(List<Chat> chats) targets,
     required String Function(DueOccasion due, Chat chat) template,
-    required Future<bool> Function(
+    required Future<bool?> Function(
       Chat chat,
       String text, {
       required String id,
       required DateTime until,
     })
     send,
-    required Future<bool> Function(
+    required Future<bool?> Function(
       Chat chat,
       String text, {
       required String id,
@@ -114,14 +114,14 @@ class OccasionService {
   final OccasionSettings Function() _settings;
   final List<OccasionTarget> Function(List<Chat> chats) _targets;
   final String Function(DueOccasion due, Chat chat) _template;
-  final Future<bool> Function(
+  final Future<bool?> Function(
     Chat chat,
     String text, {
     required String id,
     required DateTime until,
   })
   _send;
-  final Future<bool> Function(
+  final Future<bool?> Function(
     Chat chat,
     String text, {
     required String id,
@@ -202,7 +202,7 @@ class OccasionService {
       final chat = byId[due.chatId];
       if (chat == null || !_inFlight.add(due.key)) continue;
       // Before it counts as done: stopped in between, nobody would hear of it.
-      _note(due, chat, _template(due, chat), settings);
+      _note(due, chat, _template(due, chat));
       _remember(due.key);
       _start(due.key, _prepare(due, chat, settings));
     }
@@ -240,7 +240,7 @@ class OccasionService {
     final midnight = DateTime(due.day.year, due.day.month, due.day.day + 1);
     final late = _setTime(due, settings).add(kOccasionAutoSendGrace);
     final until = late.isBefore(midnight) ? late : midnight;
-    _note(due, chat, text, settings, sending: true);
+    _note(due, chat, text, sending: true);
     final greeting = text;
     await _finish(
       due.key,
@@ -264,22 +264,23 @@ class OccasionService {
   }
 
   /// Waits for [send] and says what became of it. If the greeting is not out,
-  /// it is left in the chat as a draft.
+  /// it is left in the chat as a draft. If that cannot be said, it stays noted
+  /// and is looked at again.
   Future<void> _finish(
     String key,
     DueOccasion due,
     Chat chat,
     String text,
-    Future<bool> Function() send,
+    Future<bool?> Function() send,
   ) async {
-    var sent = false;
+    bool? sent = false;
     try {
       sent = await send();
     } on Object catch (error) {
       debugPrint('weft: occasions: send failed (${error.runtimeType})');
     }
     // What takes over from this one finds it among those being sent.
-    if (_disposed) return;
+    if (_disposed || sent == null) return;
     if (!sent) _saveDraft(chat, text);
     final words = _words();
     await _announce(due, chat, sent ? words.sent : words.notSent);
@@ -324,7 +325,6 @@ class OccasionService {
         );
         continue;
       }
-      final since = value['since'];
       _start(
         key,
         _finish(
@@ -336,9 +336,8 @@ class OccasionService {
             chat,
             text,
             id: _sendId(key),
-            since: since is int
-                ? DateTime.fromMillisecondsSinceEpoch(since)
-                : _setTime(due, settings),
+            // Not the set time: the clock may have been put back a little.
+            since: DateTime(day.year, day.month, day.day),
           ),
         ),
       );
@@ -349,13 +348,7 @@ class OccasionService {
 
   /// Notes that [text] is what [due] gets if the app is stopped now. With
   /// [sending] it may be out already.
-  void _note(
-    DueOccasion due,
-    Chat chat,
-    String text,
-    OccasionSettings settings, {
-    bool sending = false,
-  }) {
+  void _note(DueOccasion due, Chat chat, String text, {bool sending = false}) {
     _store?.setJson(kOccasionSendingKey, {
       ..._sending(),
       due.key: {
@@ -363,7 +356,6 @@ class OccasionService {
         'text': text,
         'send': due.send && _mayAutoSend(),
         'sending': sending,
-        'since': _setTime(due, settings).millisecondsSinceEpoch,
       },
     });
   }
@@ -401,7 +393,10 @@ class OccasionService {
     due.day.year,
     due.day.month,
     due.day.day,
-  ).add(Duration(minutes: settings.minuteOfDay));
+    0,
+    // Not added to midnight: on two days a year clocks do not show that then.
+    settings.minuteOfDay,
+  );
 
   /// Whether the user wrote to [chat] since the set time on the day: then
   /// they greeted already, or another device sent the greeting.
@@ -420,7 +415,9 @@ class OccasionService {
       next.day.year,
       next.day.month,
       next.day.day,
-    ).add(Duration(minutes: next.minuteOfDay));
+      0,
+      next.minuteOfDay,
+    );
     var delay = at.difference(clock.now());
     if (delay.isNegative) delay = Duration.zero;
     // A timer far out drifts with sleep and clock changes; waking daily at
@@ -446,7 +443,9 @@ class OccasionService {
         next.day.year,
         next.day.month,
         next.day.day,
-      ).add(Duration(minutes: next.minuteOfDay));
+        0,
+        next.minuteOfDay,
+      );
       // Only what is close: a reminder queued weeks ahead outlives a changed
       // birthday on another device.
       if (at.difference(clock.now()) <= const Duration(hours: 36)) {

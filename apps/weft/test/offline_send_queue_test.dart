@@ -385,6 +385,37 @@ void main() {
       });
     }
 
+    test('closed while waiting, the next one finds out', () async {
+      final server = _Server()
+        ..online = true
+        ..mute = true;
+      final client = await account('timely-closed', server);
+      final repository = MatrixChatRepository(_Session(client));
+      final chatId = repository.chatForRoom(roomId)!.id;
+      final sent = repository.sendBefore(
+        chatId,
+        'all the best',
+        id: 'g1',
+        until: soon(),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await repository.dispose();
+      expect(await sent, isNull);
+
+      await echo(client, 'g1', sdk.EventStatus.synced);
+      final next = MatrixChatRepository(_Session(client));
+      addTearDown(next.dispose);
+      expect(
+        await next.settleSend(
+          chatId,
+          'all the best',
+          id: 'g1',
+          since: DateTime(2026),
+        ),
+        isTrue,
+      );
+    });
+
     test('is refused', () async {
       final server = _Server()
         ..online = true
