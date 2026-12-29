@@ -1123,19 +1123,33 @@ class MatrixChatRepository
   }
 
   /// The [sendBefore]s under way, by id.
-  final Map<String, Future<bool>> _timely = {};
+  final Map<String, Future<bool?>> _timely = {};
 
   @override
-  Future<bool> sendBefore(
+  Future<bool?> sendBefore(
     String chatId,
     String body, {
     required String id,
     required DateTime until,
-  }) => _timely[id] ??= _sendBefore(chatId, body, id: id, until: until)
-      .whenComplete(() {
+  }) => _timely[id] ??=
+      _answerUnlessClosed(
+        _sendBefore(chatId, body, id: id, until: until),
+      ).whenComplete(() {
         // Not returned: it would wait for itself.
         unawaited(_timely.remove(id));
       });
+
+  /// What [work] says, or null when the repository was closed and the answer
+  /// is no: then nobody has listened to the end.
+  Future<bool?> _answerUnlessClosed(Future<bool> work) async {
+    try {
+      final out = await work;
+      return out || !_disposed ? out : null;
+    } on Object {
+      if (_disposed) return null;
+      rethrow;
+    }
+  }
 
   Future<bool> _sendBefore(
     String chatId,
@@ -1173,13 +1187,21 @@ class MatrixChatRepository
   }
 
   @override
-  Future<bool> settleSend(
+  Future<bool?> settleSend(
+    String chatId,
+    String body, {
+    required String id,
+    required DateTime since,
+  }) =>
+      _timely[id] ??
+      _answerUnlessClosed(_settleSend(chatId, body, id: id, since: since));
+
+  Future<bool> _settleSend(
     String chatId,
     String body, {
     required String id,
     required DateTime since,
   }) async {
-    if (_timely[id] case final running?) return running;
     var out = false;
     for (final leg in _chatById[chatId]?.sources ?? const <ChatSource>[]) {
       if (leg.network == ChatNetwork.sms) {
@@ -1199,6 +1221,7 @@ class MatrixChatRepository
         } on Object {
           // Without a connection it cannot be known.
         }
+        if (_disposed) return out;
       }
       var all = true;
       for (final i in _piecesFor(leg.network, body).indexed.map((p) => p.$1)) {

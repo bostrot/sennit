@@ -345,9 +345,10 @@ void main() {
     late List<(String, String)> sent;
     late List<(String, String)> drafts;
     late bool unlocked;
-    late bool goesOut;
+    late bool? goesOut;
     late List<(String, DateTime)> attempts;
     late List<String> settled;
+    late YearlyDate birthday;
     DateTime? settledSince;
     Future<void>? sending;
     Future<String?> Function(DueOccasion, Chat)? write;
@@ -369,7 +370,7 @@ void main() {
         for (final c in chats)
           OccasionTarget(
             chatId: c.id,
-            birthday: const YearlyDate(3, 14),
+            birthday: birthday,
             autoSend: current.sendsAutomatically(c.id),
           ),
       ],
@@ -378,7 +379,7 @@ void main() {
       send: (chat, text, {required id, required until}) async {
         attempts.add((id, until));
         await sending;
-        if (goesOut) sent.add((chat.id, text));
+        if (goesOut ?? false) sent.add((chat.id, text));
         return goesOut;
       },
       settleSend: (chat, text, {required id, required since}) async {
@@ -410,6 +411,7 @@ void main() {
       goesOut = true;
       attempts = [];
       settled = [];
+      birthday = const YearlyDate(3, 14);
       settledSince = null;
       sending = null;
       write = null;
@@ -474,6 +476,88 @@ void main() {
       expect(attempts.last.$2, DateTime(2027, 3, 15));
     });
 
+    // Where this runs; none in a zone that does not change its clocks.
+    final changes = [
+      for (var i = 1; i <= 365; i++)
+        if (DateTime(2027, 1, i + 1).difference(DateTime(2027, 1, i)) !=
+            const Duration(days: 1))
+          DateTime(2027, 1, i),
+    ];
+    for (final spring in [true, false]) {
+      final day = changes
+          .where(
+            (day) =>
+                DateTime(
+                      day.year,
+                      day.month,
+                      day.day + 1,
+                    ).difference(day).inHours <
+                    24 ==
+                spring,
+          )
+          .firstOrNull;
+      final skip = day == null ? 'no such day in this time zone' : null;
+
+      test('has its hour when the clocks change, spring: $spring', () async {
+        current = const OccasionSettings(autoSend: true);
+        birthday = YearlyDate(day!.month, day.day);
+        final at = DateTime(day.year, day.month, day.day, 9, 0, 5);
+        await runAt(at, make(), [chat()]);
+        expect(attempts.single.$2, DateTime(day.year, day.month, day.day, 10));
+      }, skip: skip);
+
+      test('reminds in time when the clocks change, spring: $spring', () async {
+        birthday = YearlyDate(day!.month, day.day);
+        await runAt(DateTime(day.year, day.month, day.day - 1, 20), make(), [
+          chat(),
+        ]);
+        expect(
+          notices.scheduled.single.at,
+          DateTime(day.year, day.month, day.day, 9),
+        );
+      }, skip: skip);
+
+      testWidgets('left open when the clocks change, spring: $spring', (
+        tester,
+      ) async {
+        current = const OccasionSettings(autoSend: true);
+        birthday = YearlyDate(day!.month, day.day);
+        final opened = DateTime(day.year, day.month, day.day, 0, 30);
+        final start = tester.binding.clock.now();
+        DateTime now() =>
+            opened.add(tester.binding.clock.now().difference(start));
+        await withClock(Clock(now), () async {
+          final s = make();
+          await s.onChats([chat()]);
+          await tester.pump(
+            DateTime(day.year, day.month, day.day, 8, 59).difference(opened),
+          );
+          expect(attempts, isEmpty);
+          await tester.pump(const Duration(minutes: 2));
+          expect(attempts, hasLength(1));
+          await tester.pump(const Duration(hours: 3));
+          expect(attempts, hasLength(1));
+          expect(s.plannings, lessThan(5));
+          s.dispose();
+        });
+      }, skip: skip != null);
+    }
+
+    test('what nobody can say yet is looked at again', () async {
+      current = const OccasionSettings(autoSend: true);
+      goesOut = null;
+      final s = make();
+      await runAt(DateTime(2027, 3, 14, 9, 10), s, [chat()]);
+      expect(drafts, isEmpty);
+      expect(notices.shown, isEmpty);
+      goesOut = true;
+      await runAt(DateTime(2027, 3, 14, 9, 12), s, [chat()]);
+      expect(attempts, hasLength(1));
+      expect(settled, [attempts.single.$1]);
+      expect(notices.shown.single.body, 'Greeting sent');
+      expect(drafts, isEmpty);
+    });
+
     for (final gotOut in [true, false]) {
       test('stopped while sending, it got out: $gotOut', () async {
         current = const OccasionSettings(autoSend: true);
@@ -491,7 +575,7 @@ void main() {
         await runAt(DateTime(2027, 3, 17, 12), make(), [chat()]);
         expect(attempts, hasLength(1));
         expect(settled, [attempts.single.$1]);
-        expect(settledSince, DateTime(2027, 3, 14, 9));
+        expect(settledSince, DateTime(2027, 3, 14));
         expect(drafts, hasLength(gotOut ? 0 : 1));
         expect(
           notices.shown.single.body,

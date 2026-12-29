@@ -23,7 +23,7 @@ with a notification that says so.
   again before it is sent. If the app was stopped while writing, the next start
   leaves the template as a draft. If it was stopped while sending, the next
   start finds out whether the greeting got out and does not send it again. An
-  SMS has no id to find it by, so the same words sent since the set time count.
+  SMS has no id to find it by, so the same words sent that day count.
 - **Lost answer.** When the server does not answer, the next sync says whether
   the message arrived. Only then is it taken back and called not sent.
 
