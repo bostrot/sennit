@@ -3,7 +3,7 @@
 *Published at <https://erictrenkel.com/apps/sennit/privacy.html> — that
 hosted copy is the one the app stores link to.*
 
-*Effective: 15 December 2026*
+*Effective: 28 December 2026*
 
 Sennit is a messenger for Matrix and the networks bridged into it. No ads, no
 tracking, and no telemetry unless you opt in to anonymous usage statistics.
@@ -35,7 +35,11 @@ after sign-in, and nothing is sent before you answer.
   Sennit Pro bought (store or licence key). Every event carries the app
   version, the platform and the screen width. Plausible derives the country
   from the connection and the device type from the screen width, and does
-  not store the IP address.
+  not store the IP address. If you have allowed usage statistics and leave
+  connecting a messenger without a connection, Sennit may ask what stopped
+  you; if you choose one of the four fixed answers, only that answer and the
+  name of the messenger are sent as the content of the event, and if you
+  skip the question, no answer is sent.
 - **What is never sent:** personal data, message content, contacts, names,
   Matrix IDs, room IDs or anything you type. There are no cookies and no
   identifier that follows you across apps, sites or devices.
