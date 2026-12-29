@@ -90,7 +90,6 @@ object SmsSender {
         return deliver(
             store = { SmsProvider.writeOutbox(context, address, body, timestampMs, card) },
             handOver = { row ->
-                gone?.let { SmsOtherCard.say(context, address, it) }
                 val parts = manager.divideMessage(body)
                 manager.sendMultipartTextMessage(
                     address,
@@ -113,6 +112,7 @@ object SmsSender {
                     ),
                 )
             },
+            accepted = { gone?.let { SmsOtherCard.say(context, address, it) } },
             fail = { row, why ->
                 Log.w(TAG, "a send failed: ${why.javaClass.simpleName}")
                 SmsProvider.updateType(context, row, Telephony.Sms.MESSAGE_TYPE_FAILED)
@@ -130,6 +130,7 @@ object SmsSender {
     fun <T : Any> deliver(
         store: () -> T?,
         handOver: (T) -> Unit,
+        accepted: () -> Unit,
         fail: (T, Exception) -> Unit,
         read: (row: T, failed: Boolean) -> Map<String, Any?>,
     ): Outcome {
@@ -144,6 +145,9 @@ object SmsSender {
             fail(row, e)
             true
         }
+        // What is true of a text that goes out, and is remembered as said, is
+        // not said about one that does not.
+        if (!failed) accepted()
         return Outcome(read(row, failed))
     }
 

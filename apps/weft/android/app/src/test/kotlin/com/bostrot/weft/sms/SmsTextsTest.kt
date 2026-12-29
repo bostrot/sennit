@@ -132,7 +132,11 @@ class SmsTextsTest {
     }
 
     /// Sends one text, counting how often Android gets it.
-    private fun deliver(row: String?, refused: Boolean = false): Pair<SmsSender.Outcome, Int> {
+    private fun deliver(
+        row: String?,
+        refused: Boolean = false,
+        accepted: () -> Unit = {},
+    ): Pair<SmsSender.Outcome, Int> {
         var handedOver = 0
         val outcome = SmsSender.deliver(
             store = { row },
@@ -140,6 +144,7 @@ class SmsTextsTest {
                 handedOver++
                 if (refused) throw SecurityException()
             },
+            accepted = accepted,
             fail = { _, _ -> },
             read = { id, failed -> mapOf("id" to id, "type" to if (failed) 5 else 4) },
         )
@@ -198,6 +203,16 @@ class SmsTextsTest {
 
         SmsQuestion(isOpen = { true }, ask = { false }).before { sent += "nowhere to ask" }
         assertEquals("nowhere to ask", sent.last())
+    }
+
+    @Test
+    fun `the other SIM card is only mentioned for a text that goes out`() {
+        var said = 0
+        deliver(row = null) { said++ }
+        deliver(row = "8", refused = true) { said++ }
+        assertEquals(0, said)
+        deliver(row = "9") { said++ }
+        assertEquals(1, said)
     }
 
     @Test
