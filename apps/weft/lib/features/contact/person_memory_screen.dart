@@ -16,7 +16,6 @@ import '../../app/person_memory_providers.dart';
 import '../../app/providers.dart';
 import '../../app/quick_message_providers.dart' show quickMessageClientProvider;
 import '../../app/transcription_service.dart';
-import '../../services/ai/conversation_context.dart' show kAiContextMessages;
 import '../../services/ai/person_memory.dart';
 import '../../services/ai/writing_style.dart' show kStyleMaxChars;
 import '../../services/billing/entitlements.dart';
@@ -71,8 +70,15 @@ class ChatMemoryScreen extends ConsumerWidget {
       people: chat.isGroup
           ? ref.watch(chatMemoryPeopleProvider(chatId)).value ?? const []
           : [directMemoryPerson(ref, chat)],
-      loadMessages: (wanted) async =>
-          loadHistoryForAi(await repository.timelineFor(chat.id), wanted),
+      loadMessages: (wanted, {since}) async => loadHistoryForAi(
+        await repository.timelineFor(chat.id),
+        wanted,
+        since: since,
+        most: wanted * kLearnNowPasses,
+        patience: since == null
+            ? const Duration(seconds: 10)
+            : kLearnNowPatience,
+      ),
     );
   }
 }
@@ -94,12 +100,13 @@ class MemoryEditor extends ConsumerStatefulWidget {
   /// with — the single entry of [people] — which is all a direct chat has.
   /// In a group, [people] are who a fact can be added to instead.
   /// [loadMessages] is the conversation "Learn now" reads, at least the
-  /// number of messages it is given when there are that many.
+  /// number of messages it is given when there are that many — from before
+  /// `since` where it is given that too.
   MemoryEditor.chat({
     super.key,
     required Chat this.chat,
     required this.people,
-    required Future<List<WeftMessage>> Function(int wanted) this.loadMessages,
+    required LoadHistory this.loadMessages,
   }) : person = null,
        keys = !chat.isGroup && people.isNotEmpty
            ? people.first.keys
@@ -115,7 +122,7 @@ class MemoryEditor extends ConsumerStatefulWidget {
   final Chat? chat;
   final MemoryPerson? person;
   final List<MemoryPerson> people;
-  final Future<List<WeftMessage>> Function(int wanted)? loadMessages;
+  final LoadHistory? loadMessages;
 
   /// Where the note is filed.
   final List<String> keys;
@@ -285,7 +292,7 @@ class _MemoryEditorState extends ConsumerState<MemoryEditor> {
     PersonFactsResult result;
     final endpoint = ref.read(autoReplyEndpointProvider);
     try {
-      result = await learnPersonFacts(
+      result = await learnNow(
         settings: ref.read(personMemorySettingsProvider),
         endpoint: endpoint,
         memory: _memory,
@@ -293,10 +300,7 @@ class _MemoryEditorState extends ConsumerState<MemoryEditor> {
         people: widget.people,
         // As much as the model's window has room for: hundreds of messages
         // on a big one, which the chat has usually not loaded yet.
-        messages: await widget.loadMessages!(
-          endpoint?.budget.forFeature(AiFeature.learnFacts).maxMessages ??
-              kAiContextMessages,
-        ),
+        load: widget.loadMessages!,
         client: ref.read(quickMessageClientProvider),
         voices: ref.read(transcriptionServiceProvider),
       );
@@ -526,6 +530,16 @@ class _MemoryEditorState extends ConsumerState<MemoryEditor> {
                   ),
               ],
             ),
+            if (_isChat && book.unplacedFor(widget.keys).isNotEmpty) ...[
+              const SizedBox(height: WeftSpace.md),
+              Text(
+                l10n.personMemoryUnplaced(l10n.personMemoryLearn),
+                key: const ValueKey('memory-unplaced'),
+                style: context.text.bodySmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+            ],
             if (myStyle != null) ...[
               const SizedBox(height: WeftSpace.xl),
               _Heading(
@@ -845,9 +859,10 @@ class LearnedFactTile extends StatelessWidget {
                       Flexible(
                         child: Text(
                           [
-                            fact.edited
-                                ? l10n.personMemoryEditedAt(date)
-                                : l10n.personMemoryLearnedAt(date),
+                            if (fact.edited)
+                              l10n.personMemoryEditedAt(date)
+                            else if (fact.at != kLearnedSometime)
+                              l10n.personMemoryLearnedAt(date),
                             if (until != null)
                               fact.past
                                   ? l10n.personMemoryPastUntil(until)

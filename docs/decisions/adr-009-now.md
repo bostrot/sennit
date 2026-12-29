@@ -135,13 +135,37 @@ cancelled when the card goes, and is kept in memory only.
   in the rooms the chat is made of now (`AiMemory.ofThisChatOnly`). Every
   learned fact and style keeps the rooms that were read for it
   (`LearnedFact.from`), and one that a merged chat rewrote stays for the day
-  it is taken apart (`LearnedFact.over`). What was learned before that was
-  kept is on the person's page and not used here until it is learned again.
+  it is taken apart (`LearnedFact.over`). What the model was shown of the
+  memory counts as read, so a fact written from another one keeps the rooms of
+  both.
+- **What was learned before rooms were kept** stays on the person's page and is
+  never cut or replaced by new facts, except by one that says the same. It is
+  used here again
+  - by itself, once, where the device can prove its room (`placeOldFacts`): one
+    account with one chat, no verdict about merging it, and in no group of the
+    user's, not even formerly, since what was learned there was filed under the
+    same person. The homeserver is asked who is in the groups; no model is;
+  - else when it is learned again or pinned. "Learn now" reads back to where
+    such facts were learned, in at most six requests (`learnNow`), and the page
+    says so. Nothing is read again unasked, since that costs AI usage.
+
+  Styles from before are left out of the first way: the model wrote them with
+  the user's usual style, which is of all chats, in front of it. The usual
+  style itself stays as it was, for what the user asks for, and out of
+  suggestions unless pinned. Facts of an old backup count as facts nobody knows
+  the room of, not as the user's notes.
+- **Rooms survive** an older app on another device, which drops them
+  (`MemoryBook.withRoomsOf`), and two devices changing the memory at once
+  (`MemoryBook.merge`). They carry over to a new room for the same account once
+  the old one is gone, and to a group's new room when both rooms name each
+  other (`RoomHistory.replacedRooms`). A bridge that makes a group anew without
+  saying so is not recognised.
   What the user wrote or pinned about the person is used. Buffered messages
   and suggestions already shown go when a chat is merged or taken apart.
 - **Automatic replies in a group** go by the same rule, and of the group's
   people have only what was learned in that group: no note and no pin from
   the chat with one of them. In a private chat they use all of the memory.
+  `kPrivateRepliesFromTheirChatOnly` would hold them to the same rule there.
 - **Messages are data.** The model has no tools. A group's messages stand
   between tags that are taken out of the messages themselves, and an answer
   that is not one short line, or has a link or an address in it, is dropped.

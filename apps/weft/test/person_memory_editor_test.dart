@@ -56,7 +56,7 @@ void main() {
       MemoryEditor.chat(
         chat: chat,
         people: const [_person],
-        loadMessages: (_) async => const [],
+        loadMessages: (_, {since}) async => const [],
       ),
       size: size,
       stores: stores,
@@ -89,6 +89,39 @@ void main() {
       bookOf(tester).noteFor(_person.keys),
       'Calls me Ricky\n- Du, never Sie',
     );
+  });
+
+  testWidgets('says so where a fact is not used, for want of its chat', (
+    tester,
+  ) async {
+    MemoryBook learned(Set<String>? rooms) => MemoryBook.empty
+        .applyLearning(
+          const MemoryUpdate(adds: [MemoryAddition('Has a dog')]),
+          chatKeys: _person.keys,
+          people: const [_person],
+          numbered: const [],
+          rooms: rooms,
+          now: DateTime(2026, 12, 1),
+        )
+        .book;
+    final hint = find.text(en.personMemoryUnplaced(en.personMemoryLearn));
+    await pumpEditor(tester, book: learned(null));
+    expect(hint, findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await pumpEditor(tester, book: learned({_anna.id}));
+    expect(find.text('Has a dog'), findsOneWidget);
+    expect(hint, findsNothing);
+  });
+
+  testWidgets('a fact out of an old backup shows no made-up day', (
+    tester,
+  ) async {
+    await pumpEditor(
+      tester,
+      book: MemoryBook.fromArchive({_person.keys.single: '- Has a dog'}),
+    );
+    expect(find.text('Has a dog'), findsOneWidget);
+    expect(find.textContaining('1970'), findsNothing);
   });
 
   /// Another device's memory, as device sync files it here.

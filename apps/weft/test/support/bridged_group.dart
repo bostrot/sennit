@@ -149,6 +149,7 @@ class BridgedGroup {
       );
     }
     if (!request.url.path.endsWith('/members')) return http.Response('{}', 200);
+    if (membersOffline) throw const SocketException('offline');
     final room = client.getRoomById(
       Uri.decodeComponent(
         request.url.pathSegments[request.url.pathSegments.length - 2],
@@ -179,6 +180,9 @@ class BridgedGroup {
 
   /// The history of the chats with one person, as the homeserver keeps it.
   final List<sdk.Event> _history = [];
+
+  /// Whether it cannot be asked who is in a room.
+  bool membersOffline = false;
 
   /// Whether the homeserver cannot be asked for the history of chats.
   bool offline = false;

@@ -257,6 +257,17 @@ String? messageWords(WeftMessage m) {
 String _line(WeftMessage m, int limit) =>
     _format(m.senderName, messageWords(m) ?? m.body, limit, own: m.isOwn);
 
+/// How many characters [m] takes in [recentConversationTranscript], its line
+/// break included, or 0 when it is not in it. A voice note nobody has
+/// transcribed yet counts as the longest it could be.
+int transcriptLength(WeftMessage m) {
+  final words =
+      messageWords(m) ??
+      (m.kind == MessageKind.voice && !m.redacted ? 'x' * _lineChars : null);
+  if (words == null || m.threadRootId != null) return 0;
+  return _format(m.senderName, words, _lineChars, own: m.isOwn).length + 1;
+}
+
 String _format(String sender, String text, int limit, {required bool own}) {
   final name = own ? kOwnSpeaker : otherSpeaker(sender);
   var words = text.replaceAll(RegExp(r'\s+'), ' ').trim();

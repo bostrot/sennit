@@ -720,7 +720,10 @@ void main() {
           );
 
       /// The prompt of an automatic reply in [chat].
-      Future<String> prompt(Chat chat) async {
+      Future<String> prompt(
+        Chat chat, {
+        bool privateToo = kPrivateRepliesFromTheirChatOnly,
+      }) async {
         late String sent;
         final service = AutoReplyService(
           incoming: const Stream.empty(),
@@ -737,6 +740,7 @@ void main() {
           ),
           onAttempt: (_) {},
           memory: (chat, _) => aiMemoryFrom(book, chat, const [grace]),
+          privateFromTheirChatOnly: privateToo,
           composer:
               ({
                 required baseUrl,
@@ -791,6 +795,16 @@ void main() {
         expect(sent, contains('new job'));
         expect(sent, contains('in May'));
         expect(sent, contains('moin moin'));
+        expect(sent, contains('Brings the tent'));
+      });
+
+      test('the same rule in a private chat, once it is switched on', () async {
+        final sent = await prompt(chat(), privateToo: true);
+        expect(sent, contains('My cousin, in debt'));
+        expect(sent, contains('new job'));
+        expect(sent, contains('in May'));
+        expect(sent, isNot(contains('Brings the tent')));
+        expect(sent, isNot(contains('Cheers a lot')));
       });
     });
 

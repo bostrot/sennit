@@ -84,6 +84,11 @@ const int kAutoReplyFormatRetries = 1;
 /// asked for.
 const int kAutoReplyAttemptHistory = 20;
 
+/// Whether an automatic reply in a chat with one person is written only from
+/// what was learned in that chat, as it is in a group. Off: it uses everything
+/// that is remembered about them.
+const bool kPrivateRepliesFromTheirChatOnly = false;
+
 /// Watches incoming messages, decides, writes, and sends without reading.
 ///
 /// The orchestration only. Every decision is `shouldReply` in `weft_autoreply`,
@@ -116,7 +121,9 @@ class AutoReplyService {
     AiMemory? Function(Chat chat, List<WeftMessage> recent)? memory,
     ImageReader? images,
     VoiceTranscripts? Function()? voices,
+    bool privateFromTheirChatOnly = kPrivateRepliesFromTheirChatOnly,
   }) : _incoming = incoming,
+       _privateFromTheirChatOnly = privateFromTheirChatOnly,
        _transport = transport,
        _chatForRoom = chatForRoom,
        _rules = rules,
@@ -134,6 +141,7 @@ class AutoReplyService {
        _images = images,
        _voices = voices;
 
+  final bool _privateFromTheirChatOnly;
   final Stream<WeftMessage> _incoming;
   final AutoReplyTransport _transport;
   final Chat? Function(String roomId) _chatForRoom;
@@ -367,7 +375,9 @@ class AutoReplyService {
     final known = _memory?.call(chat, _recent(chat.id));
     // Nobody reads it before a whole group does: nothing that somebody told
     // the user alone.
-    final memory = chat.isGroup ? known?.ofThisChatOnly : known;
+    final memory = chat.isGroup || _privateFromTheirChatOnly
+        ? known?.ofThisChatOnly
+        : known;
     Future<AutoReplyDraft> ask() => _composer(
       baseUrl: endpoint.baseUrl,
       model: endpoint.model,

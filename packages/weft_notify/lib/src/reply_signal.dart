@@ -229,7 +229,9 @@ final List<_Returned> _returned = () {
       'xmas|easter|eid|diwali|holidays?|day|evening|night|weekend|week)|'
       'eid mubarak)';
   const enYou = '(?:you|u)';
-  const enFamily = '(?: and (?:to )?(?:all )?(?:your|the) (?:whole )?family)?';
+  const enFamily =
+      '(?: and (?:to )?(?:(?:all )?(?:your|the) (?:whole )?family|yours|'
+      'your loved ones))?';
   // German
   const deYou = '(?:dir|euch|ihnen)';
   const deNoun =
@@ -237,10 +239,16 @@ final List<_Returned> _returned = () {
       'feiertage|festtage|rutsch|start ins neue jahr|tag|abend|nacht|woche|'
       'wochenende)';
   const deWish =
-      '(?:(?:ich |wir )?wünschen? $deYou )?(?:alles (?:gute|liebe)|'
+      '(?:(?:ich |wir )?wünschen? $deYou )?'
+      '(?:(?:alles (?:gute|liebe)|(?:ein |einen )?guten (?:start|rutsch))'
+      '(?: (?:fürs|ins|im|für das|in das|zum) neuen? jahr)?|'
+      // "Frohes Neues", which leaves the year out.
+      '(?:ein )?(?:frohes|gesundes|gutes|schönes)'
+      '(?: (?:und )?(?:gesundes|gutes|glückliches))? neues|'
       '(?:ein |eine |einen )?(?:frohes|frohe|fröhliche|schöne|schönes|'
       'schönen|gesundes|gutes|gute|guten|tolles|gesegnete)'
       '(?: (?:und )?(?:neues|gesundes|schönes))? $deNoun)';
+  const deWishes = '$deWish(?: und $deWish)?';
   const deFamily = '(?: und (?:deiner|eurer|ihrer) (?:ganzen )?familie)?';
   // Spanish
   const esYou = '(?:ti|vos|usted|ustedes|vosotros|vosotras)';
@@ -263,7 +271,7 @@ final List<_Returned> _returned = () {
       ' (?:ano novo|ano|natal|festas|páscoa|dia|tarde|noite|semana|'
       'fim de semana)';
   // Hindi
-  const hiYou = '(?:आपको|तुम्हें|तुमको|तुझे)';
+  const hiYou = '(?:आपको|आप को|तुम्हें|तुमको|तुझे)';
   const hiWish =
       '(?:(?:नया|नए|नये|नव) (?:साल|वर्ष)|नववर्ष|दिवाली|दीपावली|होली|ईद|क्रिसमस)'
       '(?: की)?(?: (?:बहुत|हार्दिक|ढेर सारी))*'
@@ -271,7 +279,7 @@ final List<_Returned> _returned = () {
   // Chinese, which has no spaces
   const zhYou = '(?:你们|您们|你|您|大家)';
   const zhWish =
-      '(?:(?:新年|元旦|春节|新春|圣诞节|圣诞|中秋|节日|周末)(?:快乐|愉快)|'
+      '(?:新年好|过年好|(?:新年|元旦|春节|新春|圣诞节|圣诞|中秋|节日|周末)(?:快乐|愉快)|'
       '身体健康|万事如意|恭喜发财|一切顺利|晚安)';
   // Arabic, written as [returnsGreeting] folds it.
   const arWish =
@@ -281,12 +289,12 @@ final List<_Returned> _returned = () {
     _Returned(
       too: [
         '(?:and )?(?:(?:an? )?(?:very )?happy new year |$enWish )?(?:to )?'
-            '$enYou (?:too|also|as well)$enFamily(?: $enWish)?',
+            '$enYou$enFamily (?:too|also|as well)$enFamily(?: $enWish)?',
         '(?:the )?same to $enYou(?: too| all| both| as well)?$enFamily',
-        'likewise',
+        'likewise|ditto|(?:right )?back at (?:you|ya)',
       ],
       beside: [
-        'yes|yeah|oh|aww?',
+        'yes|yeah|oh|aww?|x{1,4}',
         '(?:many )?(?:thanks|thank you|thx)(?: so much| very much| a lot)?',
         enWish,
       ],
@@ -295,23 +303,28 @@ final List<_Returned> _returned = () {
       too: [
         '(?:und )?(?:wünschen? ich |wünschen? wir |(?:ich |wir )?wünschen? )?'
             '$deYou (?:und (?:deiner|eurer|ihrer) familie )?auch'
-            '$deFamily(?: $deWish)?',
+            '$deFamily(?: $deWishes)?',
+        '(?:das )?wünschen? (?:ich|wir) $deYou auch',
         '(?:$deWish )?auch (?:für |an )?(?:$deYou|dich)$deFamily',
-        '$deYou (?:ebenfalls|ebenso)(?: $deWish)?',
+        '$deYou (?:ebenfalls|ebenso)(?: $deWishes)?',
         'gleichfalls|ebenfalls|ebenso',
       ],
       beside: [
         'ja|oh|ach',
         '(?:vielen |lieben |herzlichen )?dank(?: dir| euch| ihnen)?',
         '(?:danke|dankeschön)(?: dir| euch| ihnen| schön| sehr)?',
-        deWish,
+        deWishes,
       ],
     ),
     _Returned(
       too: [
         '(?:$esWish )?(?:y )?(?:para|a) $esYou también'
             '(?: y (?:a )?(?:tu|su|vuestra) familia)?(?: $esWish)?',
-        'igualmente(?: para $esYou)?',
+        '(?:igualmente|igual|lo mismo)(?: para $esYou| a $esYou)'
+            '(?: y (?:a |para )?(?:tu|su|vuestra) familia)?',
+        'igualmente',
+        '(?:y )?(?:tú|tu|usted|ustedes|vosotros|vosotras) también'
+            '(?: $esWish)?',
       ],
       beside: ['sí|si', '(?:muchas |muchísimas )?gracias', esWish],
     ),
@@ -319,7 +332,8 @@ final List<_Returned> _returned = () {
       too: [
         '(?:$frWish )?(?:et )?à $frYou (?:aussi|également|egalement)'
             '(?: et à (?:ta|votre) famille)?(?: $frWish)?',
-        'également|egalement|pareillement',
+        '(?:et )?$frYou (?:aussi|également|egalement)(?: $frWish)?',
+        'également|egalement|pareillement|(?:à )?$frYou pareillement',
         'de même',
       ],
       beside: ['oui', 'merci(?: beaucoup| bien)?', frWish],
@@ -328,6 +342,9 @@ final List<_Returned> _returned = () {
       too: [
         '(?:$ptWish )?(?:e )?(?:para|pra|a) $ptYou (?:também|tambem)'
             '(?: e (?:para )?(?:a )?(?:sua|tua) família)?(?: $ptWish)?',
+        '(?:e )?(?:você|voce|vocês|voces|vc|vcs) (?:também|tambem)'
+            '(?: $ptWish)?',
+        '(?:igualmente|igual|o mesmo)(?: (?:para|pra|a) $ptYou)',
         'igualmente',
       ],
       beside: ['sim', '(?:muito )?(?:obrigado|obrigada)|valeu', ptWish],
@@ -335,6 +352,7 @@ final List<_Returned> _returned = () {
     _Returned(
       too: [
         '$hiYou (?:और (?:आपके|तुम्हारे) परिवार को )?भी(?: जी)?(?: $hiWish)?',
+        'सेम टू यू',
       ],
       beside: [
         'हाँ|हां|जी',
@@ -354,7 +372,7 @@ final List<_Returned> _returned = () {
     _Returned(
       too: [
         '(?:$arWish )?و?(?:لك|لكم) (?:ايضا|كذلك|بالمثل)(?: $arWish)?',
-        'و(?:انت|انتم) (?:كذلك|ايضا)',
+        'و(?:انت|انتي|انتم) (?:كذلك|ايضا|بالف خير)',
         'بالمثل',
       ],
       beside: ['نعم', 'شكرا(?: جزيلا)?(?: لك| لكم)?', arWish],

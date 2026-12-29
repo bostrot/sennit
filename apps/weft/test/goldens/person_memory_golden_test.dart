@@ -120,7 +120,7 @@ void main() {
         key: key,
         chat: chat,
         people: const [anna],
-        loadMessages: (_) async => const [],
+        loadMessages: (_, {since}) async => const [],
       ),
     );
   });

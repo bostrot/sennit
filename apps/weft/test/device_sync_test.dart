@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/sync_providers.dart';
+import 'package:weft/services/ai/person_memory.dart';
 import 'package:weft/services/sync/store_sync_local.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart';
@@ -260,6 +261,101 @@ void main() {
       await settle();
       expect(tablet.calendarIcsUrl!.split('\n'), unorderedEquals([a, b, c]));
       expect(phone.calendarIcsUrl!.split('\n'), unorderedEquals([a, b, c]));
+    });
+  });
+
+  group('what was learned about people', () {
+    late DeviceSync phoneSync;
+    late DeviceSync deskSync;
+
+    MemoryBook learned(MemoryBook book, MemoryUpdate update, DateTime at) =>
+        book
+            .applyLearning(
+              update,
+              chatKeys: const ['handle:h'],
+              people: const [],
+              numbered: book.numberedFacts(
+                const ['handle:h'],
+                const [],
+                rooms: const {'!a:example.org'},
+              ),
+              rooms: const {'!a:example.org'},
+              now: at,
+            )
+            .book;
+    List<String> used(WeftStores stores) => [
+      for (final f in MemoryBook.decode(stores.personMemory).learnedFor(
+        const ['handle:h'],
+        rooms: const {'!a:example.org'},
+        only: true,
+      ))
+        f.text,
+    ];
+
+    final first = learned(
+      MemoryBook.empty,
+      const MemoryUpdate(
+        adds: [MemoryAddition('Lives in Rome'), MemoryAddition('Has a dog')],
+      ),
+      DateTime(2026, 12, 1),
+    );
+    final second = learned(
+      first,
+      const MemoryUpdate(
+        updates: [(id: 1, fact: 'Moved to Oslo', until: null, after: null)],
+      ),
+      DateTime(2026, 12, 2),
+    );
+
+    Future<void> settle() async {
+      for (var i = 0; i < 3; i++) {
+        expect(await phoneSync.run(), SyncOutcome.synced);
+        expect(await deskSync.run(), SyncOutcome.synced);
+      }
+    }
+
+    setUp(() async {
+      phone = WeftStores.inMemory(secretStore: _Keychain());
+      desk = WeftStores.inMemory(secretStore: _Keychain());
+      phoneSync = syncFor(phone, 'phone');
+      deskSync = syncFor(desk, 'desk');
+      phone.settings.setBool(WeftSettings.syncSecrets, value: true);
+      await phone.setPersonMemory(first.encode());
+      await settle();
+      expect(used(desk), ['Lives in Rome', 'Has a dog']);
+    });
+
+    test('keeps its rooms when an older app sends it back', () async {
+      // As an app that does not know of rooms writes it.
+      await desk.setPersonMemory(
+        first.encode().replaceAll(RegExp(r',"from":\[\[[^\]]*\]\]'), ''),
+      );
+      expect(used(desk), isEmpty);
+      await settle();
+      expect(used(phone), ['Lives in Rome', 'Has a dog']);
+      expect(used(desk), ['Lives in Rome', 'Has a dog']);
+    });
+
+    test('changed on both at once, neither change is lost', () async {
+      await phone.setPersonMemory(
+        second.withNote(const ['handle:p'], 'Short').encode(),
+      );
+      await desk.setPersonMemory(
+        first.withNote(const ['handle:o'], 'Tall').encode(),
+      );
+      await settle();
+      for (final device in [phone, desk]) {
+        expect(used(device), unorderedEquals(['Moved to Oslo', 'Has a dog']));
+        expect(
+          MemoryBook.decode(device.personMemory).noteFor(const ['handle:o']),
+          'Tall',
+        );
+        expect(
+          MemoryBook.decode(device.personMemory).noteFor(const ['handle:p']),
+          'Short',
+        );
+      }
+      expect(phone.personMemory, desk.personMemory);
     });
   });
 }

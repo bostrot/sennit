@@ -48,6 +48,7 @@ import 'link_preview_sender.dart';
 import 'own_reactions.dart';
 import 'peer_presence.dart';
 import 'people_directory.dart';
+import 'room_history.dart';
 import 'person_blocker.dart';
 import 'profile_lookups.dart';
 import 'room_activity.dart';
@@ -113,6 +114,7 @@ class MatrixChatRepository
         GroupPhotoEditor,
         DeviceContactFinder,
         PeopleDirectory,
+        RoomHistory,
         MissingMediaSource,
         MessengerPlaceSource,
         NoteToSelfOpener {
@@ -7279,6 +7281,7 @@ class MatrixChatRepository
       _filed = filed;
       _handlesDirty = true;
     }
+    _noteReplacedRooms(handles.values);
     for (final handle in handles.values) {
       _graph.upsertHandle(handle);
       // Written to SQLite only when something actually changed: the graph
@@ -7300,6 +7303,115 @@ class MatrixChatRepository
       // 300ms once the inbox is live.
       _persistHandle(handle);
     }
+  }
+
+  @override
+  Map<String, String> get replacedRooms => _replacedRooms;
+
+  late Map<String, String> _replacedRooms = Map.unmodifiable({
+    for (final MapEntry(:key, :value)
+        in (_settings?.getJson(WeftSettings.replacedRooms) ?? const {}).entries)
+      if (value is String) key: value,
+  });
+
+  /// Notes the rooms that another one took the place of. Asked before the
+  /// graph is told of [handles], while it still has the room each of them had.
+  void _noteReplacedRooms(Iterable<NetworkHandle> handles) {
+    // Until the first sync is over, a room can be missing that is only late.
+    if (receivingFirstSync) return;
+    final found = <String, String>{};
+    for (final handle in handles) {
+      final was = _graph.handleFor(handle.id)?.roomId;
+      final now = handle.roomId;
+      if (was == null || now == null || was == now) continue;
+      final old = _client.getRoomById(was);
+      // With both there, these are two chats with one person.
+      if (old == null ||
+          old.membership == sdk.Membership.leave ||
+          _successorOf(old) == now) {
+        found[was] = now;
+      }
+    }
+    for (final room in _client.rooms) {
+      final next = _successorOf(room);
+      if (next == null || _replacedRooms[room.id] == next) continue;
+      final successor = _client.getRoomById(next);
+      if (successor == null || _peerOf(room) != _peerOf(successor)) continue;
+      // Both have to say so: anybody can make a room that claims to follow
+      // another, and in a chat with one person so can they.
+      final before = successor
+          .getState(sdk.EventTypes.RoomCreate)
+          ?.content
+          .tryGetMap<String, Object?>('predecessor')?['room_id'];
+      if (before == room.id) found[room.id] = next;
+    }
+    if (found.entries.every((e) => _replacedRooms[e.key] == e.value)) return;
+    final all = {..._replacedRooms, ...found};
+    // Straight to the room that is there now, however often it changed.
+    String last(String room) {
+      final seen = {room};
+      var at = room;
+      while (all[at] != null && seen.add(all[at]!)) {
+        at = all[at]!;
+      }
+      return at;
+    }
+
+    _replacedRooms = Map.unmodifiable({
+      for (final room in all.keys)
+        if (last(room) != room) room: last(room),
+    });
+    _settings?.setJson(WeftSettings.replacedRooms, _replacedRooms);
+  }
+
+  static String? _successorOf(sdk.Room room) => room
+      .getState(sdk.EventTypes.RoomTombstone)
+      ?.content
+      .tryGet<String>('replacement_room');
+
+  @override
+  Future<({Set<String> never, bool complete})> neverInGroup(
+    Set<String> userIds,
+  ) async {
+    // Groups may be missing that are only late.
+    if (receivingFirstSync) return (never: const <String>{}, complete: false);
+    final never = {...userIds};
+    var complete = true;
+    for (final room in [..._client.rooms]) {
+      if (never.isEmpty) break;
+      if (room.isSpace || _notes.isNote(room) || _peerOf(room) != null) {
+        continue;
+      }
+      // The stand-ins a bridge makes are in the rooms of its own network only.
+      final network = _networkOf(room);
+      final could = {
+        for (final id in never)
+          if (network == ChatNetwork.matrix
+              ? networkFromUserId(id) == ChatNetwork.matrix
+              : network == ChatNetwork.unknown ||
+                    networkFromUserId(id) == network ||
+                    networkFromUserId(id) == ChatNetwork.matrix)
+            id,
+      };
+      if (could.isEmpty) continue;
+      final states = room.states[sdk.EventTypes.RoomMember];
+      never.removeWhere((id) => states?.containsKey(id) ?? false);
+      could.retainAll(never);
+      if (could.isEmpty) continue;
+      try {
+        // Those who left are in it too, unlike in the list of members.
+        final members = await _client
+            .getMembersByRoom(room.id)
+            .timeout(const Duration(seconds: 30));
+        if (members == null) throw StateError('no members');
+        never.removeAll([for (final member in members) member.stateKey]);
+      } on Object catch (error) {
+        debugPrint('weft: members of a group unknown: ${error.runtimeType}');
+        never.removeAll(could);
+        complete = false;
+      }
+    }
+    return (never: never, complete: complete);
   }
 
   /// The handle as [IdentityStore.upsertHandle] would store it — which is the

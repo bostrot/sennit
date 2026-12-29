@@ -9,10 +9,11 @@ import 'package:weft_matrix/weft_matrix.dart' show MatrixNotificationSession;
 import 'package:weft_merge/weft_merge.dart' show IdentityGraph, MergedTimeline;
 import 'package:weft_store/weft_store.dart';
 
+import '../data/room_history.dart';
 import '../services/ai/auto_reply_service.dart' show AutoReplyEndpoint;
 import '../services/ai/conversation_context.dart' show kAiContextMessages;
 import '../services/ai/event_title.dart'
-    show messageWords, recentConversationTranscript;
+    show messageWords, recentConversationTranscript, transcriptLength;
 import '../services/ai/voice_transcripts.dart';
 import '../services/ai/memory_learner.dart';
 import '../services/ai/person_memory.dart';
@@ -20,6 +21,7 @@ import '../services/ai/writing_style.dart';
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
 import 'ai_features.dart';
 import 'auto_reply_providers.dart' show autoReplyEndpointProvider;
+import 'memory_places.dart';
 import 'providers.dart';
 import 'search_providers.dart' show appInForegroundProvider;
 import 'session_providers.dart';
@@ -201,6 +203,23 @@ class PersonMemoryNotifier extends Notifier<MemoryBook> {
     Iterable<({List<String> chatKeys, List<String> personKeys})> chats,
   ) {
     final next = state.mergeDirectChats(chats);
+    if (!identical(next, state)) _publish(next);
+  }
+
+  /// The old facts of the people in [alone] given their one room, see
+  /// [MemoryBook.placed].
+  void place(
+    Iterable<({List<String> keys, String room})> alone, {
+    required DateTime since,
+  }) {
+    final next = state.placed(alone, since: since);
+    if (!identical(next, state)) _publish(next);
+  }
+
+  /// What came from a room that was [replaced] carried over to the new one,
+  /// see [MemoryBook.withRoomsReplaced].
+  void replaceRooms(Map<String, String> replaced) {
+    final next = state.withRoomsReplaced(replaced);
     if (!identical(next, state)) _publish(next);
   }
 
@@ -503,20 +522,34 @@ typedef PersonFactsResult = ({
 /// The time cap is for a chat on a slow homeserver: "Learn from chat" should
 /// read what it could fetch in a few seconds rather than keep the user
 /// waiting for the five-hundredth message.
+///
+/// With [since], [wanted] of them from before that day, and [most] in all.
 Future<List<WeftMessage>> loadHistoryForAi(
   MergedTimeline timeline,
   int wanted, {
+  DateTime? since,
+  int? most,
   Duration patience = const Duration(seconds: 10),
 }) async {
   final stop = DateTime.now().add(patience);
   var messages = timeline.view().messages;
-  while (messages.length < wanted &&
+  bool enough() {
+    if (since == null) return messages.length >= wanted;
+    return messages.length >= (most ?? wanted) ||
+        messages.where((m) => m.timestamp.isBefore(since)).length >= wanted;
+  }
+
+  while (!enough() &&
       timeline.hasMoreHistory &&
       DateTime.now().isBefore(stop)) {
     try {
       // A page can hold nothing to show; [stop] is what ends this.
       await timeline
-          .loadMore(count: (wanted - messages.length).clamp(30, 100))
+          .loadMore(
+            count: since == null
+                ? (wanted - messages.length).clamp(30, 100)
+                : 100,
+          )
           .timeout(stop.difference(DateTime.now()));
     } on Object catch (error) {
       debugPrint('weft: learn facts: history stopped: ${error.runtimeType}');
@@ -526,6 +559,138 @@ Future<List<WeftMessage>> loadHistoryForAi(
   }
   return messages;
 }
+
+/// The most requests one tap on "Learn now" makes.
+const int kLearnNowPasses = 6;
+
+/// How long "Learn now" loads history for when it looks for old facts.
+const Duration kLearnNowPatience = Duration(seconds: 40);
+
+/// [messages] in parts that each fit one learning request, oldest first: the
+/// newest, and those before it back to what the facts from [learnedOn] were
+/// learned from — [maxMessages] before the first of those days. Without any,
+/// everything in one part, which is cut to the newest that fit.
+///
+/// At most [kLearnNowPasses]. Where that is not enough for all, the newest
+/// part and those that end on such a day, then the ones after them.
+List<List<WeftMessage>> learningParts(
+  List<WeftMessage> messages, {
+  required int maxMessages,
+  required int maxChars,
+  List<DateTime> learnedOn = const [],
+}) {
+  if (learnedOn.isEmpty || messages.isEmpty) return [messages];
+  final days = [...learnedOn]..sort();
+
+  /// How many messages were there on [day].
+  int until(DateTime day) {
+    final i = messages.indexWhere((m) => !m.timestamp.isBefore(day));
+    return i < 0 ? messages.length : i;
+  }
+
+  final first = math.max(0, until(days.first) - maxMessages);
+  final parts = <({int start, int end})>[];
+  var end = messages.length;
+  while (end > first) {
+    var start = end;
+    var chars = 0;
+    while (start > first && end - start < maxMessages) {
+      final m = messages[start - 1];
+      chars += transcriptLength(m);
+      // The line that says which day it was, where another one starts.
+      if (start == end ||
+          messages[start].timestamp.toLocal().day !=
+              m.timestamp.toLocal().day) {
+        chars += 32;
+      }
+      if (chars > maxChars && start < end) break;
+      start--;
+    }
+    parts.add((start: start, end: end));
+    end = start;
+  }
+  if (parts.isEmpty) return [messages];
+  final wanted = {
+    0,
+    for (final day in days.reversed)
+      parts.indexWhere((p) => p.start < math.max(1, until(day))),
+    for (var i = 0; i < parts.length; i++) i,
+  }.where((i) => i >= 0).take(kLearnNowPasses).toList()..sort();
+  return [
+    for (final i in wanted.reversed)
+      messages.sublist(parts[i].start, parts[i].end),
+  ];
+}
+
+/// "Learn now": [learnPersonFacts] over what [load] brings, and where the
+/// chat has facts nobody knows the room of, further back, to where they were
+/// learned. Only when the user asks for it, since each part is a request.
+///
+/// The older parts only add: what they say of a plan or an address may be out
+/// of date. The newest comes last, and may correct them.
+Future<PersonFactsResult> learnNow({
+  required PersonMemorySettings settings,
+  required AutoReplyEndpoint? endpoint,
+  required PersonMemoryNotifier memory,
+  required Chat chat,
+  required List<MemoryPerson> people,
+  required LoadHistory load,
+  VoiceTranscripts? voices,
+  LlmClient? client,
+}) async {
+  final room = endpoint?.budget.forFeature(AiFeature.learnFacts);
+  final wanted = room?.maxMessages ?? kAiContextMessages;
+  final keys = chat.isGroup
+      ? chatMemoryKeys(chat)
+      : people.firstOrNull?.keys ?? chatMemoryKeys(chat);
+  final learnedOn = {for (final f in memory.book.unplacedFor(keys)) f.at};
+  final messages = await load(
+    wanted,
+    since: learnedOn.fold<DateTime?>(
+      null,
+      (a, b) => a == null || b.isBefore(a) ? b : a,
+    ),
+  );
+  final parts = learningParts(
+    messages,
+    maxMessages: wanted,
+    maxChars: room?.transcriptChars ?? 1 << 30,
+    learnedOn: [...learnedOn],
+  );
+  var changed = 0;
+  PersonFactsResult? last;
+  for (final part in parts) {
+    last = await learnPersonFacts(
+      settings: settings,
+      endpoint: endpoint,
+      memory: memory,
+      chat: chat,
+      people: people,
+      messages: part,
+      client: client,
+      voices: voices,
+      older: !identical(part, parts.last),
+    );
+    changed += last.changed;
+    final goOn = switch (last.outcome) {
+      PersonFactsOutcome.learned ||
+      PersonFactsOutcome.nothingNew ||
+      PersonFactsOutcome.nothingToSend ||
+      // This part is; another may not be.
+      PersonFactsOutcome.encrypted ||
+      PersonFactsOutcome.unreadable => true,
+      _ => false,
+    };
+    if (!goOn) break;
+  }
+  return changed == 0
+      ? last!
+      : (outcome: PersonFactsOutcome.learned, changed: changed, status: null);
+}
+
+/// Loads a chat's history, see [loadHistoryForAi].
+typedef LoadHistory =
+    Future<List<WeftMessage>> Function(int wanted, {DateTime? since});
 
 /// Asks the model what to change in what is remembered about [chat] from its
 /// [messages], and writes the answer into the chat's and its [people]'s
@@ -540,6 +705,8 @@ Future<List<WeftMessage>> loadHistoryForAi(
 /// (which is also the Pro gate). How much of the conversation goes is the
 /// model's: its window's share for learning (see `LlmBudget`), up to hundreds
 /// of messages on a big one.
+///
+/// [older] messages than the chat's newest only add facts.
 Future<PersonFactsResult> learnPersonFacts({
   required PersonMemorySettings settings,
   required AutoReplyEndpoint? endpoint,
@@ -552,6 +719,7 @@ Future<PersonFactsResult> learnPersonFacts({
   Future<void>? cancel,
   DateTime? now,
   bool background = false,
+  bool older = false,
 }) async {
   PersonFactsResult done(
     PersonFactsOutcome outcome, {
@@ -651,7 +819,7 @@ Future<PersonFactsResult> learnPersonFacts({
   }
   final changed = memory.learn(
     // A profile only for someone who wrote enough here to have one.
-    update.withStyles(style.mayLearn),
+    older ? MemoryUpdate(adds: update.adds) : update.withStyles(style.mayLearn),
     chatKeys: keys,
     people: people,
     // Numbered against the book as it was sent; an edit made meanwhile is
@@ -896,9 +1064,13 @@ class MemoryHousekeeper {
     required PersonMemoryNotifier Function() memory,
     required bool Function() mayAsk,
     required AutoReplyEndpoint? Function() endpoint,
+    Map<String, String> Function()? replacedRooms,
+    Future<void> Function()? placeOldFacts,
     ValueListenable<bool>? foreground,
     DateTime Function()? now,
   }) : _memory = memory,
+       _replacedRooms = replacedRooms,
+       _placeOldFacts = placeOldFacts,
        _mayAsk = mayAsk,
        _endpoint = endpoint,
        _foreground = foreground,
@@ -907,9 +1079,12 @@ class MemoryHousekeeper {
   final PersonMemoryNotifier Function() _memory;
   final bool Function() _mayAsk;
   final AutoReplyEndpoint? Function() _endpoint;
+  final Map<String, String> Function()? _replacedRooms;
+  final Future<void> Function()? _placeOldFacts;
   final ValueListenable<bool>? _foreground;
   final DateTime Function() _now;
 
+  Map<String, String> _carriedOver = const {};
   Timer? _ticker;
   bool _sorting = false;
   bool _started = false;
@@ -943,11 +1118,13 @@ class MemoryHousekeeper {
   void directChatsKnown(
     List<({List<String> chatKeys, List<String> personKeys})> chats,
   ) {
-    if (_disposed || _merged) return;
+    if (_disposed) return;
     if (!_started) {
       _waiting = chats;
       return;
     }
+    _carryOver();
+    if (_merged) return;
     _waiting = null;
     _merged = true;
     try {
@@ -955,6 +1132,19 @@ class MemoryHousekeeper {
     } on Object catch (error) {
       debugPrint('weft: memory merge failed: ${error.runtimeType}');
     }
+    unawaited(
+      Future.sync(() => _placeOldFacts?.call()).catchError((Object error) {
+        debugPrint('weft: placing old facts failed: ${error.runtimeType}');
+      }),
+    );
+  }
+
+  /// What was learned in a room that was replaced since, for the new one.
+  void _carryOver() {
+    final replaced = _replacedRooms?.call() ?? const {};
+    if (mapEquals(replaced, _carriedOver)) return;
+    _carriedOver = replaced;
+    _memory().replaceRooms(replaced);
   }
 
   /// Lets what has passed go, then sorts what was never sorted.
@@ -1004,6 +1194,11 @@ final memoryHousekeeperProvider = Provider<MemoryHousekeeper?>((ref) {
     memory: () => ref.read(personMemoryProvider.notifier),
     mayAsk: () => ref.read(personMemorySettingsProvider).learnsAutomatically,
     endpoint: () => ref.read(autoReplyEndpointProvider),
+    replacedRooms: () => switch (ref.read(chatRepositoryProvider)) {
+      final RoomHistory rooms => rooms.replacedRooms,
+      _ => const {},
+    },
+    placeOldFacts: () => _placeOldFacts(ref),
     foreground: ref.watch(appInForegroundProvider),
   );
   ref.listen(chatsProvider, (_, next) {
@@ -1022,3 +1217,27 @@ final memoryHousekeeperProvider = Provider<MemoryHousekeeper?>((ref) {
   ref.onDispose(keeper.dispose);
   return keeper;
 });
+
+/// [placeOldFacts] with what this device has, unless it was done: once, and
+/// again only for facts that came since.
+Future<void> _placeOldFacts(Ref ref) async {
+  final rooms = ref.read(chatRepositoryProvider);
+  final settings = storesOrNull(ref)?.settings;
+  final since = settings?.getInt(WeftSettings.reviewFirstSeenMs);
+  if (rooms is! RoomHistory || settings == null || since == null) return;
+  final done = settings.getInt(WeftSettings.memoryPlacedMs) ?? 0;
+  final now = DateTime.now().millisecondsSinceEpoch;
+  final log = settings.getJson(kMemoryLearnLogSetting) ?? const {};
+  final complete = await placeOldFacts(
+    memory: () => ref.read(personMemoryProvider.notifier),
+    graph: () => ref.read(chatRepositoryProvider).identityGraph,
+    chats: () => ref.read(chatsProvider).value ?? const [],
+    rooms: rooms as RoomHistory,
+    readRooms: [
+      for (final MapEntry(:key, :value) in log.entries)
+        if (MemoryLearnState.fromJson(value).lastLearned != null) key,
+    ],
+    since: DateTime.fromMillisecondsSinceEpoch(math.max(since, done)),
+  );
+  if (complete) settings.setInt(WeftSettings.memoryPlacedMs, now);
+}
