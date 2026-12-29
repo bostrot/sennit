@@ -126,6 +126,7 @@ class AttentionScene {
     usageStatsProvider.overrideWithValue(
       UsageStats(
         allowed: () => false,
+        countAllowed: () => false,
         send: ({required name, required page, required props}) async {},
       ),
     ),

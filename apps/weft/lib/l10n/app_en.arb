@@ -13734,26 +13734,34 @@
     "description": "Title of a switch row in Settings → Privacy. Off by default; on sends anonymous usage statistics. Keep under ~40 chars.",
     "maxLength": 48
   },
-  "settingsUsageStatsEarlierYes": "You allowed this before the system’s version number was part of it, so that number is not sent.",
+  "settingsUsageStatsEarlierYes": "Once a day that Sennit was opened, the screens opened, a few features used, and your answer if Sennit asks what stopped you from connecting a messenger. With the app version, the system and the screen width. Via Plausible. No personal data, no message content.",
   "@settingsUsageStatsEarlierYes": {
-    "description": "Added after the subtitle of the usage-statistics switch, for somebody who said yes to an earlier wording that did not name the system's version number."
+    "description": "Subtitle of the usage-statistics switch for somebody who said yes to an earlier, wider question: everything that is sent for them. 'Plausible' is the name of the analytics tool and stays."
   },
-  "settingsUsageStatsSubtitle": "Once a day that Sennit was opened, the screens opened, a few features used, and your answer if Sennit asks what stopped you from connecting a messenger. With the app version, the system and its main version number, and the screen width. Via Plausible. No personal data, no message content.",
+  "settingsUsageStatsEarlierNote": "This is what an earlier question covered. Switched off and on again, Sennit only counts this device once a day.",
+  "@settingsUsageStatsEarlierNote": {
+    "description": "Small second paragraph under settingsUsageStatsEarlierYes: why so much is listed, and how to change to the daily count alone."
+  },
+  "settingsUsageStatsSubtitle": "Once a day it says: one device, version {version}, {system}. No ID, nothing about you or your chats.",
   "@settingsUsageStatsSubtitle": {
-    "description": "Subtitle under the 'Share anonymous usage statistics' switch. 'Plausible' is the name of the analytics tool and stays."
+    "description": "Subtitle under the 'Share anonymous usage statistics' switch: the same sentence as the question.",
+    "placeholders": {
+      "version": {"type": "String", "description": "The app version.", "example": "1.0.54"},
+      "system": {"type": "String", "description": "The system and its main version number, never translated.", "example": "Android 16"}
+    }
   },
-  "usageStatsConsentTitle": "Help improve Sennit?",
+  "usageStatsConsentTitle": "May Sennit count this device?",
   "@usageStatsConsentTitle": {
-    "description": "Title of the one-time dialog asking whether Sennit may send anonymous usage statistics. Neutral, not pushy. Keep under ~36 chars.",
+    "description": "Title of the one-time question whether Sennit may count this device once a day. Neutral, not pushy. Keep under ~40 chars.",
     "maxLength": 48
   },
-  "usageStatsConsentBody": "Sennit can send anonymous usage statistics to Plausible Analytics on our own server: once a day that the app was opened, which screens are opened, a few features used (such as connecting a messenger or using AI), the app version, the system with its main version number and the width of the screen. If you leave connecting a messenger unfinished, Sennit may ask what stopped you; the answer you pick and the messenger’s name are sent too. Plausible derives the country from the connection and does not store the IP address. No cookies.",
+  "usageStatsConsentBody": "Once a day it says: one device, version {version}, {system}. No ID, nothing about you or your chats.",
   "@usageStatsConsentBody": {
-    "description": "Body of the usage-statistics dialog: what is sent. 'Plausible Analytics' is a product name and stays."
-  },
-  "usageStatsConsentNever": "Never sent: personal data, message content, contacts or Matrix IDs. You can change this any time in Settings → Privacy & security.",
-  "@usageStatsConsentNever": {
-    "description": "Second paragraph of the usage-statistics dialog: what is never sent, and where to change the answer. 'Matrix' stays."
+    "description": "The whole question under its title: everything that is sent. Must stay true to the letter.",
+    "placeholders": {
+      "version": {"type": "String", "description": "The app version.", "example": "1.0.54"},
+      "system": {"type": "String", "description": "The system and its main version number, never translated.", "example": "Android 16"}
+    }
   },
   "usageStatsConsentPolicy": "Privacy policy",
   "@usageStatsConsentPolicy": {

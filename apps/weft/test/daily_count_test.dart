@@ -80,6 +80,17 @@ void main() {
     ..setBool(WeftSettings.usageStatsAsked, value: true)
     ..setBool(WeftSettings.usageStats, value: true);
 
+  /// Everything Sennit can report besides the daily count.
+  void everything(ProviderContainer c) {
+    c.read(usageStatsProvider)
+      ..screen('/settings')
+      ..bridgeConnected(ChatNetwork.signal)
+      ..aiUsed(AiUsage.translate)
+      ..deviceSyncOn()
+      ..proPurchased(ProPurchaseSource.store)
+      ..connectStopped(ChatNetwork.signal, ConnectObstacle.code);
+  }
+
   /// The app comes to the front, and whatever it sends has arrived.
   Future<void> open(ProviderContainer c) async {
     await c.read(dailyCountProvider)!.opened();
@@ -89,7 +100,7 @@ void main() {
   test('no request before a yes, after a no or once switched off', () async {
     final c = start();
     await open(c);
-    c.read(usageStatsProvider).screen('/settings');
+    everything(c);
     answer(c, yes: false);
     now = now.add(const Duration(days: 1));
     await open(c);
@@ -104,7 +115,7 @@ void main() {
     answer(c, yes: false);
     now = now.add(const Duration(days: 1));
     await open(c);
-    c.read(usageStatsProvider).bridgeConnected(ChatNetwork.signal);
+    everything(c);
     await Future<void>.delayed(const Duration(milliseconds: 80));
     expect(got, hasLength(1));
   });
@@ -112,8 +123,8 @@ void main() {
   test('exactly this is sent, and nothing else', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final daily = DailyCount(
-      settings: stores.settings,
       stats: start().read(usageStatsProvider),
+      day: (read: () => null, write: (_) {}),
       now: () => now,
       systemVersion: () async => 16,
     );
@@ -148,14 +159,23 @@ void main() {
     );
   });
 
-  test('no event names the build of the system', () async {
+  test('a yes to the question of today allows the count alone', () async {
     final c = start();
     answer(c, yes: true);
-    c.read(usageStatsProvider)
-      ..screen('/settings')
-      ..connectStopped(ChatNetwork.signal, ConnectObstacle.code);
+    await open(c);
+    everything(c);
     await Future<void>.delayed(const Duration(milliseconds: 80));
-    expect(got, hasLength(2));
+    expect(got.single.body['name'], 'App opened');
+    // Which is also what decides whether "What stopped you?" is asked.
+    expect(c.read(usageStatsProvider).allowed(), isFalse);
+  });
+
+  test('an earlier yes keeps all it covered, without system builds', () async {
+    answeredEarlier();
+    final c = start();
+    everything(c);
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(got, hasLength(6));
     for (final request in got) {
       expect(
         '${request.headers} ${request.body}',
@@ -275,10 +295,16 @@ void main() {
     for (final key in [
       WeftSettings.usageStats,
       WeftSettings.usageStatsAsked,
-      WeftSettings.usageStatsTerms,
+      WeftSettings.usageDailyCount,
     ]) {
       expect(SyncPolicy.syncsSetting(key), isTrue, reason: key);
     }
+  });
+
+  test('the system as the question names it', () {
+    expect(systemLabel(TargetPlatform.android, 16), 'Android 16');
+    expect(systemLabel(TargetPlatform.macOS, 27), 'macOS 27');
+    expect(systemLabel(TargetPlatform.windows, null), 'Windows');
   });
 
   test('the main version out of what each system calls itself', () {

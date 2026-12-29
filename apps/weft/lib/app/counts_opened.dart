@@ -25,8 +25,8 @@ class _CountsOpenedState extends ConsumerState<CountsOpened>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // Off until the stores are open, so this is also the start.
-    ref.listenManual(usageStatsEnabledProvider, (_, on) {
-      if (on) _count();
+    ref.listenManual(usageConsentProvider, (_, consent) {
+      if (consent.allowsCount) _count();
     }, fireImmediately: true);
   }
 

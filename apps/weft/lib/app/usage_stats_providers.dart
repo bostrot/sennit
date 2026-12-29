@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:plausible_analytics/plausible_analytics.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
-import '../services/analytics/browser_stats_off.dart';
+import '../services/analytics/browser_stats.dart';
 import '../services/analytics/daily_count.dart';
 import '../services/analytics/do_not_track.dart';
 import '../services/analytics/usage_stats.dart';
@@ -13,17 +13,39 @@ import 'providers.dart' show clockProvider;
 import 'session_providers.dart';
 import 'stores.dart';
 
-/// Whether the user said yes to anonymous usage statistics. Off until they
-/// do, and off in the demo build, which is what store reviewers and
-/// screenshots run.
+/// What the user said yes to. Nothing until they do, and nothing in the demo
+/// build, which is what store reviewers and screenshots run.
 ///
 /// In Sennit Web the answer is the phone's, and the browser can only say no
 /// on top of it.
-final usageStatsEnabledProvider = Provider<bool>((ref) {
+final usageConsentProvider = Provider<UsageConsent>((ref) {
   ref.watch(settingsRevisionProvider);
-  if (kDemoMode || (kRemoteClient && browserStatsOff)) return false;
-  return storesOrNull(ref)?.settings.getBool(WeftSettings.usageStats) ?? false;
+  if (kDemoMode || (kRemoteClient && browserStatsOff)) return UsageConsent.none;
+  final settings = storesOrNull(ref)?.settings;
+  return settings == null ? UsageConsent.none : UsageConsent.of(settings);
 });
+
+/// Whether screens and feature events may be sent.
+final usageStatsEnabledProvider = Provider<bool>(
+  (ref) => ref.watch(usageConsentProvider).allowsEvents,
+);
+
+/// The main version number of the system this runs on. None in a browser.
+final systemVersionProvider = FutureProvider<int?>(
+  (ref) async => kIsWeb
+      ? null
+      : systemMainVersion(defaultTargetPlatform, (await readDeviceFacts()).os),
+);
+
+/// This system as the question names it.
+final systemLabelProvider = FutureProvider<String>(
+  (ref) async => kIsWeb
+      ? 'Sennit Web'
+      : systemLabel(
+          defaultTargetPlatform,
+          await ref.watch(systemVersionProvider.future),
+        ),
+);
 
 /// Where events go. Only a release build reaches Plausible: `flutter run` and
 /// tests would otherwise count as users. Overridden in tests.
@@ -50,10 +72,18 @@ UsageSender plausibleSender(String server) {
   // An event that leaves out the platform leaves out the screen's width too,
   // and the daily count is the versions and nothing else.
   return ({required name, required page, required props}) =>
-      (props.containsKey('platform') && name != kAppOpenedEvent
-              ? plausible
-              : bare)
-          .event(name: name, page: page, props: props);
+      // In a browser the count goes out without the address of the page.
+      kIsWeb && name == kAppOpenedEvent
+      ? postFromBrowser('$server/api/event', {
+          'domain': kUsageStatsDomain,
+          'name': name,
+          'url': '${Plausible.appOrigin}/',
+          'props': props,
+        })
+      : (props.containsKey('platform') && name != kAppOpenedEvent
+                ? plausible
+                : bare)
+            .event(name: name, page: page, props: props);
 }
 
 Future<void> _drop({
@@ -66,23 +96,31 @@ final usageStatsProvider = Provider<UsageStats>((ref) {
   return UsageStats(
     allowed: () =>
         ref.read(usageStatsEnabledProvider) && !platformAsksNotToTrack(),
+    countAllowed: () =>
+        ref.read(usageConsentProvider).allowsCount && !platformAsksNotToTrack(),
     send: ref.watch(usageSenderProvider),
     props: {'app_version': kSennitVersion, 'platform': _platform},
   );
 });
 
-/// Null without stores, and in Sennit Web: there the phone is the device that
-/// is counted, and a browser cannot send anything without the address of the
-/// page, which is the phone's.
+/// Null without stores. In Sennit Web the day is kept by the browser: what is
+/// in the settings there is the phone's.
 final dailyCountProvider = Provider<DailyCount?>((ref) {
   final settings = storesOrNull(ref)?.settings;
-  if (settings == null || kIsWeb) return null;
+  if (settings == null) return null;
   return DailyCount(
-    settings: settings,
     stats: ref.watch(usageStatsProvider),
+    day: kIsWeb
+        ? (read: () => browserCountedDay, write: (d) => browserCountedDay = d)
+        : (
+            read: () => settings.getString(WeftSettings.usageCountedDay),
+            write: (d) => settings.setString(WeftSettings.usageCountedDay, d),
+          ),
     now: () => ref.read(clockProvider)(),
     systemVersion: () async =>
-        systemMainVersion(defaultTargetPlatform, (await readDeviceFacts()).os),
+        ref.read(usageConsentProvider).allowsSystemVersion
+        ? await ref.read(systemVersionProvider.future)
+        : null,
   );
 });
 

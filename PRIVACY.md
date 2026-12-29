@@ -30,25 +30,33 @@ in the chat list some days after sign-in, and nothing is sent before you
 answer. Closing the question is a no.
 
 - **What is sent:** at most once per calendar day (UTC), that Sennit was
-  opened, with the app version, the system (such as Android) and its main
-  version number (such as 16; on Linux the kernel's). The day of the last
-  count is kept on your device. Sennit Web leaves this count to your phone.
-  If you allowed usage statistics before the system's version number was part
-  of the question, it is not sent.
-  Also the screens you open, named after the screen (for example `/settings`
+  opened on one device, with the app version, the system (such as Android)
+  and its main version number (such as 16; on Linux the kernel's). Nothing
+  else. The day of the last count is kept on your device.
+- **In Sennit Web** a browser is counted in the same way, with the app version
+  and "web" as the system. Sennit leaves out the address it was opened at. A
+  browser adds some things to every request that no page can take out: its own
+  name and version, the kind of system it runs on, and your preferred
+  languages.
+- **If you said yes to the earlier question,** the one Sennit asked up to
+  version 1.0.53, it covered more, and you are not asked again. For you
+  the daily count leaves out the system's version number, and Sennit also
+  sends the screens you open, named after the screen (for example `/settings`
   or `/chat`, never which chat), and a few feature events: a messenger
   connected (which network), an AI feature used (translate, quick message or
   transcription), device sync switched on, and Sennit Pro bought (store or
   licence key). These carry the app version, the system without its version
-  number, and the screen width. In Sennit Web your browser adds what it sends
-  with every request: its own name and version, and the address Sennit Web
-  was opened at, without the page. Plausible derives the country
-  from the connection and the device type from the screen width, and does
-  not store the IP address. If you have allowed usage statistics and leave
-  connecting a messenger without a connection, Sennit may ask what stopped
-  you; if you choose one of the four fixed answers, only that answer and the
-  name of the messenger are sent as the content of the event, and if you
-  skip the question, no answer is sent.
+  number, and the screen width; in Sennit Web the browser also adds the
+  address it was opened at, without the page. If you leave connecting a
+  messenger without a connection, Sennit may ask what stopped you; if you
+  choose one of the four fixed answers, only that answer and the name of the
+  messenger are sent as the content of the event, and if you skip the
+  question, no answer is sent. Settings → Privacy & security shows which of
+  the two applies to you. Switching off and on again leaves only the daily
+  count.
+- **What the server sees:** as with every request, the IP address. Plausible
+  derives the country from it, and the device type from the screen width where
+  that is sent, and does not store the IP address.
 - **What is never sent:** personal data, message content, contacts, names,
   Matrix IDs, room IDs or anything you type. There are no cookies and no
   identifier that follows you across apps, sites or devices.

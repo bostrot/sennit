@@ -5,13 +5,14 @@ import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
 
 import '../../app/localisation.dart';
 import '../../services/analytics/daily_count.dart';
+import '../../services/backup/backup_service.dart' show kSennitVersion;
 
 /// Where the privacy policy says what usage statistics contain.
 final Uri kUsageStatsPolicy = Uri.parse(
   'https://erictrenkel.com/apps/sennit/privacy.html#analytics',
 );
 
-/// Asks once whether Sennit may send anonymous usage statistics.
+/// Asks once whether Sennit may count this device, as this version on [system].
 ///
 /// Once per account: the answer, and that it was asked, both sync. Dismissing
 /// the dialog is a "no" — the switch stays off and the question is not put
@@ -21,34 +22,35 @@ final Uri kUsageStatsPolicy = Uri.parse(
 Future<bool> askUsageStatsOnce(
   BuildContext context,
   SettingsStore settings, {
+  required String system,
   required VoidCallback onChanged,
 }) async {
   if (settings.getBool(WeftSettings.usageStatsAsked)) return false;
   settings.setBool(WeftSettings.usageStatsAsked, value: true);
   final allowed = await showDialog<bool>(
     context: context,
-    builder: (_) => const UsageStatsConsentDialog(),
+    builder: (_) => UsageStatsConsentDialog(system: system),
   );
   // Answered in Settings or on another device while it was open: that stands,
   // unless there was an answer here too.
-  if (allowed != null || !settings.getBool(WeftSettings.usageStats)) {
+  if (allowed != null || !UsageConsent.of(settings).allowsCount) {
     answerUsageStats(settings, allowed: allowed ?? false);
   }
   onChanged();
   return true;
 }
 
-/// The question itself: what is sent, what never is, and two answers of
-/// equal weight, so neither looks like the one expected.
+/// The question itself: all that is sent, and two answers of equal weight, so
+/// neither looks like the one expected.
 class UsageStatsConsentDialog extends StatelessWidget {
-  const UsageStatsConsentDialog({super.key});
+  const UsageStatsConsentDialog({super.key, required this.system});
+
+  /// This system with its main version number, "Android 16".
+  final String system;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final muted = context.text.bodySmall?.copyWith(
-      color: context.colors.onSurfaceVariant,
-    );
     return AlertDialog(
       icon: const Icon(Icons.insights_outlined),
       title: Text(l10n.usageStatsConsentTitle),
@@ -57,9 +59,7 @@ class UsageStatsConsentDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(l10n.usageStatsConsentBody),
-            const SizedBox(height: WeftSpace.md),
-            Text(l10n.usageStatsConsentNever, style: muted),
+            Text(l10n.usageStatsConsentBody(kSennitVersion, system)),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton(

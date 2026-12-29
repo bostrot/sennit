@@ -499,20 +499,23 @@ abstract final class WeftSettings {
   /// starts with the answer the others already have.
   static const String screenShield = 'privacy.screen_shield';
 
-  /// Whether anonymous usage statistics go to Sennit's Plausible server.
-  /// Off until the user says yes: nothing is sent before that. Synced, like
-  /// the other privacy switches, so the answer given on one device holds on
-  /// all of them.
+  /// The yes to the first question about usage statistics, which was asked up
+  /// to 1.0.53: screens opened, features used, the app version and the
+  /// platform. Nobody is asked it any more, so it is never written as true
+  /// again; see [usageDailyCount] for the one asked now. Synced, like the
+  /// other privacy switches, so the answer given on one device holds on all
+  /// of them.
   static const String usageStats = 'privacy.usage_stats';
 
-  /// Whether the user has been asked about [usageStats], so the question
+  /// The yes to the question asked now: one count per device and day, with
+  /// the app version and the system, and nothing else. A key of its own and
+  /// not a [usageStats] with a mark on it, because an older Sennit on another
+  /// device would read that as a yes to everything. Synced.
+  static const String usageDailyCount = 'privacy.usage_daily_count';
+
+  /// Whether the user has been asked either of the two, so the question
   /// comes once — per account rather than per device, since it syncs too.
   static const String usageStatsAsked = 'privacy.usage_stats_asked';
-
-  /// Which wording the yes to [usageStats] was given to, as a number that
-  /// goes up when the question covers more. Absent for a yes from before
-  /// there was a second one. Synced with the answer it belongs to.
-  static const String usageStatsTerms = 'privacy.usage_stats_terms';
 
   /// The last calendar day (UTC) this device was counted as in use. Never
   /// leaves the device.

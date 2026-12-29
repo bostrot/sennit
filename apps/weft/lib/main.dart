@@ -241,11 +241,16 @@ void main(List<String> args) async {
           (ref) => AttentionParts(
             contactsDue: (ref) => ref.read(contactsNoteProvider),
             designDue: (ref) => ref.read(designNoteProvider),
-            askStatistics: (context) => askUsageStatsOnce(
-              context,
-              ref.read(storesProvider).settings,
-              onChanged: ref.read(settingsRevisionProvider.notifier).bump,
-            ),
+            askStatistics: (context) async {
+              final system = await ref.read(systemLabelProvider.future);
+              if (!context.mounted) return;
+              await askUsageStatsOnce(
+                context,
+                ref.read(storesProvider).settings,
+                system: system,
+                onChanged: ref.read(settingsRevisionProvider.notifier).bump,
+              );
+            },
             card: attentionCardFor,
           ),
         ),

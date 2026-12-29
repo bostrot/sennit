@@ -31,7 +31,8 @@ import '../../sennit_features.dart';
 import '../bridges/bridges_screen.dart';
 import '../../services/backup/backup_service.dart' show kSennitVersion;
 import '../../services/account/account_deletion.dart';
-import '../../services/analytics/browser_stats_off.dart';
+import '../../app/usage_stats_providers.dart' show systemLabelProvider;
+import '../../services/analytics/browser_stats.dart';
 import '../../services/analytics/daily_count.dart';
 import '../../services/audio/voice_earpiece.dart';
 import '../../services/billing/entitlements.dart';
@@ -305,7 +306,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             row(
               const _UsageStatsToggle(),
               l10n.settingsUsageStatsTitle,
-              l10n.settingsUsageStatsSubtitle,
+              l10n.settingsUsageStatsSubtitle(kSennitVersion, ''),
             ),
             tile(
               icon: Icons.link_off_rounded,
@@ -424,7 +425,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               row(
                 const _UsageStatsToggle(),
                 l10n.settingsUsageStatsTitle,
-                l10n.settingsUsageStatsSubtitle,
+                l10n.settingsUsageStatsSubtitle(kSennitVersion, ''),
               ),
             tile(
               icon: Icons.link_rounded,
@@ -846,18 +847,24 @@ class _UsageStatsToggle extends ConsumerWidget {
 
     final l10n = context.l10n;
     final settings = stores.settings;
-    final allowed = settings.getBool(WeftSettings.usageStats);
+    final consent = UsageConsent.of(settings);
+    final allowed = consent.allowsCount;
+    final system = ref.watch(systemLabelProvider).value ?? '';
     return SwitchListTile(
       secondary: const Icon(Icons.insights_outlined),
       title: Text(l10n.settingsUsageStatsTitle),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.settingsUsageStatsSubtitle),
-          if (allowed && !coversSystemVersion(settings))
+          Text(
+            consent == UsageConsent.earlier
+                ? l10n.settingsUsageStatsEarlierYes
+                : l10n.settingsUsageStatsSubtitle(kSennitVersion, system),
+          ),
+          if (consent == UsageConsent.earlier)
             Padding(
               padding: const EdgeInsets.only(top: WeftSpace.sm),
-              child: Text(l10n.settingsUsageStatsEarlierYes),
+              child: Text(l10n.settingsUsageStatsEarlierNote),
             ),
         ],
       ),

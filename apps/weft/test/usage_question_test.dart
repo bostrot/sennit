@@ -215,7 +215,12 @@ void main() {
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () => unawaited(
-              askUsageStatsOnce(context, scene.settings, onChanged: () {}),
+              askUsageStatsOnce(
+                context,
+                scene.settings,
+                system: 'Android 16',
+                onChanged: () {},
+              ),
             ),
             child: const Text('ask'),
           ),
@@ -228,10 +233,10 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
     expect(find.byType(UsageStatsConsentDialog), findsNothing);
-    expect(scene.settings.getBool(WeftSettings.usageStats), isTrue);
+    expect(UsageConsent.of(scene.settings), UsageConsent.dailyCount);
   });
 
-  testWidgets('the switch tells an earlier yes what is left out', (
+  testWidgets('the switch tells each kind of yes what is sent for it', (
     tester,
   ) async {
     scene.settings
@@ -252,15 +257,17 @@ void main() {
       SwitchListTile,
       en.settingsUsageStatsTitle,
     );
-    expect(find.text(en.settingsUsageStatsSubtitle), findsOneWidget);
     expect(find.text(en.settingsUsageStatsEarlierYes), findsOneWidget);
+    expect(find.text(en.settingsUsageStatsEarlierNote), findsOneWidget);
+    expect(find.textContaining('one device, version'), findsNothing);
     for (var i = 0; i < 2; i++) {
       await tester.tap(toggle);
       await tester.pumpAndSettle();
     }
     expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
     expect(find.text(en.settingsUsageStatsEarlierYes), findsNothing);
-    expect(coversSystemVersion(scene.settings), isTrue);
+    expect(find.textContaining('one device, version'), findsOneWidget);
+    expect(UsageConsent.of(scene.settings), UsageConsent.dailyCount);
   });
 
   test('the browser is not told the day the phone was counted', () {
@@ -268,6 +275,6 @@ void main() {
     answerUsageStats(scene.settings, allowed: true);
     final web = SennitWebController.sennitWebSettings(scene.stores);
     expect(web, isNot(contains(WeftSettings.usageCountedDay)));
-    expect(web, contains(WeftSettings.usageStats));
+    expect(web, contains(WeftSettings.usageDailyCount));
   });
 }

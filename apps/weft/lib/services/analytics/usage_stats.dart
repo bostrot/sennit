@@ -56,12 +56,16 @@ enum ProPurchaseSource { store, licence }
 class UsageStats {
   UsageStats({
     required this.allowed,
+    required this.countAllowed,
     required UsageSender send,
     this.props = const {},
   }) : _send = send;
 
-  /// Whether the user opted in and nothing on the platform says otherwise.
+  /// Whether the user opted in to screens and feature events, and nothing on the platform says otherwise.
   final bool Function() allowed;
+
+  /// The same for the daily count, which a yes of its own allows.
+  final bool Function() countAllowed;
 
   /// The app version and the platform, sent with every event but
   /// [connectStopped].
@@ -77,6 +81,7 @@ class UsageStats {
   void appOpened({int? systemVersion}) => _event(
     kAppOpenedEvent,
     detail: {'system_version': ?systemVersion?.toString()},
+    allowed: countAllowed,
   );
 
   void bridgeConnected(ChatNetwork network) =>
@@ -103,8 +108,9 @@ class UsageStats {
     String page = '/',
     Map<String, String> detail = const {},
     bool bare = false,
+    bool Function()? allowed,
   }) {
-    if (!allowed()) return;
+    if (!(allowed ?? this.allowed)()) return;
     // Statistics never get in the way: a failed send is a lost count.
     _send(
       name: name,
