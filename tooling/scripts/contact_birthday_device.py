@@ -151,6 +151,9 @@ class Ios:
         Path(card.name).unlink()
 
     def prepare(self, app):
+        # The test reads English; a new simulator speaks what the Mac does.
+        for key, value in (("AppleLanguages", ["-array", "en-US"]), ("AppleLocale", ["en_US"])):
+            self.simctl("spawn", self.udid, "defaults", "write", "-g", key, *value)
         self.simctl("install", self.udid, app)
         self.simctl("privacy", self.udid, "grant", "contacts", PACKAGE)
         for contact in CONTACTS:
