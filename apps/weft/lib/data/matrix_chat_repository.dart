@@ -5723,6 +5723,7 @@ class MatrixChatRepository
     await _smsSub?.cancel();
     await _uploadSub?.cancel();
     _profileLane.close();
+    _namesPause?.cancel();
     _rebuildDebounce?.cancel();
     // Cancels everything outstanding: an upload with no repository left to send
     // its event would push bytes nobody will ever reference.
@@ -6035,10 +6036,16 @@ class MatrixChatRepository
     if (_acceptedNames[room.id] case final accepted?) {
       return isStillCalled(accepted, handle.displayName);
     }
-    if (_namesLookedUp.add(room.id)) {
+    if (!_namesPaused && _namesLookedUp.add(room.id)) {
       _nameLookups++;
+      _askedAbout[room.id] = room.lastEvent?.eventId;
       _profileLane.add(() async {
         try {
+          // The server has had enough since this one was queued.
+          if (_namesPaused) {
+            _namesLookedUp.remove(room.id);
+            return;
+          }
           _acceptedNames[room.id] = await readAcceptedName(
             room,
             handle.matrixUserId,
@@ -6047,6 +6054,12 @@ class MatrixChatRepository
           );
         } on Object catch (error) {
           debugPrint('weft: reading the first answer: ${error.runtimeType}');
+          if (error is sdk.MatrixException &&
+              error.error == sdk.MatrixError.M_LIMIT_EXCEEDED) {
+            _namesLookedUp.remove(room.id);
+            _pauseNames(_retryAfter(error));
+            return;
+          }
           // Without a connection nobody has answered yet.
           Timer(const Duration(seconds: 45), () {
             _namesLookedUp.remove(room.id);
@@ -6070,6 +6083,35 @@ class MatrixChatRepository
   final Set<String> _namesLookedUp = {};
   int _nameLookups = 0;
 
+  /// The newest message in a room when it was last looked up. That one is not
+  /// asked about again, whatever the answer was.
+  final Map<String, String?> _askedAbout = {};
+
+  /// Until when the homeserver wants no more of these questions.
+  DateTime? _namesPausedUntil;
+  Timer? _namesPause;
+  bool get _namesPaused => _namesPausedUntil?.isAfter(clock.now()) ?? false;
+
+  static Duration _retryAfter(sdk.MatrixException error) {
+    final wait = Duration(milliseconds: error.retryAfterMs ?? 45000);
+    // "At once" would be asked again and again.
+    const least = Duration(seconds: 1);
+    return wait < least ? least : wait;
+  }
+
+  void _pauseNames(Duration wait) {
+    final until = clock.now().add(wait);
+    // Several were on their way at once, and the longest wait counts.
+    if (_namesPausedUntil?.isAfter(until) ?? false) return;
+    _namesPausedUntil = until;
+    _namesPause?.cancel();
+    _namesPause = Timer(wait, () {
+      _namesPausedUntil = null;
+      _handlesDirty = true;
+      _scheduleRebuild();
+    });
+  }
+
   /// Forgets that nobody has answered in [room], now that somebody has.
   void _noticeAnswer(sdk.Room room) {
     if (_acceptedNames[room.id]?.answered ?? true) return;
@@ -6081,7 +6123,10 @@ class MatrixChatRepository
           sdk.EventTypes.Encrypted,
           sdk.EventTypes.Sticker,
         }.contains(last.type) &&
-        last.senderId == _client.userID;
+        last.senderId == _client.userID &&
+        // One that has not been sent is not in the history yet.
+        last.status.isSent &&
+        last.eventId != _askedAbout[room.id];
     if (!wrote && !_isAccepted(room)) return;
     _acceptedNames.remove(room.id);
     _namesLookedUp.remove(room.id);

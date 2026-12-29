@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft/data/chat_repository.dart';
 import 'package:weft/data/direct_peer.dart' show isBridgedChatWith;
@@ -429,6 +430,82 @@ void main() {
       expect(roomsOf(await start(), textsRoom), {textsRoom});
       account.offline = false;
       expect(roomsOf(await start(), textsRoom), both);
+    });
+  });
+
+  group('the server is asked for the first answer', () {
+    /// Two chats of one number, the second without an answer in its history.
+    Future<sdk.Room> chats() async {
+      await whatsApp();
+      final room = account.bridged(textsRoom, texts, name);
+      await account.say(room, r'$ask', texts, 'Hello?');
+      return room;
+    }
+
+    int asked() => account.historyAsked.where((r) => r == textsRoom).length;
+
+    Future<void> passes(MatrixChatRepository repository) async {
+      for (var i = 0; i < 6; i++) {
+        await settle(repository);
+      }
+    }
+
+    http.Response none() => http.Response(
+      '{"chunk":[],"start":"here"}',
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+
+    test('once for each newest message', () async {
+      final room = await chats();
+      await account.say(room, r'$one', me, 'Hello!');
+      account.historyOf = (id) => id == textsRoom ? none() : null;
+      final repository = await start();
+      await passes(repository);
+      expect(asked(), 1);
+      expect(roomsOf(repository, textsRoom), {textsRoom});
+
+      account.historyOf = null;
+      await account.say(room, r'$two', me, 'Are you there?');
+      await passes(repository);
+      expect(roomsOf(repository, textsRoom), hasLength(2));
+      // The answers, and the names.
+      expect(asked(), 3);
+    });
+
+    test('not for a message that was not sent', () async {
+      final room = await chats();
+      room.lastEvent = account.unsent(room, 'Hello!');
+      account.historyOf = (id) => id == textsRoom ? none() : null;
+      final repository = await start();
+      await passes(repository);
+      expect(asked(), 1);
+      // Another try, and still not sent.
+      room.lastEvent = account.unsent(room, 'Hello again!');
+      await passes(repository);
+      expect(asked(), 1);
+      expect(roomsOf(repository, textsRoom), {textsRoom});
+    });
+
+    test('not again before it says so', () async {
+      final room = await chats();
+      await account.say(room, r'$one', me, 'Hello!');
+      account.historyOf = (_) => http.Response(
+        '{"errcode":"M_LIMIT_EXCEEDED","error":"","retry_after_ms":3000}',
+        429,
+      );
+      final repository = await start();
+      final first = account.historyAsked.length;
+      await passes(repository);
+      await Future<void>.delayed(const Duration(seconds: 2));
+      await passes(repository);
+      expect(account.historyAsked, hasLength(first));
+      expect(roomsOf(repository, textsRoom), {textsRoom});
+
+      account.historyOf = null;
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      await passes(repository);
+      expect(roomsOf(repository, textsRoom), hasLength(2));
     });
   });
 

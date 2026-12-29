@@ -179,11 +179,19 @@ class BridgedGroup {
   /// The history of the chats with one person, as the homeserver keeps it.
   final List<sdk.Event> _history = [];
 
-  /// Rooms whose history the homeserver cannot be asked for.
+  /// Whether the homeserver cannot be asked for the history of chats.
   bool offline = false;
+
+  /// What it answers instead, by room, or null for what it holds.
+  http.Response? Function(String roomId)? historyOf;
+
+  /// The rooms it was asked about.
+  final List<String> historyAsked = [];
 
   http.Response _messages(String roomId, Map<String, String> query) {
     if (offline) throw const SocketException('offline');
+    historyAsked.add(roomId);
+    if (historyOf?.call(roomId) case final other?) return other;
     final filter = jsonDecode(query['filter']!) as Map;
     final room = client.getRoomById(roomId);
     final events = {
@@ -443,6 +451,17 @@ class BridgedGroup {
     await settle();
     return event;
   }
+
+  /// A message of the user's in [room] that could not be sent.
+  sdk.Event unsent(sdk.Room room, String body) => sdk.Event(
+    type: sdk.EventTypes.Message,
+    content: {'msgtype': 'm.text', 'body': body},
+    eventId: 'weft-${_minute++}',
+    senderId: me,
+    originServerTs: DateTime(2026, 12, 20, 9, _minute),
+    room: room,
+    status: sdk.EventStatus.error,
+  );
 
   Future<sdk.Event> say(
     sdk.Room room,
