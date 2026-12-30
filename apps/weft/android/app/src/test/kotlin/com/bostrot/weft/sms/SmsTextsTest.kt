@@ -158,6 +158,33 @@ class SmsTextsTest {
     }
 
     @Test
+    fun `a new text is safe wherever Sennit was ended over an older one`() {
+        for (new in listOf(ok, ok.copy(body = "new"))) {
+            var steps = 0
+            while (true) {
+                fun phone() = Phone().also {
+                    it.takesTexts = false
+                    it.deliver(ok)
+                    it.takesTexts = true
+                }
+                val without = phone()
+                if (without.deliver(new, steps)) break
+                without.startAgain()
+                // As with nothing waiting: only before it is written down.
+                assertEquals("ended after $steps", if (steps < 2) listOf(ok) else listOf(ok, new), without.stored)
+
+                val repeated = phone()
+                repeated.deliver(new, steps)
+                repeated.deliver(new)
+                assertEquals("ended after $steps", listOf(ok, new), repeated.stored)
+                assertTrue(repeated.isTidy)
+                steps++
+            }
+            assertTrue("only $steps steps", steps >= 8)
+        }
+    }
+
+    @Test
     fun `texts the store refuses wait, in order, and none is taken for another`() {
         val phone = Phone()
         phone.takesTexts = false

@@ -44,14 +44,15 @@ class SmsIntake<Row : Any>(private val phone: Phone<Row>) {
     }
 
     fun receive(text: IncomingSms) {
-        retry()
         SmsArrivals.take(
             phone.notes,
             text,
             copies = { phone.copies(text) + phone.waiting().count { it.text == text } },
         ) { repeated, before ->
             val written = repeated || phone.save(phone.waiting() + WaitingSms(text, before))
-            if (repeated) phone.find(text)?.let { phone.onStored(text, it) } else retry()
+            // Older ones go in first, but not before this one is written down.
+            retry()
+            if (repeated) phone.find(text)?.let { phone.onStored(text, it) }
             if (phone.waiting().any { it.text == text }) {
                 phone.onNotStored(text)
                 // A last try. Without it, what [onNotStored] shows is all there is.
