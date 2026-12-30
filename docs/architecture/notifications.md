@@ -472,6 +472,10 @@ and gives back nothing. In another app's task it closes last: once it is gone
 Sennit is in the background, and Android 15 drops what it starts without an
 error.
 
+A window that Android makes anew, after it ended Sennit in the background or
+when the bold text setting changes, gets its first intent again. It leaves that
+alone (`onSaveInstanceState`), or an old share would come in a second time.
+
 `singleTask` in the manifest would do most of this without code, but it also
 closes whatever is over the window each time Sennit is opened by its icon: a
 sign-in page would be gone when the user comes back from their mail with the

@@ -53,6 +53,10 @@ class MainActivity : FlutterFragmentActivity() {
     /// flutter_webrtc's audio manager this activity's engine claimed.
     private var callAudio: Any? = null
 
+    /// Whether Android made this window anew and its intent was taken in by the
+    /// one before.
+    private var intentTakenIn = false
+
     /// This window's place among those with long tasks.
     private var longTasks: LongTasks.Owner? = null
 
@@ -86,6 +90,7 @@ class MainActivity : FlutterFragmentActivity() {
             return
         }
         windows.opened(this)
+        intentTakenIn = savedInstanceState?.getBoolean(INTENT_TAKEN_IN) == true
         super.onCreate(savedInstanceState)
         CallLockScreen.onIntent(this, intent)
         CallBridge.openIfRequested(intent)
@@ -361,7 +366,14 @@ class MainActivity : FlutterFragmentActivity() {
         // and answers the watch itself when there is not.
         WeftWatchChannel.register(this, flutterEngine)
 
-        intent?.let { handleIntent(it, replay = true) }
+        if (!intentTakenIn) intent?.let { handleIntent(it, replay = true) }
+    }
+
+    /// Android keeps the first intent for as long as the task exists, and gives
+    /// it to every window it makes anew: a share would come in again.
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!leaving) outState.putBoolean(INTENT_TAKEN_IN, pendingIntent == null)
     }
 
     override fun onDestroy() {
@@ -675,6 +687,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     private companion object {
         val windows = OneWindow<MainActivity>()
+        const val INTENT_TAKEN_IN = "com.bostrot.weft.intentTakenIn"
         const val SHARE_CACHE_DIR = "weft-share"
         const val COPY_BUFFER_BYTES = 64 * 1024
         const val STAGED_SHARE_TTL_MS = 24L * 60 * 60 * 1000
