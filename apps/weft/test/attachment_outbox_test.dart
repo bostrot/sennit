@@ -610,14 +610,26 @@ void main() {
     }
 
     test('after the upload, before the message', () async {
-      final source = phone.pick('minutes.txt');
-      await endAt((run) async {
-        // An upload in front of it holds its message back.
-        await run.repository.sendAttachment(run.chat(), source);
-        await until(() => server.uploads.isNotEmpty);
-        // Only what is written down by this very moment is kept.
-      });
-      expect(server.names, ['minutes.txt']);
+      final first = await phone.start();
+      first.sync();
+      // An upload in front of it holds its message back.
+      server.holdsUploads = true;
+      await first.repository.sendAttachment(first.chat(), phone.pick('1.txt'));
+      await until(() => server.requests == 1);
+      server.holdsUploads = false;
+      await first.repository.sendAttachment(first.chat(), phone.pick('2.txt'));
+      await until(
+        () => first.tasks.any((task) => task.state == UploadState.sent),
+      );
+      expect(server.events, isEmpty);
+      first.kill();
+
+      final second = await phone.start();
+      second.sync();
+      await until(() => server.events.length == 2);
+      await quiet();
+      expect(server.names, ['1.txt', '2.txt']);
+      await nothingLeft();
     });
 
     test('while the message is on its way', () async {
@@ -1310,6 +1322,75 @@ void main() {
       expect(server.events, isEmpty);
 
       await run.repository.retryUpload(run.tasks.single.id);
+      await until(() => server.events.isNotEmpty);
+      await nothingLeft();
+    });
+
+    /// Uploads a file, and brings the app to where the device wakes up a day
+    /// later.
+    Future<_Run> asleep(Future<void> Function() untilAsleep) async {
+      final run = await phone.start();
+      run.sync();
+      await run.repository.sendAttachment(run.chat(), phone.pick('1.txt'));
+      await untilAsleep();
+      phone.edit({'at': before.millisecondsSinceEpoch});
+      return run;
+    }
+
+    /// Said and not sent, and gone with Send.
+    Future<void> waitsForSend(_Run run, {required int uploaded}) async {
+      expect(await run.repository.filesTooOld.first, 1);
+      await quiet();
+      expect(run.tasks.single.state, UploadState.failed);
+      expect(run.tasks.single.problem, UploadProblem.tooOld);
+      expect(phone.outbox.single.stopped, OutgoingStop.failed);
+      expect(phone.outbox.single.problem, UploadProblem.tooOld);
+      expect(server.events, isEmpty);
+      expect(server.uploads, hasLength(uploaded));
+      await run.repository.retryUpload(run.tasks.single.id);
+      await until(() => server.events.isNotEmpty);
+      expect(server.uploads, hasLength(1));
+      await nothingLeft();
+    }
+
+    test('after a sleep in which the upload ended', () async {
+      final gate = server.gate = Completer();
+      final run = await asleep(() => until(() => server.requests == 1));
+      gate.complete();
+      // Its bytes are up, and are not sent again.
+      await waitsForSend(run, uploaded: 1);
+    });
+
+    test('after a sleep in which the upload broke', () async {
+      server.refuseUploads = 500;
+      final run = await asleep(() => until(() => server.requests == 1));
+      server.refuseUploads = 0;
+      await waitsForSend(run, uploaded: 0);
+    });
+
+    test('Send starts a new day', () async {
+      server.holdsUploads = true;
+      final first = await phone.start();
+      first.sync();
+      await first.repository.sendAttachment(first.chat(), phone.pick('1.txt'));
+      await until(() => server.requests == 1);
+      first.kill();
+      phone.edit({'at': before.millisecondsSinceEpoch});
+      final second = await phone.start();
+      second.sync();
+      await until(() => second.tasks.isNotEmpty);
+      await second.repository.retryUpload(second.tasks.single.id);
+      expect(phone.outbox.single.isTooOld, isFalse);
+      expect(
+        DateTime.now().difference(phone.outbox.single.sentAt!),
+        lessThan(const Duration(minutes: 1)),
+      );
+      // Ended before it was out: it goes on by itself.
+      await until(() => server.requests == 2);
+      second.kill();
+      server.holdsUploads = false;
+      final third = await phone.start();
+      third.sync();
       await until(() => server.events.isNotEmpty);
       await nothingLeft();
     });

@@ -312,7 +312,9 @@ the device sync nor a backup takes it along.
   restart too. One they cancelled does not come back.
 - **Not for ever.** After 24 hours (`kOutgoingMaxAge`) a file no longer goes by
   itself: it is `UploadProblem.tooOld`, with Send and Discard, and the app says
-  so outside the chat (`filesTooOld`). One during which the app ended three
+  so outside the chat (`filesTooOld`). Looked at after a restart, with each
+  sync, before a file is read and before its message goes: the device may have
+  slept in between. One during which the app ended three
   times in a row (`kOutgoingMaxStarts`) waits for Retry.
 - **Without a connection it waits.** Whether there is one is asked of the
   server, for encrypted chats too. Waiting does not use up a try.

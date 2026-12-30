@@ -8,6 +8,44 @@ import 'package:path/path.dart' as p;
 import 'package:weft/services/attachments/media_shrinker.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 
+/// A file that says when it is flushed, with what keeping it needs.
+class _WatchedFile extends Fake implements File {
+  _WatchedFile(this._file, this._flushed);
+
+  final File _file;
+  final List<String> _flushed;
+
+  @override
+  String get path => _file.path;
+
+  @override
+  Future<int> length() => _file.length();
+
+  @override
+  Future<File> copy(String newPath) => _file.copy(newPath);
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async =>
+      _WatchedAccess(await _file.open(mode: mode), _flushed);
+}
+
+class _WatchedAccess extends Fake implements RandomAccessFile {
+  _WatchedAccess(this._access, this._flushed);
+
+  final RandomAccessFile _access;
+  final List<String> _flushed;
+
+  @override
+  Future<RandomAccessFile> flush() async {
+    await _access.flush();
+    _flushed.add(_access.path);
+    return this;
+  }
+
+  @override
+  Future<void> close() => _access.close();
+}
+
 /// What the platform is asked for, and that nothing on its way out is left on
 /// the disk.
 void main() {
@@ -154,6 +192,27 @@ void main() {
     Directory(folder['path']!).deleteSync(recursive: true);
     await shrinker.keep(picked.path);
     expect(asked, [folder, folder]);
+  });
+
+  test('a read-only file is kept too', () async {
+    final picked = File(p.join(temp.path, 'a.txt'))..writeAsStringSync('a');
+    Process.runSync('chmod', ['444', picked.path]);
+    final copy = await shrinker.keep(picked.path);
+    expect(copy, isNot(picked.path));
+    expect(File(copy).readAsStringSync(), 'a');
+    await shrinker.release(copy);
+    expect(File(copy).existsSync(), isFalse);
+  }, skip: Platform.isWindows);
+
+  test('a copy is flushed to the disk before it counts', () async {
+    final picked = File(p.join(temp.path, 'a.txt'))..writeAsStringSync('a');
+    final flushed = <String>[];
+    final copy = await IOOverrides.runZoned(
+      () => shrinker.keep(picked.path),
+      createFile: (path) =>
+          _WatchedFile(Zone.root.run(() => File(path)), flushed),
+    );
+    expect(flushed, [copy]);
   });
 
   test('a file missing in the folder is not made up', () async {

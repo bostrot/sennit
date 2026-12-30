@@ -4825,6 +4825,11 @@ class MatrixChatRepository
           _dropUpload(taskId);
           throw const UploadNotReadyException();
         }
+        // Tried again after the device slept for a day, say.
+        if (_outbox?.find(taskId)?.isTooOld ?? false) {
+          _sayTooOld(1);
+          throw const UploadProblemException(UploadProblem.tooOld);
+        }
         final room = _client.getRoomById(roomId);
         // [_dropGoneChats] says so.
         if (room == null) throw const UploadNotReadyException();
@@ -5017,7 +5022,11 @@ class MatrixChatRepository
         old++;
       }
     }
-    if (old > 0 && !_tooOld.isClosed) _tooOld.add(old);
+    _sayTooOld(old);
+  }
+
+  void _sayTooOld(int count) {
+    if (count > 0 && !_tooOld.isClosed) _tooOld.add(count);
   }
 
   /// Takes over what another window wrote down since. On Windows and Linux
@@ -5064,7 +5073,7 @@ class MatrixChatRepository
         old++;
       }
     }
-    if (old > 0 && !_tooOld.isClosed) _tooOld.add(old);
+    _sayTooOld(old);
   }
 
   Future<void> _restoreFile(AttachmentOutbox outbox, OutgoingFile file) async {
@@ -5998,11 +6007,18 @@ class MatrixChatRepository
     }
 
     // The last look before it goes: another window may have cancelled it, or
-    // sent it and forgotten it.
+    // sent it and forgotten it. Or the upload took a day, asleep.
     if (_outbox case final outbox? when !_closed) {
       final file = outbox.find(task.id);
       if (file == null || file.stopped == OutgoingStop.cancelled) {
         _dropUpload(task.id, elsewhere: true);
+        return;
+      }
+      if (file.isTooOld) {
+        // The bytes are up: Send only sends the message.
+        _undispatchable.add(task.id);
+        _uploads.markFailed(task.id, problem: UploadProblem.tooOld);
+        _sayTooOld(1);
         return;
       }
     }

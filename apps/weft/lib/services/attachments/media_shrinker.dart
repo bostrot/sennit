@@ -10,6 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:weft_attachments/weft_attachments.dart';
+
+import 'media_exporter.dart' show isNoSpace;
 import 'package:weft_matrix/weft_matrix.dart';
 
 /// The folder under application support that everything on its way out is kept
@@ -247,14 +249,22 @@ class MediaShrinker {
     }
   }
 
+  /// A copy that cannot be flushed is kept all the same: a read-only file
+  /// makes a read-only copy, which does not open for writing. Its size is
+  /// compared before it is sent.
   Future<void> _flush(String path) async {
     // Opened to append, a missing file would be made.
     await File(path).length();
-    final file = await File(path).open(mode: FileMode.append);
     try {
-      await file.flush();
-    } finally {
-      await file.close();
+      final file = await File(path).open(mode: FileMode.append);
+      try {
+        await file.flush();
+      } finally {
+        await file.close();
+      }
+    } on FileSystemException catch (error) {
+      if (isNoSpace(error.osError)) rethrow;
+      debugPrint('weft: copy not flushed: ${error.runtimeType}');
     }
   }
 
