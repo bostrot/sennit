@@ -2361,7 +2361,7 @@
   "settingsUsageStatsEarlierYes": "Una vez al día, que Sennit se ha abierto; las pantallas abiertas y algunas funciones usadas. Con la versión de la app, el sistema y el ancho de la pantalla. Mediante Plausible. Sin datos personales ni contenido de mensajes. También vemos de qué país viene.",
   "settingsUsageStatsEarlierNote": "Se aplica porque dijiste que sí a una pregunta anterior. Si Sennit pregunta qué te impidió conectar una mensajería, tu respuesta solo se envía si eliges una. Si lo desactivas y lo vuelves a activar, se aplica la pregunta actual y su texto aparece aquí.",
   "usageStatsConsentTitle": "¿Puede Sennit contar cómo se usa?",
-  "usageStatsConsentBody": "Contamos los inicios de la app, las páginas abiertas y las funciones usadas, con la versión de la app, el sistema y el país. Sin ID, y nunca tus chats ni tus contactos. Usamos Plausible, una herramienta de análisis respetuosa con la privacidad.",
+  "usageStatsConsentBody": "Contamos los inicios de la app, las páginas abiertas, las mensajerías conectadas y las funciones usadas, con la versión de la app, el sistema y el país. Sin ID permanente, y nunca tus chats ni tus contactos. Usamos Plausible, una herramienta de análisis respetuosa con la privacidad.",
   "usageStatsConsentPolicy": "Política de privacidad",
   "usageStatsConsentAllow": "Permitir",
   "usageStatsConsentDecline": "No, gracias",

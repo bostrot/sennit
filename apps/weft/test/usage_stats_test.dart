@@ -163,9 +163,10 @@ void main() {
       expect(find.text('May Sennit count how it is used?'), findsOneWidget);
       expect(
         find.text(
-          'We count app starts, pages opened and features used, with app '
-          'version, system and country. No ID, and never your chats or '
-          'contacts. We use Plausible, a privacy-friendly analytics tool.',
+          'We count app starts, pages opened, messengers connected and '
+          'features used, with app version, system and country. No lasting '
+          'ID, and never your chats or contacts. We use Plausible, a '
+          'privacy-friendly analytics tool.',
         ),
         findsOneWidget,
       );

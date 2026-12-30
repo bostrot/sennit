@@ -44,22 +44,25 @@ If you say yes, this is all that is sent:
   `/discover`, `/settings`, `/settings/ai`, `/settings/notifications`,
   `/settings/security`, `/settings/backup`, `/settings/device-sync`,
   `/settings/sennit-web` and `/settings/pro`. Other pages are not counted.
-- **Features used:** that a messenger was connected and which network (such as
-  Signal), that an AI feature was used and which (translate, quick message or
-  transcription), and that device sync was switched on.
+- **Messengers connected:** that a messenger was connected, with its name (such
+  as Signal). Never your account, number or name there.
+- **Features used:** that an AI feature was used and which (translate, quick
+  message or transcription), and that device sync was switched on.
 - **With each of these:** the app version and the system (such as Android). The
   daily count also has the system's main version number (such as 16; on Linux
   the kernel's).
 
 What else there is to know:
 
-- **No ID:** the app sends no ID of you, your device or your account. As with
-  every request, our server sees the IP address and the name the app gives
-  itself, which holds nothing but the system. From both, the site name and a
-  random value, Plausible calculates a value on the server, to tell how many
-  visitors there were on a day. The random value is replaced every day and old
-  ones are deleted, so the calculated value changes daily and is not a lasting
-  ID. Plausible does not store the IP address.
+- **No lasting ID:** the app sends no ID of you, your device or your account.
+  As with every request, our server sees the IP address and the name the app
+  gives itself, which holds nothing but the system. From both, the site name
+  and a random value, Plausible calculates a value on the server, to tell how
+  many visitors there were on a day, and stores it with each event. So the
+  events of one day from one device can be linked with each other. The random
+  value is replaced every day and old ones are deleted, so the calculated value
+  changes daily and is not a lasting ID. Plausible does not store the IP
+  address.
 - **Country:** Plausible derives it from the IP address, and we see it.
 - **What is never sent:** message content, search words, contacts, names,
   Matrix IDs, room IDs or anything you type. There are no cookies and no
@@ -75,19 +78,19 @@ What else there is to know:
   version 1.0.53, that yes stays as it was, and you are not asked again. For
   you the daily count leaves out the system's version number. Sennit also sends
   every screen you open, named after the screen (for example `/ai-settings` or
-  `/chat`, never which chat), the features listed above, and Sennit Pro bought
-  (store or licence key). These carry the app version, the system without its
-  version number, and the screen width, from which Plausible derives the kind
-  of device. That answer syncs to your other devices if you use device sync,
-  and is part of a backup; a no you gave to the earlier question always wins
-  over a yes there. Sennit Web follows your phone in this: a browser is counted
-  once a day as well, with "web" as the system, and sends the same events.
-  Sennit leaves out the address it was opened at. A browser adds some things to
-  every request that no page can take out: its own name and version, the kind
-  of system it runs on, and your preferred languages. Settings → Privacy &
-  security shows which of the two applies to you. Switching off ends the
-  earlier yes on all devices that sync; if you switch it on again, only what is
-  listed at the top is sent, and only from that device.
+  `/chat`, never which chat), the messengers and features listed above, and
+  Sennit Pro bought (store or licence key). These carry the app version, the
+  system without its version number, and the screen width, from which Plausible
+  derives the kind of device. That answer syncs to your other devices if you
+  use device sync, and is part of a backup; a no you gave to the earlier
+  question always wins over a yes there. Sennit Web follows your phone in this:
+  a browser is counted once a day as well, with "web" as the system, and sends
+  the same events. Sennit leaves out the address it was opened at. A browser
+  adds some things to every request that no page can take out: its own name and
+  version, the kind of system it runs on, and your preferred languages.
+  Settings → Privacy & security shows which of the two applies to you.
+  Switching off ends the earlier yes on all devices that sync; if you switch it
+  on again, only what is listed at the top is sent, and only from that device.
 - **"What stopped you?"** If the earlier yes applies to you and you leave
   connecting a messenger without a connection, Sennit may ask what stopped
   you. The earlier question did not mention this, so nothing is sent by
@@ -105,8 +108,9 @@ What else there is to know:
   takes effect immediately. An earlier yes can also be switched off for one
   browser in Sennit Web. There, a browser set to send "Do Not Track" or Global
   Privacy Control sends nothing, whatever the setting says.
-- **Retention:** we keep the counts, without your IP address, for as long as
-  the statistics are useful to us.
+- **Retention:** Plausible keeps each single event with its time, the country
+  and the value that changes daily, but not your IP address, for as long as the
+  statistics are useful to us. We look only at totals, not at single events.
 
 ## Sennit Pro
 

@@ -70,11 +70,16 @@ class _FirstStartScreenState extends ConsumerState<FirstStartScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final index = _index;
     final place = (
       step: _index,
       steps: _pages.length,
       onBack: _index > 0 ? () => _go(_index - 1) : null,
-      onNext: () => _go(_index + 1),
+      // Once: a page still fading out keeps the keyboard, and a second Enter
+      // there would pass the page after it unseen.
+      onNext: () {
+        if (index == _index) _go(index + 1);
+      },
     );
     return AnimatedSwitcher(
       duration: context.motion.normal,

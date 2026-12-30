@@ -13747,7 +13747,7 @@
     "description": "Title of the one-time question whether Sennit may count app starts, pages and features. Neutral, not pushy. Keep under ~40 chars.",
     "maxLength": 48
   },
-  "usageStatsConsentBody": "We count app starts, pages opened and features used, with app version, system and country. No ID, and never your chats or contacts. We use Plausible, a privacy-friendly analytics tool.",
+  "usageStatsConsentBody": "We count app starts, pages opened, messengers connected and features used, with app version, system and country. No lasting ID, and never your chats or contacts. We use Plausible, a privacy-friendly analytics tool.",
   "@usageStatsConsentBody": {
     "description": "The whole question under its title, and the subtitle of the switch in Settings: everything that is counted. Must stay true to the letter. Shown in the first start and over the chat list. 'Plausible' is the name of the analytics tool and stays."
   },

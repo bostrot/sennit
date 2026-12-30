@@ -242,9 +242,10 @@ void main() {
         expect(question, findsOneWidget);
         expect(
           find.text(
-            'We count app starts, pages opened and features used, with app '
-            'version, system and country. No ID, and never your chats or '
-            'contacts. We use Plausible, a privacy-friendly analytics tool.',
+            'We count app starts, pages opened, messengers connected and '
+            'features used, with app version, system and country. No lasting '
+            'ID, and never your chats or contacts. We use Plausible, a '
+            'privacy-friendly analytics tool.',
           ),
           findsOneWidget,
         );
@@ -316,6 +317,28 @@ void main() {
         await tap(tester, 'Allow');
         expect(done, isTrue);
         expect(kept(), 'true');
+      });
+
+      testWidgets('nor is Enter pressed twice there', (tester) async {
+        for (final gap in [0, 40, 100, 200, 300]) {
+          FirstStart(stores.settings)
+            ..creating()
+            ..page = 2;
+          await pump(tester);
+          Focus.of(tester.element(find.text('Not now'))).requestFocus();
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          if (gap > 0) {
+            await tester.pump();
+            await tester.pump(Duration(milliseconds: gap));
+          }
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+          expect(done, isFalse, reason: '$gap');
+          expect(question, findsOneWidget, reason: '$gap');
+          expect(kept(), isNull, reason: '$gap');
+          expect(sent, isEmpty, reason: '$gap');
+        }
       });
 
       testWidgets('takes the keyboard and a screen reader after a moment', (

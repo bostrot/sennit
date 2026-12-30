@@ -131,7 +131,7 @@ void main() {
     final policy = File('../../PRIVACY.md').readAsStringSync();
     final named = policy.substring(
       policy.indexOf('- **Pages opened:**'),
-      policy.indexOf('- **Features used:**'),
+      policy.indexOf('- **Messengers connected:**'),
     );
     expect({
       for (final match in RegExp('`(.+?)`').allMatches(named)) match[1],

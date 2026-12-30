@@ -2361,7 +2361,7 @@
   "settingsUsageStatsEarlierYes": "Einmal am Tag, dass Sennit geöffnet wurde, geöffnete Bildschirme und einige genutzte Funktionen. Mit App-Version, System und Bildschirmbreite. Über Plausible. Keine persönlichen Daten, keine Nachrichteninhalte. Wir sehen auch, aus welchem Land es kommt.",
   "settingsUsageStatsEarlierNote": "Das gilt, weil du bei einer früheren Frage Ja gesagt hast. Fragt Sennit, was dich beim Verbinden eines Messengers aufgehalten hat, wird nur dann etwas gesendet, wenn du eine Antwort auswählst. Schaltest du es aus und wieder ein, gilt die jetzige Frage, und ihr Text steht dann hier.",
   "usageStatsConsentTitle": "Darf Sennit zählen, wie es genutzt wird?",
-  "usageStatsConsentBody": "Wir zählen App-Starts, geöffnete Seiten und genutzte Funktionen, mit App-Version, System und Land. Keine ID und nie deine Chats oder Kontakte. Wir nutzen Plausible, ein datenschutzfreundliches Analysetool.",
+  "usageStatsConsentBody": "Wir zählen App-Starts, geöffnete Seiten, verbundene Messenger und genutzte Funktionen, mit App-Version, System und Land. Keine dauerhafte ID und nie deine Chats oder Kontakte. Wir nutzen Plausible, ein datenschutzfreundliches Analysetool.",
   "usageStatsConsentPolicy": "Datenschutzerklärung",
   "usageStatsConsentAllow": "Erlauben",
   "usageStatsConsentDecline": "Nein, danke",
