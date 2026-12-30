@@ -10,39 +10,32 @@ import android.os.IBinder
 import android.util.Log
 
 /// Keeps the process running while somebody holds it. Does no work itself.
-///
-/// Main thread only, as Flutter's channels are.
-class KeepAliveService : Service() {
+class KeepAliveService : Service(), Holds.Host<KeepAliveService.Notice> {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notice = holds.values.lastOrNull()
-        if (notice == null) {
-            // Over before the service was up.
-            answer(false)
-            finish()
-            return START_NOT_STICKY
-        }
-        val running = instance === this
-        val kept = try {
-            val notification = build(notice)
-            when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
-                    startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
-                    startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-                else -> startForeground(NOTIFICATION, notification)
+        holds.started(this)
+        return START_NOT_STICKY
+    }
+
+    override fun toForeground(notice: Notice): Boolean {
+        val type = typeFor(Build.VERSION.SDK_INT)
+        try {
+            if (type == null) {
+                startForeground(NOTIFICATION, build(notice))
+            } else {
+                startForeground(NOTIFICATION, build(notice), type)
             }
-            instance = this
-            true
         } catch (e: Exception) {
             Log.i(TAG, "No foreground service: ${e.javaClass.simpleName}")
-            // What an earlier hold started goes on.
-            running
+            return false
         }
-        answer(kept)
-        if (!kept) finish()
-        return START_NOT_STICKY
+        // Battery use set to "Restricted" refuses it without an error.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || isForeground(foregroundServiceType)) {
+            return true
+        }
+        Log.i(TAG, "No foreground service: refused without an error")
+        return false
     }
 
     private fun build(notice: Notice): Notification {
@@ -62,25 +55,23 @@ class KeepAliveService : Service() {
             .build()
     }
 
-    /// The minutes of a short service are over. Staying would end the app.
+    /// The minutes of a short service are over.
     override fun onTimeout(startId: Int) = timeOver()
 
     override fun onTimeout(startId: Int, fgsType: Int) = timeOver()
 
     private fun timeOver() {
         Log.i(TAG, "The system ended the time")
-        holds.clear()
-        finish()
+        holds.timeOver(this)
     }
 
-    private fun finish() {
-        if (instance === this) instance = null
+    override fun end() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
-        if (instance === this) instance = null
+        holds.destroyed(this)
         super.onDestroy()
     }
 
@@ -90,35 +81,36 @@ class KeepAliveService : Service() {
         private const val TAG = "SennitKeepAlive"
         private const val NOTIFICATION = 7412
 
-        /// The one in the foreground, or null.
-        private var instance: KeepAliveService? = null
-        private val holds = LinkedHashMap<String, Notice>()
-        private val asking = mutableListOf<(Boolean) -> Unit>()
+        private val holds = Holds<Notice>()
 
-        private fun answer(kept: Boolean) {
-            val asked = asking.toList()
-            asking.clear()
-            asked.forEach { it(kept) }
+        /// The kind without a daily limit where there is one.
+        internal fun typeFor(sdk: Int): Int? = when {
+            sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE
+            sdk >= Build.VERSION_CODES.Q -> ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            else -> null
         }
+
+        /// Whether a service that says it is of [type] is in the foreground.
+        internal fun isForeground(type: Int): Boolean =
+            type != ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE
 
         /// [answered] gets whether the process is kept running.
-        fun start(context: Context, token: String, notice: Notice, answered: (Boolean) -> Unit) {
-            holds[token] = notice
-            asking += answered
-            try {
-                // `startService`, not `startForegroundService`: that one is a
-                // promise Android crashes the app over when the foreground is
-                // refused afterwards. A button on a notification may use both.
-                context.startService(Intent(context, KeepAliveService::class.java))
-            } catch (e: Exception) {
-                Log.i(TAG, "No service: ${e.javaClass.simpleName}")
-                answer(instance != null)
+        fun start(context: Context, token: String, notice: Notice, answered: (Boolean) -> Unit) =
+            holds.start(token, notice, answered) {
+                try {
+                    // `startService`, not `startForegroundService`: that one is
+                    // a promise Android crashes the app over when the foreground
+                    // is refused afterwards. A button on a notification may use
+                    // both.
+                    context.startService(Intent(context, KeepAliveService::class.java))
+                    true
+                } catch (e: Exception) {
+                    Log.i(TAG, "No service: ${e.javaClass.simpleName}")
+                    false
+                }
             }
-        }
 
-        fun stop(token: String) {
-            if (holds.remove(token) == null || holds.isNotEmpty()) return
-            instance?.finish()
-        }
+        fun stop(token: String) = holds.stop(token)
     }
 }
