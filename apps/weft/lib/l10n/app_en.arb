@@ -3086,6 +3086,27 @@
     "description": "Status line for an upload that failed with no message from the server to show instead. Keep under ~20 chars.",
     "maxLength": 40
   },
+  "uploadNoSpace": "Not sent. Storage is full.",
+  "@uploadNoSpace": {
+    "description": "Status line for an attachment that was not sent because the device has no storage left. A Retry button is below it. Keep short.",
+    "maxLength": 48
+  },
+  "uploadFileGone": "Not sent. The file is gone.",
+  "@uploadFileGone": {
+    "description": "Status line for an attachment that was not sent because its file is not on the device any more. Keep short.",
+    "maxLength": 48
+  },
+  "uploadChatGone": "{count, plural, =1{An attachment was not sent. You are no longer in the chat.} other{{count} attachments were not sent. You are no longer in the chat.}}",
+  "@uploadChatGone": {
+    "description": "Message at the bottom of the screen: attachments that were still waiting to be sent were given up, because the user has left the chat or was removed from it.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many attachments.",
+        "example": "2"
+      }
+    }
+  },
   "uploadFailedSignedOut": "Signed out. Sign in again to send",
   "@uploadFailedSignedOut": {
     "description": "Status line for an upload the server refused because the session has ended, even after renewing it. The user has to sign in again. Keep short.",

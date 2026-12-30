@@ -2238,7 +2238,9 @@ class UploadProgressBubble extends StatelessWidget {
               ),
             ),
           )
-        else if (task.canRetry && task.rejection == null)
+        else if (task.canRetry &&
+            task.rejection == null &&
+            task.problem != UploadProblem.fileGone)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
@@ -2281,6 +2283,8 @@ class UploadProgressBubble extends StatelessWidget {
           rejection,
         ),
         UploadTask(shrinkFailed: true) => l10n.uploadShrinkFailed,
+        UploadTask(problem: UploadProblem.noSpace) => l10n.uploadNoSpace,
+        UploadTask(problem: UploadProblem.fileGone) => l10n.uploadFileGone,
         // Refused for its token even after renewing it: really signed out.
         UploadTask(failureStatusCode: 401) => l10n.uploadFailedSignedOut,
         _ => task.failure ?? l10n.uploadFailed,

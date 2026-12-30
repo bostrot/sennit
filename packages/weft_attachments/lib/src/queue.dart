@@ -108,6 +108,26 @@ class UploadNotReadyException implements Exception {
   String toString() => 'UploadNotReadyException(givenUp: $givenUp)';
 }
 
+/// What is wrong on this device when a file cannot be sent.
+enum UploadProblem {
+  /// There is no room left to keep or prepare it.
+  noSpace,
+
+  /// The file is not there any more. Trying again does not help.
+  fileGone,
+}
+
+/// Thrown by a loader or a transport for an [UploadProblem]. The task fails at
+/// once: another attempt a second later finds the same.
+class UploadProblemException implements Exception {
+  const UploadProblemException(this.problem);
+
+  final UploadProblem problem;
+
+  @override
+  String toString() => 'UploadProblemException(${problem.name})';
+}
+
 abstract class AttachmentTransport {
   /// Stable identifier, recorded with each upload.
   String get id;
@@ -233,6 +253,7 @@ class UploadTask {
     this.rejection,
     this.shrinking = false,
     this.shrinkFailed = false,
+    this.problem,
   });
 
   /// Unique within one queue, and the handle [UploadQueue.cancel],
@@ -284,6 +305,9 @@ class UploadTask {
   /// file can still go.
   final bool shrinkFailed;
 
+  /// What on this device made it fail, if that is why.
+  final UploadProblem? problem;
+
   /// [progress] over the whole job, for one bar that never runs backwards:
   /// making a video smaller is the first half, uploading it the second.
   double get overallProgress => switch (state) {
@@ -317,6 +341,7 @@ class UploadTask {
     UploadRejection? rejection,
     bool? shrinking,
     bool? shrinkFailed,
+    UploadProblem? problem,
   }) {
     return UploadTask(
       id: id,
@@ -332,6 +357,7 @@ class UploadTask {
       rejection: rejection ?? this.rejection,
       shrinking: shrinking ?? this.shrinking,
       shrinkFailed: shrinkFailed ?? this.shrinkFailed,
+      problem: problem ?? this.problem,
     );
   }
 
@@ -350,6 +376,7 @@ class UploadTask {
       other.failure == failure &&
       other.shrinking == shrinking &&
       other.shrinkFailed == shrinkFailed &&
+      other.problem == problem &&
       other.uri == uri;
 
   @override
@@ -459,11 +486,16 @@ class UploadQueue {
   ///
   /// [id] is for callers that already have a local echo to correlate with;
   /// otherwise the queue assigns one.
+  ///
+  /// One that is [failed] already, for [problem] if that is known, only takes
+  /// its place in the order: it starts when it is retried.
   UploadTask enqueue(
     UploadPlan plan, {
     required String roomId,
     required UploadPayloadLoader loadPayload,
     String? id,
+    bool failed = false,
+    UploadProblem? problem,
   }) {
     if (_disposed) {
       throw StateError('This UploadQueue has been disposed');
@@ -474,7 +506,13 @@ class UploadQueue {
     }
 
     _loaders[taskId] = loadPayload;
-    final task = UploadTask(id: taskId, roomId: roomId, plan: plan);
+    final task = UploadTask(
+      id: taskId,
+      roomId: roomId,
+      plan: plan,
+      state: failed ? UploadState.failed : UploadState.queued,
+      problem: failed ? problem : null,
+    );
     _tasks.add(task);
     _emit();
     _pump();
@@ -514,7 +552,7 @@ class UploadQueue {
   /// The URI and key material stay, so the caller can send the event again
   /// after [markSent] without uploading the bytes a second time. Returns false
   /// unless the task's bytes are up.
-  bool markFailed(String taskId, {String? failure}) {
+  bool markFailed(String taskId, {String? failure, UploadProblem? problem}) {
     final index = _indexOf(taskId);
     if (index < 0) return false;
     final current = _tasks[index];
@@ -522,6 +560,7 @@ class UploadQueue {
     _tasks[index] = current.copyWith(
       state: UploadState.failed,
       failure: failure,
+      problem: problem,
     );
     _emit();
     return true;
@@ -754,6 +793,15 @@ class UploadQueue {
               failure: error.rejection.message,
               rejection: error.rejection,
             ),
+          );
+          return;
+        }
+
+        if (error is UploadProblemException) {
+          _update(
+            taskId,
+            (t) =>
+                t.copyWith(state: UploadState.failed, problem: error.problem),
           );
           return;
         }

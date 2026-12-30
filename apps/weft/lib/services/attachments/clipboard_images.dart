@@ -93,7 +93,7 @@ class ClipboardImages {
     try {
       // Among everything on its way out, so it is deleted once sent, and in
       // a folder of its own: two pastes are both called the same.
-      final dir = await MediaShrinker(temporaryFolder: _tempRoot).newFolder();
+      final dir = await MediaShrinker(folder: _root).newFolder();
       final file = File('${dir.path}/$name');
       await file.writeAsBytes(bytes, flush: true);
       return file;
@@ -105,14 +105,14 @@ class ClipboardImages {
 
   /// Where a pasted image is spooled.
   ///
-  /// `path_provider` first, because on a phone it is the only answer that is
-  /// certainly writable and certainly cleaned up. It is a method channel
+  /// `path_provider` first: that is where [MediaShrinker] keeps everything on
+  /// its way out, and deletes it once it is sent. It is a method channel
   /// though, so it has somewhere to fail — a test, a headless run — and on
   /// every desktop the process's own temp directory is a perfectly good place
   /// for a file that lives until it has been uploaded.
-  Future<Directory> _tempRoot() async {
+  Future<Directory> _root() async {
     try {
-      return await getTemporaryDirectory();
+      return await getApplicationSupportDirectory();
     } on Object {
       return Directory.systemTemp;
     }

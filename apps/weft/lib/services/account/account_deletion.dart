@@ -12,6 +12,7 @@ import '../../app/session_providers.dart';
 import '../../app/person_memory_providers.dart';
 import '../../app/stores.dart';
 import '../../features/bridges/bridges_screen.dart';
+import '../attachments/media_shrinker.dart' show kOutgoingMediaFolder;
 
 /// One bridge to sign out of before the account goes, and the network it
 /// serves, for the sentence that says which one would not answer.
@@ -147,7 +148,7 @@ Future<List<BridgeSignOutTarget>> bridgeSignOutTargets(Ref ref) async {
 /// was just emptied. It also signs the app out, which is what puts the welcome
 /// screen back. Then Sennit's own database, emptied in place — settings, the
 /// merge graph, the search index — the credentials and the notes about people
-/// in the platform keychain, and the downloaded attachments and notification
+/// in the platform keychain, and the attachments, sent or not, and notification
 /// avatars.
 ///
 /// Downloaded on-device AI models stay. They are the same files for everyone,
@@ -195,6 +196,9 @@ Future<void> _deleteDirectories() async {
     final cache = await getApplicationCacheDirectory();
     for (final directory in [
       Directory(p.join(support.path, 'media')),
+      Directory(p.join(support.path, kOutgoingMediaFolder)),
+      // What the system was sending.
+      Directory(p.join(support.path, 'uploads')),
       Directory(p.join(cache.path, 'notification-avatars')),
     ]) {
       if (directory.existsSync()) await directory.delete(recursive: true);

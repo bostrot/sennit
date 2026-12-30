@@ -7,7 +7,9 @@
 /// bridge that relays a busy group's videos fills both faster than thirty
 /// days empties them, and nothing said how much space that was.
 ///
-/// Everything here can be fetched again: clearing costs a download the next
+/// Attachments that are not sent yet are counted too, and never cleared.
+///
+/// Everything else here can be fetched again: clearing costs a download the next
 /// time the picture is looked at, never the message.
 library;
 
@@ -19,6 +21,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/stores.dart';
+import 'media_shrinker.dart' show kOutgoingMediaFolder;
 
 /// The size limits offered in settings, in megabytes. Zero is no limit.
 const List<int> kMediaLimitChoicesMb = [500, 1024, 2048, 5120, 0];
@@ -50,10 +53,21 @@ bool mediaAutoplay(SettingsStore settings) =>
 const int kAutoDownloadFileMaxBytes = 8 * 1024 * 1024;
 
 class LocalMediaStorage {
-  LocalMediaStorage({Future<List<Directory>> Function()? directories})
-    : _directories = directories ?? _defaultDirectories;
+  LocalMediaStorage({
+    Future<List<Directory>> Function()? directories,
+    Future<Directory> Function()? outgoing,
+  }) : _directories = directories ?? _defaultDirectories,
+       // Folders of its own say so for both.
+       _outgoing = outgoing ?? (directories == null ? _defaultOutgoing : null);
 
   final Future<List<Directory>> Function() _directories;
+
+  /// Where attachments wait to be sent.
+  final Future<Directory> Function()? _outgoing;
+
+  static Future<Directory> _defaultOutgoing() async => Directory(
+    p.join((await getApplicationSupportDirectory()).path, kOutgoingMediaFolder),
+  );
 
   static Future<List<Directory>> _defaultDirectories() async {
     final support = (await getApplicationSupportDirectory()).path;
@@ -68,9 +82,9 @@ class LocalMediaStorage {
   /// A `.part` is a download still being written, and deleting it under the
   /// writer would turn a slow download into a failed one; it is neither
   /// counted nor removed.
-  Future<List<(File, FileStat)>> _files() async {
+  Future<List<(File, FileStat)>> _files([List<Directory>? directories]) async {
     final found = <(File, FileStat)>[];
-    for (final directory in await _directories()) {
+    for (final directory in directories ?? await _directories()) {
       if (!directory.existsSync()) continue;
       await for (final entity in directory.list(recursive: true)) {
         if (entity is! File || entity.path.endsWith('.part')) continue;
@@ -86,14 +100,15 @@ class LocalMediaStorage {
     return found;
   }
 
-  /// How many bytes the cached attachments take.
+  /// How many bytes the attachments take, those not sent yet included.
   Future<int> usedBytes() async {
-    var total = 0;
-    for (final (_, stat) in await _files()) {
-      total += stat.size;
-    }
-    return total;
+    final outgoing = await _outgoing?.call();
+    return _sizeOf(await _files()) +
+        (outgoing == null ? 0 : _sizeOf(await _files([outgoing])));
   }
+
+  static int _sizeOf(List<(File, FileStat)> files) =>
+      files.fold(0, (sum, file) => sum + file.$2.size);
 
   /// Deletes every cached attachment and returns the bytes freed.
   Future<int> clear() => _deleteUntil((_) => false);
@@ -102,7 +117,7 @@ class LocalMediaStorage {
   /// returns the bytes freed. Null is no limit, which deletes nothing.
   Future<int> trimTo(int? maxBytes) async {
     if (maxBytes == null) return 0;
-    final used = await usedBytes();
+    final used = _sizeOf(await _files());
     return _deleteUntil((freed) => used - freed <= maxBytes);
   }
 

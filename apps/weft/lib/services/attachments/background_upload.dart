@@ -85,6 +85,7 @@ class NativeBackgroundUploader implements BackgroundUploader {
     void Function(int sent, int total)? onProgress,
   }) async {
     _cancelled.remove(uploadId);
+    await (_cleared ??= _forgetEarlier());
     // The session uploads from a file, never from memory — the bytes have to
     // outlive this process being suspended.
     final support = await _directory();
@@ -128,6 +129,21 @@ class NativeBackgroundUploader implements BackgroundUploader {
       } on FileSystemException {
         // Already gone; nothing to tidy.
       }
+    }
+  }
+
+  /// Uploads of an earlier run end here: nobody hears their answer any more,
+  /// and what they were sending is sent again.
+  Future<void>? _cleared;
+
+  Future<void> _forgetEarlier() async {
+    try {
+      final earlier = await _files.allTaskIds(group: kMediaUploadGroup);
+      if (earlier.isNotEmpty) await _files.cancelTasksWithIds(earlier);
+      final folder = Directory(p.join((await _directory()).path, 'uploads'));
+      if (folder.existsSync()) await folder.delete(recursive: true);
+    } on Object catch (error) {
+      debugPrint('weft: earlier uploads not cleared: ${error.runtimeType}');
     }
   }
 

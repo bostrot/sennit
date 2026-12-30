@@ -1,12 +1,17 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart' show MatrixException;
+import 'package:path/path.dart' as p;
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/settings/delete_account_screen.dart';
 import 'package:weft/services/account/account_deletion.dart';
+import 'package:weft/services/attachments/media_shrinker.dart'
+    show kOutgoingMediaFolder;
 import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -197,6 +202,50 @@ void main() {
       expect(await stores.search.keywordSearch('zebracorn'), isEmpty);
       expect(stores.llmApiKey, isNull);
       expect(stores.calendarIcsUrl, isNull);
+    });
+
+    test('deletes the attachments that were still to be sent', () async {
+      final support = Directory.systemTemp.createTempSync('wipe');
+      addTearDown(() => support.deleteSync(recursive: true));
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            ..setMockMethodCallHandler(
+              paths,
+              (call) async => call.method == 'getApplicationCacheDirectory'
+                  ? p.join(support.path, 'cache')
+                  : support.path,
+            );
+      addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+      for (final folder in [kOutgoingMediaFolder, 'uploads', 'media']) {
+        File(p.join(support.path, folder, '1-0', 'film.mp4'))
+          ..parent.createSync(recursive: true)
+          ..writeAsBytesSync([1]);
+      }
+      final models = Directory(p.join(support.path, 'models'))..createSync();
+      final stores = WeftStores.inMemory();
+      stores.settings.setJson(WeftSettings.sendFiles, {
+        '1': <String, Object?>{},
+      });
+      final container = ProviderContainer(
+        overrides: [storesProvider.overrideWithValue(stores)],
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(
+            Provider(
+              (ref) =>
+                  () => wipeLocalData(ref),
+            ),
+          )
+          .call();
+
+      expect(stores.settings.getJson(WeftSettings.sendFiles), isNull);
+      for (final folder in [kOutgoingMediaFolder, 'uploads', 'media']) {
+        expect(Directory(p.join(support.path, folder)).existsSync(), isFalse);
+      }
+      expect(models.existsSync(), isTrue, reason: 'nothing of the account');
     });
   });
 

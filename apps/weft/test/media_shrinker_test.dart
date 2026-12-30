@@ -23,10 +23,7 @@ void main() {
 
   setUp(() {
     temp = Directory.systemTemp.createTempSync('media-shrinker');
-    shrinker = MediaShrinker(
-      channel: channel,
-      temporaryFolder: () async => temp,
-    );
+    shrinker = MediaShrinker(channel: channel, folder: () async => temp);
   });
   tearDown(() {
     messenger.setMockMethodCallHandler(channel, null);
@@ -117,6 +114,42 @@ void main() {
     shrinker.cancel('u1');
     await result;
     expect(left(), isEmpty);
+  });
+
+  test('a picked file is copied, and its own copy is not', () async {
+    final picked = File(p.join(temp.path, 'plan.pdf'))..writeAsBytesSync([7]);
+    final copy = await shrinker.keep(picked.path);
+    expect(File(copy).readAsBytesSync(), [7]);
+    expect(p.basename(copy), 'plan.pdf');
+    expect(await shrinker.keep(copy), copy);
+
+    final name = await shrinker.nameOf(copy);
+    expect(p.isRelative(name!), isTrue);
+    expect(await shrinker.pathOf(name), copy);
+    expect(await shrinker.nameOf(picked.path), isNull);
+
+    await shrinker.release(picked.path);
+    expect(picked.existsSync(), isTrue, reason: "the user's own");
+  });
+
+  test('a copy that fails leaves nothing behind', () async {
+    await expectLater(
+      shrinker.keep(p.join(temp.path, 'gone.pdf')),
+      throwsA(isA<PathNotFoundException>()),
+    );
+    expect(left(), isEmpty);
+  });
+
+  test('what is still to be sent is not swept', () async {
+    final root = Directory(p.join(temp.path, kOutgoingMediaFolder));
+    for (final name in ['sent', 'waits']) {
+      final folder = Directory(p.join(root.path, name))
+        ..createSync(recursive: true);
+      File(p.join(folder.path, 'waves.mp4')).writeAsBytesSync([1]);
+      await Process.run('touch', ['-t', '202601010000', folder.path]);
+    }
+    await shrinker.sweep(keep: {p.join('waits', 'waves.mp4')});
+    expect(root.listSync().map((e) => p.basename(e.path)), ['waits']);
   });
 
   test('what a crash left is swept, what is on its way out stays', () async {

@@ -803,6 +803,47 @@ void main() {
     });
   });
 
+  group('a problem on this device', () {
+    test('ends the task at once, with its name', () async {
+      final queue = UploadQueue(transport: FakeTransport());
+      addTearDown(queue.dispose);
+      var attempts = 0;
+      final task = queue.enqueue(
+        planFor(),
+        roomId: '!room:example.org',
+        loadPayload: () async {
+          attempts++;
+          throw const UploadProblemException(UploadProblem.noSpace);
+        },
+      );
+      await pump();
+      expect(attempts, 1);
+      expect(queue.task(task.id)!.state, UploadState.failed);
+      expect(queue.task(task.id)!.problem, UploadProblem.noSpace);
+    });
+
+    test('a task that failed before starts when it is retried', () async {
+      final transport = FakeTransport();
+      final queue = UploadQueue(transport: transport);
+      addTearDown(queue.dispose);
+      final task = queue.enqueue(
+        planFor(),
+        roomId: '!room:example.org',
+        loadPayload: payload(),
+        failed: true,
+        problem: UploadProblem.noSpace,
+      );
+      await pump();
+      expect(task.state, UploadState.failed);
+      expect(task.canRetry, isTrue);
+
+      expect(queue.retry(task.id), isTrue);
+      await pump();
+      expect(queue.task(task.id)!.state, UploadState.uploading);
+      expect(queue.task(task.id)!.problem, isNull);
+    });
+  });
+
   group('a failure the server answered', () {
     test('keeps its status code for the app to word', () async {
       final transport = FakeTransport();

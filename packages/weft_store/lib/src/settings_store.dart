@@ -736,6 +736,10 @@ abstract final class WeftSettings {
   /// the failed echoes it describes exist only here.
   static const String sendQueue = 'send.queue';
 
+  /// The attachments that are not sent yet, by the id they go out under, in
+  /// order. Only on this device, where their files are.
+  static const String sendFiles = 'send.files';
+
   /// Whether the first-start setup flow has run. It runs once per install —
   /// including once on the update that introduced it, which is deliberate:
   /// existing installs get the same defaults offered the same way.

@@ -94,6 +94,14 @@ record, so whoever starts next goes on: the app, or the worker's engine.
 - A download that a version up to 1.0.53 had under way when it was updated goes
   on by itself, but from zero: its bytes were in a file of the plugin's.
 
+## Attachments
+
+What was sent is written down with a copy of the file before anything else
+happens to it, and the next start goes on. See "Sent means kept" in
+[attachment-pipeline.md](attachment-pipeline.md). Nothing is sent while the app
+is closed, except what the system transfers on an iPhone; an upload of that
+kind that outlived its app is cancelled, because its answer reaches nobody.
+
 ## The search index
 
 `EmbeddingBackfill` starts only while the app is in front, and goes on after

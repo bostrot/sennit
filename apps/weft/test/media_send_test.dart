@@ -67,7 +67,7 @@ class _Server {
 
 /// A shrinker whose videos are made by [encode] instead of a chip.
 class _Shrinker extends MediaShrinker {
-  _Shrinker(Directory temp) : super(temporaryFolder: () async => temp);
+  _Shrinker(Directory temp) : super(folder: () async => temp);
 
   VideoInfo? info = const VideoInfo(
     width: 1920,

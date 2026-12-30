@@ -92,6 +92,9 @@ const Set<String> kSettingsExcludedFromBackup = {
   // to open. The credentials themselves are not in an archive.
   'secrets.kept',
   'secrets.failed_opens',
+  // Attachments on their way out. Their files are only on this device, and
+  // restored elsewhere they would be sent a second time.
+  'send.files',
   // Which device the scheduled messages in `schedule.outbox` are of. They do
   // travel, and are left to the user where they arrive: see [_asForeign].
   'schedule.device',

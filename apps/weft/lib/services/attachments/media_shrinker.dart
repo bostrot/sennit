@@ -12,11 +12,14 @@ import 'package:path_provider/path_provider.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 
-/// The folder under the system's temporary one that everything on its way out
-/// is kept in: files a picker copied for Sennit, and videos made smaller.
+/// The folder under application support that everything on its way out is kept
+/// in: files a picker copied for Sennit, the copies of others being sent, and
+/// videos made smaller.
 ///
 /// One folder, so that a file is known to be Sennit's own to delete, and so
-/// that what a crash left behind is found at the next start.
+/// that what a crash left behind is found at the next start. Not under the
+/// system's temporary folder, which it empties when it likes: what was sent
+/// has to be there after a restart.
 const String kOutgoingMediaFolder = 'outgoing-media';
 
 /// Does what `planShrink` and `planVideoShrink` decide.
@@ -28,14 +31,14 @@ const String kOutgoingMediaFolder = 'outgoing-media';
 class MediaShrinker {
   MediaShrinker({
     MethodChannel channel = _defaultChannel,
-    Future<Directory> Function() temporaryFolder = getTemporaryDirectory,
+    Future<Directory> Function() folder = getApplicationSupportDirectory,
   }) : _channel = channel,
-       _temporaryFolder = temporaryFolder;
+       _folder = folder;
 
   static const _defaultChannel = MethodChannel('com.bostrot.weft/media_shrink');
 
   final MethodChannel _channel;
-  final Future<Directory> Function() _temporaryFolder;
+  final Future<Directory> Function() _folder;
   final DateTime _since = DateTime.now();
 
   /// Who is told how far each running video is.
@@ -217,6 +220,36 @@ class MediaShrinker {
     }
   }
 
+  /// Copies the file at [path] to where [release] and [sweep] find it, unless
+  /// it is there already. Returns where it is.
+  ///
+  /// Throws a [FileSystemException] when there is no file or no room.
+  Future<String> keep(String path) async {
+    if (p.isWithin((await _root()).path, path)) return path;
+    // Before the folder is made: nothing is left behind by a missing file.
+    await File(path).length();
+    final folder = await newFolder();
+    try {
+      return (await File(
+        path,
+      ).copy(p.join(folder.path, p.basename(path)))).path;
+    } on Object {
+      await folder.delete(recursive: true).then((_) {}, onError: (_) {});
+      rethrow;
+    }
+  }
+
+  /// [path] as it can be written down: an iPhone moves the app's folder with
+  /// an update. Null for a file that is not one of Sennit's own copies.
+  Future<String?> nameOf(String path) async {
+    final root = (await _root()).path;
+    return p.isWithin(root, path) ? p.relative(path, from: root) : null;
+  }
+
+  /// Where the copy written down as [name] is now.
+  Future<String> pathOf(String name) async =>
+      p.join((await _root()).path, name);
+
   /// Deletes the file at [path] if it is one of Sennit's own copies. A file
   /// the user picked from their disk is not, and is never touched.
   Future<void> release(String path) async {
@@ -233,12 +266,15 @@ class MediaShrinker {
   }
 
   /// Deletes what an earlier run left behind: it was closed or it crashed
-  /// while something was on its way out.
-  Future<void> sweep() async {
+  /// while something was on its way out. The files in [keep], named as by
+  /// [nameOf], are still to be sent.
+  Future<void> sweep({Set<String> keep = const {}}) async {
     try {
       final root = await _root();
       if (!root.existsSync()) return;
+      final kept = {for (final name in keep) p.split(name).first};
       await for (final entry in root.list()) {
+        if (kept.contains(p.basename(entry.path))) continue;
         final changed = entry.statSync().modified;
         if (changed.isBefore(_since)) await entry.delete(recursive: true);
       }
@@ -249,15 +285,26 @@ class MediaShrinker {
 
   Future<Directory> _root({bool create = false}) async {
     final root = Directory(
-      p.join((await _temporaryFolder()).path, kOutgoingMediaFolder),
+      p.join((await _folder()).path, kOutgoingMediaFolder),
     );
     return create ? root.create(recursive: true) : root;
   }
 }
 
 /// The app's one [MediaShrinker].
-final mediaShrinkerProvider = Provider<MediaShrinker>((ref) {
-  final shrinker = MediaShrinker();
-  unawaited(shrinker.sweep());
-  return shrinker;
-});
+///
+/// What an earlier run left is swept by the repository, which knows what is
+/// still to be sent.
+final mediaShrinkerProvider = Provider<MediaShrinker>((ref) => MediaShrinker());
+
+/// Deletes the folder versions up to 1.0.54 kept files on their way out in.
+Future<void> deleteOldOutgoingMedia() async {
+  try {
+    final old = Directory(
+      p.join((await getTemporaryDirectory()).path, kOutgoingMediaFolder),
+    );
+    if (old.existsSync()) await old.delete(recursive: true);
+  } on Object {
+    // The system empties it some day.
+  }
+}

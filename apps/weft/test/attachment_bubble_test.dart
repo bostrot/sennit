@@ -1375,6 +1375,31 @@ void main() {
       expect(find.text('Retry'), findsNothing);
     });
 
+    for (final (problem, line, retry) in [
+      (UploadProblem.noSpace, 'Not sent. Storage is full.', findsOneWidget),
+      (UploadProblem.fileGone, 'Not sent. The file is gone.', findsNothing),
+    ]) {
+      testWidgets('a file stopped by ${problem.name} says so', (tester) async {
+        await pumpBubble(
+          tester,
+          UploadProgressBubble(
+            task: UploadTask(
+              id: 'upload-0',
+              roomId: roomId,
+              plan: planFor(photo()),
+              state: UploadState.failed,
+              problem: problem,
+            ),
+            own: true,
+            onCancel: () {},
+            onRetry: () {},
+          ),
+        );
+        expect(find.text(line), findsOneWidget);
+        expect(find.text('Retry'), retry);
+      });
+    }
+
     testWidgets('an upload refused for a session that ended says sign in', (
       tester,
     ) async {
