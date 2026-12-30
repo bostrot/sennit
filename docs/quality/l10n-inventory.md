@@ -21,7 +21,7 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 
 | File | Line | Literal | Why |
 | --- | ---: | --- | --- |
-| `apps/weft/android/app/src/main/AndroidManifest.xml` | 124 | `'Sennit'` | the app's own name, never translated. |
+| `apps/weft/android/app/src/main/AndroidManifest.xml` | 125 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/app/first_start_page.dart` | 397 | `'$number'` | a step number, the same in every language. |
 | `apps/weft/lib/app/menus.dart` | 122 | `'Sennit'` | macOS replaces this with the app's own name. |
 | `apps/weft/lib/app/shortcuts.dart` | 922 | `'${value.text}\n'` | the user's own draft with a line break added. |

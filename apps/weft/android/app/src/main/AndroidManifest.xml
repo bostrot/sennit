@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Android 13+ will not show a single notification until the user has
          granted this at runtime. Declaring it is only half the job: the prompt
          is spent deliberately, behind the rationale sheet, because the system
@@ -716,6 +717,12 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- From the geolocator plugin, for following a position in the
+             background. Sennit asks for one position, when one is shared, and
+             that goes without it. -->
+        <service
+            android:name="com.baseflow.geolocator.GeolocatorLocationService"
+            tools:node="remove"/>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
