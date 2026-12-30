@@ -34,6 +34,10 @@ on:
         description: Build number for an internal-only test build of this branch (one main passed without uploading)
         type: string
         default: ''
+      notes_only:
+        description: Only set "What to Test" of the uploaded test_build
+        type: boolean
+        default: false
 
 # Two archives of one commit carry one build number, and App Store Connect
 # refuses the second.
@@ -47,6 +51,7 @@ env:
 
 jobs:
   build:
+    if: ${{ !inputs.notes_only }}
     name: Archive and upload to TestFlight
     # Needs Xcode, which the hosted image carries, and CocoaPods and rustup
     # with it. Hosted minutes are free for a public repository. xcode-27,
@@ -358,3 +363,22 @@ jobs:
         run: |
           python3 tooling/store/what_to_test.py "$VERSION" \
             "${{ inputs.test_build }}" tooling/store/what_to_test.txt
+
+  what-to-test:
+    # For a build App Store Connect took longer over than the upload waits.
+    name: Set "What to Test" of a test build
+    if: ${{ inputs.notes_only && inputs.test_build }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Set the text
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_P8_BASE64: ${{ secrets.APP_STORE_CONNECT_KEY_P8_BASE64 }}
+          TEST_BUILD: ${{ inputs.test_build }}
+        run: |
+          version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' apps/weft/pubspec.yaml)
+          python3 tooling/store/what_to_test.py "$version" "$TEST_BUILD" \
+            tooling/store/what_to_test.txt
