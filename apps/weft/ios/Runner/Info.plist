@@ -170,6 +170,12 @@
 	     is *not* what makes an incoming call ring — CallKit does that, off the
 	     call the notification service extension hands over (see the iOS
 	     signing handoff ADR, "Calls from the notification service extension"). -->
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).longtask.*</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

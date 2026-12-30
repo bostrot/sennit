@@ -90,6 +90,7 @@ abstract final class SyncPolicy {
     // The OS gives each install one permission prompt, and each device
     // registers its own pusher.
     'notify.permission_asked',
+    'notify.task_asked',
     'notify.push_gateway',
     'notify.push_key',
     // Which gateway wakes this device, and what this one knows of its own

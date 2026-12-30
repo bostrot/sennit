@@ -11,6 +11,7 @@ import '../../app/ai_sources.dart';
 import '../../app/billing_providers.dart' show sennitAiEnabledProvider;
 import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
+import '../../app/long_task_notice.dart';
 import '../../app/on_device_llm_providers.dart';
 import '../../app/stores.dart';
 import '../../services/ai/on_device/device_memory.dart';
@@ -210,8 +211,10 @@ class _OnDeviceModelPanelState extends ConsumerState<OnDeviceModelPanel> {
             memoryWarningIsLoud:
                 ramFitFor(spec, ram) == OnDeviceRamFit.tooLittle,
             waitsForWifi: !mobileData,
-            onInstall: () =>
-                installer.install(spec.model, wifiOnly: !mobileData),
+            onInstall: () {
+              unawaited(installer.install(spec.model, wifiOnly: !mobileData));
+              unawaited(askForTaskNotifications(context, ref));
+            },
             onCancel: () => installer.cancel(spec.model),
             onDelete: () => _delete(spec),
             toggles: [

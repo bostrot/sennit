@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:background_downloader/background_downloader.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:weft/services/attachments/media_store.dart';
 import 'package:weft/services/models/background_transport.dart';
+import 'package:weft/services/models/model_transport.dart';
 
 /// Records what the transport asks of the plugin, and finishes every download.
 class _FakeDownloader implements FileDownloader {
@@ -16,6 +18,50 @@ class _FakeDownloader implements FileDownloader {
 
   /// Whether the default (every-task) notification was configured.
   bool defaultConfigured = false;
+
+  /// What the system has under way, by id.
+  final Map<String, DownloadTask> known = {};
+  final List<String> resumed = [];
+  void Function(TaskStatusUpdate update)? onStatus;
+
+  @override
+  FileDownloader registerCallbacks({
+    String group = FileDownloader.defaultGroup,
+    TaskStatusCallback? taskStatusCallback,
+    TaskProgressCallback? taskProgressCallback,
+    TaskNotificationTapCallback? taskNotificationTapCallback,
+  }) {
+    onStatus = taskStatusCallback;
+    return this;
+  }
+
+  @override
+  Future<bool> resumeFromBackground() async => true;
+
+  @override
+  Future<Task?> taskForId(String taskId) async => known[taskId];
+
+  @override
+  Future<bool> resume(DownloadTask task) async {
+    resumed.add(task.taskId);
+    return false;
+  }
+
+  @override
+  Future<bool> enqueue(Task task) async {
+    tasks.add(task as DownloadTask);
+    known[task.taskId] = task;
+    return true;
+  }
+
+  @override
+  Future<bool> cancelTaskWithId(String taskId) async {
+    final task = known.remove(taskId);
+    if (task != null) {
+      onStatus?.call(TaskStatusUpdate(task, TaskStatus.canceled));
+    }
+    return true;
+  }
 
   @override
   FileDownloader configureNotificationForGroup(
@@ -98,8 +144,8 @@ void main() {
     expect(files.tasks.single.group, kMediaDownloadGroup);
     expect(
       files.groupNotifications,
-      {kMediaDownloadGroup: false},
-      reason: 'the media group is configured, and with no notification',
+      isEmpty,
+      reason: 'the plugin refuses a configuration without a notification',
     );
     expect(
       files.defaultConfigured,
@@ -117,25 +163,96 @@ void main() {
     final transport = MediaFileStore.defaultTransport();
     expect(
       transport,
-      isA<BackgroundModelDownloadTransport>()
-          .having((t) => t.group, 'group', kMediaDownloadGroup)
-          .having((t) => t.notifies, 'notifies', isFalse),
+      isA<BackgroundModelDownloadTransport>().having(
+        (t) => t.group,
+        'group',
+        kMediaDownloadGroup,
+      ),
     );
   });
 
-  test('a model download keeps its notifications', () async {
-    final files = _FakeDownloader();
-    final transport = BackgroundModelDownloadTransport(
-      downloader: files,
-      supportDirectory: () async => support,
-      supported: true,
-    );
-    // The permission prompt is the plugin's; the fake has none, and the
-    // transport carries on without it.
-    await fetch(transport);
+  group('a model on an iPhone', () {
+    late _FakeDownloader files;
+    late File target;
 
-    expect(transport.notifies, isTrue);
-    expect(files.defaultConfigured, isTrue);
-    expect(files.tasks.single.group, FileDownloader.defaultGroup);
+    setUp(() {
+      files = _FakeDownloader();
+      target = File(p.join(support.path, 'models', 'small', 'model.gguf'));
+    });
+
+    Future<void> fetch({Future<bool> Function()? shouldContinue}) =>
+        BackgroundModelDownloadTransport(
+          downloader: files,
+          supportDirectory: () async => support,
+          supported: true,
+        ).download(
+          url: Uri.parse('https://models.example/model.gguf'),
+          target: target,
+          expectedBytes: 4,
+          displayName: 'Small',
+          shouldContinue: shouldContinue,
+        );
+
+    Future<void> until(bool Function() done) async {
+      while (!done()) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    }
+
+    void land(DownloadTask task) {
+      target.parent.createSync(recursive: true);
+      target.writeAsBytesSync([1, 2, 3, 4]);
+      files.known.remove(task.taskId);
+    }
+
+    test('is handed over once, without a plugin notification', () async {
+      final done = fetch();
+      await until(() => files.tasks.isNotEmpty);
+      final task = files.tasks.single;
+      expect(task.group, kModelDownloadGroup);
+      expect(files.groupNotifications, isEmpty);
+      expect(files.defaultConfigured, isFalse);
+      land(task);
+      files.onStatus!(TaskStatusUpdate(task, TaskStatus.complete));
+      await done;
+    });
+
+    test('is found again by the next start of the app', () async {
+      unawaited(fetch());
+      await until(() => files.tasks.isNotEmpty);
+      final task = files.tasks.single;
+
+      // The app was ended; the system still has the task.
+      final again = fetch();
+      await until(() => files.resumed.isNotEmpty);
+      expect(files.tasks, hasLength(1), reason: 'not begun a second time');
+      expect(files.resumed.single, task.taskId);
+      land(task);
+      files.onStatus!(TaskStatusUpdate(task, TaskStatus.complete));
+      await again;
+    });
+
+    test('is whole even when nobody was told', () async {
+      final done = fetch();
+      await until(() => files.tasks.isNotEmpty);
+      land(files.tasks.single);
+      await done;
+    });
+
+    test('a leftover part of an older download is replaced', () async {
+      target.parent.createSync(recursive: true);
+      target.writeAsBytesSync([9]);
+      final done = fetch();
+      await until(() => files.tasks.isNotEmpty);
+      expect(target.existsSync(), isFalse);
+      land(files.tasks.single);
+      await done;
+    });
+
+    test('a cancel reaches the system', () async {
+      final done = fetch(shouldContinue: () async => false);
+      await expectLater(done, throwsA(isA<DownloadCancelled>()));
+      expect(files.known, isEmpty);
+    });
   });
 }

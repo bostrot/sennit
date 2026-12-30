@@ -17,6 +17,8 @@ import com.bostrot.weft.sync.SyncControlChannel
 import com.bostrot.weft.sync.SyncEngineHolder
 import com.bostrot.weft.update.UpdateChannel
 import com.bostrot.weft.wear.WeftWatchChannel
+import com.bostrot.weft.work.LongTaskEngine
+import com.bostrot.weft.work.LongTasks
 import com.bostrot.weft.widget.WeftSnapshotChannel
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -70,6 +72,9 @@ class MainActivity : FlutterFragmentActivity() {
         // daemon, if one is listening, hands over before this engine's client
         // opens the same database.
         SyncEngineHolder.onUiVisible()
+        // A download that went on without the app is the app's again.
+        LongTaskEngine.stop()
+        LongTasks.register(this, flutterEngine)
         SyncControlChannel.register(this, flutterEngine)
         CalendarChannel.register(this, flutterEngine)
         BrowserAuth.register(this, flutterEngine)
@@ -245,6 +250,7 @@ class MainActivity : FlutterFragmentActivity() {
         // This engine — and its Matrix client — dies with the activity. When
         // the built-in connection is on, the daemon takes the session back.
         SyncEngineHolder.onUiGone(applicationContext)
+        LongTasks.onUiGone(applicationContext)
         super.onDestroy()
     }
 

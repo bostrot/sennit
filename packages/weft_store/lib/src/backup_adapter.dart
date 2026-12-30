@@ -65,6 +65,7 @@ const Set<String> kSettingsExcludedFromBackup = {
   // platforms give an app exactly one prompt; restoring a `true` onto a fresh
   // install spends that one chance without ever showing the rationale sheet.
   'notify.permission_asked',
+  'notify.task_asked',
   // Which sign-ins were lost when the backup was made says nothing about now.
   'bridges.lost_sign_ins',
   // Apple Reminders: the list's id and what this device last saw in it.

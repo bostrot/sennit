@@ -274,6 +274,81 @@ void main() {
     });
   });
 
+  group('kept running after the app is left', () {
+    late ValueNotifier<bool> foreground;
+    late _RecordingHost host;
+    late BackgroundWork work;
+    late EmbeddingBackfill kept;
+
+    setUp(() {
+      foreground = ValueNotifier(true);
+      host = _RecordingHost();
+      work = BackgroundWork(host: host, inFront: foreground);
+      kept = EmbeddingBackfill(
+        store: stores.search,
+        provider: provider,
+        foreground: foreground,
+        work: work,
+        settle: const Duration(milliseconds: 1),
+      );
+      for (var i = 0; i < 100; i++) {
+        index('\$$i', 'message $i');
+      }
+    });
+
+    tearDown(() {
+      kept.dispose();
+      work.dispose();
+      foreground.dispose();
+    });
+
+    test('a drain goes on to its end, then lets go', () async {
+      provider.onEmbed = () => foreground.value = false;
+      kept.start();
+      await until(() => kept.pending == 0 && !kept.running);
+      await work.settled;
+      expect(provider.embedded, 100);
+      expect(host.shown, isNotEmpty);
+      expect(host.stops, 1);
+
+      // Nothing new starts out there.
+      index(r'$late', 'arrived while away');
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(kept.pending, 1);
+    });
+
+    test('it stops when the system ends the time, and catches up', () async {
+      provider.onEmbed = () {
+        if (provider.calls == 1) foreground.value = false;
+        if (provider.calls == 2) host.onStopped();
+      };
+      kept.start();
+      await until(() => provider.calls == 2 && !kept.running);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(provider.calls, 2);
+
+      provider.onEmbed = null;
+      foreground.value = true;
+      await until(() => kept.pending == 0 && !kept.running);
+      expect(provider.embedded, 100, reason: 'nothing twice');
+    });
+
+    test('Pause holds it until the user goes on', () async {
+      provider.onEmbed = () => kept.hold();
+      kept.start();
+      await until(() => provider.calls == 1 && !kept.running);
+      index(r'$more', 'one more');
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(kept.held, isTrue);
+      expect(provider.calls, 1);
+
+      provider.onEmbed = null;
+      await kept.retryNow();
+      expect(kept.held, isFalse);
+      expect(kept.pending, 0);
+    });
+  });
+
   test('an unreachable endpoint never starts a foreground service', () async {
     // The crash this guards: a backlog of 100 or more used to begin a
     // background-work job before the first request, and an endpoint that
@@ -330,10 +405,33 @@ class _RecordingHost implements BackgroundWorkHost {
   final shown = <BackgroundWorkStatus>[];
 
   @override
-  Future<void> show(BackgroundWorkStatus status) async => shown.add(status);
+  Future<bool> show(BackgroundWorkStatus status) async {
+    shown.add(status);
+    return allowed;
+  }
+
+  bool allowed = true;
+  int stops = 0;
+  late void Function() onStopped;
 
   @override
-  Future<void> stop() async {}
+  Future<void> stop() async => stops++;
+
+  @override
+  Future<void> tell(String title, {String? body, String? link}) async {}
+
+  @override
+  Future<void> resumeLater({
+    required bool pending,
+    required bool wifiOnly,
+  }) async {}
+
+  @override
+  void listen({
+    required void Function(int job) onAction,
+    required void Function() onStopped,
+    required void Function() onAllowed,
+  }) => this.onStopped = onStopped;
 }
 
 class _ScriptedProvider implements EmbeddingProvider {

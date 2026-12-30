@@ -17,8 +17,9 @@ import 'package:weft_matrix/weft_matrix.dart';
 /// and it is the case this exists for.
 const int kBackgroundUploadMinBytes = 8 * 1024 * 1024;
 
-/// The task group background uploads run under. Their notifications are
-/// configured per group, so the model downloads' text never lands on a photo.
+/// The task group background uploads run under. No notification is configured
+/// for it: on iOS the plugin's are ordinary banners, and one per photo would
+/// be noise. The bubble in the chat shows the progress.
 const String kMediaUploadGroup = 'media-upload';
 
 /// Sends large uploads through an iOS background `URLSession`.
@@ -57,8 +58,6 @@ class NativeBackgroundUploader implements BackgroundUploader {
   /// Ids cancelled before their task existed.
   final Set<String> _cancelled = {};
 
-  bool _configured = false;
-
   /// Whether this platform has a transfer service worth handing uploads to.
   static bool get isSupportedHere => !kIsWeb && Platform.isIOS;
 
@@ -75,13 +74,6 @@ class NativeBackgroundUploader implements BackgroundUploader {
     void Function(int sent, int total)? onProgress,
   }) async {
     _cancelled.remove(uploadId);
-    if (!_configured) {
-      _configured = true;
-      // No notification: on iOS the plugin's are ordinary banners, and one
-      // per photo would be noise. The bubble in the chat shows the progress.
-      _files.configureNotificationForGroup(kMediaUploadGroup);
-    }
-
     // The session uploads from a file, never from memory — the bytes have to
     // outlive this process being suspended.
     final support = await _directory();

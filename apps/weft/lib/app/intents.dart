@@ -40,6 +40,9 @@ sealed class WeftLink {
   ///   `/bridges/phone?…`       → the chats, from the notification that a
   ///                              network's app wants opening; the notice above
   ///                              them has the button
+  ///   `/models`, `/backup`, `/web`
+  ///                            → the settings page of a long task, from its
+  ///                              notification
   ///   `/todo/{id}`             → the message a to-do came from, from the
   ///                              link in its Apple reminder
   ///
@@ -104,6 +107,12 @@ sealed class WeftLink {
         return const OpenUpdatesLink();
       case 'companion':
         return const OpenCompanionLink();
+      case 'models':
+        return const OpenTaskLink(LongTaskPage.models);
+      case 'backup':
+        return const OpenTaskLink(LongTaskPage.backup);
+      case 'web':
+        return const OpenTaskLink(LongTaskPage.web);
       case 'scheduled':
         return const OpenScheduledLink();
       case 'bridges' when segments.length > 1 && segments[1] == 'phone':
@@ -135,6 +144,16 @@ class OpenPushedChatLink extends WeftLink {
 
 class OpenInboxLink extends WeftLink {
   const OpenInboxLink();
+}
+
+/// The pages a long task's notification opens, besides the search.
+enum LongTaskPage { models, backup, web }
+
+/// A tap on a long task's notification.
+class OpenTaskLink extends WeftLink {
+  const OpenTaskLink(this.page);
+
+  final LongTaskPage page;
 }
 
 /// The update screen, which the "Sennit x is available" notification opens.

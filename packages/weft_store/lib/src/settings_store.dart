@@ -1205,6 +1205,9 @@ abstract final class WeftSettings {
   /// the rationale sheet be shown *before* that one chance is spent.
   static const String notifyPermissionAsked = 'notify.permission_asked';
 
+  /// Whether the note about notifications for long tasks was shown.
+  static const String notifyTaskAsked = 'notify.task_asked';
+
   /// Whether the built-in connection has had its one look against a working
   /// pusher. Turned off then if it was on; after that it is the user's alone.
   static const String notifyConnectionMigrated = 'notify.connection_migrated';

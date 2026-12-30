@@ -3,6 +3,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/intents.dart';
 
 void main() {
+  test('a long task\'s notification opens its page', () {
+    LongTaskPage? page(String link) => switch (WeftLink.parse(link)) {
+      OpenTaskLink(:final page) => page,
+      _ => null,
+    };
+    expect(page('weft://models'), LongTaskPage.models);
+    expect(page('weft://backup'), LongTaskPage.backup);
+    expect(page('weft://web'), LongTaskPage.web);
+  });
+
   group('WeftLink.parse', () {
     test('opens a chat from both schemes identically', () {
       final custom = WeftLink.parse('weft://chat/!abc:example.org');

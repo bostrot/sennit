@@ -8,8 +8,12 @@ import 'package:weft_store/weft_store.dart';
 
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
+import '../../app/long_task_notice.dart';
 import '../../app/stores.dart';
 import '../../services/ai/on_device/on_device_models.dart';
+import '../../services/attachments/chat_prefetch.dart'
+    show activeNetworkMetered;
+import '../../services/background/background_work.dart';
 import '../../services/models/model_catalog.dart';
 import '../../services/models/model_installer.dart';
 import '../../services/transcription/local_cohere.dart';
@@ -18,7 +22,10 @@ import 'on_device_model_panel.dart';
 import 'settings_section.dart';
 
 final modelInstallerProvider = Provider<ModelInstaller>((ref) {
-  final installer = ModelInstaller();
+  final installer = ModelInstaller(
+    work: ref.watch(backgroundWorkProvider),
+    metered: activeNetworkMetered,
+  );
   ref.onDispose(installer.dispose);
   return installer;
 });
@@ -162,7 +169,10 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
                 state: installer.stateOf(spec),
                 recommended: spec.id == recommended.id,
                 description: modelDescription(context, spec),
-                onInstall: () => installer.install(spec),
+                onInstall: () {
+                  unawaited(installer.install(spec));
+                  unawaited(askForTaskNotifications(context, ref));
+                },
                 onCancel: () => installer.cancel(spec),
                 onDelete: () async {
                   if (_selectedVoiceModel == spec.id) _useForVoice(null);
@@ -386,7 +396,10 @@ class ModelCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          state.receivedBytes == 0 && waitsForWifi
+                          state.wait == ModelWait.network
+                              ? l10n.modelsWaitsForNetwork
+                              : state.wait == ModelWait.wifi ||
+                                    state.receivedBytes == 0 && waitsForWifi
                               ? l10n.endpointsOnDeviceWaitsForWifi
                               : l10n.modelsBytesOf(
                                   modelSizeLabel(state.receivedBytes),

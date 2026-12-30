@@ -100,7 +100,7 @@
     <!-- Long jobs the user started: a backup, a restore, attachments still
          uploading, the search backfill. `dataSync` is the type for exactly
          that, and like every type it needs its own permission from Android 14.
-         See `AndroidBackgroundWorkHost`. -->
+         See `LongTaskService`. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
@@ -143,6 +143,12 @@
             <meta-data
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
+              />
+            <!-- `WeftIntents` opens the links. With Flutter's own handling on
+                 as well, a second inbox was pushed over the page they open. -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"
               />
             <!-- No MAIN/LAUNCHER filter here: the launcher entry is one of the
                  `activity-alias`es below, so the app icon can be switched. -->
@@ -466,12 +472,18 @@
             android:name=".call.CallForegroundService"
             android:exported="false"
             android:foregroundServiceType="phoneCall"/>
-        <!-- flutter_local_notifications' own service, started by
-             `AndroidBackgroundWorkHost` while a long job runs so it survives the
-             user leaving the app. Does no work itself; its notification is the
-             job's progress. Stops with the task: swiping Sennit away ends the
-             engine the job runs in, and a notification outliving it would
-             claim a backup that is no longer happening. -->
+        <!-- What keeps a long task running after the user left the app: a
+             model download, a backup, uploads, the search index. Does no work
+             itself; its notification is the task's progress. Outlives the
+             window, because a download goes on without it; `LongTasks` ends it
+             when nothing else does. See docs/architecture/long-tasks.md. -->
+        <service
+            android:name=".work.LongTaskService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"/>
+        <!-- flutter_local_notifications' own service, which
+             `headless_keep_alive.dart` starts while a button on a notification
+             does its work. -->
         <service
             android:name="com.dexterous.flutterlocalnotifications.ForegroundService"
             android:exported="false"

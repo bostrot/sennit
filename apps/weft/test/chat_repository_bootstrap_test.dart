@@ -8,6 +8,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/services/background/background_work.dart';
 
 /// What happens when the inbox is asked for before there is a session.
 ///
@@ -37,6 +38,8 @@ void main() {
         // Off the merged inbox's path and a method channel away, so it is not
         // what these tests are measuring.
         smsRepositoryProvider.overrideWithValue(null),
+        // Follows the app's lifecycle, which these tests have none of.
+        backgroundWorkProvider.overrideWithValue(BackgroundWork()),
       ],
     );
     addTearDown(container.dispose);

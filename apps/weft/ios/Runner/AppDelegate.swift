@@ -1,4 +1,5 @@
 import AuthenticationServices
+import BackgroundTasks
 import ContactsUI
 import Flutter
 import Intents
@@ -720,19 +721,42 @@ enum WeftApns {
 /// instead of freezing mid-file; `end` hands it back. When iOS runs out of
 /// patience first, the expiration handler ends the task itself — an assertion
 /// held past its expiry gets the whole app killed.
+///
+/// From iOS 26 it asks for a continued processing task as well. That one goes
+/// on for as long as it gets further, and the system shows it, with a button
+/// to stop it. Where it is refused (a full queue, the simulator) the half
+/// minute above is what is left.
 enum WeftBackgroundWork {
   private static var task: UIBackgroundTaskIdentifier = .invalid
+  private static var channel: FlutterMethodChannel?
+  private static var current: (title: String, detail: String, percent: Int?)?
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
       name: "com.bostrot.weft/background_work", binaryMessenger: registrar.messenger())
+    self.channel = channel
     channel.setMethodCallHandler { call, result in
+      let args = call.arguments as? [String: Any]
       switch call.method {
-      case "begin":
-        let name = (call.arguments as? [String: Any])?["name"] as? String
-        begin(name: name ?? "Background work")
+      case "begin", "update":
+        current = (
+          args?["title"] as? String ?? "Sennit",
+          args?["detail"] as? String ?? "",
+          args?["percent"] as? Int
+        )
+        if call.method == "begin" { begin() }
+        #if compiler(>=6.2)
+          if #available(iOS 26.0, *) {
+            if call.method == "begin" { WeftContinuedWork.shared.begin(current!) }
+            WeftContinuedWork.shared.update(current!)
+          }
+        #endif
         result(nil)
       case "end":
+        current = nil
+        #if compiler(>=6.2)
+          if #available(iOS 26.0, *) { WeftContinuedWork.shared.end() }
+        #endif
         end()
         result(nil)
       default:
@@ -741,9 +765,15 @@ enum WeftBackgroundWork {
     }
   }
 
-  private static func begin(name: String) {
+  private static func begin() {
     guard task == .invalid else { return }
-    task = UIApplication.shared.beginBackgroundTask(withName: name) { end() }
+    task = UIApplication.shared.beginBackgroundTask(withName: "sennit.long-task") {
+      end()
+      #if compiler(>=6.2)
+        if #available(iOS 26.0, *), WeftContinuedWork.shared.isRunning { return }
+      #endif
+      expired()
+    }
   }
 
   private static func end() {
@@ -751,7 +781,90 @@ enum WeftBackgroundWork {
     UIApplication.shared.endBackgroundTask(task)
     task = .invalid
   }
+
+  /// Nothing keeps the app running any more: Dart says so, and asks again
+  /// when the app is back.
+  static func expired() {
+    guard current != nil else { return }
+    current = nil
+    channel?.invokeMethod("expired", arguments: nil)
+  }
 }
+
+#if compiler(>=6.2)
+  /// One continued processing task for whatever runs.
+  @available(iOS 26.0, *)
+  final class WeftContinuedWork {
+    static let shared = WeftContinuedWork()
+
+    private var running: BGContinuedProcessingTask?
+    private var submitted: String?
+    private var latest: (title: String, detail: String, percent: Int?)?
+
+    var isRunning: Bool { running != nil }
+
+    func begin(_ status: (title: String, detail: String, percent: Int?)) {
+      guard submitted == nil, let bundle = Bundle.main.bundleIdentifier else { return }
+      latest = status
+      let identifier = "\(bundle).longtask.\(UUID().uuidString)"
+      let known = BGTaskScheduler.shared.register(
+        forTaskWithIdentifier: identifier, using: .main
+      ) { [weak self] task in
+        guard let task = task as? BGContinuedProcessingTask else {
+          task.setTaskCompleted(success: false)
+          return
+        }
+        self?.started(task, identifier: identifier)
+      }
+      guard known else { return }
+      let request = BGContinuedProcessingTaskRequest(
+        identifier: identifier, title: status.title, subtitle: status.detail)
+      // Now or not at all: a turn that comes once the task is over helps
+      // nobody.
+      request.strategy = .fail
+      do {
+        try BGTaskScheduler.shared.submit(request)
+        submitted = identifier
+      } catch {
+        NSLog("weft: no continued processing: \((error as NSError).code)")
+      }
+    }
+
+    private func started(_ task: BGContinuedProcessingTask, identifier: String) {
+      // Over before it began.
+      guard submitted == identifier, let latest else {
+        task.setTaskCompleted(success: true)
+        return
+      }
+      running = task
+      task.progress.totalUnitCount = 100
+      task.expirationHandler = { [weak self] in
+        DispatchQueue.main.async {
+          guard let self, self.running === task else { return }
+          self.running = nil
+          self.submitted = nil
+          task.setTaskCompleted(success: false)
+          WeftBackgroundWork.expired()
+        }
+      }
+      update(latest)
+    }
+
+    func update(_ status: (title: String, detail: String, percent: Int?)) {
+      latest = status
+      guard let running else { return }
+      running.progress.completedUnitCount = Int64(status.percent ?? 0)
+      running.updateTitle(status.title, subtitle: status.detail)
+    }
+
+    func end() {
+      latest = nil
+      submitted = nil
+      running?.setTaskCompleted(success: true)
+      running = nil
+    }
+  }
+#endif
 
 /// `com.bostrot.weft/browser_auth`: a web sign-in in Safari's own sheet, and
 /// the address it finishes on. The iOS end of `BrowserAuth.kt`.
