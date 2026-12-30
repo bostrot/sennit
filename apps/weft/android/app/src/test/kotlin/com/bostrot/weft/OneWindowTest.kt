@@ -40,6 +40,79 @@ class OneWindowTest {
     }
 
     @Test
+    fun `one in a task that was cleared for it stays, and the old one goes`() {
+        for (plain in listOf(true, false)) {
+            assertEquals(Place.STAY, place(other = true, sameTask = true, plain = plain))
+        }
+    }
+
+    /// Android's part in it: what is started in a task goes to the window on
+    /// top of it, and what an app without a window in front starts to nobody.
+    private class Task(vararg windows: String) : OneWindow.Way {
+        val stack = windows.toMutableList()
+        var inFront = { true }
+        val arrived = mutableListOf<Pair<String, String>>()
+        var there = true
+
+        override fun leave() {
+            stack.remove("leaving")
+        }
+
+        override fun toOther(): Boolean {
+            if (there && inFront()) arrived += stack.last() to "share"
+            return there
+        }
+
+        override fun anew() {
+            if (inFront()) arrived += "new" to "share"
+        }
+    }
+
+    @Test
+    fun `what a window over a file picker was opened with arrives at the one that stays`() {
+        val task = Task("open", "leaving")
+        OneWindow.handOn(task, sameTask = true)
+        assertEquals(listOf("open" to "share"), task.arrived)
+        assertEquals(listOf("open"), task.stack)
+    }
+
+    /// A leaving window in the task of another app, with [there] a window of
+    /// Sennit in one of its own.
+    private fun fromAnotherApp(there: Boolean): List<Pair<String, String>> {
+        var left = false
+        val task = object : OneWindow.Way {
+            val sennit = Task("open").also {
+                it.there = there
+                it.inFront = { !left }
+            }
+
+            override fun leave() {
+                left = true
+            }
+
+            override fun toOther() = sennit.toOther()
+
+            override fun anew() = sennit.anew()
+        }
+        OneWindow.handOn(task, sameTask = false)
+        assertTrue(left)
+        return task.sennit.arrived
+    }
+
+    @Test
+    fun `a window in another app's task hands on before it leaves`() {
+        assertEquals(listOf("open" to "share"), fromAnotherApp(there = true))
+        assertEquals(listOf("new" to "share"), fromAnotherApp(there = false))
+    }
+
+    @Test
+    fun `it opens a new window when the other is gone meanwhile`() {
+        val task = Task("open", "leaving").apply { there = false }
+        OneWindow.handOn(task, sameTask = true)
+        assertEquals(listOf("new" to "share"), task.arrived)
+    }
+
+    @Test
     fun `a window waits until the last one is gone, and no longer`() {
         val opened = mutableListOf<String>()
         windows.opened("old")

@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.os.Bundle
+import android.util.Log
 import com.bostrot.weft.call.CallBridge
 import com.bostrot.weft.call.CallLockScreen
 import com.bostrot.weft.call.VoiceEarpiece
@@ -105,24 +106,47 @@ class MainActivity : FlutterFragmentActivity() {
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP,
             )
         }
-        if (other == null) {
-            finish()
-            (next ?: packageManager.getLaunchIntentForPackage(packageName))?.let(::startActivity)
-            return
-        }
-        // By its number. Left to find the task itself, Android does not take
-        // one that began with a share for the one the icon opens, and makes
-        // another, whose window would come here again.
-        val task = (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).appTasks
-            .firstOrNull { taskIdOf(it) == other.taskId }
-        if (next == null) {
-            task?.moveToFront()
-        } else if (task != null) {
-            task.startActivity(this, next, null)
-        } else {
-            other.onNewIntent(next)
-        }
-        if (isTaskRoot) finishAndRemoveTask() else finish()
+        OneWindow.handOn(object : OneWindow.Way {
+            override fun leave() = if (isTaskRoot) finishAndRemoveTask() else finish()
+
+            override fun toOther(): Boolean {
+                if (other == null) return false
+                try {
+                    // By its number. Left to find the task itself, Android does
+                    // not take one that began with a share for the one the icon
+                    // opens, and makes another, whose window would come here
+                    // again.
+                    val task = (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
+                        .appTasks.firstOrNull { taskIdOf(it) == other.taskId }
+                    if (task != null) {
+                        if (next == null) {
+                            task.moveToFront()
+                        } else {
+                            task.startActivity(this@MainActivity, next, null)
+                        }
+                        return true
+                    }
+                } catch (e: Exception) {
+                    // Gone since it was looked up.
+                    Log.i("SennitWindow", "Not handed on: ${e.javaClass.simpleName}")
+                }
+                // A new window would come here again while that one is open.
+                if (other.isFinishing || other.isDestroyed) return false
+                next?.let(other::onNewIntent)
+                return true
+            }
+
+            override fun anew() {
+                val start = next ?: packageManager.getLaunchIntentForPackage(packageName) ?: return
+                // Not to this window, which is still on top.
+                start.addFlags(Intent.FLAG_ACTIVITY_PREVIOUS_IS_TOP)
+                try {
+                    startActivity(start)
+                } catch (e: Exception) {
+                    Log.i("SennitWindow", "Not opened: ${e.javaClass.simpleName}")
+                }
+            }
+        }, sameTask = other?.taskId == taskId)
     }
 
     private fun taskIdOf(task: ActivityManager.AppTask): Int? = try {

@@ -465,7 +465,12 @@ window in more ways than one would think:
 So `MainActivity` stays only at the bottom of a task of Sennit's own, and only
 while no other window is open. Any other closes before its engine runs and hands
 what it was opened with to the one that stays, which takes a share or a link
-like any other. The rule is in `OneWindow.kt`.
+like any other. The rule is in `OneWindow.kt`. In the same task the leaving
+window closes first: while it is on top of the task it hands over to, Android
+gives what was opened back to it. A file picker over Sennit closes with that
+and gives back nothing. In another app's task it closes last: once it is gone
+Sennit is in the background, and Android 15 drops what it starts without an
+error.
 
 `singleTask` in the manifest would do most of this without code, but it also
 closes whatever is over the window each time Sennit is opened by its icon: a

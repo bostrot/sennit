@@ -33,8 +33,12 @@ class OneWindow<W : Any> {
     /// Sennit's own. [other] is a window that is open and not closing,
     /// [sameTask] whether it is further down in the same task, and [plain]
     /// whether this one was opened with nothing but "show Sennit".
+    ///
+    /// At the bottom of a task with another window in it, this one takes that
+    /// one's place: the task was cleared for it, and the other is about to go.
     fun placeFor(isRoot: Boolean, other: Boolean, sameTask: Boolean, plain: Boolean): Place =
         when {
+            isRoot && sameTask -> Place.STAY
             other && sameTask && plain -> Place.CLOSE
             other || !isRoot -> Place.HAND_ON
             else -> Place.STAY
@@ -55,5 +59,31 @@ class OneWindow<W : Any> {
     /// Runs [then] once no window but [window] is open, now if that is so.
     fun whenAlone(window: W, then: () -> Unit) {
         if (open.all { it == window }) then() else waiting.getOrPut(window) { mutableListOf() }.add(then)
+    }
+
+    /// What a window that leaves can do with what it was opened with.
+    interface Way {
+        /// Ends the leaving window.
+        fun leave()
+
+        /// Hands it to the window that stays, or only shows that one. False
+        /// when that window cannot be reached.
+        fun toOther(): Boolean
+
+        /// Opens Sennit with it, in a task of its own.
+        fun anew()
+    }
+
+    companion object {
+        /// In what order. While the leaving window is on top of the task it
+        /// hands over to ([sameTask]), Android gives the call, link or share
+        /// back to it, so it leaves first. In any other task it leaves last:
+        /// without a window in front Android takes Sennit for an app in the
+        /// background and drops what it starts, without an error.
+        fun handOn(way: Way, sameTask: Boolean) {
+            if (sameTask) way.leave()
+            if (!way.toOther()) way.anew()
+            if (!sameTask) way.leave()
+        }
     }
 }
