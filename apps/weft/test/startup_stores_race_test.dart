@@ -10,6 +10,7 @@ import 'package:weft/app/stores.dart';
 import 'package:weft/features/call/call_overlay.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_store/weft_store.dart' show IndexKeyUnavailableException;
 
 /// The grey screen of 15 December.
 ///
@@ -71,6 +72,83 @@ void main() {
     });
   });
 
+  group('a key store that does not answer', () {
+    /// The app from the root widget down, as far as this is about: it asks
+    /// for the stores on its first frame and starts everything that needs
+    /// them when the session says it begins.
+    ({ProviderContainer container, _InstantSession session, List<Object> work})
+    start(Future<WeftStores> Function() open) {
+      final session = _InstantSession();
+      final work = <Object>[];
+      final container = ProviderContainer(
+        retry: (_, _) => null,
+        overrides: [
+          storesBootstrapProvider.overrideWith((ref) => open()),
+          matrixSessionProvider.overrideWithValue(session),
+        ],
+      );
+      addTearDown(container.dispose);
+      container
+        ..listen(storesBootstrapProvider, (_, _) {}, onError: (_, _) {})
+        ..listen(sessionStateProvider, (before, now) {
+          if (!sessionBegins(before?.value, now.value)) return;
+          // What notifications, device sync, reminders and the rest do.
+          try {
+            work.add(container.read(storesProvider));
+          } on Object {
+            work.add('nothing to work with');
+          }
+        }, onError: (_, _) {});
+      return (container: container, session: session, work: work);
+    }
+
+    WeftStores working() {
+      final stores = WeftStores.inMemory();
+      addTearDown(stores.dispose);
+      return stores;
+    }
+
+    test('starts everything once it does, without a restart', () async {
+      var silent = true;
+      final stores = working();
+      final app = start(
+        () async =>
+            silent ? throw const IndexKeyUnavailableException() : stores,
+      );
+      await pumpEventQueue();
+      expect(app.session.initialized, isFalse);
+      expect(app.work, isEmpty);
+
+      // Asked again twice in vain, as the waiting screen does.
+      for (var i = 0; i < 2; i++) {
+        app.container.invalidate(storesBootstrapProvider);
+        await pumpEventQueue();
+        expect(app.work, isEmpty);
+      }
+
+      silent = false;
+      app.container.invalidate(storesBootstrapProvider);
+      await pumpEventQueue();
+      expect(app.session.initialized, isTrue);
+      expect(app.work, [stores]);
+      expect(
+        app.container.read(sessionStateProvider).value,
+        WeftSessionState.ready,
+      );
+    });
+
+    test('that is only slow delays the start and nothing else', () async {
+      final late = Completer<WeftStores>();
+      final app = start(() => late.future);
+      await pumpEventQueue();
+      expect(app.work, isEmpty);
+      final stores = working();
+      late.complete(stores);
+      await pumpEventQueue();
+      expect(app.work, [stores]);
+    });
+  });
+
   group('a call service that failed', () {
     testWidgets('costs the calls, not the app', (tester) async {
       await tester.pumpWidget(
@@ -108,4 +186,7 @@ class _InstantSession extends WeftMatrixSession {
     initialized = true;
     return WeftSessionState.ready;
   }
+
+  @override
+  Stream<WeftSessionState> get states => const Stream.empty();
 }

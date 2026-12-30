@@ -6,13 +6,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_merge/weft_merge.dart' show looksLikePhoneNumber;
 import 'package:weft_search/weft_search.dart';
 import '../../app/l10n_labels.dart';
 
 import '../../app/localisation.dart';
 
+import '../../app/companion_avatar.dart';
+import '../../app/companion_providers.dart';
+import '../../app/companion_row.dart';
+import '../../app/phone_search.dart';
 import '../../app/providers.dart';
 import '../../app/search_providers.dart';
+import '../../app/tip_providers.dart' show tipSignsProvider;
 import '../chat/chat_view.dart';
 import '../chat/saved_messages_screen.dart';
 import '../settings/endpoints_screen.dart';
@@ -85,33 +91,99 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     setState(() => _searching = true);
     final results = await ref
         .read(searchEngineProvider)
-        .search(SearchQuery(text: text, networks: _networkFilter));
+        .search(
+          SearchQuery(
+            text: text,
+            networks: _networkFilter,
+            // Searching by meaning may hand the text to a server, and a phone
+            // number has no meaning to find anything by.
+            mode: looksLikePhoneNumber(text)
+                ? SearchMode.keyword
+                : SearchMode.hybrid,
+          ),
+        );
     if (!mounted) return;
     setState(() {
       _results = results;
       _searching = false;
       _searchedOnce = true;
     });
+    _noteFoundNothing(text);
   }
+
+  /// Counts a search that found neither a message nor a chat, once each time
+  /// the screen is open: every further letter would find nothing either.
+  void _noteFoundNothing(String text) {
+    if (_foundNothing ||
+        text != _controller.text ||
+        text.trim().length < 3 ||
+        _results.isNotEmpty ||
+        _chatMatches().isNotEmpty ||
+        _companionMatch() != null) {
+      return;
+    }
+    _foundNothing = true;
+    ref.read(tipSignsProvider)?.searchedInVain();
+  }
+
+  bool _foundNothing = false;
 
   /// Chats whose *name* matches the query — a person, a group, a merged
   /// contact. Message search cannot answer this: a chat with no indexed
   /// history exists only in the inbox, and a name is not a message.
+  ///
+  /// After them the chats whose number was typed, with [_phoneNote] saying
+  /// so. Each kind has its own limit, so neither pushes the other out.
   List<Chat> _chatMatches() {
     final query = _controller.text.trim().toLowerCase();
     if (query.isEmpty) return const [];
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    return chats
-        .where((chat) {
-          if (chat.archived) return false;
-          if (_networkFilter.isNotEmpty &&
-              !chat.sources.any((s) => _networkFilter.contains(s.network))) {
-            return false;
-          }
-          return chat.title.toLowerCase().contains(query);
-        })
-        .take(8)
-        .toList(growable: false);
+    final phones = ref.watch(phoneMatchesProvider(query));
+    final byName = <Chat>[];
+    final byPhone = <Chat>[];
+    for (final chat in chats) {
+      if (chat.archived) continue;
+      if (_networkFilter.isNotEmpty &&
+          !chat.sources.any((s) => _networkFilter.contains(s.network))) {
+        continue;
+      }
+      if (chat.title.toLowerCase().contains(query)) {
+        if (byName.length < _maxChatMatches) byName.add(chat);
+      } else if (phones.containsKey(chat.id)) {
+        if (byPhone.length < _maxChatMatches) byPhone.add(chat);
+      }
+    }
+    return [...byName, ...byPhone];
+  }
+
+  static const int _maxChatMatches = 8;
+
+  /// The number [chat] was found by, unless its title says it already.
+  String? _phoneNote(Chat chat) {
+    final query = _controller.text.trim().toLowerCase();
+    final phone = ref.watch(phoneMatchesProvider(query))[chat.id];
+    return phoneMatchNote(context.l10n, phone, chat.title);
+  }
+
+  /// The AI's chat, by its name or what it is: here also while it is hidden
+  /// from the chat list. Null when the query is not about it.
+  String? _companionMatch() {
+    final query = _controller.text.trim().toLowerCase();
+    if (query.isEmpty ||
+        _networkFilter.isNotEmpty ||
+        !ref.watch(companionOnProvider)) {
+      return null;
+    }
+    final l10n = context.l10n;
+    final name = ref.watch(
+      companionStateProvider.select(
+        (s) => s.settings.nameOr(l10n.companionDefaultName),
+      ),
+    );
+    return name.toLowerCase().contains(query) ||
+            l10n.companionTitle.toLowerCase().contains(query)
+        ? name
+        : null;
   }
 
   @override
@@ -274,7 +346,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             else if (backfill != null)
               _BackfillNotice(backfill: backfill),
             if (_searchedOnce)
-              _ResultSummary(count: _results.length + _chatMatches().length),
+              _ResultSummary(
+                count:
+                    _results.length +
+                    _chatMatches().length +
+                    (_companionMatch() == null ? 0 : 1),
+              ),
             Expanded(child: _body()),
           ],
         ),
@@ -284,8 +361,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Widget _body() {
     final chatMatches = _chatMatches();
+    final companion = _companionMatch();
+    final chatCount = chatMatches.length + (companion == null ? 0 : 1);
 
-    if (_results.isEmpty && chatMatches.isEmpty) {
+    if (_results.isEmpty && chatCount == 0) {
       // Nothing centred for a search that came back empty: the summary line
       // above already says "Nothing matched", and saying it twice is one
       // sentence for a sighted user and two announcements for a reader.
@@ -305,14 +384,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     // them scroll past message hits to reach it reads as "search can't find
     // people".
     final chatRows = <Widget>[
-      if (chatMatches.isNotEmpty) ...[
+      if (chatCount > 0) ...[
         _SectionLabel(
           text: context.l10n.searchSectionChats,
-          semantics: context.l10n.searchSectionChatsSemantics(
-            chatMatches.length,
-          ),
+          semantics: context.l10n.searchSectionChatsSemantics(chatCount),
         ),
-        for (final chat in chatMatches) _ChatResultTile(chat: chat),
+        for (final chat in chatMatches)
+          _ChatResultTile(chat: chat, note: _phoneNote(chat)),
+        if (companion != null) _CompanionResultTile(name: companion),
         if (_results.isNotEmpty)
           _SectionLabel(text: context.l10n.searchSectionMessages),
       ],
@@ -326,7 +405,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       itemBuilder: (context, index) {
         if (index < chatRows.length) return chatRows[index];
         final result = _results[index - chatRows.length];
-        final when = DateFormat.yMMMd().add_Hm().format(result.timestamp);
+        final when = DateFormat.yMMMd().addClock().format(result.timestamp);
         final attribution = result.senderName.trim().isEmpty
             ? when
             : '${result.senderName} · $when';
@@ -437,11 +516,41 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-/// A conversation found by its name. Opens the chat, no particular message.
+/// The AI's chat, found by its name.
+class _CompanionResultTile extends ConsumerWidget {
+  const _CompanionResultTile({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final open = ref.watch(companionOpenerProvider);
+    return Semantics(
+      container: true,
+      button: true,
+      excludeSemantics: true,
+      onTap: open,
+      label: context.l10n.companionAvatarSemantics(name),
+      child: ListTile(
+        key: const ValueKey('search-companion'),
+        minTileHeight: 40 + 2 * WeftSpace.sm,
+        leading: CompanionAvatar(name: name, size: 40),
+        title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        onTap: open,
+      ),
+    );
+  }
+}
+
+/// A conversation found by its name or its number. Opens the chat, no
+/// particular message.
 class _ChatResultTile extends ConsumerWidget {
-  const _ChatResultTile({required this.chat});
+  const _ChatResultTile({required this.chat, this.note});
 
   final Chat chat;
+
+  /// Why it was found, when the title does not show it.
+  final String? note;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -457,6 +566,7 @@ class _ChatResultTile extends ConsumerWidget {
       onTap: open,
       label: semanticsSentence([
         chat.title,
+        note,
         chat.isGroup ? context.l10n.searchResultGroup : null,
         chat.networks.map((n) => n.label).join(context.l10n.listSeparator),
       ]),
@@ -474,6 +584,14 @@ class _ChatResultTile extends ConsumerWidget {
           networks: chat.networks,
         ),
         title: Text(chat.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: switch (note) {
+          null => null,
+          final note => Text(
+            note,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        },
         onTap: open,
       ),
     );

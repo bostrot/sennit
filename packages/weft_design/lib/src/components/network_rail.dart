@@ -22,6 +22,7 @@ class NetworkRail extends StatelessWidget {
     required this.onToggle,
     required this.onShowAll,
     this.unreadByNetwork = const {},
+    this.unreadElsewhere = 0,
     this.width = 76,
     this.imageHeaders,
   });
@@ -36,6 +37,9 @@ class NetworkRail extends StatelessWidget {
   final ValueChanged<InboxNetwork> onToggle;
   final VoidCallback onShowAll;
   final Map<InboxNetwork, int> unreadByNetwork;
+
+  /// Unread in chats on no network, which only the All entry counts.
+  final int unreadElsewhere;
   final double width;
 
   /// Sent with the request for a bridge's own picture.
@@ -62,7 +66,10 @@ class NetworkRail extends StatelessWidget {
             const SizedBox(height: WeftSpace.md),
             _AllEntry(
               active: selected.isEmpty,
-              total: unreadByNetwork.values.fold(0, (a, b) => a + b),
+              total: unreadByNetwork.values.fold(
+                unreadElsewhere,
+                (a, b) => a + b,
+              ),
               onTap: onShowAll,
             ),
             Padding(

@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5F9000000000000000000E02 /* PushQuiet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000AE /* PushQuiet.swift */; };
+		5F9000000000000000000D02 /* PushMute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000AD /* PushMute.swift */; };
+		5F9000000000000000000C02 /* SmsNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F9000000000000000000C01 /* SmsNotice.swift */; };
+		5F9000000000000000000B02 /* SmsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F9000000000000000000B01 /* SmsStore.swift */; };
 		5F60000000000000000000DD /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5F60000000000000000000ED /* Assets.xcassets */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
@@ -30,6 +34,11 @@
 		5F40000000000000000000F3 /* WatchProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F40000000000000000000E3 /* WatchProtocol.swift */; };
 		5F40000000000000000000F4 /* WatchChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F40000000000000000000E4 /* WatchChannel.swift */; };
 		5F7000000000000000000A02 /* TextRecognitionChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F7000000000000000000A01 /* TextRecognitionChannel.swift */; };
+		5F7000000000000000001C02 /* MediaShrinkChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F7000000000000000001C01 /* MediaShrinkChannel.swift */; };
+		5F7000000000000000000B02 /* RemindersChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F7000000000000000000B01 /* RemindersChannel.swift */; };
+		5F9000000000000000000F02 /* NotificationRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F9000000000000000000F01 /* NotificationRouter.swift */; };
+		5F9000000000000000001A02 /* PushActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F9000000000000000001A01 /* PushActions.swift */; };
+		5F9000000000000000000A02 /* SmsChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F9000000000000000000A01 /* SmsChannel.swift */; };
 		5F50000000000000000000F1 /* WeftWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F50000000000000000000E1 /* WeftWidget.swift */; };
 		5F50000000000000000000F2 /* SnapshotPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F50000000000000000000E2 /* SnapshotPayload.swift */; };
 		5F50000000000000000000F3 /* WeftWidgetState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F50000000000000000000E3 /* WeftWidgetState.swift */; };
@@ -76,6 +85,9 @@
 		5F80000000000000000000B4 /* PushPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A4 /* PushPresentation.swift */; };
 		5F80000000000000000000B9 /* CallPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A9 /* CallPush.swift */; };
 		5F80000000000000000000BA /* PushImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000AA /* PushImage.swift */; };
+		5F80000000000000000000BD /* PushMute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000AD /* PushMute.swift */; };
+		5F80000000000000000000BE /* PushQuiet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000AE /* PushQuiet.swift */; };
+		5F80000000000000000000BF /* PushSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000AF /* PushSignIn.swift */; };
 		5F80000000000000000000B5 /* PushResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A5 /* PushResolver.swift */; };
 		5F80000000000000000000B6 /* NotificationShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A3 /* NotificationShare.swift */; };
 		5F80000000000000000000B7 /* NotificationShareChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A7 /* NotificationShareChannel.swift */; };
@@ -225,6 +237,11 @@
 		5F40000000000000000000E3 /* WatchProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchProtocol.swift; sourceTree = "<group>"; };
 		5F40000000000000000000E4 /* WatchChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchChannel.swift; sourceTree = "<group>"; };
 		5F7000000000000000000A01 /* TextRecognitionChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextRecognitionChannel.swift; sourceTree = "<group>"; };
+		5F7000000000000000001C01 /* MediaShrinkChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaShrinkChannel.swift; sourceTree = "<group>"; };
+		5F7000000000000000000B01 /* RemindersChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemindersChannel.swift; sourceTree = "<group>"; };
+		5F9000000000000000000F01 /* NotificationRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationRouter.swift; sourceTree = "<group>"; };
+		5F9000000000000000001A01 /* PushActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushActions.swift; sourceTree = "<group>"; };
+		5F9000000000000000000A01 /* SmsChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmsChannel.swift; sourceTree = "<group>"; };
 		5F50000000000000000000E1 /* WeftWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeftWidget.swift; sourceTree = "<group>"; };
 		5F50000000000000000000E2 /* SnapshotPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotPayload.swift; sourceTree = "<group>"; };
 		5F50000000000000000000E3 /* WeftWidgetState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeftWidgetState.swift; sourceTree = "<group>"; };
@@ -297,6 +314,11 @@
 		5F80000000000000000000A4 /* PushPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushPresentation.swift; sourceTree = "<group>"; };
 		5F80000000000000000000A9 /* CallPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPush.swift; sourceTree = "<group>"; };
 		5F80000000000000000000AA /* PushImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushImage.swift; sourceTree = "<group>"; };
+		5F80000000000000000000AD /* PushMute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushMute.swift; sourceTree = "<group>"; };
+		5F9000000000000000000B01 /* SmsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmsStore.swift; sourceTree = "<group>"; };
+		5F9000000000000000000C01 /* SmsNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmsNotice.swift; sourceTree = "<group>"; };
+		5F80000000000000000000AE /* PushQuiet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushQuiet.swift; sourceTree = "<group>"; };
+		5F80000000000000000000AF /* PushSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushSignIn.swift; sourceTree = "<group>"; };
 		5F80000000000000000000A5 /* PushResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushResolver.swift; sourceTree = "<group>"; };
 		5F80000000000000000000A6 /* NotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NotificationService.entitlements; sourceTree = "<group>"; };
 		5F80000000000000000000A7 /* NotificationShareChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationShareChannel.swift; sourceTree = "<group>"; };
@@ -406,6 +428,11 @@
 				5F80000000000000000000A4 /* PushPresentation.swift */,
 				5F80000000000000000000A9 /* CallPush.swift */,
 				5F80000000000000000000AA /* PushImage.swift */,
+				5F80000000000000000000AD /* PushMute.swift */,
+				5F80000000000000000000AE /* PushQuiet.swift */,
+				5F9000000000000000000C01 /* SmsNotice.swift */,
+				5F9000000000000000000B01 /* SmsStore.swift */,
+				5F80000000000000000000AF /* PushSignIn.swift */,
 				5F80000000000000000000A5 /* PushResolver.swift */,
 			);
 			path = Core;
@@ -560,6 +587,11 @@
 				5F40000000000000000000E4 /* WatchChannel.swift */,
 				5F40000000000000000000E2 /* SnapshotChannel.swift */,
 				5F7000000000000000000A01 /* TextRecognitionChannel.swift */,
+				5F7000000000000000001C01 /* MediaShrinkChannel.swift */,
+				5F7000000000000000000B01 /* RemindersChannel.swift */,
+				5F9000000000000000000F01 /* NotificationRouter.swift */,
+				5F9000000000000000001A01 /* PushActions.swift */,
+				5F9000000000000000000A01 /* SmsChannel.swift */,
 				5F40000000000000000000E9 /* SiriIntents.swift */,
 				5F4000000000000000000C02 /* CallIntents.swift */,
 				5F4000000000000000000C01 /* CarPlay.swift */,
@@ -1139,6 +1171,9 @@
 				5F80000000000000000000B4 /* PushPresentation.swift in Sources */,
 				5F80000000000000000000B9 /* CallPush.swift in Sources */,
 				5F80000000000000000000BA /* PushImage.swift in Sources */,
+				5F80000000000000000000BD /* PushMute.swift in Sources */,
+				5F80000000000000000000BE /* PushQuiet.swift in Sources */,
+				5F80000000000000000000BF /* PushSignIn.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1202,6 +1237,15 @@
 				5F40000000000000000000F2 /* SnapshotChannel.swift in Sources */,
 				5F40000000000000000000F4 /* WatchChannel.swift in Sources */,
 				5F7000000000000000000A02 /* TextRecognitionChannel.swift in Sources */,
+				5F7000000000000000001C02 /* MediaShrinkChannel.swift in Sources */,
+				5F7000000000000000000B02 /* RemindersChannel.swift in Sources */,
+				5F9000000000000000000F02 /* NotificationRouter.swift in Sources */,
+				5F9000000000000000001A02 /* PushActions.swift in Sources */,
+				5F9000000000000000000A02 /* SmsChannel.swift in Sources */,
+				5F9000000000000000000E02 /* PushQuiet.swift in Sources */,
+				5F9000000000000000000D02 /* PushMute.swift in Sources */,
+				5F9000000000000000000C02 /* SmsNotice.swift in Sources */,
+				5F9000000000000000000B02 /* SmsStore.swift in Sources */,
 				5F40000000000000000000F3 /* WatchProtocol.swift in Sources */,
 				5F30000000000000000000F3 /* CallManager.swift in Sources */,
 				5F40000000000000000000F9 /* SiriIntents.swift in Sources */,
@@ -1371,9 +1415,15 @@
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Dark AppIcon-Light AppIcon-Mono AppIcon-Sunset AppIcon-Forest AppIcon-Grape";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					TelephonyMessagingKit,
+				);
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1394,6 +1444,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.bostrot.weft.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1412,6 +1463,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.bostrot.weft.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1428,6 +1480,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.bostrot.weft.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1447,6 +1500,7 @@
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1474,6 +1528,7 @@
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1499,6 +1554,7 @@
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1524,6 +1580,7 @@
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = NotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1551,6 +1608,7 @@
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = NotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1576,6 +1634,7 @@
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = NotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1988,9 +2047,15 @@
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Dark AppIcon-Light AppIcon-Mono AppIcon-Sunset AppIcon-Forest AppIcon-Grape";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					TelephonyMessagingKit,
+				);
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -2012,9 +2077,15 @@
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-Dark AppIcon-Light AppIcon-Mono AppIcon-Sunset AppIcon-Forest AppIcon-Grape";
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					TelephonyMessagingKit,
+				);
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

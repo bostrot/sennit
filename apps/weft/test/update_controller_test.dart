@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -118,5 +119,42 @@ void main() {
       c.read(updateControllerProvider),
       isA<UpdateFailed>().having((s) => s.error, 'error', UpdateError.noAsset),
     );
+  });
+
+  test('the checks start once a slow index opens', () async {
+    final attempts = <Completer<WeftStores>>[];
+    final c = ProviderContainer(
+      overrides: [
+        storesBootstrapProvider.overrideWith((ref) {
+          attempts.add(Completer<WeftStores>());
+          return attempts.last.future;
+        }),
+        installSourceProvider.overrideWith(
+          (ref) async => InstallSource.windowsZip,
+        ),
+        updateCheckerProvider.overrideWithValue(
+          UpdateChecker(
+            client: MockClient((request) async {
+              requests++;
+              return http.Response('[]', 200);
+            }),
+          ),
+        ),
+      ],
+    );
+    addTearDown(c.dispose);
+
+    final started = c.read(updateControllerProvider.notifier).start();
+    await pumpEventQueue();
+    attempts.single.completeError(const IndexKeyUnavailableException());
+    await pumpEventQueue();
+    expect(requests, 0);
+
+    c.invalidate(storesBootstrapProvider);
+    c.read(storesBootstrapProvider);
+    await pumpEventQueue();
+    attempts.last.complete(stores);
+    await started;
+    expect(requests, 1);
   });
 }

@@ -1,5 +1,30 @@
 ## Unreleased
 
+* `WeftNoticeCard`: a notice under a conversation's bar, as a rounded card in
+  line with the bar's pills. `WeftFloatingSurface` takes a `color`.
+* `MacToolbar` and `MacSearchField` grow when large text needs more than their
+  52 and 24 points; at sizes that fit, nothing changes. `macToolbarHeightFor`
+  is the height for content laid out around the toolbar, and `macSizedToolbar`
+  gives a `Scaffold` a bar of that height.
+* `WeftDesignTokens.chatByTopic`: whether a chat has chips over its messages
+  and marks the open question. Off by default.
+* `WeftMessageFrame.outline`: a line around one message. None by default.
+* `messageLine`: a message in one line, as `ChatTile` shows it, for other
+  places that name what was said last.
+* `WeftFloatingSurface`: what a control that floats over other content stands
+  on: a round button or a pill, with an edge under high contrast and a ring
+  while a field inside has the focus.
+* `WeftPalette.onUnreadDot` and `WeftPalette.selection`: the count on the
+  unread badge, and what is behind a chosen row. By default the colours these
+  already had.
+* `WeftGround`: the colour widgets stand on where that is not the page, for the
+  ring around an avatar's badge.
+* `WeftSuggestionCard`: something found in a chat as a large card, with the
+  day and what it is in big type, one button to take it and one to put it
+  away. `loudTone` gives such cards their colours, from `WeftPalette.loud`,
+  always with readable ink.
+* `WeftTypingBubble`: the three dots shown while someone is writing, moved here
+  from the app's chat view. The app passes the name and the screen-reader label.
 * `ChatTile` takes a `mutedLabel` that replaces the word "muted" in the mute
   glyph's tooltip and the row's screen-reader sentence, so an app can say
   "Muted until 15:30" for a mute with an end. Null keeps

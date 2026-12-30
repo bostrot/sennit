@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:weft_domain/weft_domain.dart';
 
 import 'backend.dart';
+import 'media_recovery.dart';
 import 'models.dart';
 import 'profile_picture.dart';
 
@@ -144,10 +145,11 @@ class BridgeProvisioningClient
     required String loginId,
     required String stepId,
     required String stepType,
+    String? txnId,
     Map<String, Object?>? body,
   }) async {
     final json = await _post(
-      _v3('/login/step/$loginId/$stepId/$stepType'),
+      _v3('/login/step/$loginId/$stepId/$stepType', {'txn_id': ?txnId}),
       body ?? const {},
     );
     return LoginStep.fromJson(json);
@@ -158,9 +160,10 @@ class BridgeProvisioningClient
   Future<LoginStep> waitForStep({
     required String loginId,
     required String stepId,
+    String? txnId,
   }) async {
     final json = await _post(
-      _v3('/login/step/$loginId/$stepId/display_and_wait'),
+      _v3('/login/step/$loginId/$stepId/display_and_wait', {'txn_id': ?txnId}),
       const {},
       timeout: waitTimeout,
     );
@@ -213,11 +216,44 @@ class BridgeProvisioningClient
     });
   }
 
+  /// Asks for a new address for the media of the message [eventId], which the
+  /// homeserver no longer has. Nothing is sent to the chat.
+  ///
+  /// [failedUrl] is the address from the last answer when it did not work.
+  /// Throws a [BridgeException] with [mediaRecoveryUnsupported] when the
+  /// bridge has no such route or cannot ask for this message.
+  Future<MediaRecoveryAnswer> recoverMedia(
+    String eventId, {
+    String? failedUrl,
+  }) async => MediaRecoveryAnswer.fromJson(
+    await _post(_v3('/recover_media/${Uri.encodeComponent(eventId)}'), {
+      'failed_url': ?failedUrl,
+    }),
+  );
+
+  /// Whether this bridge has [recoverMedia].
+  ///
+  /// Asked with an event that cannot exist: a bridge with the route says it
+  /// does not know the message, one without says it does not know the route.
+  Future<bool> supportsMediaRecovery() async {
+    try {
+      await recoverMedia(r'$none');
+      return true;
+    } on BridgeException catch (e) {
+      if (e.errorCode == 'M_NOT_FOUND') return true;
+      if (e.mediaRecoveryUnsupported) return false;
+      rethrow;
+    }
+  }
+
   @override
   bool get acceptsUnlistedFlows => true;
 
   @override
   bool get supportsCookies => true;
+
+  @override
+  bool get waitsOverRequest => true;
 
   Future<Map<String, Object?>> _get(Uri uri) async {
     final http.Response response;
@@ -229,10 +265,7 @@ class BridgeProvisioningClient
         failure: BridgeFailure.timeout,
       );
     } on Exception catch (e) {
-      throw BridgeException(
-        'Could not reach the bridge: $e',
-        failure: BridgeFailure.unreachable,
-      );
+      throw _unreachable(e);
     }
     return _decode(response);
   }
@@ -257,12 +290,23 @@ class BridgeProvisioningClient
         failure: BridgeFailure.timeout,
       );
     } on Exception catch (e) {
-      throw BridgeException(
-        'Could not reach the bridge: $e',
-        failure: BridgeFailure.unreachable,
-      );
+      throw _unreachable(e);
     }
     return _decode(response);
+  }
+
+  /// What stopped a request, without its address: that holds the person's
+  /// Matrix id and server, and this text ends up under "Details".
+  BridgeException _unreachable(Exception e) {
+    final reason = switch (e) {
+      final http.ClientException e => e.message,
+      _ => '$e',
+    };
+    return BridgeException(
+      'Could not reach the bridge: '
+      '${withoutUserIds(reason).replaceAll(baseUrl.host, '…')}',
+      failure: BridgeFailure.unreachable,
+    );
   }
 
   static Map<String, Object?> _decode(http.Response response) {
@@ -317,6 +361,8 @@ class BridgeProvisioningClient
     401 || 403 => BridgeFailure.rejected,
     404 => BridgeFailure.notFound,
     502 || 503 || 504 => BridgeFailure.unavailable,
+    // A proxy's own codes for a server behind it that is down or too slow.
+    >= 520 && <= 524 => BridgeFailure.unavailable,
     _ => BridgeFailure.other,
   };
 

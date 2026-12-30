@@ -152,3 +152,108 @@ class PairingRegistry {
     _bound = null;
   }
 }
+
+/// How often browsers may make the phone ask.
+///
+/// Every request that comes to nothing makes its address wait longer, and
+/// after [mostInARow] of them, from wherever, all wait. Over once a browser
+/// was paired, Sennit Web was switched off and on, or nothing came to nothing
+/// for [forgottenAfter]. The QR code works throughout.
+///
+/// The phone also answers only [mostStarts] requests in [startsWithin] from
+/// one address, and [mostStartsInAll] from all of them.
+class PairingGuard {
+  PairingGuard({DateTime Function()? now}) : _now = now ?? DateTime.now;
+
+  static const List<Duration> pauses = [
+    Duration(seconds: 15),
+    Duration(minutes: 1),
+    Duration(minutes: 5),
+    Duration(minutes: 30),
+  ];
+  static const int mostInARow = 3;
+  static const Duration pauseForAll = Duration(minutes: 5);
+  static const Duration forgottenAfter = Duration(hours: 1);
+  static const Duration startsWithin = Duration(minutes: 1);
+  static const int mostStarts = 5;
+  static const int mostStartsInAll = 12;
+
+  final DateTime Function() _now;
+  final Map<String, ({int times, DateTime until})> _waiting = {};
+  int _inARow = 0;
+  DateTime? _last;
+  List<({String address, DateTime at})> _starts = [];
+
+  /// Counts a request the phone is about to answer. How long [address] has to
+  /// wait instead, or null when it may go on.
+  Duration? start(String address) {
+    final now = _now();
+    _starts = [
+      for (final start in _starts)
+        if (now.difference(start.at) < startsWithin) start,
+    ];
+    Duration? until(List<({String address, DateTime at})> starts, int most) =>
+        starts.length < most
+        ? null
+        : startsWithin - now.difference(starts[starts.length - most].at);
+    final pause =
+        until([
+          for (final start in _starts)
+            if (start.address == address) start,
+        ], mostStarts) ??
+        _forAll(until(_starts, mostStartsInAll));
+    if (pause == null) _starts.add((address: address, at: now));
+    return pause;
+  }
+
+  /// How long [address] still has to wait after requests that came to nothing;
+  /// null when it may ask.
+  Duration? pauseOf(String address) {
+    final now = _now();
+    final last = _last;
+    if (last == null) return null;
+    if (now.difference(last) > forgottenAfter) {
+      allow();
+      return null;
+    }
+    var until = _waiting[address]?.until ?? last;
+    if (_inARow >= mostInARow) {
+      final all = last.add(pauseForAll);
+      if (all.isAfter(until)) until = all;
+      _forAll(all.isAfter(now) ? all.difference(now) : null);
+    }
+    return until.isAfter(now) ? until.difference(now) : null;
+  }
+
+  /// How long the phone still says that pairing by number was held up.
+  static const Duration heldUpFor = Duration(minutes: 10);
+  DateTime? _heldUp;
+
+  /// Whether a browser was lately told to wait because of the others.
+  bool get isHeldUp =>
+      _heldUp != null && _now().difference(_heldUp!) < heldUpFor;
+
+  Duration? _forAll(Duration? pause) {
+    if (pause != null) _heldUp = _now();
+    return pause;
+  }
+
+  void failed(String address) {
+    final now = _now();
+    final times = (_waiting[address]?.times ?? 0) + 1;
+    _waiting[address] = (
+      times: times,
+      until: now.add(pauses[min(times, pauses.length) - 1]),
+    );
+    _inARow++;
+    _last = now;
+  }
+
+  void allow() {
+    _waiting.clear();
+    _starts.clear();
+    _inARow = 0;
+    _last = null;
+    _heldUp = null;
+  }
+}

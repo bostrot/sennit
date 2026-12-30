@@ -42,6 +42,27 @@ final class PresentationTests: XCTestCase {
     XCTAssertNil(p.groupAvatar)
   }
 
+  func testAMergedContactInAGroupIsWhoTheUserKnows() {
+    let room = Share.Room(chat: "g", title: "Garden", avatar: nil, group: true)
+    var listed = directory()
+    let html = #"Hi <a href="https://matrix.to/#/@mara:example.org">marasample</a>!"#
+    let event = message(["msgtype": "m.text", "body": "Hi marasample!", "formatted_body": html])
+
+    var p = make(event: event, room: room, directory: listed)
+    XCTAssertEqual(p.senderName, "Anna B")
+    XCTAssertEqual(p.body, "Hi marasample!")
+
+    listed.people = [
+      "@anna:example.org": Share.Person(name: "Anna", avatar: "https://hs/thumb/anna"),
+      "@mara:example.org": Share.Person(name: "Mara"),
+    ]
+    p = make(event: event, room: room, directory: listed)
+    XCTAssertEqual(p.title, "Garden")
+    XCTAssertEqual(p.senderName, "Anna")
+    XCTAssertEqual(p.senderAvatar, "https://hs/thumb/anna")
+    XCTAssertEqual(p.body, "Hi Mara!")
+  }
+
   func testTheChatsOwnSoundIsCarriedThrough() {
     var room = Share.Room(chat: "c", title: "Anna", avatar: nil, group: false)
     XCTAssertNil(make(event: message(["msgtype": "m.text", "body": "Hi"]), room: room, directory: directory()).sound)

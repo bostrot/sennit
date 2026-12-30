@@ -12,3 +12,4 @@
 "NSLocationUsageDescription" = "Weft comparte tu ubicación solo cuando tocas «compartir ubicación» en un chat.";
 "NSMicrophoneUsageDescription" = "Weft necesita el micrófono para que puedas hablar en una llamada de voz o de vídeo.";
 "NSCameraUsageDescription" = "Weft necesita la cámara para que puedan verte en una videollamada.";
+"NSRemindersFullAccessUsageDescription" = "Sennit mantiene tus tareas en una lista de la app Recordatorios y recoge lo que marcas, cambias o añades allí. Nunca lee ni cambia tus otras listas.";

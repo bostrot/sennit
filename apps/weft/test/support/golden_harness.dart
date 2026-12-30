@@ -6,9 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart' show Intl;
 import 'package:path/path.dart' as p;
+import 'package:weft_ai/weft_ai.dart' show LlmClient;
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart' show WeftMessage;
 
@@ -16,11 +18,18 @@ import 'package:weft_matrix/weft_matrix.dart'
     show DetectedBridge, DeviceManager, KeyBackup;
 import 'package:weft_richtext/weft_richtext.dart' show LinkPreviewFetch;
 
+import 'package:weft/app/outgoing_notices.dart';
 import 'package:weft/app/billing_providers.dart' show sennitAiEnabledProvider;
+import 'package:weft/app/companion_providers.dart'
+    show companionAiClientProvider;
+import 'package:weft/app/companion_tools_providers.dart'
+    show companionChatEncryptedProvider, companionServerHttpProvider;
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/calendar_providers.dart';
+import 'package:weft/app/chat_target.dart';
 import 'package:weft/app/native_calendar_providers.dart';
 import 'package:weft/features/bridges/bridges_screen.dart';
+import 'package:weft/features/chat/target_chat_view.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/settings.dart';
@@ -39,6 +48,7 @@ import 'package:weft/services/links/link_preview_service.dart';
 import 'package:weft/services/models/model_installer.dart';
 import 'package:weft/features/settings/models_screen.dart'
     show modelInstallerProvider;
+import 'silent_outgoing_notices.dart';
 
 bool _fontsLoaded = false;
 
@@ -266,6 +276,9 @@ Future<void> pumpWeft(
   Size size = const Size(1400, 900),
   WeftThemeMode mode = WeftThemeMode.dark,
   Color seed = WeftTheme.defaultSeed,
+
+  /// The look the scene is drawn in, finished or not.
+  WeftDesign design = WeftDesign.current,
   WeftGoldenVariant variant = weftGoldenBaseline,
   WeftSurface surface = WeftSurface.touch,
 
@@ -327,15 +340,31 @@ Future<void> pumpWeft(
   /// bootstrap, and a scene has no session to boot.
   bool catchingUp = false,
 
+  /// The model the AI companion asks. Null leaves the real client, which a
+  /// test host cannot reach.
+  LlmClient? companionAi,
+
+  /// The MCP server the companion's tools reach. Null leaves the real client.
+  http.Client? companionServer,
+
   /// Whether the build offers Sennit AI. Null leaves the real provider, off
   /// unless the build names a gateway.
   bool? sennitAi,
+
+  /// Whether times follow `alwaysUse24HourFormat`, which a test sets on
+  /// `tester.platformDispatcher`, as they do in the app. Otherwise the scene
+  /// has a 24-hour clock, which is what every golden was captured with.
+  bool deviceClock = false,
+
+  /// The system's switch for less motion, as the app hands it to the theme.
+  bool reduceMotion = false,
   bool settle = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-  await _applyLocale(variant.locale);
+  await applyGoldenLocale(variant.locale);
+  addTearDown(() => applyClockFormat(use24Hour: true));
 
   await tester.pumpWidget(
     ProviderScope(
@@ -354,6 +383,10 @@ Future<void> pumpWeft(
         // Nothing staged and nothing to fetch: a file bubble is drawn in its
         // "not downloaded" state rather than racing a download into the image.
         mediaFileStoreProvider.overrideWithValue(_GoldenMediaStore()),
+        // As in `main.dart`.
+        chatTargetViewProvider.overrideWithValue(
+          (target) => TargetChatView(target: target),
+        ),
         catchingUpProvider.overrideWith((ref) => Stream.value(catchingUp)),
         if (fileReader != null)
           attachmentFileReaderProvider.overrideWithValue(fileReader),
@@ -370,6 +403,14 @@ Future<void> pumpWeft(
         // the real one be read.
         if (linkPreviewFetch != null)
           linkPreviewFetchProvider.overrideWithValue(linkPreviewFetch),
+        // A test has no notifications.
+        outgoingNoticesProvider.overrideWithValue(SilentOutgoingNotices()),
+        if (companionAi != null)
+          companionAiClientProvider.overrideWithValue(companionAi),
+        if (companionServer != null)
+          companionServerHttpProvider.overrideWithValue(companionServer),
+        // No scene has a room to ask.
+        companionChatEncryptedProvider.overrideWithValue((chat) => false),
         if (deviceManager != null)
           deviceManagerProvider.overrideWithValue(deviceManager),
         if (keyBackup != null) keyBackupProvider.overrideWithValue(keyBackup),
@@ -406,9 +447,10 @@ Future<void> pumpWeft(
         locale: variant.locale,
         localizationsDelegates: weftLocalizationsDelegates,
         supportedLocales: weftSupportedLocales,
-        theme: WeftAppearance(mode: mode, seed: seed).themeFor(
+        theme: WeftAppearance(mode: mode, seed: seed, design: design).themeFor(
           Brightness.dark,
           highContrast: variant.highContrast,
+          reduceMotion: reduceMotion,
           surface: surface,
           pointer: pointer,
         ),
@@ -417,13 +459,18 @@ Future<void> pumpWeft(
         // from the view by `MediaQuery.fromView`, so a text scaler set there
         // reaches the tree only by the platform-data back door and a route
         // pushed later would not see it at all.
-        builder: (context, app) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(variant.textScale),
-            highContrast: variant.highContrast,
-          ),
-          child: app ?? const SizedBox.shrink(),
-        ),
+        builder: (context, app) {
+          final scene = Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(variant.textScale),
+                highContrast: variant.highContrast,
+              ),
+              child: app ?? const SizedBox.shrink(),
+            ),
+          );
+          return deviceClock ? DeviceClock(child: scene) : scene;
+        },
         home: child,
       ),
     ),
@@ -456,7 +503,7 @@ Future<void> pumpWeft(
 /// Restored on teardown because `Intl.defaultLocale` is global. A suite that
 /// left it at `ar` would hand the next file's goldens Arabic-Indic timestamps,
 /// and the failure would land in whichever test happened to run next.
-Future<void> _applyLocale(Locale locale) async {
+Future<void> applyGoldenLocale(Locale locale) async {
   await initializeDateFormatting(locale.languageCode);
   final previous = Intl.defaultLocale;
   addTearDown(() => Intl.defaultLocale = previous);

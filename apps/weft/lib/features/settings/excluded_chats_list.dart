@@ -25,6 +25,8 @@ class ExcludedChatsRow extends ConsumerWidget {
     required this.onChanged,
     required this.icon,
     required this.includeAgainTooltip,
+    this.empty,
+    this.pick,
   });
 
   final String title;
@@ -35,6 +37,11 @@ class ExcludedChatsRow extends ConsumerWidget {
   final void Function(String chatId, {required bool excluded}) onChanged;
   final IconData icon;
   final String includeAgainTooltip;
+
+  /// What the page says with no chat on it, and its button; the words for
+  /// excluding when null.
+  final String? empty;
+  final String? pick;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => ChatListRow(
@@ -48,6 +55,8 @@ class ExcludedChatsRow extends ConsumerWidget {
       onChanged: onChanged,
       icon: icon,
       includeAgainTooltip: includeAgainTooltip,
+      empty: empty,
+      pick: pick,
     ),
   );
 }
@@ -62,6 +71,8 @@ class ExcludedChatsScreen extends ConsumerWidget {
     required this.onChanged,
     required this.icon,
     required this.includeAgainTooltip,
+    this.empty,
+    this.pick,
   });
 
   final String title;
@@ -70,6 +81,11 @@ class ExcludedChatsScreen extends ConsumerWidget {
   final void Function(String chatId, {required bool excluded}) onChanged;
   final IconData icon;
   final String includeAgainTooltip;
+
+  /// What the page says with no chat on it, and its button; the words for
+  /// excluding when null.
+  final String? empty;
+  final String? pick;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -82,7 +98,7 @@ class ExcludedChatsScreen extends ConsumerWidget {
     return ChatListPage(
       title: title,
       explanation: explanation,
-      empty: context.l10n.replyRemindersNoneExcluded,
+      empty: empty ?? context.l10n.replyRemindersNoneExcluded,
       ids: ids,
       titles: titles,
       row: (context, id) => ListTile(
@@ -102,7 +118,7 @@ class ExcludedChatsScreen extends ConsumerWidget {
         child: OutlinedButton.icon(
           onPressed: () => _pickChats(context, chats, excluded),
           icon: const Icon(Icons.add_rounded, size: 18),
-          label: Text(context.l10n.replyRemindersExcludeChat),
+          label: Text(pick ?? context.l10n.replyRemindersExcludeChat),
         ),
       ),
     );
@@ -117,7 +133,7 @@ class ExcludedChatsScreen extends ConsumerWidget {
   ) async {
     final picked = await pushChatPicker(
       context,
-      title: context.l10n.replyRemindersExcludeChat,
+      title: pick ?? context.l10n.replyRemindersExcludeChat,
       initial: excluded,
     );
     if (picked == null) return;

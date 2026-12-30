@@ -102,3 +102,10 @@ jobs:
       - name: Build
         working-directory: apps/weft
         run: flutter build apk --release --target-platform android-arm64 --dart-define=BRAID_EDITION=store
+
+      # What a text does while the app is closed runs without Flutter, so
+      # `flutter test` never sees it. After the build, which generates what
+      # Gradle needs.
+      - name: Test the native SMS code
+        working-directory: apps/weft/android
+        run: ./gradlew :app:testDebugUnitTest --tests 'com.bostrot.weft.sms.*'

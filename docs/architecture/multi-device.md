@@ -43,7 +43,7 @@ an interface so a screen is not exercisable only against a live Synapse.
 | Choose a method | `packages/weft_matrix/lib/src/verification.dart` | `verificationChoices`, `verificationQrBytes`, `chooseVerification` |
 | List | `apps/weft/lib/features/settings/devices_screen.dart` | The rows, rename, sign-out-others, the re-auth prompt |
 | Recover | `apps/weft/lib/features/settings/security_screen.dart` | The four-stage recovery-key flow and the restore path |
-| Warn | `apps/weft/lib/features/chat/unverified_devices_banner.dart` | The strip above the composer |
+| Warn | `apps/weft/lib/features/chat/unverified_devices_banner.dart` | The notice under the chat's bar, and the sign in it |
 | Verify | `apps/weft/lib/features/auth/verification_screen.dart` | The one flow, now with two entrances and the QR arms |
 | Render a code | `apps/weft/lib/features/components/qr_card.dart` | The white card, extracted from the bridge login screen |
 | Read a code | `apps/weft/lib/features/components/qr_scanner.dart` | A seam with nothing behind it, deliberately |
@@ -286,12 +286,21 @@ The same pattern is **still live** in `mcp_screen.dart` (`label`) and
 
 ## The warning goes in the conversation
 
-`UnverifiedDevicesBanner` is a strip above the composer, not a settings row and
+`UnverifiedDevicesBanner` is a card under the chat's bar, not a settings row and
 not a dialog. The moment worth interrupting is the one before a message is
-typed, not a screen someone visits once a year; and it must be neither
-dismissible-and-forgotten nor able to stop anyone sending. It renders nothing at
-all when there is nothing to say, so the chat view places it unconditionally and
-never reasons about whether a room is encrypted.
+typed, not a screen someone visits once a year; and it must be neither forgotten
+nor able to stop anyone sending.
+
+- **Other people's devices:** the card can be put away. `UnverifiedDevicesSign`,
+  a shield in the chat's bar, stays for as long as a device is unverified and
+  shows the card again. What was put away is kept per chat and per device as the
+  opaque ids in `RoomTrust.unverifiedIds`, so a device that is not among them —
+  or one whose owner's identity was replaced — brings the card back.
+- **A device of one's own:** the card is red, has the Verify button and cannot
+  be put away.
+
+Only the notice follows what was put away. Encryption, trust and who gets the
+keys do not.
 
 `chatTrustProvider` is a family over the chat id rather than a field on `Chat`,
 because trust is the one fact about a conversation that comes from the key store
@@ -417,3 +426,80 @@ the shape a session has when the crypto libraries fail to load on a device.
   why the banner's Verify button is limited to this account's own devices.
 - **The disposed-controller pattern is still live** in `mcp_screen.dart` and
   `bridges_screen.dart`.
+
+## One note to self for all devices
+
+The note to self is an ordinary private, encrypted Matrix room with only the
+user in it. `apps/weft/lib/data/note_to_self.dart` keeps it to one:
+
+- The account data event `com.bostrot.weft.note_to_self` (`{"room_id": "!…"}`)
+  names it. A device that has the room opens it without asking the server.
+  One that has not asks first, and any failure to ask is an error message,
+  never a second room.
+- The same key in the room's creation content marks a room made as one, so a
+  room whose device stopped before it wrote the account data is taken up
+  instead of being made again.
+- Two devices may make one at the same time. Account data has no
+  compare-and-swap, so each looks again before it writes and once more a
+  second after; the last write is the one both keep, and the loser leaves the
+  room it just made. A spare one that is still found later is left when it is
+  empty and at least two minutes old. One with a message in it is kept.
+- A new one is made only when the named room was left, is gone, or has
+  somebody else in it, because then it is no longer a chat with only oneself.
+
+Networks with a note to self of their own keep it as a chat of that network.
+Saved messages are something else: bookmarks of messages in any chat, kept in
+the settings.
+
+## Answered once, on every device
+
+What is answered on one device should not be asked on the next. Two ways carry
+that, and neither is new.
+
+**Message requests** travel with the account, without device sync. Accepting
+writes `com.bostrot.weft.request_accepted` into the room's account data. For an
+invitation that is after the join: Synapse takes what is written about an
+invitation and tells no other device, not even with the join. Replying to a
+request accepts it. Declining and deleting leave the room, and blocking
+writes the account's ignore list, which is fetched again first so that two
+devices blocking at once lose nobody. The action runs on the device it was
+tapped on; the others only see its result. One that fails puts the request
+back. The setting `requests.accepted` is a second record in device sync.
+
+**The questions of Now** are `now.mark.` settings rows and need device sync,
+which each device switches on for itself. The rows are keyed by room, not by
+the id of a merged chat, which differs per device.
+
+| Answered on two devices at once | What holds |
+|---|---|
+| About two messages | The answer about the newer one |
+| "No answer needed" and "later" | "No answer needed" |
+| "Later" twice | The later time |
+| An answer and an undo | The answer |
+| Requests accepted here and there | All of them |
+| A request accepted here, declined there | Declined: the room is left |
+
+The first sync after an update joins what each device has by the same rules.
+It never accepts, declines or sends anything.
+
+A mark is dropped by every device for itself once it is over: when its time has
+passed, or 21 days after the message of a "no answer needed". A dropped mark is
+not a deletion to be told to others, and causes no upload of its own. Versions
+that do not know the rows pass them on unread and may put a dropped one back
+into the document; newer ones ignore it.
+
+The document is sealed with a key the server does not have, as for settings and
+to-dos. The server sees that it changed, when, and about how large it is. It
+also sees, in the clear, which rooms were left or accepted and who is ignored;
+it carries out the first and the last itself.
+
+These stay on the device:
+
+- questions about SMS threads: a thread number is another person on another
+  phone;
+- suggested answers, group lines, topics and what was found in other chats,
+  which are made on the device and kept in memory;
+- how far through today's round the user is; what was answered elsewhere
+  counts as done;
+- permissions, notifications, the note offering to read the address book, and
+  whether a stranger is in this phone's address book.

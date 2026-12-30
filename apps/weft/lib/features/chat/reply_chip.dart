@@ -61,6 +61,10 @@ class ReplyChip extends StatelessWidget {
         ? ink
         : WeftContrast.ensure(palette.networkTextColor(preview.network!), fill);
 
+    // On the page a quote is its bar and quieter words; a fill would make a
+    // bubble of it.
+    final onPage = !compact && WeftMessageFrame.isPlain(context, own: own);
+
     // One node, and a button only when there is somewhere to go. The chip's
     // title and body were two separate announcements, and the stub — the state
     // whose whole purpose is to say "tap me and I will go and find it" — had no
@@ -91,8 +95,8 @@ class ReplyChip extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.only(bottom: WeftSpace.xs),
           child: Material(
-            color: ink.withValues(alpha: 0.10),
-            borderRadius: WeftRadius.allSm,
+            color: onPage ? Colors.transparent : ink.withValues(alpha: 0.10),
+            borderRadius: onPage ? null : WeftRadius.allSm,
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: onTap,
@@ -104,9 +108,12 @@ class ReplyChip extends StatelessWidget {
                   WeftSpace.sm,
                   WeftSpace.xs,
                 ),
+                margin: onPage
+                    ? const EdgeInsets.symmetric(vertical: WeftSpace.xs)
+                    : null,
                 decoration: BoxDecoration(
                   border: BorderDirectional(
-                    start: BorderSide(color: accent, width: 3),
+                    start: BorderSide(color: onPage ? ink : accent, width: 3),
                   ),
                 ),
                 child: Column(

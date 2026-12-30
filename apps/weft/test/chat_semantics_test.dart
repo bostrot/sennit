@@ -566,6 +566,7 @@ void main() {
                 includesOwnDevice: true,
               ),
               onVerify: () {},
+              onDismiss: () {},
             ),
           ),
         ),

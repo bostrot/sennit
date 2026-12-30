@@ -5,6 +5,7 @@ import 'dart:isolate';
 
 import 'dart:ui' show DartPluginRegistrant, IsolateNameServer;
 
+import 'package:clock/clock.dart';
 import 'package:firebase_messaging/firebase_messaging.dart' show RemoteMessage;
 
 import 'package:flutter/foundation.dart';
@@ -28,12 +29,15 @@ import '../../app/labels.dart' show kChatLabelsKey, kLabelSchedulesKey;
 import '../../app/localisation.dart';
 
 import '../../app/stores.dart';
+import '../../data/chat_nicknames.dart';
 import '../../data/matrix_chat_repository.dart';
 import '../../data/own_presence.dart' show ownPresenceFor;
 import '../ai/voice_transcripts.dart' show StoredVoiceTranscripts;
 import '../ai/on_device/on_device_llm.dart' show OnDeviceLlm;
 import '../ai/on_device/on_device_models.dart' show onDeviceLlmSupported;
 import '../billing/entitlements.dart';
+import '../bridges/lost_sign_ins.dart';
+import '../bridges/sign_in_notices.dart';
 import '../call/call_ring_notification.dart';
 import '../call/headless_call_ringer.dart';
 import '../call/pushed_call.dart';
@@ -50,6 +54,7 @@ import 'notification_service.dart';
 import 'notification_sounds.dart';
 import 'reply_reminders.dart';
 import 'reply_suggester.dart';
+import 'waiting_pushes.dart';
 import '../schedule/scheduled_actions.dart';
 import '../backup/backup_service.dart' show kSennitVersion;
 import '../diagnostics/debug_log.dart';
@@ -99,8 +104,12 @@ Future<void> runFirebaseBackgroundPush(RemoteMessage message) async {
   if (await forwardPush(data)) return;
   DebugLog.install(DebugLogRole.push, version: kSennitVersion);
 
-  final service = await _service();
-  if (service == null) return;
+  final service = await _serviceForPush(data);
+  if (service == null) {
+    // The app may have come up and opened the index in the meantime.
+    if (!_indexSilent) await forwardPush(data);
+    return;
+  }
   await _handleBootedPush(service, data);
   await Future<void>.delayed(const Duration(seconds: 3));
   await service.chipsSettled();
@@ -112,12 +121,16 @@ Future<void> runFirebaseBackgroundPush(RemoteMessage message) async {
 /// The ringer also follows the client's `onCallEvents`, but the boot's first
 /// sync can land before that subscription does, and the push names the event
 /// either way. Ringing twice for one call is one ring.
+///
+/// Last, a bridge saying an account is signed out, which has a notification of
+/// its own in place of the message's.
 Future<void> _handleBootedPush(
   WeftNotificationService service,
   Map<String, Object?> data,
-) {
+) async {
   final client = _bootedSession?.client;
-  return handlePushAndRing(
+  final signIns = _bootedSignIns;
+  await handlePushAndRing(
     data,
     handle: service.handlePush,
     load: client == null
@@ -126,7 +139,15 @@ Future<void> _handleBootedPush(
               client.getRoomById(roomId)?.getEventById(eventId),
     ring: (events) => _bootedCallRinger?.onEvents(events),
   );
+  if (client == null || signIns == null) return;
+  if (await pushedBridgeState(client, data) case final report?) {
+    await signIns.report(report);
+  }
 }
+
+LostSignIns? _bootedSignIns;
+StreamSubscription<Object?>? _bootedBridgeStates;
+StreamSubscription<Object?>? _bootedSessionStates;
 
 /// Rings for calls while this stack holds the only client; Android only, the
 /// one platform where this stack runs with Sennit closed.
@@ -232,7 +253,13 @@ Future<void> runSyncDaemon() async {
     await _releaseBootedClient();
     return true;
   });
-  await _service();
+  // Messages that come meanwhile are brought by the first sync.
+  await bootWhenKeyAnswers(
+    _service,
+    silent: () => _indexSilent,
+    within: const Duration(days: 365),
+    pause: const Duration(seconds: 15),
+  );
   // Alive until the platform destroys the engine.
   await Completer<void>().future;
 }
@@ -297,7 +324,11 @@ Future<void> _performAction(NotificationActivation activation) async {
     return;
   }
 
-  await _service();
+  await bootWhenKeyAnswers(
+    _service,
+    silent: () => _indexSilent,
+    within: const Duration(seconds: 45),
+  );
   final actions = _bootedActions;
   if (actions == null) {
     // The app's client is open but did not take the action in time. Handed
@@ -343,6 +374,11 @@ Future<void> _releaseBootedClient() async {
   await _bootedCallEvents?.cancel();
   _bootedCallEvents = null;
   _bootedCallRinger = null;
+  await _bootedBridgeStates?.cancel();
+  _bootedBridgeStates = null;
+  await _bootedSessionStates?.cancel();
+  _bootedSessionStates = null;
+  _bootedSignIns = null;
   _bootedActionServer?.close();
   _bootedActionServer = null;
   if (_bootedPushPort case final port?) {
@@ -368,12 +404,60 @@ Future<WeftNotificationService?>? _boot;
 /// The stores, opened once per background process.
 Future<WeftStores>? _stores;
 
-Future<WeftStores> _openStores() => _stores ??= () {
+ClientLease? _storesLease;
+
+Future<WeftStores> _openStores() => _stores ??= () async {
   DartPluginRegistrant.ensureInitialized();
-  return WeftStores.open();
+  _storesLease?.close();
+  final lease = _storesLease = serveHeadlessStores(_releaseBootedStores);
+  try {
+    return await WeftStores.open();
+  } on Object {
+    // Not kept: the next one to ask tries again.
+    _stores = null;
+    lease.close();
+    if (identical(_storesLease, lease)) _storesLease = null;
+    rethrow;
+  }
 }();
 
+/// Whether the last boot ended at a key store that does not answer. The next
+/// one starts over.
+bool _indexSilent = false;
+
+final _waitingPushes = WaitingPushes(
+  words: () => weftPlatformL10n().notificationHiddenPreview,
+);
+
+/// [_service] for a push: while the key store is silent it is asked again for
+/// as long as a wake-up lasts, with [data] written down and announced without
+/// a name in the meantime.
+Future<WeftNotificationService?> _serviceForPush(Map<String, Object?> data) =>
+    bootWhenKeyAnswers(
+      _service,
+      silent: () => _indexSilent,
+      within: const Duration(seconds: 15),
+      onSilence: () => _waitingPushes.add(data),
+    );
+
+/// Closes the stores, and the client that reads them, for the app that needs
+/// the message index to itself (see [releaseHeadlessStores]). The next poke
+/// opens both again.
+Future<void> _releaseBootedStores() async {
+  await _releaseBootedClient();
+  final stores = _stores;
+  _stores = null;
+  _storesLease?.close();
+  _storesLease = null;
+  try {
+    (await stores)?.dispose();
+  } on Object {
+    // Never opened.
+  }
+}
+
 Future<WeftNotificationService?> _service() => _boot ??= () async {
+  _indexSilent = false;
   try {
     // Never a second client beside the app's: see [kAppClientPortName].
     if (await appClientAlive()) {
@@ -397,7 +481,10 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
     );
     _bootedSession = session;
     final state = await session.initialize();
-    if (state == WeftSessionState.loggedOut) return null;
+    if (state == WeftSessionState.loggedOut ||
+        state == WeftSessionState.softLoggedOut) {
+      return null;
+    }
 
     // No search store on purpose: a process that exists to post one
     // notification has no business running the embedding queue.
@@ -405,6 +492,7 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
       session,
       store: stores.identity,
       settings: stores.settings,
+      nicknames: ChatNicknames.fromSettings(stores.settings.all()),
     );
     // Same rule as the foreground pipeline: a status broadcast never buzzes.
     Chat? chatForRoom(String roomId) {
@@ -415,17 +503,21 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
 
     final pipeline = MatrixNotificationPipeline(
       words: () => weftNotifyStringsFrom(weftPlatformL10n()),
-      session: MatrixNotificationSession.forClient(session.client),
+      session: MatrixNotificationSession.forClient(
+        session.client,
+        people: repository.personFor,
+      ),
       chatForRoom: chatForRoom,
       policy: () => NotificationPolicy.fromJson(
         stores.settings.getJson(WeftSettings.notifyPolicy),
-      ),
+      ).onClock(clock.now().timeZoneOffset),
       // The same two blobs the UI reads, so a Work chat on a Saturday is as
       // muted here as it is with the app open.
       labels: () => LabelSchedules.fromJson(
         labels: stores.settings.getJson(kChatLabelsKey),
         schedules: stores.settings.getJson(kLabelSchedulesKey),
       ),
+      keepArchived: () => stores.settings.getBool(WeftSettings.keepArchived),
     );
     final sounds = await NotificationSoundLibrary.open();
     final service = WeftNotificationService(
@@ -520,6 +612,7 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
         );
         ReminderList.record(stores.settings, reminder);
       },
+      handOver: _performAction,
     );
     _bootedActions = actions;
     _bootedActionServer = NotificationActionServer.serve(actions.handle);
@@ -527,8 +620,34 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
     if (defaultTargetPlatform == TargetPlatform.android) {
       _startCallRinger(session, stores.settings, repository);
     }
+    SignInWords signInWords() => signInWordsFrom(weftPlatformL10n());
+    // Messengers that lost their sign-in, and Sennit's own session.
+    final lost = _bootedSignIns = LostSignIns(
+      settings: stores.settings,
+      notices: LocalSignInNotices(words: signInWords),
+      words: signInWords,
+      policy: () => NotificationPolicy.fromJson(
+        stores.settings.getJson(WeftSettings.notifyPolicy),
+      ).onClock(clock.now().timeZoneOffset),
+    );
+    _bootedBridgeStates = matrixBridgeStates(
+      session.client,
+    ).listen((report) => unawaited(lost.report(report)));
+    _bootedSessionStates = session.states
+        .where((state) => state == WeftSessionState.softLoggedOut)
+        .listen((_) => unawaited(lost.sessionEnded()));
+    unawaited(lost.resume());
     await service.start();
+    await _waitingPushes.settle(service.handlePush);
     return service;
+  } on IndexKeyUnavailableException {
+    // Nothing is open yet but the claim on the client.
+    debugPrint('weft: background push boot: the key store does not answer');
+    _indexSilent = true;
+    _headlessLease?.close();
+    _headlessLease = null;
+    _boot = null;
+    return null;
   } on Object catch (error) {
     debugPrint('weft: background push boot failed: $error');
     return null;
@@ -600,7 +719,7 @@ Future<void> _onMessage(PushMessage message, String _) async {
   }
   if (data == null) return;
 
-  final service = await _service();
+  final service = await _serviceForPush(data);
   if (service == null) return;
   await _handleBootedPush(service, data);
   // Posting runs through the service's queue and several plugin calls; give

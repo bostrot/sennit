@@ -68,6 +68,10 @@ final class WeftEngine {
   func viewController() -> FlutterViewController {
     if let shownIn { return shownIn }
     let controller = FlutterViewController(engine: start(), nibName: nil, bundle: nil)
+    // The launch screen until the first frame. Flutter loads it by itself
+    // only for a controller that makes its own engine; without it the screen
+    // is blank in between.
+    controller.loadDefaultSplashScreenView()
     shownIn = controller
     return controller
   }

@@ -15,11 +15,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:weft/app/auto_reply_providers.dart'
     show autoReplyEndpointProvider;
+import 'package:weft/app/home_assistant_providers.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/providers.dart' show chatsProvider;
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_providers.dart';
-import 'package:weft/features/settings/integrations_screen.dart';
 import 'package:weft/features/todo/todo_screen.dart';
 import 'package:weft/services/ai/auto_reply_service.dart'
     show AutoReplyEndpoint;
@@ -341,7 +341,7 @@ void main() {
       // The assistant and Home Assistant; points need nothing set up.
       final switches = tester
           .widgetList<SwitchListTile>(find.byType(SwitchListTile))
-          .where((s) => s.key == null);
+          .where((s) => s.key == null || s.key == const ValueKey('todo-ha'));
       expect(switches, hasLength(2));
       expect(switches.every((s) => s.onChanged == null), isTrue);
     });
@@ -381,27 +381,6 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text(en.settingsChatsCount(0)), findsOneWidget);
-    });
-
-    testWidgets('with Home Assistant connected, its lists can be picked', (
-      tester,
-    ) async {
-      final stores = await pump(tester, ha: fakeHa());
-      await tester.tap(find.byTooltip(en.todoSettingsTooltip));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text(en.todoHaTitle));
-      await tester.pumpAndSettle();
-      expect(stores.settings.getBool(TodoSettings.homeAssistantSync), isTrue);
-
-      await tester.tap(find.text(en.todoHaListField));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Sennit').last);
-      await tester.pumpAndSettle();
-      expect(
-        stores.settings.getString(TodoSettings.homeAssistantEntity),
-        'todo.sennit',
-      );
     });
   });
 }

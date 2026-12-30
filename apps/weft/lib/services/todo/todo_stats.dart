@@ -133,21 +133,31 @@ class TodoStatsBucket {
     required this.start,
     required this.count,
     required this.points,
+    this.easyPoints = 0,
+    this.mediumPoints = 0,
   });
 
   final DateTime start;
   final int count;
   final int points;
 
+  /// Of [points], those from to-dos of difficulty 1, those of 2 and the rest.
+  final int easyPoints;
+  final int mediumPoints;
+  int get hardPoints => points - easyPoints - mediumPoints;
+
   @override
   bool operator ==(Object other) =>
       other is TodoStatsBucket &&
       other.start == start &&
       other.count == count &&
-      other.points == points;
+      other.points == points &&
+      other.easyPoints == easyPoints &&
+      other.mediumPoints == mediumPoints;
 
   @override
-  int get hashCode => Object.hash(start, count, points);
+  int get hashCode =>
+      Object.hash(start, count, points, easyPoints, mediumPoints);
 
   @override
   String toString() => 'TodoStatsBucket($start, $count, $points)';
@@ -321,15 +331,25 @@ class TodoStats {
     final starts = [for (var i = count - 1; i >= 0; i--) back(current, i)];
     final counts = {for (final s in starts) s: 0};
     final points = {for (final s in starts) s: 0};
+    final easy = {for (final s in starts) s: 0};
+    final medium = {for (final s in starts) s: 0};
     for (final entry in log) {
       final start = startOf(entry.at);
       if (!counts.containsKey(start)) continue;
       counts[start] = counts[start]! + 1;
       points[start] = points[start]! + entry.points;
+      if (entry.difficulty <= 1) easy[start] = easy[start]! + entry.points;
+      if (entry.difficulty == 2) medium[start] = medium[start]! + entry.points;
     }
     return [
       for (final s in starts)
-        TodoStatsBucket(start: s, count: counts[s]!, points: points[s]!),
+        TodoStatsBucket(
+          start: s,
+          count: counts[s]!,
+          points: points[s]!,
+          easyPoints: easy[s]!,
+          mediumPoints: medium[s]!,
+        ),
     ];
   }
 

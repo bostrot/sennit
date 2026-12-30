@@ -2,13 +2,17 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:weft_domain/weft_domain.dart' show Chat;
 import 'package:weft_remote/weft_remote.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../services/backup/backup_service.dart' show kSennitVersion;
 import '../services/background/background_work.dart';
+import '../services/companion/companion.dart' show kCompanionPrefix;
+import '../services/now/now_web.dart' show saveNowAnswers;
 import '../services/remote/remote_protocol.dart';
 import '../services/web/pairing_registry.dart';
 import '../services/web/relay_connection.dart';
@@ -17,9 +21,11 @@ import '../services/web/web_bundle_store.dart';
 import 'broadcast_lists.dart' show saveBroadcastRow;
 import 'localisation.dart';
 import 'reply_draft_providers.dart' show LocalReplyDrafter;
+import 'outgoing_requests.dart' show kOutgoingRequestsKey;
 import 'providers.dart';
 import 'session_providers.dart';
 import 'stores.dart';
+import 'thread_attention.dart';
 
 /// Where Sennit Web's files come from and go to. Overridden by tests.
 final webBundleStoreProvider = Provider<WebBundleStore>(
@@ -71,6 +77,7 @@ class SennitWebServing {
     this.connected = 0,
     this.phoneKey,
     this.failed = false,
+    this.heldUp = false,
     this.relay = RelayStatus.off,
     this.relayAddress,
   });
@@ -91,6 +98,9 @@ class SennitWebServing {
   /// The last start failed — the port is taken, usually.
   final bool failed;
 
+  /// Browsers were lately told to wait because of many requests.
+  final bool heldUp;
+
   /// The line out to the relay, when one is set up.
   final RelayStatus relay;
 
@@ -109,6 +119,7 @@ class SennitWebServing {
     int? connected,
     String? phoneKey,
     bool? failed,
+    bool? heldUp,
     RelayStatus? relay,
     Uri? relayAddress,
   }) => SennitWebServing(
@@ -118,6 +129,7 @@ class SennitWebServing {
     connected: connected ?? this.connected,
     phoneKey: phoneKey ?? this.phoneKey,
     failed: failed ?? this.failed,
+    heldUp: heldUp ?? this.heldUp,
     relay: relay ?? this.relay,
     relayAddress: relayAddress ?? this.relayAddress,
   );
@@ -174,6 +186,19 @@ class SennitWebController extends Notifier<SennitWebServing> {
     return const SennitWebServing();
   }
 
+  ProviderSubscription<List<Chat>?>? _attention;
+
+  /// Keeps the browsers' badges with the phone's: a mute that starts or ends
+  /// changes what counts without a change to any chat. From the first browser
+  /// on, since following the chats builds the repository.
+  void _followAttention() {
+    _attention ??= ref.listen(attentionChatsProvider, (_, _) {
+      for (final s in _server?.sessions ?? const <WebSession>[]) {
+        s.host.refresh();
+      }
+    });
+  }
+
   /// The server object both paths share, made on first use.
   Future<SennitWebServer?> _ensureServer() async {
     if (_server case final server?) return server;
@@ -186,7 +211,14 @@ class SennitWebController extends Notifier<SennitWebServing> {
       bundle: bundle.directory,
       key: key,
       registry: pairing,
-      repository: () => ref.read(chatRepositoryProvider),
+      repository: () {
+        _followAttention();
+        return ref.read(chatRepositoryProvider);
+      },
+      countedUnread: () => countedUnreadOf(
+        ref.read(chatsProvider).value ?? const [],
+        ref.read(attentionChatsProvider) ?? const [],
+      ),
       deviceName: Platform.localHostname,
       port: kSennitWebPort,
       extraHandlers: {
@@ -202,8 +234,13 @@ class SennitWebController extends Notifier<SennitWebServing> {
           ref.read(settingsRevisionProvider.notifier).bump();
           return null;
         },
+        RemoteMethods.nowSave: (p) async {
+          saveNowAnswers(stores.settings, p);
+          ref.read(settingsRevisionProvider.notifier).bump();
+          return null;
+        },
       },
-      settings: () => _shareableSettings(stores),
+      settings: () => sennitWebSettings(stores),
       askToPair: ref.read(sennitWebPairingPromptProvider.notifier).show,
     );
     _changes = server.changes.listen((_) => _publish());
@@ -283,6 +320,7 @@ class SennitWebController extends Notifier<SennitWebServing> {
       phoneKey: state.phoneKey,
       connected: state.connected,
       failed: state.failed,
+      heldUp: state.heldUp,
     );
     await _shutDownIfIdle();
   }
@@ -339,7 +377,10 @@ class SennitWebController extends Notifier<SennitWebServing> {
   void _publish() {
     final server = _server;
     if (server == null) return;
-    state = state.copyWith(connected: server.sessions.length);
+    state = state.copyWith(
+      connected: server.sessions.length,
+      heldUp: server.isHeldUp,
+    );
   }
 
   Future<StaticKey> _staticKey(WeftStores stores) async {
@@ -353,11 +394,18 @@ class SennitWebController extends Notifier<SennitWebServing> {
     return key;
   }
 
-  /// Every preference except this device's own pairing and sync state.
-  static Map<String, String> _shareableSettings(WeftStores stores) => {
+  /// Every preference except this device's own pairing and sync state, the AI
+  /// companion, whose conversation is not for the browser, and what waits to
+  /// be sent: a browser that had the scheduled messages would send them as
+  /// well.
+  @visibleForTesting
+  static Map<String, String> sennitWebSettings(WeftStores stores) => {
     for (final row in stores.db.raw.select('SELECT key, value FROM settings'))
       if (!(row['key'] as String).startsWith('web.') &&
-          !(row['key'] as String).startsWith('sync.'))
+          !(row['key'] as String).startsWith('sync.') &&
+          !(row['key'] as String).startsWith(kCompanionPrefix) &&
+          !(row['key'] as String).startsWith('schedule.') &&
+          row['key'] != kOutgoingRequestsKey)
         row['key'] as String: row['value'] as String,
   };
 

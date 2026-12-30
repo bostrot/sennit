@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_store/weft_store.dart' show WeftDatabase;
 
 import '../../app/session_providers.dart';
 import '../../app/person_memory_providers.dart';
@@ -171,8 +172,10 @@ Future<void> wipeLocalData(Ref ref) async {
   try {
     await stores.secrets.deleteAll();
   } on Object {
-    // A keychain that refuses is reported nowhere useful at this point; the
-    // account the credentials were set up for is already gone.
+    // On Windows and Linux, where another program can hold the store, it is
+    // done as soon as that is over, before anything new is written; until
+    // then nothing in it reads as there. Elsewhere it is reported nowhere
+    // useful: the account the credentials were for is already gone.
   }
   await _deleteDirectories();
   ref.read(settingsRevisionProvider.notifier).bump();
@@ -180,7 +183,15 @@ Future<void> wipeLocalData(Ref ref) async {
 
 Future<void> _deleteDirectories() async {
   try {
+    await WeftDatabase.deleteSetAside();
+  } on Object {
+    // Best effort; what is left is unreadable and goes after thirty days.
+  }
+  try {
     final support = await getApplicationSupportDirectory();
+    await deleteUnreadableMatrixDatabases(
+      p.join(support.path, 'matrix', 'weft.sqlite'),
+    );
     final cache = await getApplicationCacheDirectory();
     for (final directory in [
       Directory(p.join(support.path, 'media')),
@@ -214,6 +225,14 @@ final accountDeletionProvider = Provider<AccountDeletion>((ref) {
     wipe: () => wipeLocalData(ref),
   );
 });
+
+/// Takes the account off this device without touching it on its server, for
+/// somebody who asked for that: after the server ended its session, to sign in
+/// to another one.
+final forgetAccountProvider = Provider<Future<void> Function()>(
+  (ref) =>
+      () => wipeLocalData(ref),
+);
 
 /// The signed-in account's Matrix ID, or null when there is none.
 final ownUserIdProvider = Provider<String?>((ref) {

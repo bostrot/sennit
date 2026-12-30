@@ -1,27 +1,39 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_domain/weft_domain.dart' show Chat;
 
 import '../../app/a11y.dart';
 import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
+import '../../app/chat_opener.dart';
 import '../../app/localisation.dart';
+import '../../app/providers.dart'
+    show ChatContent, chatsProvider, clockProvider, mediaHeadersProvider;
 import '../../app/todo_gamification_providers.dart';
 import '../../app/todo_providers.dart';
-import '../../services/integrations/home_assistant.dart';
 import '../../services/todo/todo_assistant.dart' show TodoProblem;
+import '../../services/todo/todo_groups.dart';
 import '../../services/todo/todo_item.dart';
 import '../../services/todo/todo_stats.dart' show kTodoMaxWeeklyGoal;
-import '../settings/integrations_screen.dart' show homeAssistantProvider;
 import '../settings/excluded_chats_list.dart';
 import '../settings/settings_section.dart';
+import 'todo_card.dart';
+import 'todo_home_assistant_settings.dart';
+import 'todo_points_card.dart';
+import 'todo_reminders_settings.dart';
 import 'todo_stats_screen.dart';
 
-/// The to-do list: what is open on top, what is done folded away below.
+/// The to-do list: what is open on top, grouped by when it is due, what is
+/// done folded away below.
 ///
 /// Entries come from two places — the field at the top, and the assistant
 /// reading chats when the user has switched it on in the settings sheet. An
 /// assistant entry says which chat it came from, so "Send Anna the photos"
-/// can be traced back to the conversation that asked for it.
+/// can be traced back to the conversation that asked for it: a tap opens that
+/// chat at the message, the latest one when it was asked for more than once.
 class TodoScreen extends ConsumerStatefulWidget {
   const TodoScreen({super.key});
 
@@ -33,6 +45,9 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
   final _field = TextEditingController();
   final _focus = FocusNode();
   bool _showDone = false;
+
+  /// As wide as the list gets, like [WeftReadingPane].
+  static const double _maxWidth = 720;
 
   @override
   void dispose() {
@@ -54,10 +69,8 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
     final l10n = context.l10n;
     final items = ref.watch(todoListProvider);
     final points = ref.watch(todoGamificationProvider).enabled;
-    final open = [
-      for (final i in items)
-        if (!i.done) i,
-    ];
+    final now = ref.watch(clockProvider)();
+    final open = groupTodos(items.where((i) => !i.done), now: now);
     final done = [
       for (final i in items)
         if (i.done) i,
@@ -71,7 +84,7 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
             IconButton(
               key: const ValueKey('todo-stats'),
               tooltip: l10n.todoStatsTitle,
-              icon: const Icon(Icons.insights_rounded),
+              icon: const Icon(Icons.emoji_events_rounded),
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const TodoStatsScreen(),
@@ -91,12 +104,23 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
         ],
       ),
       body: WeftReadingPane(
-        child: ListView(
-          padding: const EdgeInsets.symmetric(vertical: WeftSpace.md),
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: WeftSpace.lg),
-              child: TextField(
+        child: LayoutBuilder(
+          builder: (context, constraints) => ListView(
+            // A tablet gets a column too, by its margins, so the whole width
+            // still scrolls.
+            padding: EdgeInsets.symmetric(
+              vertical: WeftSpace.md,
+              horizontal: math.max(
+                WeftSpace.lg,
+                (constraints.maxWidth - _maxWidth) / 2,
+              ),
+            ),
+            children: [
+              if (points) ...[
+                const TodoPointsCard(),
+                const SizedBox(height: WeftSpace.md),
+              ],
+              TextField(
                 controller: _field,
                 focusNode: _focus,
                 inputFormatters: const [TabMovesFocusFormatter()],
@@ -112,100 +136,51 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: WeftSpace.sm),
-            if (points) const _PointsSummary(),
-            const _AssistantProblem(),
-            if (open.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(WeftSpace.lg),
-                child: Text(
-                  l10n.todoEmpty,
-                  style: context.text.bodyMedium?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            for (final item in open) _TodoTile(item: item),
-            if (done.isNotEmpty) ...[
-              const Divider(height: WeftSpace.xl),
-              ListTile(
-                title: Text(l10n.todoDoneSection(done.length)),
-                leading: Icon(
-                  _showDone
-                      ? Icons.expand_less_rounded
-                      : Icons.expand_more_rounded,
-                ),
-                onTap: () => setState(() => _showDone = !_showDone),
-                trailing: TextButton(
-                  onPressed: () {
-                    ref.read(todoListProvider.notifier).clearDone();
-                    showWeftMessage(context, l10n.todoDoneCleared);
-                  },
-                  child: Text(l10n.todoClearDone),
-                ),
-              ),
-              if (_showDone)
-                for (final item in done) _TodoTile(item: item),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// This week's points against the goal and the streak, in one line that
-/// opens the statistics.
-class _PointsSummary extends ConsumerWidget {
-  const _PointsSummary();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final stats = ref.watch(todoStatsProvider);
-    final muted = context.colors.onSurfaceVariant;
-    return InkWell(
-      key: const ValueKey('todo-points-summary'),
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const TodoStatsScreen())),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: WeftSpace.lg,
-          vertical: WeftSpace.sm,
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.star_rounded, size: 18, color: context.colors.primary),
-            const SizedBox(width: WeftSpace.xs),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.todoStatsWeeklyGoalProgress(
-                      stats.weekPoints,
-                      stats.weeklyGoal,
+              const SizedBox(height: WeftSpace.sm),
+              const _AssistantProblem(),
+              if (open.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: WeftSpace.lg),
+                  child: Text(
+                    l10n.todoEmpty,
+                    style: context.text.bodyMedium?.copyWith(
+                      color: context.colors.onSurfaceVariant,
                     ),
-                    style: context.text.bodySmall?.copyWith(color: muted),
                   ),
-                  const SizedBox(height: 2),
-                  LinearProgressIndicator(value: stats.weekProgress),
-                ],
-              ),
-            ),
-            const SizedBox(width: WeftSpace.md),
-            Icon(
-              Icons.local_fire_department_rounded,
-              size: 18,
-              color: stats.currentStreak > 0 ? context.colors.tertiary : muted,
-            ),
-            Text(
-              l10n.todoStatsStreakDays(stats.currentStreak),
-              style: context.text.bodySmall?.copyWith(color: muted),
-            ),
-          ],
+                ),
+              for (final MapEntry(key: group, value: items)
+                  in open.entries) ...[
+                TodoGroupHeading(
+                  key: ValueKey('todo-group-${group.name}'),
+                  group: group,
+                  count: items.length,
+                ),
+                for (final item in items) _TodoTile(item: item, now: now),
+              ],
+              if (done.isNotEmpty) ...[
+                const Divider(height: WeftSpace.xl),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.todoDoneSection(done.length)),
+                  leading: Icon(
+                    _showDone
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                  ),
+                  onTap: () => setState(() => _showDone = !_showDone),
+                  trailing: TextButton(
+                    onPressed: () {
+                      ref.read(todoListProvider.notifier).clearDone();
+                      showWeftMessage(context, l10n.todoDoneCleared);
+                    },
+                    child: Text(l10n.todoClearDone),
+                  ),
+                ),
+                if (_showDone)
+                  for (final item in done) _TodoTile(item: item, now: now),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -231,10 +206,7 @@ class _AssistantProblem extends ConsumerWidget {
     final color = context.colors.onSurfaceVariant;
     return Padding(
       key: const ValueKey('todo-assistant-problem'),
-      padding: const EdgeInsets.symmetric(
-        horizontal: WeftSpace.lg,
-        vertical: WeftSpace.sm,
-      ),
+      padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -253,93 +225,91 @@ class _AssistantProblem extends ConsumerWidget {
   }
 }
 
+/// A [TodoCard] that swipes away, knows its chat and can be edited.
 class _TodoTile extends ConsumerWidget {
-  const _TodoTile({required this.item});
+  _TodoTile({required this.item, required this.now})
+    : super(key: ValueKey('todo-row-${item.id}'));
 
   final TodoItem item;
+  final DateTime now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final list = ref.read(todoListProvider.notifier);
-    final points = ref.watch(todoGamificationProvider).enabled;
-    final details = [
-      if (points) l10n.todoDifficultyShort(item.effectiveDifficulty),
-      if (item.due != null)
-        l10n.todoDueOn(
-          MaterialLocalizations.of(context).formatMediumDate(item.due!),
-        ),
-      if (item.chatTitle != null) l10n.todoFromChat(item.chatTitle!),
-    ];
-    final overdue =
-        !item.done &&
-        item.due != null &&
-        item.due!.isBefore(DateUtils.dateOnly(DateTime.now()));
+    final ids = {?item.latestSource?.roomId, ?item.chatId};
+    final chat = ids.isEmpty
+        ? null
+        : ref.watch(chatsProvider.select((chats) => _chatOf(chats.value, ids)));
 
-    return Dismissible(
-      key: ValueKey('todo-${item.id}'),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        alignment: AlignmentDirectional.centerEnd,
-        padding: const EdgeInsets.symmetric(horizontal: WeftSpace.lg),
-        color: context.colors.errorContainer,
-        child: Icon(
-          Icons.delete_outline_rounded,
-          color: context.colors.onErrorContainer,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: WeftSpace.sm),
+      child: Dismissible(
+        key: ValueKey('todo-${item.id}'),
+        direction: DismissDirection.endToStart,
+        background: Container(
+          alignment: AlignmentDirectional.centerEnd,
+          padding: const EdgeInsets.symmetric(horizontal: WeftSpace.lg),
+          decoration: BoxDecoration(
+            color: context.colors.errorContainer,
+            borderRadius: WeftRadius.allMd,
+          ),
+          child: Icon(
+            Icons.delete_outline_rounded,
+            color: context.colors.onErrorContainer,
+          ),
         ),
-      ),
-      onDismissed: (_) {
-        list.remove(item.id);
-        showWeftMessage(context, l10n.todoDeleted);
-      },
-      child: CheckboxListTile(
-        controlAffinity: ListTileControlAffinity.leading,
-        value: item.done,
-        onChanged: (value) => list.setDone(item.id, done: value ?? false),
-        title: Text(
-          item.title,
-          style: item.done
-              ? TextStyle(
-                  decoration: TextDecoration.lineThrough,
-                  color: context.colors.onSurfaceVariant,
-                )
+        onDismissed: (_) {
+          list.remove(item.id);
+          showWeftMessage(context, l10n.todoDeleted);
+        },
+        child: TodoCard(
+          item: item,
+          now: now,
+          showEffort: ref.watch(todoGamificationProvider).enabled,
+          chat: chat?.chat,
+          imageHeaders: chat?.chat.avatarUrl == null
+              ? null
+              : ref.watch(mediaHeadersProvider),
+          onChanged: (done) => list.setDone(item.id, done: done),
+          onOpen: item.hasOrigin
+              ? () => openTodoOrigin(context, ref, item)
               : null,
-        ),
-        subtitle: details.isEmpty
-            ? null
-            : Text(
-                details.join(' · '),
-                style: overdue ? TextStyle(color: context.colors.error) : null,
-              ),
-        secondary: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (item.fromAi)
-              Tooltip(
-                message: l10n.todoAddedByAssistant,
-                child: Icon(
-                  Icons.auto_awesome_outlined,
-                  size: 18,
-                  semanticLabel: l10n.todoAddedByAssistant,
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-            IconButton(
-              tooltip: l10n.todoEditTitle,
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: () => _edit(context, ref),
-            ),
-          ],
+          onEdit: () => _edit(context, ref),
         ),
       ),
     );
+  }
+
+  /// The conversation a to-do came from. By its own id first; a chat merged
+  /// since has another one, and is found by the room the message is in.
+  static ChatContent? _chatOf(List<Chat>? chats, Set<String> ids) {
+    if (chats == null) return null;
+    for (final id in ids.toList().reversed) {
+      if (ChatContent.find(chats, id) case final found?) return found;
+    }
+    for (final chat in chats) {
+      if (chat.sources.any((s) => ids.contains(s.roomId))) {
+        return ChatContent(chat);
+      }
+    }
+    return null;
   }
 
   Future<void> _edit(BuildContext context, WidgetRef ref) async {
     final points = ref.read(todoGamificationProvider).enabled;
     final result = await showDialog<_Edit>(
       context: context,
-      builder: (_) => _EditDialog(item: item, showDifficulty: points),
+      builder: (dialog) => _EditDialog(
+        item: item,
+        showDifficulty: points,
+        onOpen: item.hasOrigin
+            ? (source) {
+                Navigator.of(dialog).pop();
+                openTodoOrigin(context, ref, item, source: source);
+              }
+            : null,
+      ),
     );
     if (result == null) return;
     if (result.delete) {
@@ -371,10 +341,33 @@ class _Edit {
   final bool delete;
 }
 
+/// Opens the chat [item] came from at [source], or at its latest source
+/// message when none is given. An entry from before sources were kept opens
+/// its chat where it was.
+void openTodoOrigin(
+  BuildContext context,
+  WidgetRef ref,
+  TodoItem item, {
+  TodoSource? source,
+}) {
+  final at = source ?? item.latestSource;
+  final chatId = at?.roomId ?? item.chatId;
+  if (chatId == null) return;
+  ref.read(chatOpenerProvider)(context, chatId, eventId: at?.eventId);
+}
+
 class _EditDialog extends StatefulWidget {
-  const _EditDialog({required this.item, this.showDifficulty = false});
+  const _EditDialog({
+    required this.item,
+    this.showDifficulty = false,
+    this.onOpen,
+  });
 
   final TodoItem item;
+
+  /// Opens the chat at a source message — null for the chat itself, on an
+  /// entry from before sources were kept. Null for entries typed by hand.
+  final void Function(TodoSource? source)? onOpen;
 
   /// Whether points are on, so how much work it is matters.
   final bool showDifficulty;
@@ -454,6 +447,10 @@ class _EditDialogState extends State<_EditDialog> {
               onChanged: (value) => setState(() => _difficulty = value),
             ),
           ],
+          if (widget.onOpen case final open?) ...[
+            const SizedBox(height: WeftSpace.md),
+            _Sources(item: widget.item, onOpen: open),
+          ],
         ],
       ),
       actions: [
@@ -473,6 +470,49 @@ class _EditDialogState extends State<_EditDialog> {
           ).pop(_Edit(title: _title.text, due: _due, difficulty: _difficulty)),
           child: Text(l10n.commonSave),
         ),
+      ],
+    );
+  }
+}
+
+/// The messages an entry came from, newest first, each opening the chat at
+/// it — the ones a tap on the entry does not reach. An entry from before
+/// sources were kept offers its chat instead.
+class _Sources extends StatelessWidget {
+  const _Sources({required this.item, required this.onOpen});
+
+  final TodoItem item;
+  final void Function(TodoSource? source) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    if (item.sources.isEmpty) {
+      return TextButton.icon(
+        key: const ValueKey('todo-open-chat'),
+        icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+        label: Text(l10n.todoOpenChat),
+        onPressed: () => onOpen(null),
+      );
+    }
+    final localisations = MaterialLocalizations.of(context);
+    final alwaysUse24 = MediaQuery.alwaysUse24HourFormatOf(context);
+    String when(TodoSource source) => l10n.todoSourceMessage(
+      '${localisations.formatMediumDate(source.at)} '
+      '${localisations.formatTimeOfDay(TimeOfDay.fromDateTime(source.at), alwaysUse24HourFormat: alwaysUse24)}',
+    );
+    return Column(
+      key: const ValueKey('todo-sources'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l10n.todoSourcesTitle, style: context.text.labelLarge),
+        for (final source in item.sources.reversed)
+          TextButton.icon(
+            key: ValueKey('todo-source-${source.eventId}'),
+            icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+            label: Text(when(source)),
+            onPressed: () => onOpen(source),
+          ),
       ],
     );
   }
@@ -543,29 +583,33 @@ const List<int> kTodoWeeklyGoals = [
   kTodoMaxWeeklyGoal,
 ];
 
-/// The two switches: the assistant, and the Home Assistant mirror.
+/// The switches: the assistant, the Home Assistant list, Apple Reminders and
+/// the points.
 ///
 /// Each says what it sends where before it can be switched on, like every
 /// other gate in settings. Neither can be switched on without what it needs —
 /// an AI endpoint, a connected Home Assistant — and says where to set that up
 /// instead of failing quietly later.
 class TodoSettingsSheet extends ConsumerStatefulWidget {
-  const TodoSettingsSheet({super.key});
+  const TodoSettingsSheet({super.key, this.toSharing = false});
+
+  /// Opens at the switch for sharing points, which is the last one.
+  final bool toSharing;
 
   @override
   ConsumerState<TodoSettingsSheet> createState() => _TodoSettingsSheetState();
 }
 
 class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
-  Future<List<HomeAssistantTodoList>>? _lists;
+  final _sharing = GlobalKey();
 
-  /// Asks again on the next build. Not here: every settings write rebuilds
-  /// [homeAssistantProvider] and closes the client it had, so a request
-  /// started on the client in hand would be cut off by the write that
-  /// prompted it. The build reads the fresh one.
-  void _reloadLists() {
-    setState(() {
-      _lists = null;
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.toSharing) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final sharing = _sharing.currentContext;
+      if (sharing != null) unawaited(Scrollable.ensureVisible(sharing));
     });
   }
 
@@ -574,11 +618,7 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
     final l10n = context.l10n;
     final prefs = ref.watch(todoPreferencesProvider);
     final hasEndpoint = ref.watch(autoReplyEndpointProvider) != null;
-    final ha = ref.watch(homeAssistantProvider);
     final game = ref.watch(todoGamificationProvider);
-    if (ha != null && prefs.homeAssistantSync && _lists == null) {
-      _lists = ha.todoLists();
-    }
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -621,86 +661,8 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
                 includeAgainTooltip: l10n.todoIncludeAgain,
               ),
             ],
-            const Divider(height: WeftSpace.xl),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(l10n.todoHaTitle),
-              subtitle: Text(
-                ha == null ? l10n.todoHaNeedsSetup : l10n.todoHaSubtitle,
-              ),
-              value: prefs.homeAssistantSync && ha != null,
-              onChanged: ha == null
-                  ? null
-                  : (v) {
-                      writeTodoPreference(
-                        ref,
-                        TodoSettings.homeAssistantSync,
-                        v,
-                      );
-                      if (v) _reloadLists();
-                    },
-            ),
-            if (ha != null && prefs.homeAssistantSync)
-              FutureBuilder<List<HomeAssistantTodoList>>(
-                future: _lists,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done) {
-                    return const Padding(
-                      padding: EdgeInsets.all(WeftSpace.md),
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  }
-                  if (snapshot.hasError) {
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.todoHaLoadFailed('${snapshot.error}'),
-                            style: TextStyle(color: context.colors.error),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: _reloadLists,
-                          child: Text(l10n.commonRetry),
-                        ),
-                      ],
-                    );
-                  }
-                  final lists = snapshot.data ?? const [];
-                  if (lists.isEmpty) {
-                    return Text(
-                      l10n.todoHaNoLists,
-                      style: context.text.bodySmall?.copyWith(
-                        color: context.colors.onSurfaceVariant,
-                      ),
-                    );
-                  }
-                  final current = prefs.homeAssistantEntity;
-                  return DropdownButtonFormField<String>(
-                    initialValue: lists.any((l) => l.entityId == current)
-                        ? current
-                        : null,
-                    decoration: InputDecoration(
-                      labelText: l10n.todoHaListField,
-                    ),
-                    items: [
-                      for (final list in lists)
-                        DropdownMenuItem(
-                          value: list.entityId,
-                          child: Text(list.name),
-                        ),
-                    ],
-                    onChanged: (entity) {
-                      if (entity == null) return;
-                      writeTodoPreference(
-                        ref,
-                        TodoSettings.homeAssistantEntity,
-                        entity,
-                      );
-                    },
-                  );
-                },
-              ),
+            const TodoHomeAssistantSettings(),
+            const TodoRemindersSettings(),
             const Divider(height: WeftSpace.xl),
             SwitchListTile(
               key: const ValueKey('todo-gamification'),
@@ -719,6 +681,7 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
                 padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
                 child: DropdownButtonFormField<int>(
                   key: const ValueKey('todo-weekly-goal'),
+                  isExpanded: true,
                   initialValue: kTodoWeeklyGoals.contains(game.weeklyGoal)
                       ? game.weeklyGoal
                       : null,
@@ -742,26 +705,29 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
                   },
                 ),
               ),
-            SwitchListTile(
-              key: const ValueKey('todo-share'),
-              contentPadding: EdgeInsets.zero,
-              title: PrivacyGatedTitle(
-                title: l10n.todoShareTitle,
-                warning: l10n.todoShareWarning,
+            KeyedSubtree(
+              key: _sharing,
+              child: SwitchListTile(
+                key: const ValueKey('todo-share'),
+                contentPadding: EdgeInsets.zero,
+                title: PrivacyGatedTitle(
+                  title: l10n.todoShareTitle,
+                  warning: l10n.todoShareWarning,
+                ),
+                subtitle: Text(
+                  game.enabled
+                      ? l10n.todoShareSubtitle
+                      : l10n.todoShareNeedsGamification,
+                ),
+                value: game.share,
+                onChanged: game.enabled
+                    ? (v) => writeTodoGamification(
+                        ref,
+                        TodoGamificationSettings.share,
+                        v,
+                      )
+                    : null,
               ),
-              subtitle: Text(
-                game.enabled
-                    ? l10n.todoShareSubtitle
-                    : l10n.todoShareNeedsGamification,
-              ),
-              value: game.share,
-              onChanged: game.enabled
-                  ? (v) => writeTodoGamification(
-                      ref,
-                      TodoGamificationSettings.share,
-                      v,
-                    )
-                  : null,
             ),
           ],
         ),

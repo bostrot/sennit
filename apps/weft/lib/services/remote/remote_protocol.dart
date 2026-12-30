@@ -57,6 +57,10 @@ abstract final class RemoteMethods {
   static const String createDirectChat = 'createDirectChat';
   static const String createGroupChat = 'createGroupChat';
   static const String startBridgeChat = 'startBridgeChat';
+
+  /// `NoteToSelfOpener`, forwarded.
+  static const String openNoteToSelf = 'openNoteToSelf';
+  static const String ownNames = 'ownNames';
   static const String answerChatRequest = 'answerChatRequest';
 
   /// `PersonBlocker`, forwarded: who a block would cover, the block itself,
@@ -75,6 +79,11 @@ abstract final class RemoteMethods {
   /// A broadcast list or record written in the browser, kept on the phone:
   /// `{key, value}`, with a null value removing it. Only `broadcast.` rows.
   static const String broadcastSave = 'broadcast.save';
+
+  /// What was answered in the browser on the Now start tab, kept on the
+  /// phone: `{rows: {key: value}}`, with a null value removing one. See
+  /// `isNowAnswerRow` for which rows it takes.
+  static const String nowSave = 'now.save';
 }
 
 /// Error codes beyond [RemoteException]'s own, mapped back to the exception

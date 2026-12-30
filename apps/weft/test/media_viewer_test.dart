@@ -948,9 +948,8 @@ void main() {
 
     // The failure belongs on the page it happened on: a toast over a black
     // screen leaves nothing behind explaining why the screen is black.
-    testWidgets('an attachment that cannot be fetched says so in place', (
-      tester,
-    ) async {
+    testWidgets('an attachment that cannot be fetched says so in place, in '
+        'the words of the app and not of the error', (tester) async {
       await pumpViewer(
         tester,
         items: [media(kind: MessageKind.image)],
@@ -959,7 +958,11 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('This attachment is gone.'), findsOneWidget);
+      expect(
+        find.text('This attachment could not be downloaded.'),
+        findsOneWidget,
+      );
+      expect(find.text('This attachment is gone.'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 

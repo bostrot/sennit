@@ -300,9 +300,9 @@ and the app to the CarPlay scene and the intents App Review asks for.
 **Siri permission.** iOS routes no messaging intent to an app until the user
 allows Siri for it. Sennit asks once, through `INPreferences.requestSiriAuthorization`
 on the `com.bostrot.weft/siri` channel (`requestAuthorization`,
-`authorizationStatus`). It asks after sign-in and after the notification
-question is settled, and only while the answer is still undetermined, never on
-first launch. Someone who said no can change it in Settings → Apps → Sennit →
+`authorizationStatus`). It asks when the user taps
+*Messages with Siri* in Settings → Notifications, and only while the answer is
+still undetermined, never by itself. Someone who said no can change it in Settings → Apps → Sennit →
 Siri.
 
 **The CarPlay scene.** `Info.plist` declares a

@@ -158,7 +158,7 @@ class UpdateController extends Notifier<UpdateState> {
       return;
     }
     if (source.storeManaged) return;
-    final settings = (await ref.read(storesBootstrapProvider.future)).settings;
+    final settings = (await storesOpened(ref)).settings;
     await _schedule(settings);
     await _checkIfDue(const Duration(hours: 1));
     _timer ??= Timer.periodic(

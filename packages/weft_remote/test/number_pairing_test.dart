@@ -179,4 +179,13 @@ void main() {
     expect(NumberPairing.format(42917), '042 917');
     expect(NumberPairing.format(0), '000 000');
   });
+
+  test('the browser names the phone knows', () {
+    for (final name in ['Firefox · Windows', 'Browser · Linux', 'Safari']) {
+      expect(browserNameOf(name), name);
+    }
+    for (final name in ['Opera', 'Opera · macOS', '', null]) {
+      expect(browserNameOf(name), '');
+    }
+  });
 }

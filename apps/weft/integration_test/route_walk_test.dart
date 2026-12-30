@@ -20,6 +20,7 @@ import 'package:weft/app/providers.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/features/bridges/bridges_screen.dart';
 import 'package:weft/features/chat/chat_view.dart';
+import 'package:weft/features/chat/message_bubble.dart';
 import 'package:weft/features/contact/contact_profile.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/data/demo_repository.dart';
@@ -780,19 +781,13 @@ class RouteWalker {
 
   /// The message bubbles in an open conversation.
   ///
-  /// `_MessageBubble` by runtime type name, because it is private to
-  /// `chat_view.dart` and should stay that way: widening a widget's visibility
-  /// so a test can name it makes the test's convenience part of the app's API.
-  ///
-  /// The `WeftFocusable` *inside* it rather than the bubble widget itself, and
+  /// The `WeftFocusable` *inside* one rather than the bubble widget itself, and
   /// that is the difference between this working and not. A bubble's own box is
   /// the full width of the thread — it is the row that aligns the bubble to one
   /// side — so its centre is in the empty gutter beside the bubble, and a long
   /// press there lands on nothing. The focusable is the painted bubble.
   Finder get bubbles => find.descendant(
-    of: find.byWidgetPredicate(
-      (widget) => widget.runtimeType.toString() == '_MessageBubble',
-    ),
+    of: find.byType(MessageBubble),
     matching: find.byType(WeftFocusable),
   );
 

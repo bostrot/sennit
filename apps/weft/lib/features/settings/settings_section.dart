@@ -14,6 +14,8 @@ import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/localisation.dart';
 
+export '../../app/text_prompt_dialog.dart';
+
 /// The red box at the top of a screen that can send something off the device.
 ///
 /// Deliberately not a tooltip, an info icon or an expandable: the whole point
@@ -106,10 +108,15 @@ class SettingsSectionHeader extends StatelessWidget {
     super.key,
     required this.title,
     required this.subtitle,
+    this.inset = false,
   });
 
   final String title;
   final String subtitle;
+
+  /// Keeps it off the edges, in a list whose rows have a padding of their
+  /// own.
+  final bool inset;
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +129,12 @@ class SettingsSectionHeader extends StatelessWidget {
       label: context.l10n.settingsSectionHeaderSemantics(title, subtitle),
       excludeSemantics: true,
       child: Padding(
-        padding: const EdgeInsets.only(bottom: WeftSpace.sm),
+        padding: EdgeInsetsDirectional.fromSTEB(
+          inset ? WeftSpace.lg : 0,
+          0,
+          inset ? WeftSpace.lg : 0,
+          WeftSpace.sm,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -143,6 +155,141 @@ class SettingsSectionHeader extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// The plain heading over a group of rows.
+class SettingsGroupTitle extends StatelessWidget {
+  const SettingsGroupTitle(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(
+      WeftSpace.lg,
+      WeftSpace.lg,
+      WeftSpace.lg,
+      WeftSpace.xs,
+    ),
+    child: Semantics(
+      header: true,
+      child: Text(
+        text,
+        style: context.text.labelLarge?.copyWith(
+          color: context.colors.primary,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Several groups in one widget, laid out with [SettingsList.groups]. In a
+/// [SettingsList] it ends the group before it.
+abstract interface class SettingsOwnGroups implements Widget {}
+
+/// A settings screen's list, its groups set off the way the design does it
+/// ([WeftSectionStyle]).
+///
+/// Written like a `ListView`: a [SettingsSectionHeader] or a
+/// [SettingsGroupTitle] among [children] starts a group, which runs to the
+/// next one. What stands before the first — a warning, a picture — stays on
+/// the page.
+class SettingsList extends StatelessWidget {
+  const SettingsList({
+    super.key,
+    this.padding = EdgeInsets.zero,
+    required this.children,
+  });
+
+  final EdgeInsetsGeometry padding;
+  final List<Widget> children;
+
+  static bool _starts(Widget child) =>
+      child is SettingsSectionHeader ||
+      child is SettingsGroupTitle ||
+      child is SettingsOwnGroups;
+
+  /// Only there to keep two groups apart, which their cards do already.
+  static bool _separates(Widget child) =>
+      child is Divider || child is SizedBox && child.child == null;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: padding,
+    children: groups(
+      context,
+      children,
+      // A screen either insets the whole list, and its rows have no padding
+      // of their own, or the other way round. The card needs the opposite.
+      inset: padding.resolve(Directionality.of(context)).left > 0,
+    ),
+  );
+
+  /// [children] with their groups set off. [inset] says that they stand in a
+  /// list with a padding at its sides.
+  static List<Widget> groups(
+    BuildContext context,
+    List<Widget> children, {
+    bool inset = false,
+  }) => switch (context.design.section.form) {
+    WeftSectionForm.open => children,
+    WeftSectionForm.card => _grouped(context, children, inset: inset),
+  };
+
+  static List<Widget> _grouped(
+    BuildContext context,
+    List<Widget> children, {
+    required bool inset,
+  }) {
+    final out = <Widget>[];
+    var i = 0;
+    while (i < children.length && !_starts(children[i])) {
+      out.add(children[i++]);
+    }
+    while (i < children.length) {
+      out.add(children[i++]);
+      final rows = <Widget>[];
+      while (i < children.length && !_starts(children[i])) {
+        rows.add(children[i++]);
+      }
+      while (rows.isNotEmpty && _separates(rows.last)) {
+        rows.removeLast();
+      }
+      while (rows.isNotEmpty && _separates(rows.first)) {
+        rows.removeAt(0);
+      }
+      if (rows.isNotEmpty) {
+        out.add(
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: inset ? 0 : WeftSpace.md),
+            child: Material(
+              color: context.colors.surfaceContainer,
+              shape: RoundedRectangleBorder(
+                borderRadius: context.design.section.radius,
+                side: MediaQuery.highContrastOf(context)
+                    ? BorderSide(color: context.colors.outline)
+                    : BorderSide.none,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: inset ? WeftSpace.lg : 0,
+                  vertical: inset ? WeftSpace.sm : WeftSpace.xs,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: rows,
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+      out.add(SizedBox(height: inset ? WeftSpace.xl : WeftSpace.sm));
+    }
+    return out;
   }
 }
 
@@ -207,92 +354,6 @@ class SettingsMessage extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// A dialog that asks for one line of text and pops it, or pops null.
-///
-/// Stateful, and owning its controller, because the alternative — building the
-/// controller at the call site and disposing it when `showDialog` returns —
-/// disposes it while the dialog's exit animation is still rebuilding the field
-/// it belongs to. That is a "used after being disposed" assertion in the frame
-/// after every dialog, which is exactly what this replaced.
-///
-/// Shared rather than private to the devices screen, which is where the bug was
-/// found and fixed: a second copy would be a second chance to reintroduce it.
-class TextPromptDialog extends StatefulWidget {
-  const TextPromptDialog({
-    super.key,
-    required this.title,
-    required this.message,
-    required this.fieldLabel,
-    required this.confirmLabel,
-    this.initialValue = '',
-    this.obscure = false,
-    this.helperText,
-  });
-
-  final String title;
-  final String message;
-  final String fieldLabel;
-  final String confirmLabel;
-  final String initialValue;
-  final bool obscure;
-
-  /// The line under the field, for the case where what to type is not obvious
-  /// from its label — an optional passphrase, say.
-  final String? helperText;
-
-  @override
-  State<TextPromptDialog> createState() => _TextPromptDialogState();
-}
-
-class _TextPromptDialogState extends State<TextPromptDialog> {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.initialValue,
-  );
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(widget.message),
-          const SizedBox(height: WeftSpace.md),
-          TextField(
-            controller: _controller,
-            inputFormatters: const [TabMovesFocusFormatter()],
-            autofocus: true,
-            obscureText: widget.obscure,
-            decoration: InputDecoration(
-              labelText: widget.fieldLabel,
-              helperText: widget.helperText,
-              helperMaxLines: 3,
-            ),
-            onSubmitted: (value) => Navigator.of(context).pop(value),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(context.l10n.commonCancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(_controller.text),
-          child: Text(widget.confirmLabel),
-        ),
-      ],
     );
   }
 }

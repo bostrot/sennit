@@ -121,7 +121,7 @@ class _SavedMessagesScreenState extends ConsumerState<SavedMessagesScreen> {
                           Divider(height: 1, color: context.palette.divider),
                       itemBuilder: (context, index) {
                         final saved = shown[index];
-                        final when = DateFormat.yMMMd().add_Hm().format(
+                        final when = DateFormat.yMMMd().addClock().format(
                           saved.sentAt,
                         );
                         final attribution = saved.senderName.trim().isEmpty

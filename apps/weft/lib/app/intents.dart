@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_attachments/weft_attachments.dart';
+import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 import 'package:weft_richtext/weft_richtext.dart'
     show FormattedText, mentionTargetFromUrl;
 
@@ -33,6 +34,14 @@ sealed class WeftLink {
   ///                              notification
   ///   `/companion`             → the AI companion's chat, from its
   ///                              notification
+  ///   `/bridges/signin?network={id}&login={id}`
+  ///                            → signing one account back in, from the
+  ///                              notification that it is signed out
+  ///   `/bridges/phone?…`       → the chats, from the notification that a
+  ///                              network's app wants opening; the notice above
+  ///                              them has the button
+  ///   `/todo/{id}`             → the message a to-do came from, from the
+  ///                              link in its Apple reminder
   ///
   /// Plus Matrix room links — `https://matrix.to/#/#room:server` and
   /// `matrix:r/room:server` — which open the room, or offer to join it.
@@ -95,10 +104,33 @@ sealed class WeftLink {
         return const OpenUpdatesLink();
       case 'companion':
         return const OpenCompanionLink();
+      case 'scheduled':
+        return const OpenScheduledLink();
+      case 'bridges' when segments.length > 1 && segments[1] == 'phone':
+        return const OpenInboxLink();
+      case 'bridges':
+        final network = ChatNetwork.fromId(
+          uri.queryParameters['network'] ?? '',
+        );
+        final login = uri.queryParameters['login'] ?? '';
+        if (network == ChatNetwork.unknown || login.isEmpty) return null;
+        return OpenSignInLink(network, login);
+      case 'todo':
+        return OpenTodoLink(segments.length < 2 ? '' : segments[1]);
       default:
         return null;
     }
   }
+}
+
+/// A tap on a push, which names only its room. Never parsed from a URL.
+///
+/// Apart from [OpenChatLink] because the push can be ahead of the inbox: a
+/// chat not there yet is opened when it arrives, see [ChatArrival].
+class OpenPushedChatLink extends WeftLink {
+  const OpenPushedChatLink(this.roomId);
+
+  final String roomId;
 }
 
 class OpenInboxLink extends WeftLink {
@@ -115,6 +147,19 @@ class OpenCompanionLink extends WeftLink {
   const OpenCompanionLink();
 }
 
+/// The scheduled messages, and above them what programs want to send.
+class OpenScheduledLink extends WeftLink {
+  const OpenScheduledLink();
+}
+
+/// A to-do: the message it came from, or the list for one typed by hand or
+/// no longer there.
+class OpenTodoLink extends WeftLink {
+  const OpenTodoLink(this.todoId);
+
+  final String todoId;
+}
+
 class OpenChatLink extends WeftLink {
   const OpenChatLink(this.chatId, {this.eventId});
 
@@ -123,6 +168,16 @@ class OpenChatLink extends WeftLink {
   /// A message to open the conversation at — `?event=` on the link, which a
   /// reaction notification sets to the message that was reacted to.
   final String? eventId;
+}
+
+/// Signing one connected account back in.
+class OpenSignInLink extends WeftLink {
+  const OpenSignInLink(this.network, this.loginId);
+
+  final ChatNetwork network;
+
+  /// The account on the network's bridge.
+  final String loginId;
 }
 
 class OpenUserLink extends WeftLink {
@@ -803,6 +858,11 @@ class WeftIntents implements SharedFileResolver, ShareTargetPublisher {
       case 'link':
         final link = WeftLink.parse(payload['url'] as String? ?? '');
         if (link != null) onLink?.call(link);
+      case 'push':
+        final roomId = payload['roomId'];
+        if (roomId is String && roomId.isNotEmpty) {
+          onLink?.call(OpenPushedChatLink(roomId));
+        }
       case 'share':
         final shared = SharedPayload.fromMap(payload);
         if (!shared.isEmpty) onShare?.call(shared);

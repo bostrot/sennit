@@ -142,6 +142,12 @@ class _MemoryEditorState extends ConsumerState<MemoryEditor> {
               .noteFor(widget.keys)
         : _memory.book.noteFor(widget.keys),
   );
+
+  /// The note as it is filed, as far as this page has seen. A field that
+  /// still says so was not edited: it is not saved over a newer note, and
+  /// takes one that device sync brings.
+  late String _filed;
+
   Timer? _debounce;
   bool _busy = false;
 
@@ -155,6 +161,7 @@ class _MemoryEditorState extends ConsumerState<MemoryEditor> {
   @override
   void initState() {
     super.initState();
+    _filed = _note.text.trim();
     if (_direct) {
       // Not while building: publishing rebuilds whoever watches the memory.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -171,7 +178,8 @@ class _MemoryEditorState extends ConsumerState<MemoryEditor> {
     // After the frame: publishing rebuilds the contact screen's rows, and a
     // rebuild may not be scheduled while this tree is being torn down.
     final text = _note.text;
-    if (_memory.book.noteFor(widget.keys) != text.trim()) {
+    if (text.trim() != _filed &&
+        _memory.book.noteFor(widget.keys) != text.trim()) {
       final memory = _memory;
       final keys = widget.keys;
       unawaited(Future(() => memory.saveNote(keys, text)));
@@ -186,7 +194,9 @@ class _MemoryEditorState extends ConsumerState<MemoryEditor> {
   /// before.
   void _save() {
     _debounce?.cancel();
-    if (_memory.book.noteFor(widget.keys) == _note.text.trim()) return;
+    final text = _note.text.trim();
+    if (text == _filed || _memory.book.noteFor(widget.keys) == text) return;
+    _filed = text;
     _memory.saveNote(widget.keys, _note.text);
   }
 
@@ -194,6 +204,14 @@ class _MemoryEditorState extends ConsumerState<MemoryEditor> {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 800), _save);
     setState(() {});
+  }
+
+  void _bookChanged(MemoryBook book) {
+    final note = book.noteFor(widget.keys);
+    if (note == _filed) return;
+    final edited = _note.text.trim() != _filed;
+    _filed = note;
+    if (!edited) _setText(note);
   }
 
   void _setText(String text) {
@@ -368,6 +386,7 @@ class _MemoryEditorState extends ConsumerState<MemoryEditor> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final settings = ref.watch(personMemorySettingsProvider);
+    ref.listen(personMemoryProvider, (_, book) => _bookChanged(book));
     final book = ref.watch(personMemoryProvider);
     final suggestions = _isChat
         ? book.suggestionsFor(widget.keys)

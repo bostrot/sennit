@@ -102,7 +102,7 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
     return Scaffold(
       appBar: WeftAppBar(title: Text(context.l10n.modelsTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             Text(

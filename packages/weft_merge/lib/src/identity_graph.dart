@@ -58,6 +58,9 @@ class IdentityGraph {
         final ids = d.pair.split('|');
         if (_handles.containsKey(ids[0]) && _handles.containsKey(ids[1])) {
           _union(ids[0], ids[1]);
+        } else {
+          _awaited.putIfAbsent(ids[0], () => {}).add(ids[1]);
+          _awaited.putIfAbsent(ids[1], () => {}).add(ids[0]);
         }
       }
     }
@@ -129,6 +132,11 @@ class IdentityGraph {
   final Map<String, String> _contactOf = {};
   final Map<String, MergeDecision> _decisions = {};
 
+  /// Who a handle is merged with, for the verdicts that came before one of
+  /// their two handles. Another device's verdicts arrive with the settings,
+  /// which on a fresh sign-in can be well before the rooms.
+  final Map<String, Set<String>> _awaited = {};
+
   /// Handle id by [NetworkHandle.matrixUserId], maintained alongside the
   /// handles themselves. See [handleFor] for who asks.
   final Map<String, String> _byMatrixUserId = {};
@@ -180,20 +188,6 @@ class IdentityGraph {
       .map((e) => _handles[e.key]!)
       .sorted((a, b) => a.network.index.compareTo(b.network.index));
 
-  /// The ids of every contact that holds more than one handle.
-  ///
-  /// One pass over the partition. [handlesInContact] answers the same question
-  /// for a single contact by walking all of it, which is the wrong tool for a
-  /// caller that asks about each conversation in turn.
-  Set<String> mergedContactIds() {
-    final seen = <String>{};
-    final merged = <String>{};
-    for (final contactId in _contactOf.values) {
-      if (!seen.add(contactId)) merged.add(contactId);
-    }
-    return merged;
-  }
-
   /// Materialises the current partition as contacts.
   List<UnifiedContact> contacts() {
     final grouped = <String, List<NetworkHandle>>{};
@@ -221,15 +215,26 @@ class IdentityGraph {
 
   /// Longest available name wins — "Anna Maven" is more useful than "Anna",
   /// and bridges often supply only a phone number for one of the two.
+  ///
+  /// An account name is not a name: a Matrix account nobody gave one goes by
+  /// its localpart, and `annamaven` must not beat "Anna" for being longer.
   static String _bestName(List<NetworkHandle> members) {
-    final named = members
-        .map((h) => h.displayName)
-        .whereType<String>()
-        .where((n) => n.trim().isNotEmpty)
-        .toList();
+    final named = [
+      for (final handle in members)
+        if (handle.displayName case final name? when name.trim().isNotEmpty)
+          (name: name, account: _isAccountName(handle, name)),
+    ];
     if (named.isEmpty) return members.first.remoteId;
-    named.sort((a, b) => b.length.compareTo(a.length));
-    return named.first;
+    named.sort((a, b) {
+      if (a.account != b.account) return a.account ? 1 : -1;
+      return b.name.length.compareTo(a.name.length);
+    });
+    return named.first.name;
+  }
+
+  static bool _isAccountName(NetworkHandle handle, String name) {
+    final id = handle.matrixUserId.toLowerCase();
+    return id.startsWith('@${name.trim().toLowerCase()}:');
   }
 
   /// Merge suggestions the user hasn't already ruled on.
@@ -380,6 +385,7 @@ class IdentityGraph {
   }
 
   /// Adds or refreshes a handle, preserving its current contact assignment.
+  /// A new one joins the contacts it was already merged with.
   void upsertHandle(NetworkHandle handle) {
     _handles[handle.id] = handle;
     _byMatrixUserId[handle.matrixUserId] = handle.id;
@@ -387,6 +393,14 @@ class IdentityGraph {
       handle.id,
       () => handle.unifiedContactId ?? _freshId(),
     );
+    for (final other in _awaited.remove(handle.id) ?? const <String>{}) {
+      if (_handles.containsKey(other) &&
+          _decisions[pairKey(handle.id, other)]?.verdict ==
+              MergeVerdict.merged) {
+        // Into the other's contact, which may have a chat open under its id.
+        _union(other, handle.id);
+      }
+    }
   }
 
   String _union(String a, String b) {

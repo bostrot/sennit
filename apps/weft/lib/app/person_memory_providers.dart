@@ -128,11 +128,10 @@ void savePersonMemorySettings(WidgetRef ref, PersonMemorySettings settings) {
 class PersonMemoryNotifier extends Notifier<MemoryBook> {
   @override
   MemoryBook build() {
-    try {
-      return MemoryBook.decode(ref.read(storesProvider).personMemory);
-    } on Object {
-      return MemoryBook.empty;
-    }
+    final stored = watchStored(ref, (stores) => stores.personMemory);
+    // Without stores what there is in memory is all there is.
+    if (storesOrNull(ref) == null) return stateOrNull ?? MemoryBook.empty;
+    return MemoryBook.decode(stored);
   }
 
   void _publish(MemoryBook next) {
@@ -455,16 +454,15 @@ Future<List<WeftMessage>> loadHistoryForAi(
   while (messages.length < wanted &&
       timeline.hasMoreHistory &&
       DateTime.now().isBefore(stop)) {
-    final bool added;
     try {
-      added = await timeline
+      // A page can hold nothing to show; [stop] is what ends this.
+      await timeline
           .loadMore(count: (wanted - messages.length).clamp(30, 100))
           .timeout(stop.difference(DateTime.now()));
     } on Object catch (error) {
       debugPrint('weft: learn facts: history stopped: ${error.runtimeType}');
       break;
     }
-    if (!added) break;
     messages = timeline.view().messages;
   }
   return messages;

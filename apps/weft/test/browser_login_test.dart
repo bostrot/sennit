@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:weft/features/auth/browser_login.dart';
+import 'package:weft/features/bridges/bridge_external_sign_in.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 
 /// The two ways a Matrix sign-in in the browser is caught on its way back.
@@ -85,7 +86,7 @@ void main() {
       authenticate: (url, {required callbackScheme}) async {
         opened = url;
         scheme = callbackScheme;
-        return Uri.parse('$kOAuthRedirectUri?code=c&state=s');
+        return BrowserCallback(Uri.parse('$kOAuthRedirectUri?code=c&state=s'));
       },
     );
     late Uri redirect;

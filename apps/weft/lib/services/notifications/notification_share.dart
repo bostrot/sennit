@@ -8,6 +8,55 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_notify/weft_notify.dart';
 
+/// The bot of a connected network, and what the extension says when the
+/// network signs an account out.
+@immutable
+class ShareBot {
+  const ShareBot({
+    required this.network,
+    required this.title,
+    required this.body,
+    required this.bodyAccount,
+    required this.phoneAwayTitle,
+    required this.phoneAwayBody,
+    required this.phoneAwayBodyAccount,
+    this.accounts = const [],
+    this.off = false,
+  });
+
+  /// What stands for the account in [bodyAccount].
+  static const String accountMark = '\uFFFC';
+
+  final ChatNetwork network;
+  final String title;
+  final String body;
+
+  /// [body] for one of several accounts, with [accountMark] in it.
+  final String bodyAccount;
+
+  /// The same three for the warning before it: the app on the phone has not
+  /// been opened for long.
+  final String phoneAwayTitle;
+  final String phoneAwayBody;
+  final String phoneAwayBodyAccount;
+  final List<String> accounts;
+
+  /// The user switched the network's notifications off.
+  final bool off;
+
+  Map<String, Object?> toJson() => {
+    'network': network.id,
+    'title': title,
+    'body': body,
+    'bodyAccount': bodyAccount,
+    'awayTitle': phoneAwayTitle,
+    'awayBody': phoneAwayBody,
+    'awayBodyAccount': phoneAwayBodyAccount,
+    'accounts': accounts,
+    if (off) 'off': true,
+  };
+}
+
 /// Where the iOS notification service extension's share goes:
 /// `com.bostrot.weft/notification_share`, `ios/Runner/NotificationShareChannel.swift`.
 abstract interface class NotificationShareGateway {
@@ -85,30 +134,47 @@ class WeftNotificationShareChannel implements NotificationShareGateway {
 /// [showImages] lets a photo's notification show the photo: the app passes
 /// previews on and the app lock off, as Android's `notificationShowsImage`.
 ///
+/// [quietArchived] is "Keep chats archived": a push for an archived chat is
+/// then not shown.
+///
 /// [soundFor] names the sound file a chat plays, one the user picked and
 /// that is in the App Group's `Library/Sounds`; null for the default. The
 /// extension names it on the notification it shows.
+///
+/// [muteFor] is the mute a chat's leg has on this device alone, which the
+/// homeserver pushes in spite of; the extension keeps those pushes quiet.
+/// [quiet] is the main switch and quiet hours, and [bypassesQuiet] the chats
+/// quiet hours do not hold for. [ownNames] is what the user is called, for
+/// telling a mention that gets through any of these, and is asked only when
+/// one can.
+///
+/// [bots] are the networks' bots by user id, whose reports of a lost sign-in
+/// the extension words itself.
+///
+/// [people] are the merged contacts by account, which is who a message in a
+/// group is said to be from.
 Map<String, Object?> notificationShareDirectory({
   required Iterable<Chat> chats,
   required bool showPreviews,
   required WeftNotifyStrings words,
   bool showImages = false,
+  bool quietArchived = false,
   String? Function(String chatId)? soundFor,
-}) => {
-  'showPreviews': showPreviews,
-  'showImages': showPreviews && showImages,
-  'labels': {
-    'hiddenPreview': words.hiddenPreview,
-    'image': words.messageKind(MessageKind.image),
-    'video': words.messageKind(MessageKind.video),
-    'audio': words.messageKind(MessageKind.audio),
-    'voice': words.messageKind(MessageKind.voice),
-    'file': words.messageKind(MessageKind.file),
-    'location': words.messageKind(MessageKind.location),
-    'sticker': words.messageKind(MessageKind.sticker),
-    'poll': words.messageKind(MessageKind.poll),
-  },
-  'rooms': {
+  DeviceMute? Function(Chat chat, ChatSource source)? muteFor,
+  DeviceQuiet quiet = const DeviceQuiet(),
+  bool Function(String chatId)? bypassesQuiet,
+  Set<String> Function()? ownNames,
+  Map<String, ShareBot> bots = const {},
+  Map<String, KnownPerson> people = const {},
+}) {
+  var mentionsMatter = quiet.heedsMentions;
+  Map<String, Object?>? muteOf(Chat chat, ChatSource source) {
+    final mute = muteFor?.call(chat, source);
+    if (mute?.heedsMentions ?? false) mentionsMatter = true;
+    return mute?.toJson();
+  }
+
+  final rooms = {
     for (final chat in chats)
       for (final source in chat.sources)
         source.roomId: {
@@ -117,10 +183,41 @@ Map<String, Object?> notificationShareDirectory({
           if (chat.avatarUrl case final avatar? when avatar.isNotEmpty)
             'avatar': avatar,
           'group': chat.isGroup,
+          if (quietArchived && chat.archived) 'quiet': true,
           'sound': ?soundFor?.call(chat.id),
+          'mute': ?muteOf(chat, source),
+          if (bypassesQuiet?.call(chat.id) ?? false) 'bypassQuiet': true,
         },
-  },
-};
+  };
+  return {
+    'showPreviews': showPreviews,
+    'showImages': showPreviews && showImages,
+    'labels': {
+      'hiddenPreview': words.hiddenPreview,
+      'image': words.messageKind(MessageKind.image),
+      'video': words.messageKind(MessageKind.video),
+      'audio': words.messageKind(MessageKind.audio),
+      'voice': words.messageKind(MessageKind.voice),
+      'file': words.messageKind(MessageKind.file),
+      'location': words.messageKind(MessageKind.location),
+      'sticker': words.messageKind(MessageKind.sticker),
+      'poll': words.messageKind(MessageKind.poll),
+    },
+    'rooms': rooms,
+    ...quiet.toJson(),
+    if (mentionsMatter && ownNames != null)
+      'names': ownNames().toList()..sort(),
+    if (bots.isNotEmpty)
+      'bots': {
+        for (final id in bots.keys.toList()..sort()) id: bots[id]!.toJson(),
+      },
+    if (people.isNotEmpty)
+      'people': {
+        for (final id in people.keys.toList()..sort())
+          id: {'name': people[id]!.name, 'avatar': ?people[id]!.avatarUrl},
+      },
+  };
+}
 
 /// Keeps the iOS notification service extension supplied: the account it
 /// fetches events with, the room directory it titles notifications from, and
@@ -197,13 +294,22 @@ class NotificationShareWriter {
     required bool showPreviews,
     required WeftNotifyStrings words,
     bool showImages = false,
+    bool quietArchived = false,
     String? Function(String chatId)? soundFor,
+    DeviceMute? Function(Chat chat, ChatSource source)? muteFor,
+    DeviceQuiet quiet = const DeviceQuiet(),
+    bool Function(String chatId)? bypassesQuiet,
+    Set<String> Function()? ownNames,
+    Map<String, ShareBot> bots = const {},
+    Set<String> botRooms = const {},
+    Map<String, KnownPerson> people = const {},
   }) async {
     if (_session == null) return;
     final chatList = chats.toList();
     _rooms = {
       for (final chat in chatList)
         for (final source in chat.sources) source.roomId,
+      ...botRooms,
     };
     final json = jsonEncode(
       notificationShareDirectory(
@@ -211,7 +317,14 @@ class NotificationShareWriter {
         showPreviews: showPreviews,
         words: words,
         showImages: showImages,
+        quietArchived: quietArchived,
         soundFor: soundFor,
+        muteFor: muteFor,
+        quiet: quiet,
+        bypassesQuiet: bypassesQuiet,
+        ownNames: ownNames,
+        bots: bots,
+        people: people,
       ),
     );
     if (json != _directory && await _gateway.setDirectory(json)) {

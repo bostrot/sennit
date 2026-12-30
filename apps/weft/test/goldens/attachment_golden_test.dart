@@ -8,11 +8,14 @@ import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import 'package:weft/features/settings/settings_screen.dart';
+import 'package:weft/app/stores.dart';
 import 'package:weft/features/chat/attachment_preview_sheet.dart';
 import 'package:weft/features/chat/chat_view.dart';
 
 import '../support/attachment_fixtures.dart';
 import '../support/golden_harness.dart';
+import '../support/media_fixtures.dart';
 
 /// Goldens for the attachment surfaces built in Phase 02.
 ///
@@ -379,4 +382,90 @@ void main() {
       );
     }
   });
+
+  for (final design in WeftDesign.values) {
+    for (final (mode, suffix) in const [
+      (WeftThemeMode.dark, 'dark'),
+      (WeftThemeMode.light, 'light'),
+    ]) {
+      testWidgets('the quality button, ${design.id}, $suffix', (tester) async {
+        final repository = MediaRepository(
+          limitBytes: 64 * 1024 * 1024,
+          limitNetwork: ChatNetwork.whatsapp,
+        );
+        addTearDown(repository.dispose);
+        final chat = (await repository.watchChats().first).firstWhere(
+          (c) => c.id == chatId,
+        );
+        await primeImage(tester, ResizeImage(MemoryImage(kPhoto), width: 132));
+        await pumpWeft(
+          tester,
+          const Scaffold(body: SizedBox.expand()),
+          size: const Size(420, 760),
+          mode: mode,
+          design: design,
+          repository: repository,
+          fileReader: (source) async => kPhoto,
+        );
+        unawaited(
+          showAttachmentPreviewSheet(
+            tester.element(find.byType(Scaffold)),
+            chat: chat,
+            sources: pickedMedia,
+            onPickNetwork: (_) {},
+          ),
+        );
+        await tester.pumpAndSettle();
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('media_quality_${design.id}_$suffix.png'),
+        );
+
+        await tester.tap(find.byKey(const ValueKey('media-quality')));
+        await tester.pumpAndSettle();
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('media_quality_menu_${design.id}_$suffix.png'),
+        );
+
+        await tester.tap(find.text('Original'));
+        await tester.pumpAndSettle();
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('media_quality_too_large_${design.id}_$suffix.png'),
+        );
+      });
+
+      testWidgets('the quality setting, ${design.id}, $suffix', (tester) async {
+        final stores = WeftStores.inMemory();
+        addTearDown(stores.dispose);
+        final repository = StubChatRepository();
+        addTearDown(repository.dispose);
+        await pumpWeft(
+          tester,
+          const SettingsScreen(),
+          size: const Size(420, 760),
+          mode: mode,
+          design: design,
+          repository: repository,
+          stores: stores,
+        );
+        await tester.pumpAndSettle();
+        final row = find.byIcon(Icons.photo_size_select_large_rounded);
+        await tester.scrollUntilVisible(
+          row,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('media_quality_setting_${design.id}_$suffix.png'),
+        );
+      });
+    }
+  }
 }

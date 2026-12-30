@@ -31,21 +31,25 @@ String messageEventUid(WeftMessage message) =>
 /// Save: a suggestion is a suggestion. Where Sennit may write the device
 /// calendar the event goes there directly; elsewhere Save hands it to the
 /// system editor or the share sheet, as the chip always did.
-Future<void> showEventSheet(
+///
+/// True once it was saved or handed to the calendar app.
+Future<bool> showEventSheet(
   BuildContext context, {
   required WeftMessage message,
   required AgendaCandidate candidate,
   Iterable<WeftMessage> conversation = const [],
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  builder: (context) => EventSheet(
-    message: message,
-    candidate: candidate,
-    conversation: conversation,
-  ),
-);
+}) async =>
+    await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => EventSheet(
+        message: message,
+        candidate: candidate,
+        conversation: conversation,
+      ),
+    ) ??
+    false;
 
 class EventSheet extends ConsumerStatefulWidget {
   const EventSheet({
@@ -223,7 +227,7 @@ class _EventSheetState extends ConsumerState<EventSheet> {
           final eventId = result.eventId;
           final device = ref.read(nativeCalendarProvider);
           final messenger = ScaffoldMessenger.maybeOf(context);
-          Navigator.of(context).pop();
+          Navigator.of(context).pop(true);
           showWeftMessage(
             context,
             name == null ? l10n.chatInviteSaved : l10n.chatInviteSavedIn(name),
@@ -277,10 +281,16 @@ class _EventSheetState extends ConsumerState<EventSheet> {
         start: _start,
         end: _end,
         allDay: _allDay,
-        uid: messageEventUid(widget.message),
+        // The same for the same message, without naming it: a calendar file
+        // can end up anywhere.
+        uid: stableIcsUid(
+          messageEventUid(widget.message),
+          widget.message.timestamp,
+        ),
         location: _placeText,
+        chooserTitle: l10n.eventSheetOpenApp,
       );
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).pop(true);
     } on Object catch (error) {
       if (mounted) {
         showWeftMessage(context, l10n.chatAgendaCalendarFailed('$error'));
@@ -337,7 +347,9 @@ class _EventSheetState extends ConsumerState<EventSheet> {
         ? l10n.eventSheetLocalOnly
         : null;
 
-    final format = _allDay ? DateFormat.yMMMEd() : DateFormat.yMMMEd().add_Hm();
+    final format = _allDay
+        ? DateFormat.yMMMEd()
+        : DateFormat.yMMMEd().addClock();
     final status = switch (_suggested) {
       null => l10n.eventSheetSuggesting,
       true => l10n.eventSheetSuggested,

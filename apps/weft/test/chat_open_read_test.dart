@@ -228,10 +228,11 @@ void main() {
   });
 
   group('read on another device', () {
-    Chat chat(String id, {int unread = 0}) => Chat(
+    Chat chat(String id, {int unread = 0, ChatRequestState? request}) => Chat(
       id: id,
       title: id,
       unreadCount: unread,
+      request: request,
       sources: [ChatSource(roomId: id, network: ChatNetwork.matrix)],
     );
 
@@ -283,6 +284,20 @@ void main() {
       await watcher.onChats([chat('!a', unread: 1)]);
       await watcher.onChats([]);
       expect(cleared, isEmpty);
+    });
+
+    test('a request answered on another device is cleared', () async {
+      const asks = ChatRequestState.pending;
+      await watcher.onChats([
+        chat('!accepted', unread: 1, request: asks),
+        chat('!deleted', unread: 1, request: asks),
+        chat('!open', unread: 1, request: asks),
+      ]);
+      await watcher.onChats([
+        chat('!accepted', unread: 1),
+        chat('!open', unread: 1, request: asks),
+      ]);
+      expect(cleared, unorderedEquals(['!accepted', '!deleted']));
     });
 
     test('only the chats that changed are cleared', () async {

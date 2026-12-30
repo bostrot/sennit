@@ -609,6 +609,8 @@ final class WeftVoiceEarpiece: NSObject {
 
   private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
+    case "hasSensor":
+      result(hasSensor)
     case "startMonitoring":
       result(start())
     case "stopMonitoring":
@@ -624,6 +626,17 @@ final class WeftVoiceEarpiece: NSObject {
       result(FlutterMethodNotImplemented)
     }
   }
+
+  /// Whether there is a sensor at all. The only way to ask is to switch
+  /// monitoring on and see whether it stays on; a call or a note that has it
+  /// on already is left alone.
+  private lazy var hasSensor: Bool = {
+    let device = UIDevice.current
+    if device.isProximityMonitoringEnabled { return true }
+    device.isProximityMonitoringEnabled = true
+    defer { device.isProximityMonitoringEnabled = false }
+    return device.isProximityMonitoringEnabled
+  }()
 
   private func start() -> Bool {
     let device = UIDevice.current

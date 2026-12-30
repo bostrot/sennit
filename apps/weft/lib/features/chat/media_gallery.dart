@@ -6,6 +6,7 @@
 /// tile — and that is the shape a reader expects when they scroll past one.
 library;
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -14,9 +15,11 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/localisation.dart';
+import '../../app/media_recovery.dart';
 import '../../app/providers.dart';
 import '../../services/attachments/attachment_byte_cache.dart';
 import 'attachment_bubble.dart';
+import 'missing_media.dart';
 
 /// How many photos in a row it takes to make an album.
 ///
@@ -160,6 +163,25 @@ class MediaGallery extends StatelessWidget {
   static const double tileSize = 124;
   static const double gap = 3;
 
+  /// The corners of tile [i] of [count]: the album's own on its outside, the
+  /// others where two tiles meet.
+  static BorderRadiusGeometry _corners(BuildContext context, int i, int count) {
+    final outer = context.design.message.picture;
+    final inner = context.design.message.pictureInner;
+    final rows = (count / 2).ceil();
+    final top = i < 2;
+    final bottom = i ~/ 2 == rows - 1;
+    final start = i.isEven;
+    // The last tile of an odd album has nothing beside it.
+    final end = i.isOdd || i == count - 1;
+    return BorderRadiusDirectional.only(
+      topStart: top && start ? outer : inner,
+      topEnd: top && end ? outer : inner,
+      bottomStart: bottom && start ? outer : inner,
+      bottomEnd: bottom && end ? outer : inner,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final shown = items.take(4).toList();
@@ -178,6 +200,7 @@ class MediaGallery extends StatelessWidget {
               MediaTile(
                 key: ValueKey(mediaHeroTag(shown[i])),
                 message: shown[i],
+                corners: _corners(context, i, shown.length),
                 label: context.l10n.chatGalleryItem(i + 1, items.length),
                 more: i == shown.length - 1 ? more : 0,
                 onOpen: onOpen == null ? null : () => onOpen!(shown[i]),
@@ -207,12 +230,14 @@ class MediaTile extends ConsumerStatefulWidget {
     required this.label,
     this.size = MediaGallery.tileSize,
     this.more = 0,
+    this.corners = WeftRadius.allSm,
     this.onOpen,
     this.onActions,
     this.onActionsAt,
   });
 
   final WeftMessage message;
+  final BorderRadiusGeometry corners;
 
   /// What a screen reader says this tile is — "Photo 2 of 13", "Video". The
   /// count and the loading state are added to it here.
@@ -266,6 +291,18 @@ class _MediaTileState extends ConsumerState<MediaTile> {
       _bytes = bytes;
       _failed = bytes == null;
     });
+    if (bytes == null &&
+        (widget.message.kind != MessageKind.video ||
+            previewDownloadsVideo(widget.message))) {
+      unawaited(ref.read(mediaRecoveryProvider.notifier).check(widget.message));
+    }
+  }
+
+  /// The file is back: load it like any other.
+  void _loadRecovered() {
+    if (_bytes != null) return;
+    setState(() => _failed = false);
+    unawaited(_load());
   }
 
   @override
@@ -275,23 +312,47 @@ class _MediaTileState extends ConsumerState<MediaTile> {
     final isVideo = widget.message.kind == MessageKind.video;
     // A video with no poster still plays: the poster is the sender's client's
     // courtesy, not the video. A photo with no bytes has nothing to open.
-    final openable = _bytes != null || (isVideo && _failed);
+    final recoveryOf = mediaRecoveryProvider.select(
+      (phases) => phases[MediaRecovery.keyOf(widget.message)],
+    );
+    ref.listen(recoveryOf, (_, phase) {
+      if (phase == MediaRecoveryPhase.ready) _loadRecovered();
+    });
+    final missing = _failed ? ref.watch(recoveryOf) : null;
+    final openable = _bytes != null || (isVideo && _failed && missing == null);
     final tile = WeftFocusable(
       image: true,
-      button: openable && widget.onOpen != null,
-      onTap: openable ? widget.onOpen : null,
+      button:
+          (openable && widget.onOpen != null) || (missing?.canLoad ?? false),
+      onTap: openable
+          ? widget.onOpen
+          : missing != null && missing.canLoad
+          ? () => unawaited(
+              ref.read(mediaRecoveryProvider.notifier).load(widget.message),
+            )
+          : null,
       onLongPress: widget.onActions,
       label: semanticsSentence([
         widget.label,
         if (widget.more > 0) l10n.chatGalleryMore(widget.more),
-        if (_failed && !isVideo)
+        if (missing != null) ...[
+          missingMediaText(
+            l10n,
+            missing,
+            widget.message.network,
+            retryAt: ref
+                .read(mediaRecoveryProvider.notifier)
+                .retryAtOf(widget.message),
+          ),
+          missingMediaAction(l10n, missing, widget.message.network),
+        ] else if (_failed && !isVideo)
           l10n.attachmentCouldNotLoad
         else if (!_failed && _bytes == null)
           l10n.attachmentLoading,
       ]),
-      borderRadius: WeftRadius.allSm,
+      borderRadius: widget.corners,
       child: ClipRRect(
-        borderRadius: WeftRadius.allSm,
+        borderRadius: widget.corners,
         child: SizedBox.square(
           dimension: size,
           child: Stack(
@@ -310,12 +371,25 @@ class _MediaTileState extends ConsumerState<MediaTile> {
                     errorBuilder: (_, _, _) => _placeholder(broken: true),
                   ),
                 ),
+                (_, true) when missing != null => ColoredBox(
+                  color: context.colors.surfaceContainerHighest,
+                  child: Center(
+                    child: MissingMediaView(
+                      phase: missing,
+                      retryAt: ref
+                          .read(mediaRecoveryProvider.notifier)
+                          .retryAtOf(widget.message),
+                      network: widget.message.network,
+                      compact: size < 180,
+                    ),
+                  ),
+                ),
                 (_, true) => _placeholder(broken: !isVideo),
                 _ => _placeholder(broken: false, loading: true),
               },
               // Not while the spinner is up: two marks dead centre on one
               // tile read as neither.
-              if (isVideo && (_bytes != null || _failed))
+              if (isVideo && missing == null && (_bytes != null || _failed))
                 Center(child: PlayBadge(size: (size * 0.36).clamp(24, 48))),
               if (widget.more > 0)
                 IgnorePointer(

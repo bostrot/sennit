@@ -76,7 +76,7 @@ class MediaWindowApp extends StatelessWidget {
       ),
       builder: (context, child) {
         applyFormattingLocale(Localizations.localeOf(context));
-        return child ?? const SizedBox.shrink();
+        return DeviceClock(child: child ?? const SizedBox.shrink());
       },
       home: MediaWindowViewer(request: request, onClose: onClose),
     );
@@ -153,7 +153,7 @@ class MediaWindowViewer extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    DateFormat.yMMMd().add_Hm().format(request.timestamp),
+                    DateFormat.yMMMd().addClock().format(request.timestamp),
                     style: context.text.labelSmall?.copyWith(
                       color: Colors.white70,
                     ),

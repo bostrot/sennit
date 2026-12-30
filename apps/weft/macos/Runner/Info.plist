@@ -24,6 +24,10 @@
 	<string>Weft needs the microphone so you can talk in a voice or video call.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Weft needs the camera so you can be seen in a video call.</string>
+	<!-- "Apple Reminders" in the to-do settings. Full access is the only kind
+	     Reminders has; asked for only when that switch is turned on. -->
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Sennit keeps your to-dos in one list of the Reminders app and brings what you tick, change or add there back. It never reads or changes your other lists.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleExecutable</key>

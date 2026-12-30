@@ -121,6 +121,19 @@ void main() {
     expect(back.canMentionEveryone, isTrue);
   });
 
+  test('a note to self stays one', () {
+    const chat = Chat(
+      id: '!n:x',
+      title: 'Note to self',
+      sources: [ChatSource(roomId: '!n:x', network: ChatNetwork.matrix)],
+      isNoteToSelf: true,
+    );
+    final back = DomainCodec.chatFrom(_wire(DomainCodec.chat(chat)));
+    expect(back.isNoteToSelf, isTrue);
+    expect(back.copyWith(title: 'Mine').isNoteToSelf, isTrue);
+    expect(back.sameContentAs(chat), isTrue);
+  });
+
   test('a 64-bit avatar hash crosses intact', () {
     const handle = NetworkHandle(
       id: '@a:x',
@@ -226,6 +239,26 @@ void main() {
     expect(
       DomainCodec.chatMemberFrom(_wire(DomainCodec.chatMember(plain))),
       plain,
+    );
+  });
+
+  test('a member with several accounts and renamed mentions survive', () {
+    const member = ChatMember(
+      userId: '@signal_1:x',
+      roomId: '!g:x',
+      network: ChatNetwork.signal,
+      displayName: 'Mara',
+      memberCount: 2,
+      otherUserIds: ['@signal_2:x', '@mara:x'],
+    );
+    expect(
+      DomainCodec.chatMemberFrom(_wire(DomainCodec.chatMember(member))),
+      member,
+    );
+    final named = message.copyWith(mentionNames: {'@mara:x': 'Mara'});
+    expect(
+      DomainCodec.messageFrom(_wire(DomainCodec.message(named))).mentionNames,
+      {'@mara:x': 'Mara'},
     );
   });
 }

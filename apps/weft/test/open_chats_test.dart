@@ -65,4 +65,25 @@ void main() {
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   });
+
+  test(
+    'says which chats are open when that changes, not for a second view',
+    () {
+      final told = <Set<String>>[];
+      OpenChats(onChanged: told.add)
+        ..enter('a')
+        ..enter('a')
+        ..enter('b')
+        ..leave('a')
+        ..leave('a')
+        ..leave('b')
+        ..leave('b');
+      expect(told, [
+        {'a'},
+        {'a', 'b'},
+        {'b'},
+        <String>{},
+      ]);
+    },
+  );
 }

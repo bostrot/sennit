@@ -12,10 +12,12 @@ import '../data/own_presence.dart';
 import '../data/remote_chat_repository.dart';
 import '../features/components/qr_scanner.dart';
 import '../services/notifications/client_lease.dart';
+import '../services/now/now_web.dart';
 import '../services/web/phone_connection.dart';
 import '../services/web/phone_connection_errors.dart';
 import '../services/web/remote_media_image.dart';
 import 'matrix_database_keys.dart';
+import 'recovery_keys.dart';
 import 'stores.dart';
 
 /// Runs the app on in-memory fixtures instead of a homeserver.
@@ -54,7 +56,10 @@ final remoteRepositoryProvider = FutureProvider<RemoteChatRepository>(
     // The phone's preferences land in this tab's in-memory settings, so the
     // screens read them exactly as they would on the phone.
     final stores = await ref.read(storesBootstrapProvider.future);
+    // And what is answered here on the start tab goes back to the phone.
+    final answers = NowAnswerMirror(stores.settings, repository.saveNowAnswers);
     void apply(Map<String, String?> changes) {
+      answers.take(changes);
       for (final MapEntry(:key, :value) in changes.entries) {
         if (value == null) {
           stores.settings.remove(key);
@@ -65,7 +70,10 @@ final remoteRepositoryProvider = FutureProvider<RemoteChatRepository>(
       ref.read(settingsRevisionProvider.notifier).bump();
     }
 
-    apply(repository.takePendingSettings());
+    final all = repository.takePendingSettings();
+    answers.start(all);
+    apply(all);
+    ref.listen(settingsRevisionProvider, (_, _) => unawaited(answers.push()));
     final settingsSub = repository.settingsChanges.listen(apply);
     ref.onDispose(() => unawaited(settingsSub.cancel()));
     // When the phone goes away — the app closed, the network changed — start
@@ -82,6 +90,7 @@ final matrixSessionProvider = Provider<WeftMatrixSession>((ref) {
     deviceDisplayName: 'Sennit',
     canScanQr: ref.read(qrScannerProvider).available,
     databaseKeys: KeychainMatrixDatabaseKeys(),
+    recoveryKeys: KeychainRecoveryKeys(),
   );
   ref.onDispose(session.dispose);
   return session;
@@ -140,7 +149,10 @@ final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
     // widget has by its first frame. A build with no stores at all (a widget
     // test) must not have this start a real keychain open it never finishes.
     if (ref.exists(storesBootstrapProvider) && !_storesOpen(ref)) {
-      await _storesSettled(ref);
+      // A failure is the auth gate's to show, and no reason to go on: a
+      // session that begins without the stores starts notifications, sync and
+      // everything else that reads them, once, for nothing.
+      await storesOpened(ref);
     }
     final session = ref.watch(matrixSessionProvider);
     // Before the first sync, which would otherwise mark the user online.
@@ -154,17 +166,6 @@ final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
     return session.initialize();
   },
 );
-
-/// Completes once the stores have opened or failed to; a failure is the auth
-/// gate's to show. A listener rather than `.future`, which throws if the
-/// container goes away first.
-Future<void> _storesSettled(Ref ref) {
-  final settled = Completer<void>();
-  final subscription = ref.listen(storesBootstrapProvider, (_, next) {
-    if (!next.isLoading && !settled.isCompleted) settled.complete();
-  }, fireImmediately: true);
-  return settled.future.whenComplete(subscription.close);
-}
 
 /// Whether the stores can be read now: opened, or handed in by a test.
 bool _storesOpen(Ref ref) {
@@ -238,7 +239,8 @@ final deviceManagerProvider = Provider<DeviceManager>((ref) {
 /// stack trace.
 final keyBackupProvider = Provider<KeyBackup>((ref) {
   if (kDemoMode) return DemoKeyBackup();
-  return MatrixKeyBackup(ref.watch(matrixSessionProvider).client);
+  final session = ref.watch(matrixSessionProvider);
+  return MatrixKeyBackup(session.client, account: session.accountEncryption);
 });
 
 /// Live session state. Seeded from the bootstrap result so there is no gap
@@ -290,8 +292,22 @@ final sessionSignedInProvider = Provider<bool>((ref) {
   };
 });
 
-/// Whether the steps after sign-in — verifying this device, first-start setup
-/// and the walkthrough — are behind the user and the inbox is on screen.
+/// Whether going from [before] to [now] is when what runs for a signed-in
+/// account has to start: notifications, device sync, listening for a
+/// confirmation from another device.
+///
+/// An unverified session counts. Waiting for `ready` left the whole first run
+/// of a new device without all of it. Being confirmed later starts nothing
+/// twice.
+bool sessionBegins(WeftSessionState? before, WeftSessionState? now) =>
+    switch (now) {
+      WeftSessionState.unverified => before != WeftSessionState.ready,
+      WeftSessionState.ready => before != WeftSessionState.unverified,
+      _ => false,
+    };
+
+/// Whether the steps after sign-in — verifying this device and first-start
+/// setup — are behind the user and the inbox is on screen.
 ///
 /// Set by the auth gate, which owns that sequence. Anything that wants to ask
 /// the user something of its own after sign-in waits for this, so that it

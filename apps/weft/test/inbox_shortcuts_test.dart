@@ -34,7 +34,7 @@ void main() {
     ) async {
       await pumpWeft(tester, const InboxShell(), stores: WeftStores.inMemory());
 
-      expect(find.text('Conversations'), findsOneWidget);
+      expect(find.text('Good afternoon'), findsOneWidget);
       for (final s in kDefaultInboxShortcuts) {
         expect(shortcut(s), findsOneWidget, reason: s.id);
       }
@@ -108,7 +108,7 @@ void main() {
       );
 
       expect(tester.takeException(), isNull);
-      final title = tester.getCenter(find.text('المحادثات')).dx;
+      final title = tester.getCenter(find.text('طاب يومك')).dx;
       final more = tester.getCenter(find.byTooltip('المزيد')).dx;
       expect(more, lessThan(title));
     });
@@ -136,7 +136,7 @@ void main() {
       expect(shown, isNotEmpty);
       expect(shown.length, lessThan(all.length));
       expect(shown, all.take(shown.length).toList());
-      expect(find.text('Conversations'), findsOneWidget);
+      expect(find.text('Good afternoon'), findsOneWidget);
 
       await openMore(tester);
       for (final s in all.skip(shown.length)) {
@@ -163,7 +163,7 @@ void main() {
       await pumpWeft(tester, const InboxShell(), stores: stores);
 
       expect(find.text('Inbox zero'), findsOneWidget);
-      expect(find.text('Conversations'), findsNothing);
+      expect(find.textContaining('Good '), findsNothing);
     });
 
     testWidgets('"icons only" leaves the title out, and makes room', (
@@ -182,7 +182,7 @@ void main() {
         stores: stores,
       );
 
-      expect(find.text('Conversations'), findsNothing);
+      expect(find.textContaining('Good '), findsNothing);
       // At this width the whole title leaves room for one; without it, four.
       expect(shortcut(InboxShortcut.settings), findsOneWidget);
     });

@@ -198,11 +198,12 @@ String plainMessageText({
   required String body,
   String? formattedBody,
   String? spoilerMask,
+  Map<String, String> mentionNames = const {},
 }) {
-  final document = parseMessageContent(
-    body: body,
-    formattedBody: formattedBody,
-  ).document;
+  final document = renameMentions(
+    parseMessageContent(body: body, formattedBody: formattedBody).document,
+    mentionNames,
+  );
   return spoilerMask == null
       ? document.plainText
       : hideSpoilers(document, spoilerMask).plainText;
@@ -221,6 +222,7 @@ String plainTextOf(WeftMessage message) {
   final body = plainMessageText(
     body: message.body,
     formattedBody: message.formattedBody,
+    mentionNames: message.mentionNames,
   );
   final transcript = message.transcript;
   if (transcript == null || transcript.isEmpty) return body;

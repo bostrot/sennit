@@ -128,26 +128,90 @@ object SmsProvider {
     /// Stores a received message, returning its row.
     ///
     /// The obligation the role carries. Called from [SmsReceiver] before
-    /// anything is forwarded to Dart, because Flutter may not be running and a
-    /// message that reached the device must survive that.
-    fun writeInbox(
-        context: Context,
-        address: String,
-        body: String,
-        timestampMs: Long,
-        subscriptionId: Int? = null,
-    ): Map<String, Any?>? {
+    /// anything else happens, because Flutter may not be running and a message
+    /// that reached the device must survive that.
+    ///
+    /// A message already there is not stored again. The phone hands a text over
+    /// a second time when it went down before the first delivery was
+    /// acknowledged, and [sentAtMs] (the network's own stamp) with the sender
+    /// and the text is what tells the two deliveries are one message.
+    ///
+    /// Null when the provider would not take it; [SmsUnstored] keeps it then.
+    fun writeInbox(context: Context, message: IncomingSms): Map<String, Any?>? {
+        storedInbox(context, message)?.let { return it }
         val uri = insert(
             context,
             Telephony.Sms.Inbox.CONTENT_URI,
-            address,
-            body,
-            timestampMs,
+            message.address,
+            message.body,
+            message.sentAtMs,
             Telephony.Sms.MESSAGE_TYPE_INBOX,
             read = false,
-            subscriptionId = subscriptionId,
+            subscriptionId = message.subscriptionId,
         ) ?: return null
         return messageAt(context, uri)
+    }
+
+    private fun storedInbox(context: Context, message: IncomingSms): Map<String, Any?>? = query(
+        context,
+        Telephony.Sms.Inbox.CONTENT_URI,
+        null,
+        "${Telephony.Sms.ADDRESS} = ? AND ${Telephony.Sms.DATE_SENT} = ? AND ${Telephony.Sms.BODY} = ?",
+        arrayOf(message.address, message.sentAtMs.toString(), message.body),
+        null,
+    )?.use { cursor -> if (cursor.moveToFirst()) smsRow(cursor) else null }
+
+    /// The received messages of [threadId] nobody has read or put away, oldest
+    /// first: what its notification shows. At most the newest [limit].
+    fun unseen(context: Context, threadId: String, limit: Int): List<Map<String, Any?>> {
+        val rows = mutableListOf<Map<String, Any?>>()
+        query(
+            context,
+            Telephony.Sms.Inbox.CONTENT_URI,
+            null,
+            "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.READ} = 0 AND ${Telephony.Sms.SEEN} = 0",
+            arrayOf(threadId),
+            "${Telephony.Sms.DATE} DESC LIMIT $limit",
+        )?.use { cursor ->
+            while (cursor.moveToNext()) rows += smsRow(cursor)
+        }
+        return rows.reversed()
+    }
+
+    /// The thread texts from [address] are in, or null when there is none yet.
+    fun threadOf(context: Context, address: String): String? = query(
+        context,
+        Telephony.Sms.CONTENT_URI,
+        arrayOf(Telephony.Sms.THREAD_ID),
+        "${Telephony.Sms.ADDRESS} = ?",
+        arrayOf(address),
+        "${Telephony.Sms.DATE} DESC LIMIT 1",
+    )?.use { if (it.moveToFirst()) it.longOrNull(Telephony.Sms.THREAD_ID)?.toString() else null }
+
+    /// How many received messages of [threadId] are unread.
+    fun unreadIn(context: Context, threadId: String): Int = query(
+        context,
+        Telephony.Sms.Inbox.CONTENT_URI,
+        arrayOf(Telephony.Sms._ID),
+        "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.READ} = 0",
+        arrayOf(threadId),
+        null,
+    )?.use { it.count } ?: 0
+
+    /// Notes that the notification for [threadId] was put away: still unread,
+    /// but the next message does not bring these back into the shade.
+    fun markThreadSeen(context: Context, threadId: String) {
+        val values = ContentValues().apply { put(Telephony.Sms.SEEN, 1) }
+        try {
+            context.contentResolver.update(
+                Telephony.Sms.CONTENT_URI,
+                values,
+                "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.SEEN} = 0",
+                arrayOf(threadId),
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "could not mark a thread seen: ${e.javaClass.simpleName}")
+        }
     }
 
     /// Stores a message on its way out, returning the row's URI.
@@ -360,6 +424,7 @@ object SmsProvider {
         // must not become a tick nobody earned.
         "status" to (cursor.intOrNull(Telephony.Sms.STATUS) ?: Telephony.Sms.STATUS_NONE),
         "read" to ((cursor.intOrNull(Telephony.Sms.READ) ?: 0) != 0),
+        "subscriptionId" to cursor.intOrNull(Telephony.Sms.SUBSCRIPTION_ID),
     )
 
     /// MMS rows for [threadId], each with its text folded in and its first real

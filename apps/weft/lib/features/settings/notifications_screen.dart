@@ -20,10 +20,12 @@ import '../../app/notification_providers.dart';
 import '../../app/providers.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
+import '../../app/tip_providers.dart' show defaultQuietHours;
 import '../../sennit_features.dart';
 import '../../services/notifications/chat_sound_settings.dart';
 import '../../services/notifications/notification_sounds.dart'
     show canChooseSoundFile;
+import '../../services/notifications/notification_permission.dart';
 import '../../services/notifications/push_registration.dart';
 import '../notifications/call_apps_screen.dart';
 import '../notifications/push_explanation_screen.dart';
@@ -31,6 +33,7 @@ import '../../services/notifications/unified_push.dart';
 import 'muted_chats_screen.dart';
 import 'notification_sound_picker.dart';
 import 'settings_section.dart';
+import 'siri_tile.dart';
 
 /// What the policy says about one network, as a single choice rather than two
 /// sets.
@@ -158,7 +161,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   Future<void> _pickQuietHour({required bool start}) async {
     final current = ref.read(notificationPolicyProvider).quietHours;
-    final from = current ?? _defaultQuietHours();
+    final from = current ?? defaultQuietHours();
     final minute = start ? from.startMinute : from.endMinute;
 
     final picked = await showTimePicker(
@@ -211,6 +214,25 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     ref.invalidate(pushRegistrationProvider);
   }
 
+  /// The system has just let Sennit notify: the push token exists only now,
+  /// and a store build explains its gateway before it uses it.
+  Future<void> _allowed() async {
+    if (ref.read(pushModeProvider) == null) {
+      final PushTransport? transport;
+      try {
+        transport = await ref.read(pushTransportProvider.future);
+      } on Object {
+        return;
+      }
+      if (transport == null || !mounted) return;
+      final useSennit = await showPushExplanation(context);
+      if (useSennit == null || !mounted) return;
+      _setPushMode(useSennit ? PushGatewayMode.sennit : PushGatewayMode.off);
+      return;
+    }
+    ref.invalidate(pushRegistrationProvider);
+  }
+
   void _saveGateway() {
     _settings?.setString(WeftSettings.notifyPushGateway, _gateway.text.trim());
     _settings?.setString(
@@ -233,9 +255,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     return Scaffold(
       appBar: WeftAppBar(title: Text(context.l10n.notificationsTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
+            _NotAllowedNotice(onAllowed: _allowed),
             const _BuiltInConnectionSection(),
             const _UnifiedPushSection(),
             SwitchListTile(
@@ -265,7 +288,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     color: context.colors.onSurfaceVariant,
                   ),
                 ),
-              // The walkthrough's tip, for whoever skipped it: the other
+              // For whoever skipped it in the first start: the other
               // apps keep their calls, Sennit takes their messages.
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -278,6 +301,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   ),
                 ),
               ),
+              if (NotificationPlatform.isIOS) const SiriTile(),
 
               const Divider(height: WeftSpace.xl),
               SettingsSectionHeader(
@@ -361,8 +385,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 title: Text(context.l10n.notificationsQuietHoursTitle),
                 value: quiet != null,
                 onChanged: (v) => _update(
-                  (p) =>
-                      p.copyWith(quietHours: v ? _defaultQuietHours() : null),
+                  (p) => p.copyWith(quietHours: v ? defaultQuietHours() : null),
                 ),
                 contentPadding: EdgeInsets.zero,
               ),
@@ -770,14 +793,6 @@ _NetworkMode _modeFor(NotificationPolicy policy, ChatNetwork network) {
   return _NetworkMode.on;
 }
 
-/// 22:00 to 07:00 — the window people mean when they say "quiet hours", and a
-/// starting point they can edit rather than an empty pair of pickers.
-QuietHours _defaultQuietHours() => QuietHours(
-  startMinute: 22 * 60,
-  endMinute: 7 * 60,
-  offsetMinutes: clock.now().timeZoneOffset.inMinutes,
-);
-
 String _formatMinute(BuildContext context, int minute) =>
     TimeOfDay(hour: minute ~/ 60, minute: minute % 60).format(context);
 
@@ -864,6 +879,89 @@ class _SmartRepliesTile extends ConsumerWidget {
               ref.read(settingsRevisionProvider.notifier).bump();
             },
       contentPadding: EdgeInsets.zero,
+    );
+  }
+}
+
+/// Says that the system keeps Sennit's notifications back, with the way to
+/// change it. For whoever answered "Not now" at the start: an iPhone lists no
+/// app in its own settings that has never asked.
+class _NotAllowedNotice extends ConsumerStatefulWidget {
+  const _NotAllowedNotice({required this.onAllowed});
+
+  final Future<void> Function() onAllowed;
+
+  @override
+  ConsumerState<_NotAllowedNotice> createState() => _NotAllowedNoticeState();
+}
+
+class _NotAllowedNoticeState extends ConsumerState<_NotAllowedNotice> {
+  late final AppLifecycleListener _resumed = AppLifecycleListener(
+    onResume: () => ref.invalidate(notificationsAllowedProvider),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _resumed;
+  }
+
+  @override
+  void dispose() {
+    _resumed.dispose();
+    super.dispose();
+  }
+
+  Future<void> _allow() async {
+    try {
+      markNotificationPermissionAsked(ref.read(storesProvider).settings);
+      final service = await ref.read(notificationServiceProvider.future);
+      final granted = await service?.requestPermission() ?? false;
+      if (!mounted) return;
+      ref.invalidate(notificationsAllowedProvider);
+      if (granted) return await widget.onAllowed();
+    } on Object catch (error) {
+      debugPrint('weft: could not ask for notifications: $error');
+    }
+    // Refused before: the system does not ask twice.
+    await openNotificationSystemSettings();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (ref.watch(notificationsAllowedProvider).value != false) {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: WeftSpace.lg),
+      padding: const EdgeInsets.all(WeftSpace.lg),
+      decoration: BoxDecoration(
+        color: context.colors.surfaceContainerHigh,
+        borderRadius: WeftRadius.allMd,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            context.l10n.notificationsBlockedTitle,
+            style: context.text.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: WeftSpace.xs),
+          Text(
+            context.l10n.notificationsNotAllowedBody,
+            style: context.text.bodySmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: WeftSpace.md),
+          FilledButton(
+            onPressed: () => unawaited(_allow()),
+            child: Text(context.l10n.setupNotificationsAction),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -4,16 +4,18 @@ import 'package:flutter/foundation.dart' show immutable;
 import 'package:http/http.dart' as http;
 
 import '../todo/todo_item.dart' show formatTodoDate;
+import 'home_assistant_socket.dart';
 
 /// Talks to the user's own Home Assistant instance.
 ///
 /// Two things, deliberately few. Sennit *fires an event* (`weft_message`) on
 /// the HA bus, and everything else — lights, TTS, notifications on the wall
 /// tablet — is an automation the user writes against that event. And when the
-/// user asks for it, Sennit mirrors its to-do list into one of HA's `todo`
-/// entities through the `todo.add_item` and `todo.update_item` actions, which
-/// every to-do integration (Local To-do, Shopping List, CalDAV, Todoist, …)
-/// implements. The reverse direction needs no client at all: Home Assistant
+/// user asks for it, Sennit keeps its to-do list and one of HA's `todo`
+/// entities the same: `HomeAssistantTodoSync`. [addTodoItem] and
+/// [setTodoItemDone] are what came before it, one way only, for those who
+/// switched that on and have not moved on yet. For messages the reverse
+/// direction needs no client at all: Home Assistant
 /// reaches Sennit through the MCP server's `send_message` tool with a
 /// `rest_command`.
 class HomeAssistantClient {
@@ -89,6 +91,38 @@ class HomeAssistantClient {
     }
     lists.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return lists;
+  }
+
+  /// The state and `supported_features` of the to-do list [entityId], or
+  /// null when there is no such entity. Asks for this one only.
+  Future<({String state, int features})?> todoListState(String entityId) async {
+    final response = await _http
+        .get(_api('/api/states/$entityId'), headers: _headers)
+        .timeout(const Duration(seconds: 15));
+    switch (response.statusCode) {
+      case 200:
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        // Something else at this address, such as a router's sign-in page.
+        if (decoded is! Map || decoded['entity_id'] != entityId) break;
+        final attributes = decoded['attributes'];
+        final features = attributes is Map
+            ? attributes['supported_features']
+            : null;
+        return (
+          state: '${decoded['state']}',
+          features: features is int ? features : 0,
+        );
+      case 401 || 403:
+        throw const HomeAssistantFailure(HomeAssistantFault.refused);
+      case 404:
+        // Home Assistant's own 404 is JSON; a proxy's says nothing about it.
+        try {
+          if (jsonDecode(response.body) case {'message': String()}) return null;
+        } on FormatException {
+          break;
+        }
+    }
+    throw const HomeAssistantFailure(HomeAssistantFault.unreachable);
   }
 
   /// Adds [item] to the to-do list [entityId].

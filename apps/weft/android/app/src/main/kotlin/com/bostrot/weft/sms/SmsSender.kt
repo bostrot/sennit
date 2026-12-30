@@ -88,7 +88,7 @@ object SmsSender {
             // The send itself threw — an unroutable address, or the role
             // revoked between the write and the call. The row exists and must
             // not be left claiming to be on its way.
-            Log.w(TAG, "send to $address failed", e)
+            Log.w(TAG, "a send failed: ${e.javaClass.simpleName}")
             rowUri?.let {
                 SmsProvider.updateType(context, it, Telephony.Sms.MESSAGE_TYPE_FAILED)
                 SmsProvider.messageAt(context, it)
@@ -153,14 +153,20 @@ class SmsStatusReceiver : BroadcastReceiver() {
         // three outcomes for one bubble.
         if (!intent.getBooleanExtra(EXTRA_LAST_PART, true)) return
         val uri = intent.getStringExtra(EXTRA_ROW_URI)?.let(Uri::parse) ?: return
+        val app = context.applicationContext
+        val sent = resultCode == Activity.RESULT_OK
+        SmsWork.run(this) { update(app, intent, uri, sent) }
+    }
 
+    private fun update(context: Context, intent: Intent, uri: Uri, sent: Boolean) {
+        var notSent = false
         when (intent.action) {
             ACTION_SENT -> {
-                val ok = resultCode == Activity.RESULT_OK
+                notSent = !sent
                 SmsProvider.updateType(
                     context,
                     uri,
-                    if (ok) Telephony.Sms.MESSAGE_TYPE_SENT else Telephony.Sms.MESSAGE_TYPE_FAILED,
+                    if (sent) Telephony.Sms.MESSAGE_TYPE_SENT else Telephony.Sms.MESSAGE_TYPE_FAILED,
                 )
             }
             ACTION_DELIVERED -> {
@@ -170,18 +176,28 @@ class SmsStatusReceiver : BroadcastReceiver() {
                 // report only exists because the network acknowledged the
                 // message, and inventing a failure from an unreadable PDU is
                 // worse than the missing detail.
-                val failed = deliveryFailed(intent)
+                notSent = deliveryFailed(intent)
                 SmsProvider.updateStatus(
                     context,
                     uri,
-                    if (failed) Telephony.Sms.STATUS_FAILED else Telephony.Sms.STATUS_COMPLETE,
-                    failed = failed,
+                    if (notSent) Telephony.Sms.STATUS_FAILED else Telephony.Sms.STATUS_COMPLETE,
+                    failed = notSent,
                 )
             }
             else -> return
         }
 
-        SmsProvider.messageAt(context, uri)?.let { SmsBridge.deliverStatus(it) }
+        val row = SmsProvider.messageAt(context, uri) ?: return
+        SmsBridge.deliverStatus(row)
+        if (notSent) {
+            // The bubble says so too, but the person may have answered from the
+            // notification or put the phone away since.
+            SmsNotifications.showNotSent(
+                context,
+                row["threadId"] as? String ?: return,
+                row["address"] as? String ?: "",
+            )
+        }
     }
 
     private fun deliveryFailed(intent: Intent): Boolean = try {

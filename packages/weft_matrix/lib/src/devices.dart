@@ -1,4 +1,7 @@
+import 'dart:convert' show base64Url, utf8;
+
 import 'package:collection/collection.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:matrix/matrix.dart' as sdk;
 
 import 'login_methods.dart';
@@ -169,6 +172,9 @@ List<WeftDevice> sortDevices(Iterable<WeftDevice> devices) {
 typedef RoomDeviceTrust = ({
   String userId,
   String deviceId,
+
+  /// The owner's cross-signing identity, where they have one.
+  String? identity,
   bool verified,
   bool blocked,
 });
@@ -182,6 +188,7 @@ class RoomTrust {
     required this.unverifiedDevices,
     required this.unverifiedUsers,
     required this.includesOwnDevice,
+    this.unverifiedIds = const {},
   });
 
   /// A room with nothing to warn about — the state every non-encrypted chat and
@@ -206,6 +213,11 @@ class RoomTrust {
   /// a one-tap fix.
   final bool includesOwnDevice;
 
+  /// Which devices those are, as opaque ids: whoever put the notice away for
+  /// these is told again about any other. The owner's identity is part of the
+  /// id, so one that was replaced counts as another device.
+  final Set<String> unverifiedIds;
+
   bool get hasWarning => encrypted && unverifiedDevices > 0;
 
   @override
@@ -215,7 +227,11 @@ class RoomTrust {
           other.encrypted == encrypted &&
           other.unverifiedDevices == unverifiedDevices &&
           other.unverifiedUsers == unverifiedUsers &&
-          other.includesOwnDevice == includesOwnDevice;
+          other.includesOwnDevice == includesOwnDevice &&
+          const SetEquality<String>().equals(
+            other.unverifiedIds,
+            unverifiedIds,
+          );
 
   @override
   int get hashCode => Object.hash(
@@ -223,8 +239,23 @@ class RoomTrust {
     unverifiedDevices,
     unverifiedUsers,
     includesOwnDevice,
+    const SetEquality<String>().hash(unverifiedIds),
   );
 }
+
+/// Names a device without naming its owner, for [RoomTrust.unverifiedIds],
+/// which the app stores.
+String _idOf(RoomDeviceTrust device) => base64Url
+    .encode(
+      sha256
+          .convert(
+            utf8.encode(
+              '${device.userId}|${device.deviceId}|${device.identity ?? ''}',
+            ),
+          )
+          .bytes,
+    )
+    .substring(0, 16);
 
 /// Summarises a room's participant devices.
 ///
@@ -247,6 +278,7 @@ RoomTrust roomTrustFrom({
     unverifiedDevices: unverified.length,
     unverifiedUsers: unverified.map((d) => d.userId).toSet().length,
     includesOwnDevice: unverified.any((d) => d.userId == ownUserId),
+    unverifiedIds: {for (final device in unverified) _idOf(device)},
   );
 }
 
@@ -431,6 +463,7 @@ Future<RoomTrust> trustOfRooms(Iterable<sdk.Room> rooms) async {
       devices.add((
         userId: key.userId,
         deviceId: deviceId,
+        identity: room.client.userDeviceKeys[key.userId]?.masterKey?.publicKey,
         verified: key.verified,
         blocked: key.blocked,
       ));

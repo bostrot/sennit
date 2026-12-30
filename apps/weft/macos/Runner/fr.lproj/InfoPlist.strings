@@ -12,3 +12,4 @@
 "NSLocationUsageDescription" = "Weft ne partage votre position que lorsque vous touchez « partager la position » dans une discussion.";
 "NSMicrophoneUsageDescription" = "Weft a besoin du micro pour que vous puissiez parler pendant un appel audio ou vidéo.";
 "NSCameraUsageDescription" = "Weft a besoin de la caméra pour que l’on puisse vous voir pendant un appel vidéo.";
+"NSRemindersFullAccessUsageDescription" = "Sennit garde vos tâches dans une liste de l'app Rappels et reprend ce que vous y cochez, modifiez ou ajoutez. Il ne lit ni ne modifie jamais vos autres listes.";

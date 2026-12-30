@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../surface.dart';
@@ -18,6 +20,39 @@ bool macRouteCoversWindow(BuildContext context) =>
 double macToolbarInsetFor(BuildContext context) =>
     macRouteCoversWindow(context) ? MacMetrics.trafficLightInset : 0;
 
+/// How tall one line of [style] is at the reader's text size.
+double macLineHeight(BuildContext context, TextStyle? style) =>
+    MediaQuery.textScalerOf(context).scale(style?.fontSize ?? 13) *
+    (style?.height ?? 1.4);
+
+/// The height of the window's toolbar at the reader's text size.
+///
+/// [MacMetrics.toolbarHeight] until a title and the line under it need more:
+/// at the top of the text size setting the two were taller than the toolbar,
+/// and the second line was drawn over the messages. Every pane asks here, not
+/// only the conversation's, so the segments still end on one line.
+double macToolbarHeightFor(BuildContext context) => math.max(
+  MacMetrics.toolbarHeight,
+  (macLineHeight(context, context.text.titleSmall) +
+          macLineHeight(context, context.text.labelSmall) +
+          2 * WeftSpace.xs)
+      .ceilToDouble(),
+);
+
+/// [bar] as a `Scaffold` has to be handed it on a Mac.
+///
+/// A scaffold gives its bar the height the bar states, and the bar states it
+/// without a context to read the text size from. Off a Mac, [bar] itself.
+PreferredSizeWidget macSizedToolbar(
+  BuildContext context,
+  PreferredSizeWidget bar,
+) => context.isMac
+    ? PreferredSize(
+        preferredSize: Size.fromHeight(macToolbarHeightFor(context)),
+        child: bar,
+      )
+    : bar;
+
 /// One pane's slice of the window's unified toolbar.
 ///
 /// The window has a single toolbar running its whole width, divided by the
@@ -36,7 +71,7 @@ class MacToolbar extends StatelessWidget {
     this.subtitle,
     this.actions = const [],
     this.leadingInset = 0,
-    this.height = MacMetrics.toolbarHeight,
+    this.height,
     this.titleWidget,
   });
 
@@ -55,7 +90,9 @@ class MacToolbar extends StatelessWidget {
 
   final List<Widget> actions;
   final double leadingInset;
-  final double height;
+
+  /// Null is [macToolbarHeightFor].
+  final double? height;
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +123,7 @@ class MacToolbar extends StatelessWidget {
               ));
 
     return SizedBox(
-      height: height,
+      height: height ?? macToolbarHeightFor(context),
       child: Padding(
         padding: EdgeInsetsDirectional.only(
           start: leadingInset + WeftSpace.md,

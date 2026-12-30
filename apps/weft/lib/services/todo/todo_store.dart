@@ -23,6 +23,11 @@ abstract final class TodoStore {
   /// before it counts again, from this device or from another one.
   static const String statsResetAt = 'todo.stats_reset';
 
+  /// When the points last changed, as an ISO time: a tick, an untick, another
+  /// difficulty, a reset. Of two devices with different points the one with
+  /// the newer change has its score shared.
+  static const String pointsChangedAt = 'todo.points_changed';
+
   /// `ai.todo_excluded.<chat id>` → `true`. Under `ai.`, with the other AI
   /// choices.
   static const String excludedPrefix = 'ai.todo_excluded.';
@@ -145,21 +150,48 @@ abstract final class TodoStore {
   }
 
   /// Counts [item] as done, or no longer done when it is open again.
-  static void logCompletion(SettingsStore settings, TodoItem item) {
-    final entry = TodoCompletion.of(item);
-    if (entry == null) {
-      settings.remove(logPrefix + item.id);
-    } else {
-      settings.setString(logPrefix + item.id, jsonEncode(entry.toJson()));
+  static void logCompletion(
+    SettingsStore settings,
+    TodoItem item, {
+    DateTime? now,
+  }) {
+    if (_writeLog(settings, item)) {
+      _stamp(settings, pointsChangedAt, now ?? DateTime.now());
     }
+  }
+
+  /// Returns whether the log says something else now.
+  static bool _writeLog(SettingsStore settings, TodoItem item) {
+    final key = logPrefix + item.id;
+    final before = settings.getString(key);
+    final entry = TodoCompletion.of(item);
+    final after = entry == null ? null : jsonEncode(entry.toJson());
+    if (before == after) return false;
+    after == null ? settings.remove(key) : settings.setString(key, after);
+    return true;
+  }
+
+  static void _stamp(SettingsStore settings, String key, DateTime at) =>
+      settings.setString(key, at.toUtc().toIso8601String());
+
+  /// When the points last changed: as noted, or for points from before that
+  /// was noted, when the newest to-do in [log] was done.
+  static DateTime? pointsChanged(
+    SettingsStore settings,
+    Iterable<TodoCompletion> log,
+  ) {
+    var newest = DateTime.tryParse(settings.getString(pointsChangedAt) ?? '');
+    for (final entry in log) {
+      if (newest == null || entry.at.isAfter(newest)) newest = entry.at;
+    }
+    return newest;
   }
 
   /// Forgets every completion: the statistics start again from nothing.
   static void clearLog(SettingsStore settings, {DateTime? now}) {
-    settings.setString(
-      statsResetAt,
-      (now ?? DateTime.now()).toUtc().toIso8601String(),
-    );
+    final at = now ?? DateTime.now();
+    _stamp(settings, statsResetAt, at);
+    _stamp(settings, pointsChangedAt, at);
     final keys = [
       for (final key in settings.all().keys)
         if (key.startsWith(logPrefix)) key,
@@ -177,7 +209,7 @@ abstract final class TodoStore {
       final at = item.doneAt ?? item.createdAt;
       if (reset != null && at.isBefore(reset)) continue;
       if (settings.getString(logPrefix + item.id) != null) continue;
-      logCompletion(settings, item);
+      _writeLog(settings, item);
       changed = true;
     }
     return changed;

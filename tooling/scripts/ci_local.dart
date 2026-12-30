@@ -52,6 +52,11 @@ const _plan = <String, Map<String, String?>>{
   '.github/workflows/android_build.yml': {
     'build': 'a release Android build, only for Android or dependency changes',
   },
+  '.github/workflows/linux_build.yml': {
+    'build':
+        'a release build of the Linux app, only for Linux or dependency '
+        'changes',
+  },
   '.github/workflows/perf.yml': {
     'frame-budgets':
         'profile-mode frame timings of the Linux desktop app under xvfb, '
@@ -89,6 +94,18 @@ final _slots =
         .clamp(1, 64);
 final _cpus = Platform.environment['SENNIT_CI_LOCAL_CPUS'] ?? '6';
 final _memory = Platform.environment['SENNIT_CI_LOCAL_MEMORY'] ?? '5g';
+
+/// How long one step may take before it counts as hung and is stopped. Wide
+/// on purpose: the slowest whole job here takes CI 16 minutes, and this
+/// machine may be busy with other work.
+final _stepLimit = Duration(
+  minutes:
+      (int.tryParse(
+                Platform.environment['SENNIT_CI_LOCAL_STEP_MINUTES'] ?? '',
+              ) ??
+              90)
+          .clamp(1, 24 * 60),
+);
 
 /// Test processes per `flutter test` in a container: one per CPU it may use.
 final _concurrency = (double.tryParse(_cpus) ?? 6).ceil().clamp(1, 64);
@@ -731,13 +748,44 @@ String? _git(List<String> args) {
   return result.exitCode == 0 ? '${result.stdout}'.trim() : null;
 }
 
+/// Runs [executable] with this terminal and returns its exit code; 124, as
+/// `timeout` does, when it was still running after [_stepLimit].
 Future<int> _inherit(String executable, List<String> args) async {
   final process = await Process.start(
     executable,
     args,
     mode: ProcessStartMode.inheritStdio,
   );
-  return process.exitCode;
+  return process.exitCode.timeout(
+    _stepLimit,
+    onTimeout: () async {
+      stderr.writeln(
+        '\nci_local: this step hung: still running after '
+        '${_stepLimit.inMinutes} minutes, so it was stopped '
+        '(SENNIT_CI_LOCAL_STEP_MINUTES changes the limit).',
+      );
+      await _killTree(process.pid);
+      return 124;
+    },
+  );
+}
+
+/// Kills [root] and everything it started, each by its own id. What a
+/// container still runs goes with the container.
+Future<void> _killTree(int root) async {
+  final children = <int, List<int>>{};
+  final ps = await Process.run('ps', ['-A', '-o', 'pid=', '-o', 'ppid=']);
+  for (final line in '${ps.stdout}'.trim().split('\n')) {
+    final ids = line.trim().split(RegExp(r'\s+')).map(int.parse).toList();
+    (children[ids[1]] ??= []).add(ids[0]);
+  }
+  final tree = [root];
+  for (var i = 0; i < tree.length; i++) {
+    tree.addAll(children[tree[i]] ?? const []);
+  }
+  for (final id in tree) {
+    Process.killPid(id, ProcessSignal.sigkill);
+  }
 }
 
 Future<void> _docker(List<String> args) async {

@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:weft_domain/weft_domain.dart' show PeopleLookup, nobodyKnown;
+
 import 'embedding/embedding_provider.dart';
 import 'fusion/reciprocal_rank_fusion.dart';
 import 'search_query.dart';
@@ -42,14 +44,17 @@ class SearchEngine {
     required SearchBackend backend,
     EmbeddingProvider? embeddings,
     VectorIndex? vectorIndex,
+    PeopleLookup people = nobodyKnown,
     this.rrfK = 60,
     this.candidateDepth = 200,
   }) : _backend = backend,
        _embeddings = embeddings,
+       _people = people,
        _vectorIndex = vectorIndex ?? FlatVectorIndex(backend.streamVectors);
 
   final SearchBackend _backend;
   final EmbeddingProvider? _embeddings;
+  final PeopleLookup _people;
   final VectorIndex _vectorIndex;
 
   final int rrfK;
@@ -104,7 +109,7 @@ class SearchEngine {
               ),
             )
             .toList();
-        return _backend.hydrate(browse, query.text);
+        return _named(await _backend.hydrate(browse, query.text));
       }
       return const [];
     }
@@ -120,7 +125,20 @@ class SearchEngine {
     );
 
     final hydrated = await _backend.hydrate(fused, query.text);
-    return _tiered(hydrated, query.text);
+    return _named(_tiered(hydrated, query.text));
+  }
+
+  /// [results] with their senders called what the user calls them now: the
+  /// index holds the name a message was filed with.
+  List<SearchResult> _named(List<SearchResult> results) {
+    if (identical(_people, nobodyKnown)) return results;
+    return [
+      for (final result in results)
+        switch (_people(result.senderId)) {
+          null => result,
+          final person => result.withSenderName(person.name),
+        },
+    ];
   }
 
   /// Orders results the way a reader expects them, whatever the scores say:

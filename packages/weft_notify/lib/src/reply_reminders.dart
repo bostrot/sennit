@@ -303,7 +303,7 @@ bool isAwaitingReply(Chat chat, {bool reactionsCount = true}) =>
 ReplyReminderSkip? _unansweredSkip(Chat chat, {required bool reactionsCount}) {
   final last = chat.lastMessage;
   if (last == null) return ReplyReminderSkip.empty;
-  if (last.isOwn) return ReplyReminderSkip.answered;
+  if (last.isOwn || chat.isNoteToSelf) return ReplyReminderSkip.answered;
   if (last.kind == MessageKind.event ||
       last.redacted ||
       last.isBridgeNotice ||

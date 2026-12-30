@@ -254,6 +254,38 @@ void main() {
         isNot(WeftTheme.build().pageTransitionsTheme),
       );
     });
+
+    for (final brightness in Brightness.values) {
+      for (final (amoled, highContrast) in [
+        (false, false),
+        (true, false),
+        (false, true),
+      ]) {
+        test('Clean: a chosen row reads, ${brightness.name} '
+            'amoled $amoled contrast $highContrast', () {
+          final theme = WeftTheme.build(
+            design: WeftDesign.clean,
+            brightness: brightness,
+            amoled: amoled,
+            highContrast: highContrast,
+          );
+          final scheme = theme.colorScheme;
+          final chosen = theme.extension<WeftPalette>()!.selection;
+          for (final ink in [
+            scheme.onSurface,
+            scheme.onSurfaceVariant,
+            scheme.primary,
+            scheme.error,
+          ]) {
+            expect(
+              WeftContrast.ratio(ink, chosen),
+              greaterThanOrEqualTo(4.5),
+              reason: '$ink',
+            );
+          }
+        });
+      }
+    }
   });
 }
 
@@ -261,6 +293,42 @@ void main() {
 /// in another is still a failure — AMOLED's true black and Material's
 /// high-contrast tone mapping move the surfaces furthest.
 final _variants = <({String name, ThemeData Function() build})>[
+  // Every design, those still being built too, in every theme and with an
+  // accent far from the default: a design changes the colours the pairs below
+  // are made of.
+  for (final design in WeftDesign.values)
+    if (design != WeftDesign.current)
+      for (final (name, brightness, amoled, highContrast, seed) in [
+        ('light', Brightness.light, false, false, WeftTheme.defaultSeed),
+        ('dark', Brightness.dark, false, false, WeftTheme.defaultSeed),
+        ('amoled', Brightness.dark, true, false, WeftTheme.defaultSeed),
+        (
+          'light contrast',
+          Brightness.light,
+          false,
+          true,
+          WeftTheme.defaultSeed,
+        ),
+        ('dark contrast', Brightness.dark, false, true, WeftTheme.defaultSeed),
+        (
+          'light ember',
+          Brightness.light,
+          false,
+          false,
+          const Color(0xFFE8590C),
+        ),
+        ('dark teal', Brightness.dark, false, false, const Color(0xFF0CA678)),
+      ])
+        (
+          name: '${design.id} $name',
+          build: () => WeftTheme.build(
+            design: design,
+            brightness: brightness,
+            amoled: amoled,
+            highContrast: highContrast,
+            seed: seed,
+          ),
+        ),
   (name: 'light', build: () => WeftTheme.build(brightness: Brightness.light)),
   (name: 'dark', build: () => WeftTheme.build(brightness: Brightness.dark)),
   (
@@ -353,7 +421,7 @@ List<_Pair> _pairsFor(ColorScheme scheme, WeftPalette palette) {
     ),
     (
       name: 'unread count on its badge',
-      foreground: scheme.onPrimary,
+      foreground: palette.onUnreadDot,
       background: palette.unreadDot,
       minRatio: body,
     ),

@@ -11,6 +11,7 @@ import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../data/matrix_chat_repository.dart';
+import '../data/people_directory.dart';
 import '../services/billing/entitlements.dart';
 import '../services/notifications/notification_actions.dart'
     show NotificationDismisser;
@@ -23,8 +24,12 @@ import '../services/notifications/chat_sound_settings.dart'
 import '../services/notifications/notification_share.dart';
 import '../services/notifications/notification_sounds.dart';
 import '../services/notifications/open_chats.dart';
+import '../services/notifications/notification_permission.dart';
 import '../services/notifications/push_registration.dart';
 import '../services/notifications/reply_suggester.dart';
+import '../services/notifications/waiting_pushes.dart';
+import '../services/sms/sms_notification_rules.dart';
+import 'archive_settings.dart';
 import 'image_reader_providers.dart';
 import 'l10n_labels.dart';
 import 'labels.dart';
@@ -37,6 +42,7 @@ import 'session_providers.dart';
 import 'billing_providers.dart';
 import 'llm_settings.dart' show llmApiKeyOf;
 import 'stores.dart';
+import 'thread_attention.dart';
 import '../features/lock/app_lock.dart' show appLockEnabled;
 import 'transcription_service.dart';
 import 'calendar_providers.dart';
@@ -52,17 +58,16 @@ import 'calendar_providers.dart';
 class NotificationPolicyNotifier extends Notifier<NotificationPolicy> {
   @override
   NotificationPolicy build() {
-    try {
-      return NotificationPolicy.fromJson(
-        ref.read(storesProvider).settings.getJson(WeftSettings.notifyPolicy),
-      );
-    } on Object {
-      // Stores not bootstrapped — a widget test pumping a screen directly.
-      // Defaults are "notify normally", which is the safe direction to fail in.
-      // `Object`, not `StateError`: past the first read the failure arrives
-      // wrapped in a `ProviderException` (see `storesOrNull`).
-      return NotificationPolicy();
-    }
+    // Watched, not read: the root widget listens to this on its first frame,
+    // before the stores are open, and the stored settings have to arrive when
+    // they do. Without stores (a widget test pumping a screen) the defaults
+    // are "notify normally", which is the safe direction to fail in.
+    //
+    // And again when device sync brings another device's: muting one chat
+    // writes all of it back.
+    return NotificationPolicy.fromJson(
+      watchStoredJson(ref, WeftSettings.notifyPolicy),
+    );
   }
 
   /// Replaces the policy and persists it.
@@ -199,7 +204,7 @@ final conversationClearerProvider = Provider<ConversationClearer>((ref) {
       // captured earlier is one taken before the read was recorded, and
       // republishing it would put back the unread count this was meant to
       // remove.
-      final chats = ref.read(chatsProvider).value;
+      final chats = ref.read(attentionChatsProvider);
       if (chats == null) return;
       await ref.read(snapshotWriterProvider).refresh(chats);
     },
@@ -212,7 +217,24 @@ final conversationClearerProvider = Provider<ConversationClearer>((ref) {
 /// [notificationDismisserProvider] is one: the chat screen has to report here,
 /// and a screen that reached for the service would build the whole
 /// notification stack to say it had opened.
-final openChatsProvider = Provider<OpenChats>((ref) => OpenChats());
+final openChatsProvider = Provider<OpenChats>(
+  (ref) => OpenChats(
+    // The phone's own SMS code posts the notifications for texts and has to
+    // know, too.
+    onChanged: (ids) =>
+        unawaited(ref.read(smsNotificationRulesProvider)?.setOpenChats(ids)),
+  ),
+);
+
+/// Keeps the SMS notifications the phone's own code posts, on Android and on an
+/// iPhone, in line with the settings; null where there are none.
+final smsNotificationRulesProvider = Provider<SmsNotificationRulesWriter?>(
+  (ref) =>
+      (NotificationPlatform.isAndroid || NotificationPlatform.isIOS) &&
+          !kNoMatrix
+      ? SmsNotificationRulesWriter()
+      : null,
+);
 
 /// What the iOS notification service extension is given, so a push that
 /// arrives while Sennit is closed shows the sender, their picture and the
@@ -257,6 +279,12 @@ final pushModeProvider = Provider<PushGatewayMode?>((ref) {
     return effectivePushMode(stored: null, customUrl: null, offerSennit: offer);
   }
 });
+
+/// Whether the system lets Sennit post notifications; null where that cannot
+/// be told.
+final notificationsAllowedProvider = FutureProvider.autoDispose<bool?>(
+  (ref) => notificationsAllowed(),
+);
 
 /// The push gateway in force, or null.
 final pushGatewayProvider = Provider<Uri?>((ref) {
@@ -303,6 +331,12 @@ final pushTransportProvider = FutureProvider<PushTransport?>((ref) async {
   return initializePushTransport();
 });
 
+/// Pushes that came while the message index did not open; see [WaitingPushes].
+final waitingPushesProvider = Provider<WaitingPushes>(
+  (ref) =>
+      WaitingPushes(words: () => weftPlatformL10n().notificationHiddenPreview),
+);
+
 /// Everything the notification path needs, assembled.
 ///
 /// Null in demo mode: there is no Matrix client to fetch an event through, and
@@ -335,6 +369,7 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     isOwnSender: repository is MatrixChatRepository
         ? repository.isOwnSender
         : null,
+    people: repository.peopleLookup,
   );
 
   final pipeline = MatrixNotificationPipeline(
@@ -345,12 +380,15 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     chatForRoom: chatForRoom,
     // A function rather than a value — a mute applied from the notification
     // shade must affect the next message, not the next launch.
-    policy: () => ref.read(notificationPolicyProvider),
+    policy: () => ref
+        .read(notificationPolicyProvider)
+        .onClock(clock.now().timeZoneOffset),
     // A message landing in the conversation on screen has been seen already.
     isChatOpen: ref.watch(openChatsProvider).isOpen,
     // Read per message, like the policy: hours changed in settings apply to
     // the next one.
     labels: () => ref.read(labelSchedulesBookProvider),
+    keepArchived: () => ref.read(keepArchivedProvider),
   );
 
   final sounds = await ref.watch(notificationSoundLibraryProvider.future);

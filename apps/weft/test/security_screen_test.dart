@@ -169,7 +169,7 @@ void main() {
       // Shown regrouped into blocks of four, which is the form it is read and
       // typed in.
       expect(find.text('EsAA BBCC DDEE FFGG'), findsOneWidget);
-      expect(find.textContaining('cannot show it again'), findsOneWidget);
+      expect(find.text(en.securityYourKeySubtitle), findsOneWidget);
 
       await tester.tap(find.text('I have saved it'));
       await tester.pumpAndSettle();

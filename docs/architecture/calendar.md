@@ -26,7 +26,8 @@ no CalDAV and installs no sync adapter.
 | --- | --- | --- |
 | Event detector | `services/agenda/event_detector.dart` | Rules for dates and times in all eight shipped languages; the chip under a message |
 | Invitations | `weft_domain/calendar_invite.dart`, `weft_matrix/mapping.dart`, `matrix_chat_repository.dart` | `com.bostrot.weft.calendar` events, answers, edits; the readable line bridges carry |
-| ICS files | `weft_domain/ics_event.dart` | UTC times, a stable UID, ORGANIZER/ATTENDEE on a `METHOD:REQUEST` |
+| ICS files | `weft_domain/ics_event.dart` | The one `.ics` writer: UTC times, a stable UID, `METHOD:CANCEL` for a cancellation, nobody named |
+| Files for other networks | `data/calendar_file_sender.dart` | The `.ics` that goes with an invitation, per network |
 | Shared calendars | `services/agenda/ics_calendar.dart` | ICS subscriptions (Pro): busy times for the AI and invitations, events on the calendar screen |
 | Device calendar | `services/agenda/native_calendar.dart`, `app/native_calendar_providers.dart` | Read and write the phone's calendar through `device_calendar_plus` (MIT) |
 | Sennit's calendar | `services/agenda/calendar_mirror.dart`, `calendar_mirror_background.dart`, `CalendarMirrorWorker.kt` | The "Sennit" calendar on the phone, for other apps |
@@ -62,12 +63,23 @@ no CalDAV and installs no sync adapter.
   says so and stays open). Saving again into another calendar moves the
   event. The "Saved in …" message offers to open the event in the system
   calendar.
-- **Calendar app instead.** "Open in calendar app" hands the event, with its
-  place, to the calendar app's own editor (`ACTION_INSERT` on Android, the
-  EventKit editor on iOS): the way into a calendar that shares nothing with
-  the phone's store, such as an end-to-end encrypted one. When every
-  writable calendar is kept on the phone only, it is the sheet's main
-  button.
+- **Calendar app instead.** "Open in calendar app", in the sheet and on every
+  live event card, hands the event to an app the user picks: the way into a
+  calendar that shares nothing with the phone's store, such as an end-to-end
+  encrypted one. It stays on the card after the event was saved. When every
+  writable calendar is kept on the phone only, it is the sheet's main button.
+  - Android (`CalendarChannel.kt`, `chooseApp`): the system chooser over
+    `ACTION_INSERT`. Editors register for `vnd.android.cursor.item/event`,
+    `…dir/event` or both; Proton Calendar takes only the first, so the
+    chooser asks with that. Apps that have no editor to prefill but open
+    `text/calendar` files are added with the `.ics`; Android shows two such
+    additions at most.
+  - iOS: the share sheet with the `.ics` from the card, the EventKit editor
+    from the sheet.
+  - Desktop: the `.ics` opened with its default app.
+  - The file is in `calendar-events/` in the app's cache, readable by the
+    picked app only, and removed an hour later (`removeOldEventFiles`, on
+    start, on resume and before the next one).
 - **Invitation link.** An event Sennit writes for an invitation carries
   `sennit://invite/<uid>` in its URL field. Every sync provider keeps the URL,
   so the link survives a reinstall and an answer or a reschedule finds the
@@ -201,8 +213,25 @@ in every view too, in their own colour, next to the device's events
 are expanded; events marked free (holiday and birthday feeds) and events
 with no length show but block no time. Their sheet says they are only read
 and has neither button. A feed that cannot be read leaves the device events
-on screen; the log names only the kind of failure, never the address, which
-often holds a private token.
+and the other feeds' on screen, and a notice on top says how many are missing,
+with "Try again" (`readSharedCalendars`, `SharedCalendarNotice`). Busy times
+stay all or none. The log names only the kind of failure, never the address,
+which often holds a private token.
+
+Their links are one keychain entry, one per line. What keeps them:
+
+- A keychain that does not answer fails the start and is asked again; the
+  Android plugin's own reset, which deletes what it cannot read, is off.
+  Only one that has refused at least three starts over ten minutes is
+  started over.
+- `KeptSecrets` lists the *names* of the entries this device stored, in the
+  settings table. An entry on it that is missing or damaged is **lost**
+  (`WeftStores.lostSecrets`), not removed: the calendar and the integrations
+  screen say so, the "Sennit" calendar keeps its events, and the log has
+  `keychain: calendar_ics_url is lost (missing|damaged)`.
+- Device sync does not pass a lost entry on as a removal and writes the value
+  last shared back. Links edited on two devices at once are merged line by
+  line (`mergeIcsLines`), and so are a joining device's own.
 
 - **Delete** asks first, then removes the event through the plugin
   (`deleteDeviceEvent`, `services/agenda/event_deletion.dart`) and reads it
@@ -249,14 +278,43 @@ not cover macOS yet. There the device calendar row in settings and the
 Calendar entry in the menu are hidden, the settings screen (if reached) says
 so, and Sennit keeps to shared ICS calendars for busy times and `.ics` files
 for adding events — the chip's sheet still works, and Save hands the event to
-the share sheet. "Show in phone calendar" is not offered there either; an
+the share sheet; the card's button opens the file with the default app. "Show in phone calendar" is not offered there either; an
 ICS feed of Sennit's invitations for desktop calendar apps would need a
 served URL and is not built.
 
 ## Bridged invitations
 
-The body line is the only part of an invitation that crosses a bridge. Two
-shapes are read; new invitations send v2.
+People without Sennit get the readable line and the event as an `.ics` file
+(`CalendarFileSender`, `calendarFileRouteOf`):
+
+- **Captioned** — Matrix, WhatsApp, Signal, Telegram, Slack, LinkedIn: one
+  `m.file` with the line as its caption and the invitation's block, so every
+  Sennit draws one card and Element shows both.
+- **After** — Messenger, Discord, Mattermost, Google Chat, iMessage and other
+  networks that take files: their bridge drops captions, or is not known to
+  keep them, so the text (the card) goes first and the file follows, marked
+  `com.bostrot.weft.calendar.file` with the uid. Sennit does not draw a marked
+  file; one from before the marker draws a second card, from the block.
+- **Text only** — networks without files, SMS, and Google Messages, where the
+  file could go out as an MMS the user pays for.
+
+The file is encrypted where the room is. It holds the title, the times and a
+random uid; no organizer, attendee, Matrix id or alarm. A failed upload costs
+the file, not the invitation.
+
+A new time or a cancellation edits the card. On a network a new, marked file
+follows with the same uid, a higher `SEQUENCE` (the seconds since the
+invitation was sent) and, for a cancellation, `METHOD:CANCEL` and
+`STATUS:CANCELLED`; on Matrix the edit itself carries it. Whether a calendar
+moves or removes the event is up to the app. Deleting the card deletes the
+marked files.
+
+A Sennit across a bridge sees neither block nor marker. It rebuilds the card
+from the caption or text, and leaves out a calendar file that has the card's
+name or repeats its line (`MatrixTimelineSource`).
+
+Apart from the file, the body line is the only part of an invitation that
+crosses a bridge. Two shapes are read; new invitations send v2.
 
 - v1: `📅 Dinner — 22.8.2026, 19:30` — sender's local time, no end, no zone.
 - v2: `📅 Dinner — 2026-08-22 19:30–21:00 (UTC+02:00)` — ISO order that reads

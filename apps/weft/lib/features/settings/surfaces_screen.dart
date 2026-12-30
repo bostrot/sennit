@@ -41,7 +41,7 @@ class SurfacesScreen extends ConsumerWidget {
     return Scaffold(
       appBar: WeftAppBar(title: Text(context.l10n.surfacesTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             PrivacyNotice(message: context.l10n.surfacesNotice),

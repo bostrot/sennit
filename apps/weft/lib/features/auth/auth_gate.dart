@@ -1,30 +1,43 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
-import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
+import 'package:weft_store/weft_store.dart'
+    show
+        IndexKeyUnavailableException,
+        IndexUnreadableException,
+        SecretsUnavailable,
+        SettingsStore,
+        WeftSettings;
 import '../../app/localisation.dart';
 
+import '../../app/account_keys_setup.dart';
+import '../../app/first_start.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
 import '../inbox/inbox_shell.dart';
 import '../whats_new/whats_new.dart';
 import '../../services/web/phone_connection_errors.dart';
 import 'connect_phone_screen.dart';
+import 'first_start_screen.dart';
+import 'index_screens.dart';
 import 'login_screen.dart';
-import 'setup_screen.dart';
 import 'verification_screen.dart';
-import 'walkthrough_screen.dart';
 
 /// Chooses the screen for the current session state.
 ///
-/// After sign-in the steps come in one order: verifying this device, then
-/// first-start setup, then the walkthrough, then the inbox — and only then
-/// does anything else get to ask the user something; see
-/// [signInStepsDoneProvider].
+/// After sign-in the steps come in one order: unlocking the account's older
+/// messages, for somebody who has any (see [VerificationScreen]), then the
+/// first start, then the inbox — and only then does anything else get to ask
+/// the user something; see [signInStepsDoneProvider].
 ///
-/// The verification step is skippable, and that choice is remembered until
-/// the next sign-in — otherwise every sync that re-emits `unverified` would
+/// Only an account the server says has keys this device does not hold gets
+/// that question. A new one never does; its keys are made in the background,
+/// by [AccountKeysSetup]. The step is skippable, and that choice is remembered
+/// until the next sign-in — otherwise every sync that re-emits `unverified` would
 /// yank the user back out of their inbox. Once shown it also stays until the
 /// user verifies or skips, even if the state turns `ready` underneath it:
 /// a step that vanished by itself read as having been skipped for them.
@@ -38,6 +51,44 @@ class AuthGate extends ConsumerStatefulWidget {
 class _AuthGateState extends ConsumerState<AuthGate> {
   _Verification _verification = _Verification.notAsked;
 
+  /// When this start began to wait for the stores.
+  final DateTime _openingSince = clock.now();
+
+  /// Whether a question left open by an earlier start was looked for. Once,
+  /// at the start: one that turns up later waits for the next.
+  bool _lookedForOwed = false;
+
+  void _settleVerification() {
+    _settings?.setBool(WeftSettings.unlockOwed, value: false);
+    setState(() => _verification = _Verification.settled);
+  }
+
+  /// Owes the account its keys from the moment the sign-in screen is up, so
+  /// that a sign-up cut off anywhere after it is still finished.
+  void _oweAccountKeys() {
+    final settings = _settings;
+    if (settings == null) return;
+    if (settings.getBool(WeftSettings.accountKeysOwed)) return;
+    settings.setBool(WeftSettings.accountKeysOwed, value: true);
+  }
+
+  /// Notes which question is open, and lets the rest be done quietly.
+  void _signedIn(WeftSessionState state) {
+    if (kNoMatrix) return;
+    final settings = _settings;
+    if (_verification == _Verification.notAsked) {
+      if (state == WeftSessionState.unverified) {
+        _verification = _Verification.owed;
+        settings?.setBool(WeftSettings.unlockOwed, value: true);
+      } else if (!_lookedForOwed &&
+          (settings?.getBool(WeftSettings.unlockOwed) ?? false)) {
+        _verification = _Verification.owed;
+      }
+    }
+    _lookedForOwed = true;
+    unawaited(ref.read(accountKeysSetupProvider).start());
+  }
+
   SettingsStore? get _settings {
     try {
       return ref.read(storesProvider).settings;
@@ -46,42 +97,12 @@ class _AuthGateState extends ConsumerState<AuthGate> {
     }
   }
 
-  bool get _setupDone {
-    if (kNoMatrix) return true;
-    final settings = _settings;
-    // Stores not up yet: claim done rather than flashing setup on the way
-    // to the splash — the gate rebuilds when they open.
-    if (settings == null) return true;
-    return settings.getBool(WeftSettings.onboardingDone);
-  }
-
-  void _finishSetup() {
-    _settings?.setBool(WeftSettings.onboardingDone, value: true);
-    setState(() {});
-  }
-
-  bool get _walkthroughPending {
+  bool get _firstStartOpen {
     if (kNoMatrix) return false;
-    return _settings?.getBool(WeftSettings.walkthroughPending) ?? false;
-  }
-
-  /// Owes the walkthrough to whoever signs in from the sign-in screen, once
-  /// per install. Keyed on that screen having been shown rather than on a
-  /// successful sign-in: the session state turns over inside the sign-in
-  /// call, and a flag set after it would arrive after the inbox had.
-  void _armWalkthrough() {
     final settings = _settings;
-    if (settings == null) return;
-    if (settings.getBool(WeftSettings.walkthroughDone)) return;
-    if (settings.getBool(WeftSettings.walkthroughPending)) return;
-    settings.setBool(WeftSettings.walkthroughPending, value: true);
-  }
-
-  void _finishWalkthrough() {
-    _settings
-      ?..setBool(WeftSettings.walkthroughPending, value: false)
-      ..setBool(WeftSettings.walkthroughDone, value: true);
-    setState(() {});
+    // Stores not up yet: claim it is through rather than flashing it on the
+    // way to the splash — the gate rebuilds when they open.
+    return settings != null && FirstStart(settings).open;
   }
 
   @override
@@ -90,12 +111,46 @@ class _AuthGateState extends ConsumerState<AuthGate> {
     // Stores open before anything renders data: every provider below the gate
     // reads them synchronously.
     final stores = ref.watch(storesBootstrapProvider);
-    if (stores.isLoading) return const _Splash(key: ValueKey('splash'));
+    final storesError = stores.error;
+    if (storesError is IndexKeyUnavailableException) {
+      // Before the loading state: it asks again by itself, and the screen
+      // would flicker each time.
+      return IndexLockedScreen(
+        since: _openingSince,
+        waiting: const _Splash(),
+        debugLog: ref.watch(debugLogPageProvider),
+        onRetry: () => openStoresAgain(ref),
+      );
+    }
+    if (stores.isLoading) {
+      final progress = ref.watch(indexEncryptionProgressProvider);
+      return progress == null
+          ? const _Splash(key: ValueKey('splash'))
+          : IndexEncryptingScreen(progress: progress);
+    }
+    if (storesError is IndexUnreadableException) {
+      return IndexUnreadableScreen(
+        onStartNew: () async {
+          await ref.read(setIndexAsideProvider)();
+          ref.invalidate(storesBootstrapProvider);
+        },
+      );
+    }
     if (stores.hasError) {
       return _StartupError(
         key: const ValueKey('error'),
         error: stores.error!,
         onRetry: () => ref.invalidate(storesBootstrapProvider),
+      );
+    }
+    if (state.error is SecretsUnavailable) {
+      // The Matrix database's key is in the same place. Before the loading
+      // state, as above.
+      return IndexLockedScreen(
+        since: _openingSince,
+        waiting: const _Splash(),
+        debugLog: ref.watch(debugLogPageProvider),
+        onRetry: () => ref.invalidate(sessionBootstrapProvider),
       );
     }
 
@@ -121,28 +176,29 @@ class _AuthGateState extends ConsumerState<AuthGate> {
 
   Widget _forState(WeftSessionState state) {
     if (state == WeftSessionState.loggedOut) {
-      _armWalkthrough();
+      _oweAccountKeys();
       _verification = _Verification.notAsked;
     }
-    if (state == WeftSessionState.unverified &&
-        _verification == _Verification.notAsked) {
-      _verification = _Verification.owed;
+    if (state == WeftSessionState.unverified ||
+        state == WeftSessionState.ready) {
+      _signedIn(state);
     }
     final screen = switch (state) {
-      WeftSessionState.loggedOut || WeftSessionState.softLoggedOut =>
-        const LoginScreen(key: ValueKey('login')),
+      WeftSessionState.loggedOut => const LoginScreen(key: ValueKey('login')),
+      WeftSessionState.softLoggedOut => LoginScreen(
+        key: const ValueKey('login-again'),
+        start: LoginPage.signIn,
+        ended: ref.read(matrixSessionProvider).endedSession,
+      ),
       WeftSessionState.connecting => const _Splash(key: ValueKey('splash')),
       _ when _verification == _Verification.owed => VerificationScreen(
         key: const ValueKey('verify'),
-        onContinue: () => setState(() => _verification = _Verification.settled),
+        skipWhenReady: true,
+        onContinue: _settleVerification,
       ),
-      _ when !_setupDone => SetupScreen(
-        key: const ValueKey('setup'),
-        onDone: _finishSetup,
-      ),
-      _ when _walkthroughPending => WalkthroughScreen(
-        key: const ValueKey('walkthrough'),
-        onDone: _finishWalkthrough,
+      _ when _firstStartOpen => FirstStartScreen(
+        key: const ValueKey('first-start'),
+        onDone: () => setState(() {}),
       ),
       _ => const WhatsNewGate(key: ValueKey('inbox'), child: InboxShell()),
     };

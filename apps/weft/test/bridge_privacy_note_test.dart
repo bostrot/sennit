@@ -33,6 +33,8 @@ void main() {
     expect(find.textContaining('that’s us'), findsOneWidget);
     expect(find.textContaining('could technically read them'), findsOneWidget);
     expect(find.text('Learn more'), findsOneWidget);
+    expect(find.text('Media on the Sennit community server'), findsOneWidget);
+    expect(find.textContaining('kept for 30 days'), findsOneWidget);
   });
 
   testWidgets('the own-server note speaks of your server, without a link', (
@@ -41,6 +43,7 @@ void main() {
     await pump(tester, const BridgePrivacyNote(community: false));
     expect(find.textContaining('whoever runs your server'), findsOneWidget);
     expect(find.text('Learn more'), findsNothing);
+    expect(find.textContaining('kept for 30 days'), findsNothing);
   });
 
   testWidgets('the Matrix server sheet carries both notes', (tester) async {

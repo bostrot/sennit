@@ -9,14 +9,18 @@ import '../../app/a11y.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
 import '../../data/chat_repository.dart';
+import '../../data/people_directory.dart';
 import '../chat/chat_view.dart';
 import 'contact_profile.dart';
 
 /// A group's members, fetched when its info opens and kept while it is open.
 final chatMembersProvider = FutureProvider.autoDispose
-    .family<List<ChatMember>, String>(
-      (ref, chatId) => ref.watch(chatRepositoryProvider).membersOf(chatId),
-    );
+    .family<List<ChatMember>, String>((ref, chatId) {
+      final repository = ref.watch(chatRepositoryProvider);
+      // Asked again when a merge or a new name changes who is in the list.
+      ref.watch(chatsProvider.select((_) => repository.peopleRevisionOrZero));
+      return repository.membersOf(chatId);
+    });
 
 /// How many members the info screen shows before "See all".
 const int _inlineMembers = 5;
@@ -65,14 +69,16 @@ class GroupMembersSection extends ConsumerWidget {
           key: const ValueKey('group-members'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Header(l10n.groupMembersTitle(members.length)),
+            _Header(l10n.groupMembersTitle(ChatMember.countOf(members))),
             for (final member in members.take(_inlineMembers))
               GroupMemberTile(chat: chat, member: member),
             if (members.length > _inlineMembers)
               ListTile(
                 key: const ValueKey('group-members-all'),
                 leading: const Icon(Icons.group_outlined),
-                title: Text(l10n.groupMembersSeeAll(members.length)),
+                title: Text(
+                  l10n.groupMembersSeeAll(ChatMember.countOf(members)),
+                ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -134,7 +140,7 @@ class _GroupMembersScreenState extends ConsumerState<GroupMembersScreen> {
       appBar: WeftAppBar(
         title: Text(
           members.hasValue
-              ? l10n.groupMembersTitle(all.length)
+              ? l10n.groupMembersTitle(ChatMember.countOf(all))
               : l10n.groupMembersHeading,
         ),
       ),
@@ -219,6 +225,8 @@ class GroupMemberTile extends ConsumerWidget {
     final subtitle = [
       if (merged) member.network.label,
       if (member.invited) l10n.groupMemberInvited,
+      // Why the list is shorter than the number above it.
+      if (member.memberCount > 1) l10n.groupMemberAccounts(member.memberCount),
     ].join(' · ');
     return ListTile(
       key: ValueKey('group-member-${member.roomId}-${member.userId}'),
@@ -240,9 +248,23 @@ class GroupMemberTile extends ConsumerWidget {
       trailing: member.isAdmin
           ? _AdminBadge(label: l10n.groupMemberAdmin)
           : null,
-      onTap: member.isSelf
-          ? null
-          : () => unawaited(showGroupMemberSheet(context, ref, member)),
+      onTap: member.isSelf ? null : () => unawaited(_open(context, ref)),
+    );
+  }
+
+  /// A merged contact opens as the contact they are. Of anybody else there is
+  /// only what can be done about them.
+  Future<void> _open(BuildContext context, WidgetRef ref) {
+    final contact = mergedContactChat(
+      ref.read(chatRepositoryProvider).identityGraph,
+      ref.read(chatsProvider).value,
+      member.userId,
+    );
+    if (contact == null) return showGroupMemberSheet(context, ref, member);
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ContactProfileScreen(chatId: contact.id),
+      ),
     );
   }
 }

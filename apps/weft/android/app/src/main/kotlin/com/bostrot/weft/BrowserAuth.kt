@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.browser.auth.AuthTabIntent
@@ -35,11 +36,20 @@ import io.flutter.plugin.common.MethodChannel
 ///   to receive the redirect. Its intent filter is disabled in the manifest
 ///   and enabled only while a sign-in is waiting, so Sennit never offers to
 ///   open the official app's sign-ins, and is never offered one it did not
-///   start.
+///   start. While it is on, though, any installed app can open it with an
+///   address of its own, so its answer is marked as such ("anyApp") and the
+///   Dart side checks the account with the person before using it.
 object BrowserAuth {
     private const val NAME = "com.bostrot.weft/browser_auth"
 
+    /// How long a sign-in may wait for its redirect. A later one is dropped.
+    private const val MAX_WAIT_MS = 15 * 60 * 1000L
+
     private var pending: MethodChannel.Result? = null
+
+    /// The scheme the waiting sign-in expects, and when it started.
+    private var pendingScheme: String? = null
+    private var pendingSince = 0L
 
     fun register(activity: Activity, engine: FlutterEngine) {
         MethodChannel(engine.dartExecutor.binaryMessenger, NAME).setMethodCallHandler { call, result ->
@@ -55,6 +65,8 @@ object BrowserAuth {
                     // first one is abandoned, not left waiting forever.
                     finish(null)
                     pending = result
+                    pendingScheme = scheme
+                    pendingSince = SystemClock.elapsedRealtime()
                     activity.startActivity(
                         Intent(activity, BrowserAuthActivity::class.java)
                             .putExtra(BrowserAuthActivity.EXTRA_URL, url)
@@ -73,15 +85,37 @@ object BrowserAuth {
     /// open, and this is a fresh one — the address is dropped: the screen
     /// that asked for it is gone, and the person starts the sign-in again.
     fun finish(uri: Uri?) {
-        val result = pending ?: return
-        pending = null
+        val result = take() ?: return
         result.success(uri?.toString())
     }
 
+    /// Answers the waiting call with what [BrowserAuthCallbackActivity] was
+    /// opened with: once, only for the scheme the sign-in asked for, and only
+    /// while it is still young. Any app could have sent it, so the answer
+    /// says so.
+    fun finishFromRedirect(uri: Uri?) {
+        val scheme = pendingScheme
+        val fresh = SystemClock.elapsedRealtime() - pendingSince <= MAX_WAIT_MS
+        val result = take() ?: return
+        if (uri == null || scheme == null || !fresh ||
+            !uri.scheme.equals(scheme, ignoreCase = true)
+        ) {
+            result.success(null)
+            return
+        }
+        result.success(mapOf("uri" to uri.toString(), "anyApp" to true))
+    }
+
     fun fail(code: String, message: String?) {
-        val result = pending ?: return
-        pending = null
+        val result = take() ?: return
         result.error(code, message, null)
+    }
+
+    private fun take(): MethodChannel.Result? {
+        val result = pending ?: return null
+        pending = null
+        pendingScheme = null
+        return result
     }
 
     /// Turns the redirect receiver on or off.
@@ -235,7 +269,7 @@ class BrowserAuthCallbackActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         BrowserAuth.setCallbackEnabled(this, false)
-        BrowserAuth.finish(intent.data)
+        BrowserAuth.finishFromRedirect(intent.data)
         startActivity(
             Intent(this, BrowserAuthActivity::class.java)
                 .putExtra(BrowserAuthActivity.EXTRA_RETURNED, true)

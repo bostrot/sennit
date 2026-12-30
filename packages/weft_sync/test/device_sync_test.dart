@@ -52,6 +52,17 @@ class _Local implements SyncLocal {
   Map<String, SyncRecord> state = {};
 
   @override
+  Set<String> lost = {};
+
+  final Map<String, SyncMerge> merges = {};
+
+  @override
+  SyncMerge? mergeFor(String key) => merges[key];
+
+  @override
+  bool expired(String key, String? value, Hlc? hlc) => false;
+
+  @override
   Map<String, String> collect() => Map.of(values);
 
   @override

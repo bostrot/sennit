@@ -22,6 +22,7 @@ abstract final class DomainCodec {
     'activityAt': ?c.lastActivityAt?.millisecondsSinceEpoch,
     if (c.unreadCount != 0) 'unread': c.unreadCount,
     if (c.isGroup) 'group': true,
+    if (c.isNoteToSelf) 'self': true,
     if (c.pinned) 'pinned': true,
     'pinOrder': ?c.pinOrder,
     if (c.archived) 'archived': true,
@@ -47,6 +48,7 @@ abstract final class DomainCodec {
     activityAt: _time(j['activityAt']),
     unreadCount: (j['unread'] as int?) ?? 0,
     isGroup: j['group'] == true,
+    isNoteToSelf: j['self'] == true,
     pinned: j['pinned'] == true,
     pinOrder: (j['pinOrder'] as num?)?.toDouble(),
     archived: j['archived'] == true,
@@ -68,6 +70,8 @@ abstract final class DomainCodec {
     if (m.isAdmin) 'admin': true,
     if (m.isSelf) 'self': true,
     if (m.invited) 'invited': true,
+    if (m.memberCount != 1) 'members': m.memberCount,
+    if (m.otherUserIds.isNotEmpty) 'others': m.otherUserIds,
   };
 
   static ChatMember chatMemberFrom(Map<String, Object?> j) => ChatMember(
@@ -79,6 +83,8 @@ abstract final class DomainCodec {
     isAdmin: j['admin'] == true,
     isSelf: j['self'] == true,
     invited: j['invited'] == true,
+    memberCount: j['members'] as int? ?? 1,
+    otherUserIds: [for (final id in _list(j['others'])) id! as String],
   );
 
   static Map<String, Object?> source(ChatSource s) => {
@@ -152,6 +158,7 @@ abstract final class DomainCodec {
     if (m.undecryptable) 'locked': true,
     'previews': ?m.bridgedLinkPreviews,
     'member': ?_opt(m.membershipChange, _member),
+    if (m.mentionNames.isNotEmpty) 'mentionNames': m.mentionNames,
   };
 
   static WeftMessage messageFrom(Map<String, Object?> j) => WeftMessage(
@@ -198,6 +205,9 @@ abstract final class DomainCodec {
     membershipChange: j['member'] == null
         ? null
         : _memberFrom(_map(j['member'])),
+    mentionNames: j['mentionNames'] == null
+        ? const {}
+        : _map(j['mentionNames']).cast<String, String>(),
   );
 
   static Map<String, Object?> _member(MembershipChange c) => {

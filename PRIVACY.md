@@ -190,13 +190,40 @@ Apart from the push gateway described above, Sennit talks only to servers
   with up to ten of your own recent messages in that chat as examples — from
   an encrypted chat only if you allow learning from those.
 - **AI companion.** Off until you turn it on. Its conversation and the notes
-  it keeps about you stay on this device, are not synced to your other
-  devices and are used for nothing else; you can view and delete the notes,
-  or the whole conversation, in its settings. What you write to it, its
+  it keeps about you stay on this device and in your encrypted backups, are
+  not synced to your other devices and are used for nothing else; you can view
+  and delete the notes, or the whole conversation, in its settings. A backup
+  made before that still holds them. What you write to it, its
   recent messages and those notes are sent to the AI you set up (Sennit AI,
   your own server, or nowhere with the model on this device) when it
   answers or, if you let it, when it writes to you first. Your chats with
-  other people are never sent for it.
+  other people are not sent for it unless you turn on its tools, below.
+- **AI companion: tools.** All off until you turn them on, each on its own.
+  - *Use Sennit: read* lets it search and read your chats, contacts, to-dos
+    and calendar when you ask for something that needs them. What it looks up
+    is sent to the AI you set up. It never sees archived, snoozed or hidden
+    chats, chat requests, chats you left out here or left out of the to-do
+    assistant, or networks you keep from remote AI; end-to-end encrypted
+    chats only after a switch of their own.
+  - *Use Sennit: write to people* lets it write messages in your name, now
+    or scheduled for later, to one chat or to a broadcast list. By default
+    every message waits for you to tap Send or Schedule. You can let it send
+    without asking, to chats you pick or to everyone; each such message is
+    shown in its chat, and after a few people it asks again.
+  - *MCP servers* you add receive what the companion passes to their tools,
+    which can include what it read, and their answers go to your AI. By
+    default you are asked before each call and shown everything it would
+    send. Once the companion has read any of your data in Sennit, it asks
+    before every such call, even for a tool you allowed for good, until you
+    delete the conversation; only the mode that never asks does not. A
+    server's address and access token stay in this device's secure
+    storage.
+  - Programs you connect to Sennit's own MCP server with a key follow the
+    same setting. What they ask for waits in Sennit for you, and the program
+    is told whether you agreed. These requests stay on this device.
+  - None of these choices is synced or put into a backup, and messages the
+    companion starts on its own never use a tool. The tools do not work with
+    the model on this device.
 
 ## Auto-reply
 
@@ -250,12 +277,22 @@ then Sennit cannot read or send text messages at all.
 
 ## What stays on your device
 
-- Message history, search indexes and media caches, stored locally.
+- Message history, search indexes and media caches, stored locally. The
+  message history and the search index are encrypted, with a key made on the
+  device and held in the platform keystore/keychain. A Linux desktop without a
+  secret service has nowhere to keep that key; there they are not encrypted,
+  and Settings → Storage says so. On an iPhone where Sennit is your carrier
+  messaging app, texts are kept in separate files, protected by iOS's own file
+  encryption; their text in the search index is encrypted like the rest.
 - Encryption keys, held in the platform keystore/keychain.
 - Notes about chats and people (personal memory), held in the same keychain.
 - Contact names, if you enable address-book matching. Matching happens
   entirely on the device; your address book is never uploaded.
 - Notifications are decrypted on the device.
+
+On Android, Sennit keeps all of this out of the system's own backup to your
+Google account and out of the transfer to a new phone. To move to a new
+phone, sign in there and restore a Sennit backup, described below.
 
 ## Backups
 

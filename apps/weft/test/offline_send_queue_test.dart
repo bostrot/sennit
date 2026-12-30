@@ -40,6 +40,8 @@ class _Server {
   bool online = false;
   Map<String, Object?>? refusal;
   final sent = <String>[];
+  final transactions = <String>[];
+  final read = <String>[];
 
   http.Client get client => MockClient((request) async {
     if (!online) throw http.ClientException('Network is unreachable');
@@ -49,10 +51,14 @@ class _Server {
         return http.Response(jsonEncode(refused), 403);
       }
       sent.add((jsonDecode(request.body) as Map)['body'] as String);
+      transactions.add(request.url.pathSegments.last);
       return http.Response(
         jsonEncode({'event_id': r'$sent${sent.length}'}),
         200,
       );
+    }
+    if (request.url.path.endsWith('/read_markers')) {
+      read.add((jsonDecode(request.body) as Map)['m.fully_read'] as String);
     }
     return http.Response('{}', 200);
   });
@@ -180,5 +186,112 @@ void main() {
     await repository.discardFailedSend(roomId, eventId);
 
     expect(repository.sendFailures, isEmpty);
+  });
+
+  group('a reply typed on a push', () {
+    test('asked for twice is sent once', () async {
+      final server = _Server()..online = true;
+      final client = await account('once-twice', server);
+      final repository = MatrixChatRepository(_Session(client));
+      addTearDown(repository.dispose);
+      final chatId = repository.chatForRoom(roomId)!.id;
+
+      expect(await repository.sendOnce(chatId, 'on my way', id: 'p1'), isTrue);
+      expect(await repository.sendOnce(chatId, 'on my way', id: 'p1'), isTrue);
+      expect(server.sent, ['on my way']);
+
+      // The same words again, typed on another push, are another message.
+      expect(await repository.sendOnce(chatId, 'on my way', id: 'p2'), isTrue);
+      expect(server.sent, hasLength(2));
+    });
+
+    test('offline is left to the send queue, also after a restart', () async {
+      final db = WeftDatabase.openAt(':memory:');
+      addTearDown(db.dispose);
+      final settings = SettingsStore(db);
+      final server = _Server();
+      final client = await account('once-offline', server);
+      final first = MatrixChatRepository(_Session(client), settings: settings);
+      final chatId = first.chatForRoom(roomId)!.id;
+
+      syncStatus(client, sdk.SyncStatus.error);
+      expect(await first.sendOnce(chatId, 'on my way', id: 'p1'), isFalse);
+      expect(first.sendFailures, {'p1': SendFailure.offline});
+      await first.dispose();
+
+      final second = MatrixChatRepository(_Session(client), settings: settings);
+      addTearDown(second.dispose);
+      expect(await second.sendOnce(chatId, 'on my way', id: 'p1'), isFalse);
+
+      server.online = true;
+      syncStatus(client, sdk.SyncStatus.finished);
+      await expectLater(second.sendFailureChanges, emitsThrough(isEmpty));
+      expect(await second.sendOnce(chatId, 'on my way', id: 'p1'), isTrue);
+      expect(server.sent, ['on my way']);
+    });
+
+    test('that was going out when the app was stopped goes out now', () async {
+      final server = _Server()..online = true;
+      final client = await account('once-stopped', server);
+      final repository = MatrixChatRepository(_Session(client));
+      addTearDown(repository.dispose);
+      // What the SDK writes before the request, and nothing after it.
+      await client.database.storeEventUpdate(
+        roomId,
+        sdk.MatrixEvent(
+          type: 'm.room.message',
+          content: {'msgtype': 'm.text', 'body': 'on my way'},
+          eventId: 'p1',
+          senderId: '@me:example.org',
+          originServerTs: DateTime.now(),
+          unsigned: {
+            sdk.messageSendingStatusKey: sdk.EventStatus.sending.intValue,
+            'transaction_id': 'p1',
+          },
+        ),
+        sdk.EventUpdateType.timeline,
+        client,
+      );
+
+      final chatId = repository.chatForRoom(roomId)!.id;
+      expect(await repository.sendOnce(chatId, 'on my way', id: 'p1'), isTrue);
+      expect(server.sent, ['on my way']);
+      expect(server.transactions, ['p1']);
+    });
+
+    test('refused is in the chat as not sent, and not tried again', () async {
+      final server = _Server()
+        ..online = true
+        ..refusal = {'errcode': 'M_FORBIDDEN', 'error': 'Not allowed'};
+      final client = await account('once-refused', server);
+      final repository = MatrixChatRepository(_Session(client));
+      addTearDown(repository.dispose);
+      final chatId = repository.chatForRoom(roomId)!.id;
+
+      expect(await repository.sendOnce(chatId, 'on my way', id: 'p1'), isFalse);
+      expect(repository.sendFailures, {'p1': SendFailure.notAllowed});
+    });
+
+    test('marks read exactly the message on the push', () async {
+      final server = _Server()..online = true;
+      final client = await account('once-read', server);
+      final repository = MatrixChatRepository(_Session(client));
+      addTearDown(repository.dispose);
+
+      // Somebody never answered is told nothing, whatever is pressed.
+      await repository.markReadUpTo(roomId, r'$pushed');
+      expect(server.read, isEmpty);
+
+      final chatId = repository.chatForRoom(roomId)!.id;
+      await repository.sendOnce(chatId, 'on my way', id: 'p1');
+      await repository.markReadUpTo(roomId, r'$pushed');
+      expect(server.read, [r'$pushed']);
+
+      server.online = false;
+      await expectLater(
+        repository.markReadUpTo(roomId, r'$later'),
+        throwsA(anything),
+      );
+    });
   });
 }

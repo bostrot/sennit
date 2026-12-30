@@ -75,6 +75,24 @@ void main() {
       );
     });
 
+    testWidgets('a phone that pauses says for how long', (tester) async {
+      await tester.pumpWidget(
+        app(
+          ConnectPhoneScreen(
+            problem: PhoneConnectionProblem.notPaired,
+            onRetry: () {},
+            pair: ({required onCode}) async => throw const PairingException(
+              PairingFailure.busy,
+              wait: Duration(seconds: 61),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Connect'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('in 2 minutes'), findsOneWidget);
+    });
+
     testWidgets('an unreachable phone keeps "Try again"', (tester) async {
       await tester.pumpWidget(
         app(
@@ -124,10 +142,27 @@ void main() {
       for (final code in ['042 917', '518 003', '000 007', '999 999']) {
         expect(find.text(code), findsOneWidget);
       }
+      await tester.pump(SennitWebPairingDialog.settling);
       await tester.tap(find.text('518 003'));
       await tester.pumpAndSettle();
       expect(await prompt.answer, 518003);
       expect(find.text('Connect this browser?'), findsNothing);
+    });
+
+    testWidgets('a tap meant for what was there before selects nothing', (
+      tester,
+    ) async {
+      final prompt = PairingPrompt(
+        browserName: 'Firefox',
+        choices: const [1, 2, 3, 4],
+      );
+      await tester.pumpWidget(app(SennitWebPairingDialog(prompt: prompt)));
+      Iterable<VoidCallback?> taps() => tester
+          .widgetList<OutlinedButton>(find.byType(OutlinedButton))
+          .map((button) => button.onPressed);
+      expect(taps(), everyElement(isNull));
+      await tester.pump(SennitWebPairingDialog.settling);
+      expect(taps(), everyElement(isNotNull));
     });
 
     testWidgets('"None of these" and "Don’t connect" both refuse', (

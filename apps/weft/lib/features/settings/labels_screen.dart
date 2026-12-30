@@ -23,7 +23,7 @@ class LabelsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.labelsTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             Text(
@@ -144,7 +144,7 @@ class LabelScheduleScreen extends ConsumerWidget {
     return Scaffold(
       appBar: WeftAppBar(title: Text(label)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             SwitchListTile(

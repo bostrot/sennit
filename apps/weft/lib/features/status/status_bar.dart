@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
@@ -11,21 +13,39 @@ import 'status_viewer.dart';
 /// story, on whichever networks they posted it. Draws nothing when no bridge
 /// delivers stories, the toggle is off, or nobody has posted in a day.
 class StatusBar extends ConsumerWidget {
-  const StatusBar({super.key});
+  const StatusBar({super.key, this.before = const [], this.except = const {}});
+
+  /// Stands in the row before the rings, and keeps it there without any.
+  final List<Widget> before;
+
+  /// The chats whose status is shown some other way.
+  final Set<String> except;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final entries = ref.watch(statusFeedProvider).value ?? const [];
-    if (entries.isEmpty) return const SizedBox.shrink();
+    final all = ref.watch(statusFeedProvider).value ?? const [];
+    final entries = except.isEmpty
+        ? all
+        : [
+            for (final entry in all)
+              if (!except.contains(entry.chatId)) entry,
+          ];
+    if (entries.isEmpty && before.isEmpty) return const SizedBox.shrink();
     final headers = ref.watch(mediaHeadersProvider);
 
     return SizedBox(
-      height: 92,
+      // A name in large text is taller than what the ring leaves it.
+      height: math.max(
+        92,
+        72 + MediaQuery.textScalerOf(context).scale(11) * 1.5,
+      ),
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: WeftSpace.md),
-        itemCount: entries.length,
-        itemBuilder: (context, index) {
+        itemCount: before.length + entries.length,
+        itemBuilder: (context, i) {
+          if (i < before.length) return before[i];
+          final index = i - before.length;
           final entry = entries[index];
           return _StatusRing(
             entry: entry,
@@ -62,6 +82,60 @@ class StatusBar extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// What holding someone with a status offers where their chat and their
+/// status are one picture.
+Future<void> showStatusMenu(
+  BuildContext context,
+  WidgetRef ref,
+  StatusEntry entry, {
+  required VoidCallback onPeek,
+}) async {
+  final hidden = ref.read(hiddenStatusSendersProvider.notifier);
+  final entries = ref.read(statusFeedProvider).value ?? [entry];
+  final l10n = context.l10n;
+  final chosen = await showWeftPanel<VoidCallback>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.donut_large_rounded),
+            title: Text(l10n.statusView),
+            onTap: () => Navigator.of(sheet).pop(
+              () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => StatusViewer(
+                    entries: entries,
+                    initialIndex: math.max(
+                      0,
+                      entries.indexWhere((e) => e.key == entry.key),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.visibility_outlined),
+            title: Text(l10n.inboxMenuPeek),
+            onTap: () => Navigator.of(sheet).pop(onPeek),
+          ),
+          ListTile(
+            leading: const Icon(Icons.visibility_off_outlined),
+            title: Text(l10n.statusHideSender(entry.senderName)),
+            subtitle: Text(l10n.statusHideSubtitle),
+            onTap: () =>
+                Navigator.of(sheet).pop(() => hidden.hideAll(entry.senderIds)),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (context.mounted) chosen?.call();
 }
 
 class _StatusRing extends StatelessWidget {
@@ -129,6 +203,8 @@ class _StatusRing extends StatelessWidget {
                   imageHeaders: headers,
                   size: 52,
                   showNetworkBadge: false,
+                  // Inside a round ring whatever shape the design has.
+                  shape: WeftAvatarShape.circle,
                 ),
               ),
             ),

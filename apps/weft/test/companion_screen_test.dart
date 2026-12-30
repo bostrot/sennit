@@ -6,6 +6,7 @@ import 'package:weft/features/settings/companion_screen.dart';
 import 'package:weft/services/companion/companion.dart';
 import 'package:weft_store/weft_store.dart';
 
+import 'support/companion_fixtures.dart';
 import 'support/golden_harness.dart';
 
 /// What the companion's settings and chat do with a tap.
@@ -78,11 +79,8 @@ void main() {
       stores: stores,
     );
     expect(find.text('AI companion · not a person'), findsOneWidget);
-    await tester.enterText(
-      find.byKey(const ValueKey('companion-composer')),
-      'I want to kill myself',
-    );
-    await tester.tap(find.byKey(const ValueKey('companion-send')));
+    await tester.enterText(CompanionScene.field, 'I want to kill myself');
+    await tester.tap(CompanionScene.send);
     await tester.pump();
     expect(find.byKey(const ValueKey('companion-crisis-card')), findsOneWidget);
     // The request to the model fails in a test; the card stays.

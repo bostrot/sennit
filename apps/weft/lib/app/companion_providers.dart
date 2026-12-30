@@ -15,7 +15,9 @@ import 'ai_features.dart';
 import 'ai_sources.dart';
 import 'auto_reply_providers.dart' show autoReplyEndpointProvider;
 import 'billing_providers.dart';
+import 'companion_tools_providers.dart';
 import 'localisation.dart';
+import 'message_scheduler.dart';
 import 'notification_providers.dart';
 import 'session_providers.dart' show kRemoteClient;
 import 'stores.dart';
@@ -98,22 +100,37 @@ Future<CompanionResult> writeCompanionMessage(
       if (!m.fromCompanion && m.kind == CompanionMessageKind.text) m.text,
   ];
   final language = detectChatLanguage(own, fallback: appLanguage);
+  final notes = service.snapshot.notes;
   final system = companionSystemPrompt(
     template:
         endpoint.prompts[AiPrompt.companion] ??
         AiPrompt.companion.defaultTemplate,
     name: service.name,
     settings: service.settings,
-    notes: service.snapshot.notes,
+    notes: notes,
     language: language,
     resources: companionCrisisResources(),
   );
+  final systemHoldsSennitData = notes.any((n) => n.fromSennit);
+  // Only an answer has tools: nobody is there to be asked about a message
+  // the companion writes on its own.
+  if (!background && task == null) {
+    final answer = answerWithTools(
+      ref,
+      endpoint: endpoint,
+      system: system,
+      conversation: conversation,
+      systemHoldsSennitData: systemHoldsSennitData,
+    );
+    if (answer != null) return answer;
+  }
   return askCompanion(
     baseUrl: endpoint.baseUrl,
     model: endpoint.model,
     apiKey: endpoint.apiKey,
     system: system,
     conversation: conversation,
+    systemHoldsSennitData: systemHoldsSennitData,
     task: task,
     background: background,
     budget: endpoint.budget,
@@ -148,6 +165,7 @@ final companionServiceProvider = Provider<CompanionService>((ref) {
     // the companion only answers.
     mayReachOut: () => !ref.read(aiAbilitiesProvider).freeRequests,
     showPreviews: () => ref.read(notificationPolicyProvider).showPreviews,
+    stopTools: () => ref.read(companionToolDeskProvider).stop(),
     // Sennit Web shows the phone's inbox; the phone keeps the companion.
     active: !kRemoteClient,
   );
@@ -170,6 +188,22 @@ final companionStateProvider =
     NotifierProvider<CompanionStateNotifier, CompanionSnapshot>(
       CompanionStateNotifier.new,
     );
+
+/// What follows a restored backup: the settings are read again, and so is the
+/// companion's conversation. Call the result once the restore is through; what
+/// it needs is taken from [ref] now, as the screen may be gone by then.
+Future<void> Function() reloadAfterRestore(WidgetRef ref) {
+  final revision = ref.read(settingsRevisionProvider.notifier);
+  final companion = ref.read(companionServiceProvider);
+  final container = ProviderScope.containerOf(ref.context, listen: false);
+  return () async {
+    revision.bump();
+    // The archive may have brought scheduled messages, which then wait for
+    // the user.
+    container.invalidate(messageSchedulerProvider);
+    await companion.restored();
+  };
+}
 
 /// Turns the companion on or off, and lets it introduce itself or take back
 /// what it prepared.

@@ -15,8 +15,8 @@ import Intents
 /// Signed with `com.apple.developer.siri` and
 /// `com.apple.developer.carplay-communication` (granted 2026-11-19), in
 /// `Runner.entitlements`. Siri still only routes intents here once the user has
-/// allowed it: Dart asks for that through `requestAuthorization` once, after
-/// sign-in, never on first launch.
+/// allowed it: Dart asks for that through `requestAuthorization`, once, from the
+/// notification settings.
 final class WeftSiriChannel {
   static let shared = WeftSiriChannel()
 

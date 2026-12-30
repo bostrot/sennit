@@ -5,11 +5,16 @@ import 'package:flutter/foundation.dart' show Uint8List, mapEquals;
 import 'package:flutter/material.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../designs/design_tokens.dart';
+import '../ground.dart';
 import '../motion_gate.dart';
 import '../semantics.dart';
 import '../strings.dart';
 import '../theme.dart';
 import 'network_glyph.dart';
+
+/// The corner of a squircle avatar, as a share of its size.
+const double kWeftSquircleRadius = 0.35;
 
 /// Where avatar pictures come from when not straight from the network.
 ///
@@ -71,7 +76,23 @@ class WeftAvatar extends StatelessWidget {
     this.showNetworkBadge = true,
     this.online = false,
     this.semanticsLabel,
+    this.shape,
+    this.fill,
+    this.ink,
+    this.badgeShare = 0.36,
   });
+
+  /// The network badge's size, as a share of [size]. More for a small avatar
+  /// whose badge is the only thing naming the network.
+  final double badgeShare;
+
+  /// The colours behind and of the initials, on a card whose own colour the
+  /// person's would clash with. Null for the person's.
+  final Color? fill;
+  final Color? ink;
+
+  /// Instead of the design's own, where a picture sits inside something round.
+  final WeftAvatarShape? shape;
 
   final String label;
   final String? imageUrl;
@@ -98,6 +119,9 @@ class WeftAvatar extends StatelessWidget {
 
   bool get _isMerged => networks.length > 1;
 
+  /// The user's chat with only themselves: a note in the theme's colours.
+  bool get _isNote => imageUrl == kNoteToSelfPicture;
+
   /// The person, and everything the picture says about them that the row
   /// around it may not.
   ///
@@ -123,6 +147,20 @@ class WeftAvatar extends StatelessWidget {
     final palette = context.palette;
     final ringWidth = _isMerged ? size * 0.055 : 0.0;
     final inner = size - ringWidth * 2;
+    final round =
+        (shape ?? context.design.avatarShape) == WeftAvatarShape.circle;
+    // The mockups' 17 on 48, at any size; the picture inside the merged ring
+    // follows the ring's curve.
+    final outer = BorderRadius.circular(size * kWeftSquircleRadius);
+    final corners = BorderRadius.circular(
+      size * kWeftSquircleRadius - ringWidth,
+    );
+    BoxDecoration shaped(Gradient gradient, BorderRadius radius) =>
+        BoxDecoration(
+          shape: round ? BoxShape.circle : BoxShape.rectangle,
+          borderRadius: round ? null : radius,
+          gradient: gradient,
+        );
 
     // Initials are always painted; the picture covers them once it loads.
     //
@@ -135,9 +173,13 @@ class WeftAvatar extends StatelessWidget {
     Widget avatar = Container(
       width: inner,
       height: inner,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: _initialsGradient(context),
+      decoration: shaped(
+        fill == null
+            ? _isNote
+                  ? _noteGradient(context)
+                  : _initialsGradient(context)
+            : LinearGradient(colors: [fill!, fill!]),
+        corners,
       ),
       alignment: Alignment.center,
       child: Stack(
@@ -153,20 +195,29 @@ class WeftAvatar extends StatelessWidget {
           // semantics label, and a sighted user gets the name from the row the
           // avatar sits in. A scale-aware measurement is the right answer for
           // text; for a glyph, no scaling is.
-          MediaQuery.withNoTextScaling(
-            child: Text(
-              _initials,
-              style: TextStyle(
-                fontSize: inner * 0.36,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-                height: 1,
+          if (_isNote)
+            Icon(
+              Icons.sticky_note_2_rounded,
+              size: inner * 0.5,
+              color: ink ?? context.colors.onPrimary,
+            )
+          else
+            MediaQuery.withNoTextScaling(
+              child: Text(
+                _initials,
+                style: TextStyle(
+                  fontSize: inner * 0.36,
+                  fontWeight: FontWeight.w600,
+                  color: ink ?? Colors.white,
+                  height: 1,
+                ),
               ),
             ),
-          ),
-          if (imageUrl != null)
-            ClipOval(
-              child: _AvatarPicture(
+          if (imageUrl != null && !_isNote)
+            _clip(
+              round,
+              corners,
+              _AvatarPicture(
                 url: imageUrl!,
                 headers: imageHeaders,
                 image: ResizeImage.resizeIfNeeded(
@@ -188,15 +239,15 @@ class WeftAvatar extends StatelessWidget {
         width: size,
         height: size,
         padding: EdgeInsets.all(ringWidth),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: SweepGradient(
+        decoration: shaped(
+          SweepGradient(
             colors: [
               ...networks.map(palette.networkColor),
               palette.networkColor(networks.first),
             ],
             stops: _evenStops(networks.length + 1),
           ),
+          outer,
         ),
         child: avatar,
       );
@@ -225,13 +276,14 @@ class WeftAvatar extends StatelessWidget {
             // where it does not sit between the picture and the name.
             if (showNetworkBadge && networks.length == 1)
               PositionedDirectional(
-                end: -1,
-                bottom: -1,
+                // Further out where the corner is: a square reaches into it.
+                end: round ? -1 : -4,
+                bottom: round ? -1 : -4,
                 child: _Badged(
                   size: size,
                   child: NetworkGlyph(
                     network: networks.single,
-                    size: size * 0.36,
+                    size: size * badgeShare,
                   ),
                 ),
               ),
@@ -257,9 +309,19 @@ class WeftAvatar extends StatelessWidget {
     );
   }
 
+  static Widget _clip(bool round, BorderRadius corners, Widget child) => round
+      ? ClipOval(child: child)
+      : ClipRRect(borderRadius: corners, child: child);
+
   static List<double> _evenStops(int count) => [
     for (var i = 0; i < count; i++) i / (count - 1),
   ];
+
+  LinearGradient _noteGradient(BuildContext context) => LinearGradient(
+    begin: AlignmentDirectional.topStart,
+    end: AlignmentDirectional.bottomEnd,
+    colors: [context.colors.primary, context.colors.tertiary],
+  );
 
   LinearGradient _initialsGradient(BuildContext context) {
     // Stable per-label hue so the same person keeps the same colour forever.
@@ -305,7 +367,7 @@ class _Badged extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(size * 0.035),
       decoration: BoxDecoration(
-        color: context.colors.surface,
+        color: WeftGround.of(context),
         shape: BoxShape.circle,
       ),
       child: child,

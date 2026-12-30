@@ -48,7 +48,7 @@ class SennitWebScreen extends ConsumerWidget {
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.settingsSennitWebTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             PrivacyNotice(message: l10n.sennitWebNotice),
@@ -132,6 +132,10 @@ class _Serving extends ConsumerWidget {
               color: context.colors.onSurfaceVariant,
             ),
           ),
+          if (serving.heldUp) ...[
+            const SizedBox(height: WeftSpace.sm),
+            Text(l10n.sennitWebHeldUp, style: context.text.bodyMedium),
+          ],
           const SizedBox(height: WeftSpace.md),
           FilledButton.icon(
             icon: const Icon(Icons.qr_code_2_rounded, size: 18),
@@ -153,7 +157,11 @@ class _Serving extends ConsumerWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.web_rounded),
-            title: Text(browser.name),
+            title: Text(
+              browser.name.isEmpty
+                  ? l10n.sennitWebPairPromptUnknown
+                  : browser.name,
+            ),
             subtitle: Text(
               l10n.sennitWebPairedSeen(
                 MaterialLocalizations.of(
@@ -359,7 +367,10 @@ final sennitWebIndicatorShownProvider = Provider<bool>(
 );
 
 class SennitWebIndicator extends ConsumerWidget {
-  const SennitWebIndicator({super.key});
+  const SennitWebIndicator({super.key, this.color});
+
+  /// Null for the accent.
+  final Color? color;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -369,7 +380,10 @@ class SennitWebIndicator extends ConsumerWidget {
     }
     return IconButton(
       tooltip: context.l10n.sennitWebServingBanner,
-      icon: Icon(Icons.language_rounded, color: context.colors.primary),
+      icon: Icon(
+        Icons.language_rounded,
+        color: color ?? context.colors.primary,
+      ),
       onPressed: () => Navigator.of(
         context,
       ).push(MaterialPageRoute<void>(builder: (_) => const SennitWebScreen())),

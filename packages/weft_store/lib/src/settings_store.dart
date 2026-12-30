@@ -1,7 +1,14 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'android_secret_saved.dart'
+    if (dart.library.js_interop) 'android_secret_saved_web.dart';
+import 'device_storage.dart';
+import 'index_key.dart';
+import 'secrets_unavailable.dart';
 import 'weft_database.dart';
 
 /// Non-secret preferences, as a typed key/value store.
@@ -72,6 +79,19 @@ class SettingsStore {
   };
 }
 
+/// An entry the keychain holds but can never decrypt again: it was written
+/// under a key that is gone. Not thrown for a keychain that is merely locked
+/// or busy — that one still has the entry.
+class SecretDamaged implements Exception {
+  const SecretDamaged(this.key);
+
+  /// The entry's name, never its value.
+  final String key;
+
+  @override
+  String toString() => 'SecretDamaged($key)';
+}
+
 /// Credentials, in the platform keychain rather than the database.
 ///
 /// Weft asks users to supply their own transcription and embedding endpoints,
@@ -81,9 +101,18 @@ class SecretStore {
   SecretStore({FlutterSecureStorage? storage})
     // Defaults are already backed by Keychain on Apple platforms, the
     // Keystore-encrypted store on Android, and libsecret on Linux.
-    : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = DeviceStorage.over(
+        storage ?? const FlutterSecureStorage(aOptions: _keepOnError),
+      );
 
-  final FlutterSecureStorage _storage;
+  /// The Android plugin's own default deletes what it fails to read — one
+  /// entry, or all of them when the Keystore does not answer at start — and
+  /// then reports it as never stored. A failed read must stay a failure.
+  static const AndroidOptions _keepOnError = AndroidOptions(
+    resetOnError: false,
+  );
+
+  final DeviceStorage _storage;
 
   static const String transcriptionApiKey = 'transcription_api_key';
   static const String embeddingApiKey = 'embedding_api_key';
@@ -125,7 +154,12 @@ class SecretStore {
 
   /// The key the Matrix database is encrypted with. Never synced and never
   /// exported: it opens one file on one device.
-  static const String matrixDatabaseKey = 'matrix_database_key';
+  static const String matrixDatabaseKey = kMatrixDatabaseKeyEntry;
+
+  /// The recovery key Sennit made for an account, by the account's id, until
+  /// the user has saved it. Never synced and never exported: it opens every
+  /// encrypted message of that account.
+  static const String recoveryKeyPrefix = 'recovery_key.';
 
   /// How [matrixDatabaseKey] is kept on Apple platforms: readable from the
   /// first unlock after a restart on, so a push that arrives while the phone
@@ -144,20 +178,96 @@ class SecretStore {
 
   /// Reads the Matrix database key. Its own call because the keychain only
   /// finds an item asked for with the options it was written with.
-  Future<String?> readMatrixDatabaseKey() => _storage.read(
-    key: matrixDatabaseKey,
-    iOptions: _afterFirstUnlock,
-    mOptions: _afterFirstUnlockMac,
-  );
+  ///
+  /// A damaged entry reads as none: the database it opened cannot be read by
+  /// anyone any more, and the answer to that is a new one.
+  Future<String?> readMatrixDatabaseKey() async {
+    try {
+      final key = await _tellDamaged(
+        matrixDatabaseKey,
+        () => _storage.read(
+          key: matrixDatabaseKey,
+          iOptions: _afterFirstUnlock,
+          mOptions: _afterFirstUnlockMac,
+        ),
+      );
+      if (key == null) await checkMacKeychain(_storage);
+      return key;
+    } on SecretDamaged {
+      return null;
+    }
+  }
 
-  Future<void> writeMatrixDatabaseKey(String value) => _storage.write(
-    key: matrixDatabaseKey,
-    value: value,
-    iOptions: _afterFirstUnlock,
-    mOptions: _afterFirstUnlockMac,
-  );
+  /// Keeps the Matrix database key, and comes back when it is kept: the
+  /// database is encrypted with it next. Android says so earlier, see
+  /// [AndroidSecretSaved].
+  Future<void> writeMatrixDatabaseKey(String value) async {
+    Future<void> write() => _storage.write(
+      key: matrixDatabaseKey,
+      value: value,
+      iOptions: _afterFirstUnlock,
+      mOptions: _afterFirstUnlockMac,
+    );
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return write();
+    }
+    try {
+      await androidSecretSaved.during(matrixDatabaseKey, write);
+    } on SecretNotSavedException {
+      // Still in memory, where the next to ask would take it for kept.
+      await _storage.delete(key: matrixDatabaseKey);
+      rethrow;
+    }
+  }
 
-  Future<String?> read(String key) => _storage.read(key: key);
+  @visibleForTesting
+  AndroidSecretSaved androidSecretSaved = AndroidSecretSaved();
+
+  /// The message index's key, kept as [KeychainIndexKeys] describes.
+  late final IndexKeyStore indexKeys = KeychainIndexKeys(storage: _storage);
+
+  /// The value under [key], or null when there is none. Throws
+  /// [SecretDamaged] when there is one that cannot be decrypted, and
+  /// [SecretsUnavailable] or the platform's own error when the keychain
+  /// cannot be asked.
+  Future<String?> read(String key) =>
+      _tellDamaged(key, () => _storage.read(key: key));
+
+  /// Tells a damaged entry from a keychain that does not answer. Android
+  /// only: there a keychain that opened answers [FlutterSecureStorage
+  /// .containsKey] and decrypts in the app itself, so a failure left over is
+  /// the entry's. Elsewhere a locked keychain can know an entry and not give
+  /// it out.
+  Future<String?> _tellDamaged(
+    String key,
+    Future<String?> Function() read,
+  ) async {
+    try {
+      return await read();
+    } on PlatformException {
+      if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) rethrow;
+      var there = false;
+      try {
+        there = await _storage.containsKey(key: key);
+      } on Object {
+        // Not open at all: the first error is the answer.
+      }
+      if (!there) rethrow;
+      throw SecretDamaged(key);
+    }
+  }
+
+  /// Starts the Android keychain over after its key was lost for good, which
+  /// takes every entry with it. The plugin only does so when the keychain
+  /// does not open, and only then is there nothing left to lose.
+  Future<void> startOver() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    await _storage.read(
+      key: matrixDatabaseKey,
+      // ignore: avoid_redundant_argument_values, the point of this call
+      aOptions: const AndroidOptions(resetOnError: true),
+    );
+  }
 
   Future<void> write(String key, String? value) async {
     if (value == null || value.isEmpty) {
@@ -171,34 +281,80 @@ class SecretStore {
 
   /// Forgets every credential Sennit stored on this device.
   ///
-  /// All but [matrixDatabaseKey]: the database it opens stays open, emptied,
-  /// and a sign-in after this writes into it. Its key gone, the next start
-  /// could not read that sign-in back and would sign the user out again.
+  /// All but the keys of the two databases: they stay open, emptied, and a
+  /// sign-in after this writes into them. A key gone, the next start could
+  /// not read that sign-in back and would sign the user out again.
   ///
   /// One entry at a time rather than wiping the store and writing the key
   /// back: the push handler may open the database in between, and a key
   /// missing even for that moment makes it start a new, empty database.
+  ///
+  /// On Windows and Linux one that throws is not over: see
+  /// [DeviceStorage.erase].
   Future<void> deleteAll() async {
+    if (_storage.erasesLater) return _storage.erase();
     Iterable<String> keys;
     try {
       keys = (await _storage.readAll()).keys;
+    } on SecretsUnavailable {
+      // Wiping what cannot be read would take the database keys along.
+      rethrow;
     } on Object {
       // The store does not read back (damaged entries): wipe it as a whole
       // and keep the database key as well as that allows.
-      String? databaseKey;
-      try {
-        databaseKey = await readMatrixDatabaseKey();
-      } on Object {
-        databaseKey = null;
-      }
+      final databaseKey = await _orNull(readMatrixDatabaseKey);
+      final indexKey = await _orNull(indexKeys.read);
       await _storage.deleteAll();
       if (databaseKey != null) await writeMatrixDatabaseKey(databaseKey);
+      if (indexKey != null) await indexKeys.write(indexKey);
       return;
     }
     for (final key in keys) {
-      if (key == matrixDatabaseKey) continue;
+      if (key == matrixDatabaseKey || key == KeychainIndexKeys.entry) continue;
       await _storage.delete(key: key);
     }
+  }
+}
+
+/// Null for an entry that is damaged; one that cannot be asked for now is no
+/// reason to go on without it.
+Future<String?> _orNull(Future<String?> Function() read) async {
+  try {
+    return await read();
+  } on SecretsUnavailable {
+    rethrow;
+  } on Object {
+    return null;
+  }
+}
+
+/// Which keychain entries this device has kept, by name — never a value.
+///
+/// A keychain that lost an entry answers exactly like one that never had it.
+/// This list, in the settings table, is what tells the two apart, so a lost
+/// entry can be named to the user and is not taken for one they removed.
+class KeptSecrets {
+  KeptSecrets(this._settings);
+
+  /// Of this device only: neither synced nor put in a backup.
+  static const String settingKey = 'secrets.kept';
+
+  final SettingsStore _settings;
+
+  Set<String> get names {
+    final list = _settings.getJson(settingKey)?['names'];
+    return {
+      if (list is List)
+        for (final name in list)
+          if (name is String) name,
+    };
+  }
+
+  void mark(String name, {required bool kept}) {
+    final before = names;
+    final after = kept ? {...before, name} : ({...before}..remove(name));
+    if (setEquals(before, after)) return;
+    _settings.setJson(settingKey, {'names': after.toList()..sort()});
   }
 }
 
@@ -263,10 +419,15 @@ abstract final class WeftSettings {
   /// [sendOnEnter], whatever this says.
   static const String sendWithReturn = 'composer.send_with_return';
 
-  /// How large a photo goes out — a `MediaQuality` id. Unset is the original.
+  /// How large photos and videos go out — a `MediaQuality` id. Unset is
+  /// the standard one.
   static const String mediaQuality = 'composer.media_quality';
   static const String seedColor = 'appearance.seed_color';
   static const String density = 'appearance.density';
+
+  /// The look of the whole app, by its id: `current`, `clean`, `bold` or
+  /// `now`. Unset, unknown, or not offered yet is `current`.
+  static const String design = 'appearance.design';
 
   /// Sennit's own text size, multiplied into the system's: 1.0 (the default)
   /// follows the phone, 1.4 is the phone's size and 40 % more. Synced, because
@@ -342,11 +503,20 @@ abstract final class WeftSettings {
   /// desktop on fibre want different answers.
   static const String mediaAutoDownload = 'media.auto_download';
 
+  /// Whether photos taken with Sennit's camera button also go to the phone's
+  /// photo library. Off by default. Per device, as the permission is.
+  static const String mediaKeepCameraPhotos = 'media.keep_camera_photos';
+
   /// Whether GIFs, animated stickers and animated avatars move by
   /// themselves. On by default; off, each holds its first frame until
   /// tapped. Per device, like the switch above. The system's reduce-motion
   /// setting holds them still whatever this says.
   static const String mediaAutoplay = 'media.autoplay';
+
+  /// Whether a playing voice message moves to the earpiece when the phone is
+  /// held to the ear. On by default. Per device, like the switches above: it
+  /// is about this phone's sensor.
+  static const String raiseToListen = 'media.raise_to_listen';
 
   /// How many megabytes of downloaded attachments this device keeps before
   /// the oldest go; 0 is no limit.
@@ -403,6 +573,10 @@ abstract final class WeftSettings {
   /// event written for each entry — see `CalendarMirror`. Local.
   static const String calendarMirrorState = 'calendar.mirror_state';
 
+  /// Messages whose offer to add a date to the calendar was answered: a JSON
+  /// list of event ids. Local, like every `calendar.` key.
+  static const String calendarOffersPutAway = 'calendar.offers_put_away';
+
   /// Networks whose chats stay out of the combined "All" inbox, as a JSON
   /// list of ids under `networks`. Tapping the network in the rail is the
   /// way in — a work bridge that should not mingle with private chats, most
@@ -434,6 +608,22 @@ abstract final class WeftSettings {
   /// open (a calendar on a laptop) is simply left out there.
   static const String inboxShortcuts = 'inbox.shortcuts';
 
+  /// The arrangement of one design's bars: the ids in the floating bar under
+  /// `bottom` and in the header under `top`, each a list and each unset until
+  /// the user changes it. One row per design, so changing one design here and
+  /// another on the tablet keeps both. Synced like [inboxShortcuts], which
+  /// older builds and the design without a bar go on reading.
+  static const String inboxBarPrefix = 'inbox.bar.';
+
+  static String inboxBar(String design) => '$inboxBarPrefix$design';
+
+  /// Whether the AI's chat is left out of the chat list, and whether it stands
+  /// among the other chats by its last message instead of on top of them. Both
+  /// unset is shown and on top. Synced: a list arranged on one device is
+  /// arranged on all of them. Nothing of the conversation is in here.
+  static const String inboxAiChatHidden = 'inbox.ai_chat_hidden';
+  static const String inboxAiChatNotOnTop = 'inbox.ai_chat_not_on_top';
+
   /// What the inbox's header says: `default` (unset), `custom` or `hidden`.
   static const String inboxTitleMode = 'inbox.title_mode';
 
@@ -453,6 +643,46 @@ abstract final class WeftSettings {
   /// device, since each one reads its own timeline.
   static const String roomActivity = 'rooms.activity';
 
+  /// The labels on each chat, and the hours each label is active: what
+  /// `LabelSchedules.fromJson` reads.
+  static const String chatLabels = 'labels.by_chat';
+  static const String labelSchedules = 'labels.schedules';
+
+  /// Whether a chat stays in the archive, and quiet, when a message arrives in
+  /// it. Off by default: the chat comes back to the inbox. Synced, so two
+  /// devices never disagree about whether to bring one back.
+  static const String keepArchived = 'inbox.keep_archived';
+
+  /// Per archived room, the time up to which this device has looked at its
+  /// messages. Kept on this device; see `ArchiveSeen`.
+  static const String archiveSeen = 'rooms.archive_seen';
+
+  /// Whether the note was agreed to that the server sees a picture from an
+  /// encrypted chat while passing it on. Kept on this device.
+  static const String mediaRecoveryNoteRead = 'media.recovery_note_read';
+
+  /// One row per chat whose notice about unverified devices was put away,
+  /// keyed by this prefix and the chat id; the value is a JSON list, under
+  /// `ids`, of the devices it was about. Per device: a warning read on one is
+  /// still news on the next.
+  static const String unverifiedSeenPrefix = 'rooms.unverified_seen.';
+
+  /// The rooms that left the inbox when this device first read their archive
+  /// tag. Kept on this device; see `ArchiveMoved`.
+  static const String archiveMoved = 'rooms.archive_moved';
+
+  /// Whether the note about them was closed. Synced, so it is closed on every
+  /// device.
+  static const String archiveNoteClosed = 'inbox.archive_note_closed';
+
+  /// The connected accounts whose sign-in the network ended, what each bridge
+  /// last said, and which the user was told about. This device's own.
+  static const String lostSignIns = 'bridges.lost_sign_ins';
+
+  /// Which of those notices were put away, by a number that names no account.
+  /// Synced, so one put away here does not wait on the next device.
+  static const String dismissedSignIns = 'inbox.dismissed_sign_ins';
+
   /// Messages that failed to send and why, by event id. Kept on this device:
   /// the failed echoes it describes exist only here.
   static const String sendQueue = 'send.queue';
@@ -462,10 +692,52 @@ abstract final class WeftSettings {
   /// existing installs get the same defaults offered the same way.
   static const String onboardingDone = 'onboarding.done';
 
-  /// Whether the feature walkthrough is owed: set when this install shows
-  /// the sign-in screen, cleared when the walkthrough ends. An install that
-  /// was already signed in when the walkthrough shipped never sets it.
-  static const String walkthroughPending = 'onboarding.walkthrough_pending';
+  /// Whether the account signed in to here may still need its encryption keys
+  /// set up; see `AccountKeysSetup`. Set by the sign-in screen, cleared by a
+  /// clear answer. Kept on this device.
+  static const String accountKeysOwed = 'onboarding.account_keys_owed';
+
+  /// Whether the user still has to be asked for another device or a recovery
+  /// key to unlock the account's messages. Kept on this device.
+  static const String unlockOwed = 'onboarding.unlock_owed';
+
+  /// The design shown while nobody has chosen one, by its id: set when an
+  /// account is created here, so that a new user starts with another design
+  /// than those who were here before. Never a choice: only a tap on a design
+  /// stores [design]. Kept on this device, or it would change the account's
+  /// other devices too.
+  static const String designDefault = 'onboarding.design_default';
+
+  /// Whether the account signed in to was created on this device and its
+  /// first start is not through yet. Kept on this device.
+  static const String createdHere = 'onboarding.created_here';
+
+  /// The page of the first start to go on with after a restart. Kept on this
+  /// device.
+  static const String firstStartPage = 'onboarding.page';
+
+  /// The day the first start ended, as `yyyy-mm-dd`: what can wait is asked
+  /// on a later one. Unset on an install from before. Kept on this device.
+  static const String firstStartEndedOn = 'onboarding.ended_on';
+
+  /// Whether the names out of the phone's address book are still to be
+  /// offered, once a messenger with phone numbers is connected. Kept on this
+  /// device.
+  static const String contactsOffered = 'onboarding.offer_contacts';
+
+  /// The day the first messenger was connected here, as `yyyy-mm-dd`, while
+  /// the card with the first steps may still show. Kept on this device.
+  static const String firstStepsSince = 'onboarding.first_steps';
+
+  /// Whether the steps against double alerts have led a page here already;
+  /// after that they are one line. Kept on this device.
+  static const String quietAppsOffered = 'onboarding.quiet_offered';
+
+  /// Whether somebody went through those steps to the end on this device.
+  static const String quietAppsDone = 'onboarding.quiet_done';
+
+  /// Whether the note about the other designs was closed, or never needed.
+  static const String designNoteClosed = 'inbox.design_note_closed';
 
   /// The Matrix ID this install last signed in or signed up as, so a sign-in
   /// that tried an e-mail address can offer the username instead.
@@ -499,6 +771,31 @@ abstract final class WeftSettings {
   /// version.
   static const String reviewLastPromptMs = 'review.last_prompt_ms';
   static const String reviewLastPromptVersion = 'review.last_prompt_version';
+
+  /// The queue of everything that may ask for attention, see `AttentionLog`:
+  /// since when it runs, when something last took its turn, when that was
+  /// "What's new", and the card still waiting for an answer. This device's,
+  /// and in no backup: `attention.` is not a synced prefix.
+  static const String attentionStartedMs = 'attention.started_ms';
+  static const String attentionLastMs = 'attention.last_ms';
+  static const String attentionWhatsNewMs = 'attention.whats_new_ms';
+  static const String attentionCard = 'attention.card';
+
+  /// Whether features not used yet are pointed out now and then, and one row
+  /// per tip that was, see `TipLog`. Synced, so a tip answered on one device
+  /// does not come on the next.
+  static const String tipsEnabled = 'tips.enabled';
+  static const String tipPrefix = 'tips.tip.';
+
+  /// The same for the note about a star on GitHub, see `StarLog`.
+  static const String starNote = 'tips.star';
+
+  /// What speaks for a tip, counted on this device only; see `TipSigns`.
+  static const String tipSignNights = 'tip_signs.nights';
+  static const String tipSignVoices = 'tip_signs.voices';
+  static const String tipSignArchived = 'tip_signs.archived';
+  static const String tipSignUnread = 'tip_signs.unread';
+  static const String tipSignSearches = 'tip_signs.searches';
 
   /// The updater for copies no store updates — see `UpdateController`. All
   /// per device: `update.` is not a synced prefix. Whether a new version is
@@ -767,6 +1064,10 @@ abstract final class WeftSettings {
 
   /// This install's id in sync clocks, minted once.
   static const String syncDeviceId = 'sync.device';
+
+  /// Whether the question if this device should have the settings the others
+  /// share was answered with no. Kept on this device.
+  static const String syncOfferClosed = 'sync.offer_closed';
 
   static const String mcpEnabled = 'mcp.enabled';
   static const String mcpPort = 'mcp.port';

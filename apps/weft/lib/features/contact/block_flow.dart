@@ -34,7 +34,9 @@ final blockedUserIdsProvider = Provider<Set<String>>((ref) {
 /// ignore list. A group has nobody in particular, and SMS has no list to put
 /// a number on.
 bool chatCanBeBlocked(Chat chat) =>
-    !chat.isGroup && chat.networks.any((n) => n != ChatNetwork.sms);
+    !chat.isGroup &&
+    !chat.isNoteToSelf &&
+    chat.networks.any((n) => n != ChatNetwork.sms);
 
 /// Asks before blocking the person behind [chatId], then blocks them and says
 /// what happened.

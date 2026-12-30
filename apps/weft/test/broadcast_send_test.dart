@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/broadcast_lists.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/message_scheduler.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/data/chat_repository.dart';
 import 'package:weft/features/broadcast/broadcast_lists_screen.dart';
 import 'package:weft/features/share/share_target_sheet.dart';
+import 'package:weft/services/schedule/scheduled_actions.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -152,6 +154,43 @@ void main() {
     await withClock(Clock.fixed(shareNow), () async {
       await pump(tester, lists: [family], open: family);
       expect(find.text('2 chats selected'), findsOneWidget);
+    });
+  });
+
+  testWidgets('sent later, it goes to the scheduled messages, for the people '
+      'shown', (tester) async {
+    await withClock(Clock.fixed(shareNow), () async {
+      final (repository, stores) = await pump(
+        tester,
+        lists: [family],
+        open: family,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+      await tester.pumpAndSettle();
+      final later = find.byKey(const ValueKey('broadcast-send-later'));
+      expect(tester.widget<OutlinedButton>(later).onPressed, isNull);
+
+      await write(tester, 'Hi {name}');
+      await tester.ensureVisible(later);
+      await tester.pumpAndSettle();
+      await tester.tap(later);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.chevron_right));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('15'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(repository.sent, isEmpty);
+      expect(readBroadcastRecords(stores.settings), isEmpty);
+      final pending = stores.settings.getJson(kScheduleOutboxKey)!['pending'];
+      final message = ScheduledMessage.fromJson((pending! as List).single)!;
+      expect(message.chatTitle, 'Family');
+      expect(message.body, 'Hi {name}');
+      expect(message.dueAt.day, 15);
+      expect(message.people.map((p) => p.roomId), ['a/matrix', 'k/signal']);
     });
   });
 

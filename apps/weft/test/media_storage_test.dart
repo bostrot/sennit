@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/providers.dart';
+import 'package:weft/app/session_providers.dart';
 import 'package:weft/features/chat/attachment_bubble.dart';
 import 'package:weft/features/settings/storage_screen.dart';
 import 'package:weft/services/attachments/chat_prefetch.dart';
@@ -21,6 +22,7 @@ import 'package:weft/services/attachments/local_media_storage.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft_matrix/weft_matrix.dart' show WeftMatrixSession;
 import 'package:weft_store/weft_store.dart';
 
 import 'support/attachment_fixtures.dart';
@@ -47,8 +49,34 @@ class _FakeStorage extends LocalMediaStorage {
   }
 }
 
+class _Session extends Fake implements WeftMatrixSession {
+  _Session({required bool unencrypted}) : databaseUnencrypted = unencrypted;
+
+  @override
+  final bool databaseUnencrypted;
+}
+
 void main() {
   final en = lookupAppL10n(const Locale('en'));
+
+  test('only Linux is told to set up a keyring', () {
+    String? note(TargetPlatform platform) =>
+        indexEncryptionNote(en, IndexEncryption.noKeyStore, platform);
+    for (final platform in TargetPlatform.values) {
+      expect(
+        note(platform),
+        platform == TargetPlatform.linux
+            ? contains('GNOME Keyring')
+            : isNot(contains('Linux')),
+        reason: '$platform',
+      );
+    }
+    expect(note(TargetPlatform.macOS), contains('keychain'));
+    expect(
+      indexEncryptionNote(en, IndexEncryption.on, TargetPlatform.macOS),
+      isNull,
+    );
+  });
 
   group('automatic download off', () {
     WeftMessage message(MessageKind kind) => WeftMessage(
@@ -240,6 +268,36 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(en.storageCleared('5.0 MB')), findsOneWidget);
       expect(find.text(en.storageUsed('0 B')), findsOneWidget);
+    });
+
+    testWidgets('says when only the Matrix database is unencrypted', (
+      tester,
+    ) async {
+      Future<void> open({required bool unencrypted}) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            key: UniqueKey(),
+            overrides: [
+              storesProvider.overrideWithValue(WeftStores.inMemory()),
+              localMediaStorageProvider.overrideWithValue(_FakeStorage()),
+              matrixSessionProvider.overrideWithValue(
+                _Session(unencrypted: unencrypted),
+              ),
+            ],
+            child: MaterialApp(
+              localizationsDelegates: weftLocalizationsDelegates,
+              theme: WeftTheme.build(),
+              home: const StorageScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await open(unencrypted: true);
+      expect(find.text(en.storageNotEncryptedYet), findsOneWidget);
+      await open(unencrypted: false);
+      expect(find.text(en.storageNotEncryptedYet), findsNothing);
     });
 
     testWidgets('prefetch is Wi-Fi only until another choice is made', (

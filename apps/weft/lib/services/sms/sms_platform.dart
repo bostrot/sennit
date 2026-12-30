@@ -76,6 +76,28 @@ enum SmsRoleOutcome {
   };
 }
 
+/// What an iPhone or iPad is missing before iOS lets Sennit carry its SMS.
+///
+/// Only what the app can find out. That the iPhone also has to be in the EU,
+/// iOS keeps to itself.
+enum SmsMissing {
+  /// It is an iPad.
+  iphone,
+
+  /// iOS is older than 26.
+  system,
+
+  /// The Apple account is not from an EU country.
+  account;
+
+  static SmsMissing? fromWire(Object? value) => switch (value) {
+    'iphone' => iphone,
+    'system' => system,
+    'account' => account,
+    _ => null,
+  };
+}
+
 /// What the platform says about SMS on this device.
 @immutable
 class SmsPlatformStatus {
@@ -85,6 +107,10 @@ class SmsPlatformStatus {
     this.roleAvailable = false,
     this.hasPermissions = false,
     this.defaultPackage,
+    this.roleInSettings = false,
+    this.carriesRcs = false,
+    this.missing,
+    this.systemVersion,
   });
 
   /// The answer for a platform with no SMS channel at all.
@@ -121,6 +147,22 @@ class SmsPlatformStatus {
   /// The package that currently holds the role, for an explanatory sentence.
   final String? defaultPackage;
 
+  /// Whether the role is given in the system's Settings rather than in a
+  /// dialog Sennit can raise: an iPhone, where the user picks the default
+  /// carrier messaging app under Default Apps.
+  final bool roleInSettings;
+
+  /// Whether Sennit itself carries RCS on this phone: an iPhone where Sennit
+  /// is the default carrier messaging app and the carrier offers RCS. Never
+  /// true on Android, which has no RCS API for a third-party app.
+  final bool carriesRcs;
+
+  /// What keeps iOS from offering Sennit for SMS here, when that is known.
+  final SmsMissing? missing;
+
+  /// The iOS version, for the sentence about [SmsMissing.system].
+  final String? systemVersion;
+
   bool get isReady => availability == SmsAvailability.ready;
 
   /// Decodes the platform's map, defaulting to [unsupported].
@@ -131,7 +173,13 @@ class SmsPlatformStatus {
   factory SmsPlatformStatus.fromMap(Map<Object?, Object?>? map) {
     if (map == null) return unsupported;
     final supported = map['supported'] == true;
-    if (!supported) return unsupported;
+    if (!supported) {
+      return SmsPlatformStatus(
+        availability: SmsAvailability.unsupported,
+        missing: SmsMissing.fromWire(map['missing']),
+        systemVersion: map['systemVersion'] as String?,
+      );
+    }
     return SmsPlatformStatus(
       availability: map['isDefault'] == true
           ? SmsAvailability.ready
@@ -147,6 +195,10 @@ class SmsPlatformStatus {
               (map['canRequestRole'] == true || map['isDefault'] == true)),
       hasPermissions: map['hasPermissions'] == true,
       defaultPackage: map['defaultPackage'] as String?,
+      roleInSettings: map['roleInSettings'] == true,
+      carriesRcs: map['carriesRcs'] == true,
+      missing: SmsMissing.fromWire(map['missing']),
+      systemVersion: map['systemVersion'] as String?,
     );
   }
 
@@ -157,7 +209,11 @@ class SmsPlatformStatus {
       other.canRequestRole == canRequestRole &&
       other.roleAvailable == roleAvailable &&
       other.hasPermissions == hasPermissions &&
-      other.defaultPackage == defaultPackage;
+      other.defaultPackage == defaultPackage &&
+      other.roleInSettings == roleInSettings &&
+      other.carriesRcs == carriesRcs &&
+      other.missing == missing &&
+      other.systemVersion == systemVersion;
 
   @override
   int get hashCode => Object.hash(
@@ -166,6 +222,10 @@ class SmsPlatformStatus {
     roleAvailable,
     hasPermissions,
     defaultPackage,
+    roleInSettings,
+    carriesRcs,
+    missing,
+    systemVersion,
   );
 
   @override
@@ -200,6 +260,15 @@ class SmsMmsPush {
       },
     );
   }
+}
+
+/// How many unread texts the phone counts in one thread.
+@immutable
+class SmsUnreadCount {
+  const SmsUnreadCount({required this.threadId, required this.count});
+
+  final String threadId;
+  final int count;
 }
 
 /// Where SMS threads and messages come from.
@@ -247,6 +316,14 @@ abstract interface class SmsGateway {
   /// Send outcomes and delivery reports for messages already shown.
   Stream<SmsMessage> get statusUpdates;
 
+  /// Texts sent without Dart: a reply typed into a notification.
+  Stream<SmsMessage> get sentElsewhere;
+
+  /// The phone's own count of a thread, after a text came in or its
+  /// notification was marked read. It replaces a count kept here, which goes
+  /// wrong when a text is both read from the store and announced.
+  Stream<SmsUnreadCount> get unreadCounts;
+
   /// MMS notifications Sennit cannot retrieve.
   Stream<SmsMmsPush> get mmsPushes;
 
@@ -254,7 +331,9 @@ abstract interface class SmsGateway {
   Future<void> drainPending();
 }
 
-/// `com.bostrot.weft/sms` — Android's telephony stack, as Dart types.
+/// `com.bostrot.weft/sms` — Android's telephony stack, or TelephonyMessagingKit
+/// on an iPhone (`SmsChannel.swift`), as Dart types. Both sides answer the
+/// same methods with the same maps.
 ///
 /// Nothing here decides anything. Normalising a number, counting segments,
 /// mapping a provider row's type and status onto a [DeliveryState] and judging
@@ -279,6 +358,10 @@ class SmsPlatform implements SmsGateway {
       StreamController<SmsMessage>.broadcast();
   final StreamController<SmsMessage> _statuses =
       StreamController<SmsMessage>.broadcast();
+  final StreamController<SmsMessage> _sentElsewhere =
+      StreamController<SmsMessage>.broadcast();
+  final StreamController<SmsUnreadCount> _unread =
+      StreamController<SmsUnreadCount>.broadcast();
   final StreamController<SmsMmsPush> _pushes =
       StreamController<SmsMmsPush>.broadcast();
 
@@ -287,6 +370,12 @@ class SmsPlatform implements SmsGateway {
 
   @override
   Stream<SmsMessage> get statusUpdates => _statuses.stream;
+
+  @override
+  Stream<SmsMessage> get sentElsewhere => _sentElsewhere.stream;
+
+  @override
+  Stream<SmsUnreadCount> get unreadCounts => _unread.stream;
 
   @override
   Stream<SmsMmsPush> get mmsPushes => _pushes.stream;
@@ -366,7 +455,13 @@ class SmsPlatform implements SmsGateway {
   /// message arriving after teardown is not delivered into a closed sink.
   Future<void> dispose() async {
     _channel.setMethodCallHandler(null);
-    await Future.wait([_incoming.close(), _statuses.close(), _pushes.close()]);
+    await Future.wait([
+      _incoming.close(),
+      _statuses.close(),
+      _sentElsewhere.close(),
+      _unread.close(),
+      _pushes.close(),
+    ]);
   }
 
   Future<void> _onCall(MethodCall call) async {
@@ -381,7 +476,20 @@ class SmsPlatform implements SmsGateway {
     switch (event) {
       case 'onSmsReceived':
         final message = smsMessageFromPlatform(payload);
-        if (message != null && !_incoming.isClosed) _incoming.add(message);
+        if (message == null || _incoming.isClosed) return;
+        _incoming.add(message);
+        if (payload['unreadCount'] case final int count) {
+          _unread.add(SmsUnreadCount(threadId: message.threadId, count: count));
+        }
+      case 'onSmsSent':
+        final message = smsMessageFromPlatform(payload);
+        if (message != null && !_sentElsewhere.isClosed) {
+          _sentElsewhere.add(message);
+        }
+      case 'onThreadRead':
+        if (payload['threadId'] case final String id when !_unread.isClosed) {
+          _unread.add(SmsUnreadCount(threadId: id, count: 0));
+        }
       case 'onSmsStatus':
         final message = smsMessageFromPlatform(payload);
         if (message != null && !_statuses.isClosed) _statuses.add(message);
@@ -403,7 +511,8 @@ class SmsPlatform implements SmsGateway {
     try {
       return await _channel.invokeMethod<T>(method, arguments);
     } on MissingPluginException {
-      // No SMS channel: every platform but Android, and the normal case.
+      // No SMS channel: every platform but Android and iOS, and the normal
+      // case.
       return null;
     } on PlatformException catch (error) {
       // The role or its permissions changed under the call. Logged rather than

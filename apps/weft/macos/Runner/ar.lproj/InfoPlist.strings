@@ -12,3 +12,4 @@
 "NSLocationUsageDescription" = "لا يشارك Weft موقعك إلا حين تنقر «مشاركة الموقع» في محادثة.";
 "NSMicrophoneUsageDescription" = "يحتاج Weft إلى الميكروفون لتتحدث في مكالمة صوتية أو مكالمة فيديو.";
 "NSCameraUsageDescription" = "يحتاج Weft إلى الكاميرا ليراك الطرف الآخر في مكالمة الفيديو.";
+"NSRemindersFullAccessUsageDescription" = "يحتفظ Sennit بمهامك في قائمة واحدة في تطبيق التذكيرات ويجلب ما تنجزه أو تغيّره أو تضيفه هناك. لا يقرأ قوائمك الأخرى ولا يغيّرها أبدًا.";

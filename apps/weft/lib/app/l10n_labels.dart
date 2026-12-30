@@ -28,6 +28,7 @@ import 'package:weft_search/weft_search.dart';
 import '../services/ai/auto_reply_service.dart';
 import '../services/ai/auto_reply_writer.dart';
 import '../services/ai/quick_messages.dart';
+import '../services/bridges/sign_in_notices.dart' show SignInWords;
 import '../services/occasions/occasions.dart' show Holiday;
 import 'intents.dart' show SharedFileProblem;
 import 'localisation.dart';
@@ -134,12 +135,33 @@ extension WeftFailureLabels on AppL10n {
   String attachmentRejection(UploadRejection rejection) =>
       switch (rejection.reason) {
         UploadRejectionReason.empty => attachmentRejectedEmpty,
-        UploadRejectionReason.tooLarge => attachmentRejectedTooLarge(
-          fileSize(rejection.sizeBytes ?? 0),
-          fileSize(rejection.limitBytes ?? 0),
-        ),
+        UploadRejectionReason.tooLarge => switch (rejection.network) {
+          final network? => attachmentRejectedTooLargeNetwork(
+            fileSize(rejection.sizeBytes ?? 0),
+            network.label,
+            fileSize(rejection.limitBytes ?? 0),
+          ),
+          null => attachmentRejectedTooLarge(
+            fileSize(rejection.sizeBytes ?? 0),
+            fileSize(rejection.limitBytes ?? 0),
+          ),
+        },
         UploadRejectionReason.unsupported => attachmentRejectedUnnamed,
       };
+
+  /// The name of [quality], in the settings and on the preview.
+  String mediaQualityLabel(MediaQuality quality) => switch (quality) {
+    MediaQuality.standard => mediaQualityStandard,
+    MediaQuality.smaller => mediaQualitySmaller,
+    MediaQuality.original => mediaQualityOriginal,
+  };
+
+  /// What [quality] does, in a line.
+  String mediaQualityHint(MediaQuality quality) => switch (quality) {
+    MediaQuality.standard => mediaQualityStandardHint,
+    MediaQuality.smaller => mediaQualitySmallerHint,
+    MediaQuality.original => mediaQualityOriginalHint,
+  };
 
   /// Why a shared file is left out of the share, in the reader's language.
   String sharedFileProblem(SharedFileProblem problem) => problem.isTooLarge
@@ -322,3 +344,28 @@ extension WeftOccasionLabels on AppL10n {
     Holiday.newYear => occasionHolidayNewYear,
   };
 }
+
+/// [account] inside a sentence: isolated in Arabic, where a phone number would
+/// otherwise read backwards.
+String isolatedAccount(AppL10n l10n, String account) =>
+    l10n.localeName == 'ar' ? '\u2068$account\u2069' : account;
+
+/// What is said about sign-ins, in [l10n]'s language.
+SignInWords signInWordsFrom(AppL10n l10n) => SignInWords(
+  lost: (network, account) => (
+    title: l10n.signInLostTitle(network),
+    body: account == null
+        ? l10n.signInLostBody
+        : l10n.signInLostBodyAccount(isolatedAccount(l10n, account)),
+  ),
+  phoneAway: (network, account) => (
+    title: l10n.phoneAwayTitle(network),
+    body: account == null
+        ? l10n.phoneAwayBody(network)
+        : l10n.phoneAwayBodyAccount(isolatedAccount(l10n, account), network),
+  ),
+  sessionTitle: l10n.sessionEndedTitle,
+  sessionBody: l10n.sessionEndedNotice,
+  channel: l10n.notificationChannelSignIn,
+  channelDescription: l10n.notificationChannelSignInDescription,
+);

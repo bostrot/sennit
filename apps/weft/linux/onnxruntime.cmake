@@ -89,10 +89,14 @@ if(NOT EXISTS "${_weft_ort_target}/include/onnxruntime_cxx_api.h")
   file(COPY_FILE
        "${_weft_ort_unpacked}/runtimes/${_weft_ort_rid}/native/libonnxruntime_providers_shared.so"
        "${_weft_ort_target}/lib/libonnxruntime_providers_shared.so")
-  # SONAME is libonnxruntime.so.1; the plugin links and bundles
-  # lib/libonnxruntime.so. Same chain as the GitHub release archive.
+  # SONAME is libonnxruntime.so.1; the plugin links lib/libonnxruntime.so and
+  # bundles that link, not what it points at. Same chain as the GitHub release archive.
   file(CREATE_LINK "${_weft_ort_lib}"
        "${_weft_ort_target}/lib/libonnxruntime.so.1" SYMBOLIC)
   file(CREATE_LINK "libonnxruntime.so.1"
        "${_weft_ort_target}/lib/libonnxruntime.so" SYMBOLIC)
 endif()
+
+# The file behind those links, for CMakeLists.txt to install.
+file(REAL_PATH "${_weft_ort_target}/lib/libonnxruntime.so"
+     WEFT_ONNXRUNTIME_LIBRARY)

@@ -4,9 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_merge/weft_merge.dart' show KnownPhone, normalizePhone;
+import 'package:weft_store/weft_store.dart';
 
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
+import '../../app/note_to_self_providers.dart';
+import '../../app/phone_search.dart';
 import '../../app/providers.dart';
 import '../../app/stores.dart';
 import '../../services/contacts/device_contacts.dart';
@@ -35,6 +39,7 @@ class NewChatScreen extends ConsumerStatefulWidget {
 
 class _NewChatScreenState extends ConsumerState<NewChatScreen> {
   final _search = TextEditingController();
+  bool _openingNote = false;
 
   @override
   void dispose() {
@@ -48,16 +53,22 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
     final repository = ref.watch(chatRepositoryProvider);
     final query = _search.text.trim().toLowerCase();
 
-    // People the user already talks to: their DM conversations, by name.
+    final phones = ref.watch(phoneMatchesProvider(query));
+
+    // People the user already talks to: their DM conversations, by name or
+    // number.
     final chats =
         (ref.watch(chatsProvider).value ?? const <Chat>[])
             .where(
               (c) =>
                   !c.isGroup &&
+                  !c.isNoteToSelf &&
                   !c.archived &&
                   !repository.serviceChatIds.contains(c.id) &&
                   !c.title.toLowerCase().contains('status broadcast') &&
-                  (query.isEmpty || c.title.toLowerCase().contains(query)),
+                  (query.isEmpty ||
+                      c.title.toLowerCase().contains(query) ||
+                      phones.containsKey(c.id)),
             )
             .toList()
           ..sort(
@@ -77,16 +88,21 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
     } on Object {
       contactsJson = null;
     }
-    final fromBook = <(String name, String phone)>[];
+    final fromBook = <(String name, String phone, KnownPhone? found)>[];
     if (contactsJson != null) {
       final seen = <String>{};
+      final numbers = searchNumbers(ref, contactsJson.keys, query);
       for (final entry in contactsJson.entries) {
         final name = entry.value;
         if (name is! String || name.trim().isEmpty) continue;
         final lower = name.toLowerCase();
+        final found = numbers[entry.key];
+        if (query.isNotEmpty && !lower.contains(query) && found == null) {
+          continue;
+        }
+        // After the query: any of somebody's numbers may be the one typed.
         if (knownTitles.contains(lower) || !seen.add(lower)) continue;
-        if (query.isNotEmpty && !lower.contains(query)) continue;
-        fromBook.add((name, entry.key));
+        fromBook.add((name, entry.key, found));
       }
       fromBook.sort((a, b) => a.$1.toLowerCase().compareTo(b.$1.toLowerCase()));
     }
@@ -118,6 +134,20 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
                 ),
               ),
             ),
+            if (_offersNoteToSelf(query))
+              ListTile(
+                key: const ValueKey('new-chat-note-to-self'),
+                leading: const Icon(Icons.sticky_note_2_rounded),
+                title: Text(l10n.noteToSelfTitle),
+                subtitle: Text(l10n.noteToSelfSubtitle),
+                trailing: _openingNote
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : null,
+                onTap: _openingNote ? null : () => unawaited(_openNote()),
+              ),
             ListTile(
               leading: const Icon(Icons.group_add_rounded),
               title: Text(l10n.newChatNewGroup),
@@ -146,15 +176,20 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
                   size: 40,
                 ),
                 title: Text(chat.title),
+                subtitle: _note(
+                  phoneMatchNote(l10n, phones[chat.id], chat.title),
+                ),
                 onTap: () =>
                     Navigator.of(context).pushReplacement(chatRoute(chat.id)),
               ),
             if (fromBook.isNotEmpty)
               _header(context, l10n.newChatFromAddressBook),
-            for (final (name, phone) in fromBook)
+            for (final (name, phone, found) in fromBook)
               ListTile(
                 leading: WeftAvatar(label: name, size: 40),
                 title: Text(name),
+                // The section says where the number comes from.
+                subtitle: _note(found == null ? null : isolatedNumber(found)),
                 onTap: () => unawaited(_startWithNumber(name, phone)),
               ),
             const Divider(),
@@ -170,6 +205,43 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
       ),
     );
   }
+
+  /// Always there, and while searching found by what it is called, by the
+  /// nickname the user gave it, or by the user's own name.
+  bool _offersNoteToSelf(String query) {
+    if (ref.watch(noteToSelfOpenerProvider) == null) return false;
+    final names = ref.watch(ownNamesProvider).value ?? const <String>[];
+    if (query.isEmpty) return true;
+    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    return [
+      context.l10n.noteToSelfTitle,
+      ...names,
+      for (final chat in chats)
+        if (chat.isNoteToSelf) chat.title,
+    ].any((name) => name.toLowerCase().contains(query));
+  }
+
+  Future<void> _openNote() async {
+    final l10n = context.l10n;
+    setState(() => _openingNote = true);
+    try {
+      final chatId = await ref
+          .read(noteToSelfOpenerProvider)!
+          .openNoteToSelf(name: l10n.noteToSelfTitle);
+      if (!mounted) return;
+      unawaited(Navigator.of(context).pushReplacement(chatRoute(chatId)));
+    } on Object catch (error) {
+      debugPrint('weft: note to self not opened: ${error.runtimeType}');
+      if (!mounted) return;
+      setState(() => _openingNote = false);
+      showWeftMessage(context, l10n.noteToSelfFailed);
+    }
+  }
+
+  /// The number a row was found by.
+  Widget? _note(String? text) => text == null
+      ? null
+      : Text(text, maxLines: 1, overflow: TextOverflow.ellipsis);
 
   Widget _header(BuildContext context, String title) => Padding(
     padding: const EdgeInsetsDirectional.fromSTEB(
@@ -236,7 +308,20 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
           );
     if (network == null || !mounted) return;
 
-    final sent = await repository.startBridgeChat(network, '+$phone');
+    // A plus in front of a number saved without its country would make it
+    // somebody else's; the network reads it in the user's own country.
+    final set = ref
+        .read(storesProvider)
+        .settings
+        .getString(WeftSettings.defaultCountryCode)
+        ?.trim();
+    final country = set == null || set.isEmpty ? null : set;
+    final sent = await repository.startBridgeChat(
+      network,
+      country == null && phone.length < 12
+          ? phone
+          : normalizePhone(phone, defaultCountryCode: country) ?? phone,
+    );
     if (!mounted) return;
     showWeftMessage(
       context,

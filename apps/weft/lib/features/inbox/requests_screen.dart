@@ -392,9 +392,14 @@ class _RequestCard extends ConsumerWidget {
   ) async {
     final l10n = context.l10n;
     final title = chat.title;
-    final state = await ref
-        .read(chatRepositoryProvider)
-        .answerChatRequest(chat.id, action);
+    ChatRequestState? state;
+    try {
+      state = await ref
+          .read(chatRepositoryProvider)
+          .answerChatRequest(chat.id, action);
+    } on Object catch (error) {
+      debugPrint('weft: could not answer request ${chat.id}: $error');
+    }
     if (!context.mounted) return;
 
     // Announced rather than left to the row vanishing. Decline and Block look

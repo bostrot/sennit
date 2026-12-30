@@ -169,7 +169,10 @@ void main() {
     testWidgets('notifications stay off for the snooze, and only for it', (
       tester,
     ) async {
-      final now = clock.now();
+      // To the millisecond, as a mute is stored.
+      final now = DateTime.fromMillisecondsSinceEpoch(
+        clock.now().millisecondsSinceEpoch,
+      );
       final until = now.add(const Duration(hours: 2));
       final container = await start(tester, [chat('!a', now), chat('!b', now)]);
       // !b was already muted for a week; a shorter snooze leaves that alone.

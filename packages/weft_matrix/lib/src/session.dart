@@ -10,7 +10,11 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'account_keys.dart';
 import 'database.dart';
+import 'device_unlock.dart';
+import 'held_sends.dart';
+import 'history.dart';
 import 'homeserver.dart';
 import 'login_identifier.dart';
 import 'login_methods.dart';
@@ -27,15 +31,45 @@ enum WeftSessionState {
   /// Restoring a stored session or performing first sync.
   connecting,
 
-  /// Usable, but this device cannot read history from before it joined and
-  /// other devices see it as untrusted until it is verified.
+  /// Signed in to an account whose keys this device does not hold, and which
+  /// another device or a recovery key can unlock: until then it cannot read
+  /// history from before it joined, and other devices see it as untrusted.
+  ///
+  /// Only after the server said so. While that is not known the session is
+  /// [connecting], and [ready] if it cannot be found out.
   unverified,
 
-  /// Fully set up: synced, cross-signed, backup available.
+  /// Signed in, with nothing to ask the user about.
   ready,
 
-  /// The server invalidated our token.
+  /// The server ended this session, or the device waits for a new token.
+  ///
+  /// Not [loggedOut]: everything the account has on this device — its chats
+  /// and its encryption keys — is still here, and signing in to the same
+  /// account again goes on with it.
   softLoggedOut,
+}
+
+/// The account whose session the server ended.
+class EndedSession {
+  const EndedSession({required this.userId, required this.homeserver});
+
+  /// `@name:server`.
+  final String userId;
+
+  /// The address the account was signed in at.
+  final String homeserver;
+}
+
+/// Somebody signed in to another account than the one whose data is still on
+/// this device. Nothing was changed; [EndedSession] names the kept one.
+class OtherAccountException implements Exception {
+  const OtherAccountException(this.kept);
+
+  final EndedSession kept;
+
+  @override
+  String toString() => 'OtherAccountException';
 }
 
 /// Owns the Matrix client for the whole app.
@@ -50,8 +84,22 @@ class WeftMatrixSession {
     this.canScanQr = false,
     Future<sdk.DatabaseApi> Function()? databaseOverride,
     MatrixDatabaseKeyStore? databaseKeys,
+    this.recoveryKeys,
+    this.accountCheckTimeout = const Duration(seconds: 10),
+    @visibleForTesting this.withEncryption = true,
   }) : _databaseOverride = databaseOverride,
        _databaseKeys = databaseKeys;
+
+  /// Keeps the recovery key Sennit makes by itself. Without one a new account
+  /// is not given encryption keys unasked.
+  final RecoveryKeyStore? recoveryKeys;
+
+  /// Off in tests that run without the native encryption library.
+  final bool withEncryption;
+
+  /// How long a sign-in waits to hear what keys the account has before it goes
+  /// on without knowing.
+  final Duration accountCheckTimeout;
 
   final String clientName;
   final String deviceDisplayName;
@@ -85,6 +133,20 @@ class WeftMatrixSession {
 
   bool get isInitialized => _client != null;
 
+  /// The account's encryption keys: what there is, and setting them up.
+  /// Available once [initialize] has run.
+  late AccountEncryption accountEncryption;
+
+  /// Whether the database is open without encryption, although it was given
+  /// somewhere to keep a key.
+  bool get databaseUnencrypted => _databaseUnencrypted;
+  bool _databaseUnencrypted = false;
+
+  /// Whether this start picked up a session that had synced in an earlier
+  /// one, as opposed to a sign-in whose rooms are all new to this device.
+  bool get resumed => _resumed;
+  bool _resumed = false;
+
   /// What every sync tells the homeserver about this user's own presence.
   ///
   /// Null is the SDK's default, which marks the user online on every sync —
@@ -117,6 +179,14 @@ class WeftMatrixSession {
 
   WeftSessionState get state => _state;
 
+  /// The account to sign in to again, after the server ended its session.
+  EndedSession? get endedSession => (_client as _WeftClient?)?.ended;
+
+  /// Where a sign-in that failed goes back to.
+  WeftSessionState get _signedOut => endedSession == null
+      ? WeftSessionState.loggedOut
+      : WeftSessionState.softLoggedOut;
+
   Stream<WeftSessionState> get states => _stateController.stream;
 
   /// The access token, each time the SDK replaces it.
@@ -135,14 +205,28 @@ class WeftMatrixSession {
   ///
   /// Safe to call once at startup. Returns the resulting state so the router
   /// can decide between the auth flow and the inbox without a second round.
-  Future<WeftSessionState> initialize() async {
+  ///
+  /// Asked again while it is still starting, it is the same start: two would
+  /// be two clients on one database.
+  Future<WeftSessionState> initialize() =>
+      _starting ??= _initialize().whenComplete(() => _starting = null);
+
+  Future<WeftSessionState>? _starting;
+  bool _disposed = false;
+
+  Future<WeftSessionState> _initialize() async {
     if (_client != null) return _state;
 
     // Must precede client construction: the SDK checks for a working
     // vodozemac implementation when it decides whether E2EE is available.
-    await _ensureVodozemac();
+    if (withEncryption) await _ensureVodozemac();
 
     final database = await (_databaseOverride?.call() ?? _openDatabase());
+    if (_disposed) {
+      // Nobody is left to close it later.
+      await database.close();
+      return _state;
+    }
 
     final client = _WeftClient(
       clientName,
@@ -166,7 +250,7 @@ class WeftMatrixSession {
       logLevel: kDebugMode ? sdk.Level.warning : sdk.Level.error,
       // The most common cause of a soft logout is an expired token, and the
       // SDK can recover from that by itself.
-      onSoftLogout: (client) => client.refreshAccessToken(),
+      onSoftLogout: (client) => (client as _WeftClient).refreshOrEnd(),
       // The SDK otherwise refuses, in checkHomeserver, any server without a
       // password login — an SSO-only Synapse among them.
       supportedLoginTypes: {
@@ -176,10 +260,18 @@ class WeftMatrixSession {
       },
     );
     _client = client;
+    accountEncryption = AccountEncryption(client, keptKeys: recoveryKeys);
+    client.beforeCrossSigningUpload = accountEncryption.noteMasterKey;
+    _followTrust(client);
     client.syncPresence = _syncPresence;
 
     client.onLoginStateChanged.stream.listen(_onLoginStateChanged);
     client.onUiaRequest.stream.listen(_onUiaRequest);
+
+    if (await client.restoreEnded()) {
+      _emit(WeftSessionState.softLoggedOut);
+      return _state;
+    }
 
     _emit(WeftSessionState.connecting);
     // Not `waitForFirstSync`: with it, init() holds until the homeserver
@@ -190,6 +282,7 @@ class WeftMatrixSession {
     // in the background and its news streams in through `onSync` exactly as it
     // would have a minute later.
     await client.init(waitForFirstSync: false);
+    _resumed = client.isLogged() && client.prevBatch != null;
 
     // The one start with nothing cached to show: a device that has never
     // completed a sync (`prevBatch` is only ever written by one). Declaring
@@ -226,6 +319,7 @@ class WeftMatrixSession {
   }
 
   Future<sdk.DatabaseApi> _openDatabase() async {
+    _databaseUnencrypted = false;
     final support = await getApplicationSupportDirectory();
     final directory = Directory(p.join(support.path, 'matrix'));
     if (!directory.existsSync()) directory.createSync(recursive: true);
@@ -252,11 +346,13 @@ class WeftMatrixSession {
     final files = Directory(p.join(directory.path, 'files'));
     if (!files.existsSync()) files.createSync(recursive: true);
 
-    return sdk.MatrixSdkDatabase.init(
+    return WeftMatrixStore.create(
       'weft',
       database: await openWeftMatrixDatabase(
         p.join(directory.path, 'weft.sqlite'),
         keys: _databaseKeys,
+        log: (line) => debugPrint(line),
+        onPlain: () => _databaseUnencrypted = true,
       ),
       // Attachments are cached on disk with a cap, so a chat full of video
       // doesn't grow the database without bound.
@@ -346,9 +442,11 @@ class WeftMatrixSession {
         sdk.LoginType.mLoginPassword,
         identifier: sdk.AuthenticationUserIdentifier(user: username),
         password: password,
+        deviceId: await _keptDeviceId(),
         initialDeviceDisplayName: deviceDisplayName,
       );
-      _emit(_deriveState());
+      _rememberPassword(password);
+      await _finishSignIn();
     } on sdk.MatrixException catch (e) {
       throw await _passwordLoginFailure(e, username: username);
     }
@@ -370,9 +468,11 @@ class WeftMatrixSession {
           address: email,
         ),
         password: password,
+        deviceId: await _keptDeviceId(),
         initialDeviceDisplayName: deviceDisplayName,
       );
-      _emit(_deriveState());
+      _rememberPassword(password);
+      await _finishSignIn();
     } on sdk.MatrixException catch (e) {
       throw switch (e.errcode) {
         'M_FORBIDDEN' => const PasswordLoginException(
@@ -481,7 +581,9 @@ class WeftMatrixSession {
           initialDeviceDisplayName: deviceDisplayName,
           auth: auth,
         );
-        _emit(_deriveState());
+        _rememberPassword(password);
+        // Made a moment ago, so there is nothing to look for.
+        _emit(WeftSessionState.ready);
         return;
       } on sdk.MatrixException catch (e) {
         final flows = e.authenticationFlows;
@@ -530,18 +632,24 @@ class WeftMatrixSession {
       e.errcode == 'M_UNRECOGNIZED' ||
       e.response?.statusCode == 404;
 
+  /// The device the kept data belongs to: signing in as it again is what lets
+  /// its encryption keys go on being used.
+  Future<String?> _keptDeviceId() => (client as _WeftClient).keptDeviceId();
+
   /// Completes an SSO redirect using the token the browser handed back.
   Future<void> loginWithToken(String token) async {
-    _emit(WeftSessionState.connecting);
+    // An ended session stays on its form, which says why when it is refused.
+    if (endedSession == null) _emit(WeftSessionState.connecting);
     try {
       await client.login(
         sdk.LoginType.mLoginToken,
         token: token,
+        deviceId: await _keptDeviceId(),
         initialDeviceDisplayName: deviceDisplayName,
       );
-      _emit(_deriveState());
+      await _finishSignIn();
     } catch (_) {
-      _emit(WeftSessionState.loggedOut);
+      _emit(_signedOut);
       rethrow;
     }
   }
@@ -595,6 +703,7 @@ class WeftMatrixSession {
     return client.initOidcLoginSession(
       oidcClientData: registration,
       redirectUri: redirectUri,
+      deviceId: await _keptDeviceId(),
       // The loopback server reads the query; a phone's redirect is handed
       // back whole, so either works there, and the query is what every
       // server supports.
@@ -609,7 +718,7 @@ class WeftMatrixSession {
     Uri callback,
   ) async {
     final code = oauthCodeFrom(callback, state: attempt.state);
-    _emit(WeftSessionState.connecting);
+    if (endedSession == null) _emit(WeftSessionState.connecting);
     try {
       await client.oidcLogin(
         session: attempt,
@@ -626,9 +735,9 @@ class WeftMatrixSession {
               .catchError((Object _) {}),
         );
       }
-      _emit(_deriveState());
+      await _finishSignIn();
     } catch (_) {
-      _emit(WeftSessionState.loggedOut);
+      _emit(_signedOut);
       rethrow;
     }
   }
@@ -643,6 +752,60 @@ class WeftMatrixSession {
     final c = _client;
     return c == null ? null : oauthServerOf(c);
   }
+
+  /// Tells whether the account already has keys only another device or a
+  /// recovery key can unlock, before the app goes on.
+  ///
+  /// The SDK cannot say it at this point: right after a sign-in it knows
+  /// neither this device's keys nor the account's, and "not known yet" used to
+  /// be reported as [WeftSessionState.unverified] — so everybody was asked for
+  /// another device or a key, on a brand-new account too.
+  Future<void> _finishSignIn() async {
+    _emit(WeftSessionState.connecting);
+    var keys = AccountKeys.unknown;
+    try {
+      keys = await accountEncryption.check().timeout(accountCheckTimeout);
+      if (keys.state == AccountKeysState.locked &&
+          await accountEncryption.kept() != null) {
+        // This device still holds the key to them.
+        final settled = await accountEncryption.settle().timeout(
+          accountCheckTimeout,
+        );
+        if (settled != AccountKeysState.locked) keys = AccountKeys(settled);
+      }
+    } on Object catch (error) {
+      debugPrint('weft: sign-in goes on, keys unknown: ${error.runtimeType}');
+    }
+    if (_client?.userID == null || endedSession != null) return;
+    _emit(
+      keys.needsAnswer ? WeftSessionState.unverified : WeftSessionState.ready,
+    );
+  }
+
+  /// The password just signed in with, for the one request of setting up
+  /// encryption that some servers guard with it. Kept in memory for a few
+  /// minutes and never written down.
+  String? _password;
+  Timer? _passwordTimer;
+
+  void _rememberPassword(String password) {
+    _password = password;
+    _passwordTimer?.cancel();
+    _passwordTimer = Timer(const Duration(minutes: 5), forgetPassword);
+  }
+
+  /// Drops the password once encryption is set up.
+  void forgetPassword() {
+    _passwordTimer?.cancel();
+    _passwordTimer = null;
+    _password = null;
+  }
+
+  /// Asks for the account's password when the server wants it confirmed; null
+  /// when the user backed out. Set by the screen that needs it.
+  Future<String?> Function()? onPasswordStage;
+
+  final _passwordTried = Expando<bool>();
 
   /// Opens a page a UIA challenge sent this session to and resolves once the
   /// person says they finished there; false when they backed out.
@@ -664,6 +827,25 @@ class WeftMatrixSession {
     if (uia.state != sdk.UiaRequestState.waitForUser) return;
     if (!_uiaInFlight.add(uia)) return;
     try {
+      if (uia.nextStages.contains(sdk.AuthenticationTypes.password)) {
+        // The remembered one first, then whoever is at the screen; a password
+        // the server refused is not sent again.
+        final remembered = _passwordTried[uia] == true ? null : _password;
+        _passwordTried[uia] = true;
+        final password = remembered ?? await onPasswordStage?.call();
+        if (password != null) {
+          await uia.completeStage(
+            sdk.AuthenticationPassword(
+              session: uia.session,
+              password: password,
+              identifier: sdk.AuthenticationUserIdentifier(
+                user: client.userID!,
+              ),
+            ),
+          );
+          return;
+        }
+      }
       final url = oauthStageUrl(uia.nextStages, uia.params);
       final open = onBrowserStage;
       if (url == null || open == null) {
@@ -685,32 +867,139 @@ class WeftMatrixSession {
     }
   }
 
-  /// True when this device still needs to be verified by another one.
-  ///
-  /// Until then it cannot decrypt history from before it joined, which is the
-  /// single most confusing state a new Matrix user hits — so the UI treats it
-  /// as a first-class step rather than a dismissible notice.
+  /// Whether this device is not signed with the account's keys, as far as the
+  /// SDK knows by now. It answers true before its first sync, so nothing may
+  /// be asked of the user on its word alone; see [AccountEncryption.check].
   bool get needsVerification {
-    final encryption = _client?.encryption;
-    if (encryption == null) return false;
-    return !(_client
-                ?.userDeviceKeys[_client?.userID]
-                ?.deviceKeys[_client?.deviceID]
-                ?.verified ??
-            false) &&
-        _client!.userID != null;
+    final client = _client;
+    return client != null &&
+        client.userID != null &&
+        client.encryptionEnabled &&
+        client.isUnknownSession;
   }
 
-  /// Whether cross-signing keys exist on the account at all. When false, this
-  /// is the first device and should *bootstrap* rather than wait to be verified.
+  /// Whether cross-signing keys exist on the account, as far as the SDK knows
+  /// by now.
   bool get crossSigningExists =>
       _client?.encryption?.crossSigning.enabled ?? false;
 
+  /// Gets this device the account's secrets once it is confirmed. Null
+  /// before [initialize].
+  DeviceUnlock? get unlock => _unlock;
+  DeviceUnlock? _unlock;
+
+  /// Fires when the trust between the account's own devices has changed.
+  Stream<void> get ownTrustChanges => _ownTrustController.stream;
+  final _ownTrustController = StreamController<void>.broadcast();
+
+  /// How the own devices stood when [ownTrustChanges] last fired.
+  String? _ownTrust;
+
+  void _followTrust(sdk.Client client) {
+    final unlock = _unlock = DeviceUnlock(MatrixUnlockAccount(client));
+    unlock.arrivals.listen((_) => _checkOwnTrust());
+    client.onLoginStateChanged.stream
+        .where((login) => login == sdk.LoginState.loggedIn)
+        .listen((_) => _checkOwnTrust());
+    client.onSync.stream
+        .where(
+          (sync) => sync.deviceLists?.changed?.contains(client.userID) ?? false,
+        )
+        .listen((_) => _checkOwnTrustSoon());
+    // An answer that came too late to be taken still says that the other
+    // device is there now.
+    client.onToDeviceEvent.stream
+        .where(
+          (event) =>
+              event.sender == client.userID &&
+              event.type == sdk.EventTypes.SecretSend,
+        )
+        .listen((_) => _checkOwnTrustSoon());
+  }
+
+  List<Timer> _trustChecks = const [];
+
+  /// The last verification of this run.
+  VerificationKeeper? _keeper;
+
+  /// The SDK fetches the new device list after the sync that announced it and
+  /// does not say when it is through.
+  void _checkOwnTrustSoon() {
+    for (final timer in _trustChecks) {
+      timer.cancel();
+    }
+    _trustChecks = [
+      for (final ms in const [300, 1500, 5000])
+        Timer(Duration(milliseconds: ms), () {
+          unawaited(_settle());
+          _checkOwnTrust();
+        }),
+    ];
+  }
+
+  Future<void> _settle() async {
+    try {
+      await _keeper?.settle();
+    } on Object catch (error) {
+      debugPrint('weft: verification not stored: ${error.runtimeType}');
+    }
+  }
+
+  void _checkOwnTrust() {
+    final client = _client;
+    if (client == null || _ownTrustController.isClosed) return;
+    _unlock?.check();
+    final own = client.userDeviceKeys[client.userID];
+    final trusted = own?.masterKey?.directVerified ?? false;
+    final now = [
+      '$trusted',
+      for (final device in own?.deviceKeys.values ?? const <sdk.DeviceKeys>[])
+        '${device.deviceId} ${device.verified}',
+    ].join('|');
+    if (now != _ownTrust) {
+      _ownTrust = now;
+      _ownTrustController.add(null);
+    }
+    if (_state == WeftSessionState.unverified &&
+        trusted &&
+        !client.isUnknownSession) {
+      _emit(WeftSessionState.ready);
+    }
+  }
+
+  /// Has [onUpdate] called on every step of [verification], and sees to it
+  /// that what it proves is kept and used at once.
+  void followVerification(
+    enc.KeyVerification verification,
+    void Function() onUpdate,
+  ) {
+    final client = _client;
+    if (client == null) {
+      verification.onUpdate = onUpdate;
+      return;
+    }
+    final keeper = _keeper = VerificationKeeper(client, verification);
+    Future<void> keep() async {
+      try {
+        await keeper.update();
+      } on Object catch (error) {
+        debugPrint('weft: verification not kept: ${error.runtimeType}');
+      }
+      _checkOwnTrustSoon();
+    }
+
+    verification.onUpdate = () {
+      unawaited(keep());
+      onUpdate();
+    };
+  }
+
   /// Starts interactive verification against another of the user's devices.
   ///
-  /// With no [deviceId] this requests verification from *all* other devices,
-  /// which is what a fresh login wants — whichever device the user is holding
-  /// can answer.
+  /// With no [deviceId] a device that is not confirmed yet asks *all* others,
+  /// so whichever the user is holding can answer. A confirmed one asks the
+  /// unconfirmed device heard from last: the SDK sends the question to all
+  /// only to confirmed devices, where nobody waits for it.
   Future<enc.KeyVerification?> startVerification({String? deviceId}) async {
     final client = _client;
     final userId = client?.userID;
@@ -721,6 +1010,16 @@ class WeftMatrixSession {
 
     if (deviceId != null) {
       return keys.deviceKeys[deviceId]?.startVerification();
+    }
+    if (!client.isUnknownSession) {
+      final open = [
+        for (final device in keys.deviceKeys.values)
+          if (device.deviceId != client.deviceID &&
+              !device.verified &&
+              !device.blocked)
+            device,
+      ]..sort((a, b) => b.lastActive.compareTo(a.lastActive));
+      if (open.isNotEmpty) return open.first.startVerification();
     }
     return keys.startVerification();
   }
@@ -747,7 +1046,7 @@ class WeftMatrixSession {
   /// only fail on its way to the same local clear-out.
   Future<void> clearLocalData() async {
     try {
-      await _client?.clear();
+      await (_client as _WeftClient?)?.wipe();
     } finally {
       if (_databaseOverride == null) await _deleteAttachmentCache();
       _emit(WeftSessionState.loggedOut);
@@ -766,6 +1065,13 @@ class WeftMatrixSession {
   }
 
   Future<void> dispose() async {
+    _disposed = true;
+    forgetPassword();
+    for (final timer in _trustChecks) {
+      timer.cancel();
+    }
+    _unlock?.dispose();
+    await _ownTrustController.close();
     await _stateController.close();
     await _tokenController.close();
     await _client?.dispose();
@@ -776,25 +1082,26 @@ class WeftMatrixSession {
     if (loginState == sdk.LoginState.loggedIn && !_tokenController.isClosed) {
       _tokenController.add(_client?.accessToken);
     }
+    if (loginState == sdk.LoginState.loggedOut) _resumed = false;
     _emit(
       sessionStateAfterLogin(
         loginState,
         current: _state,
+        ended: endedSession != null,
         refreshable: _client?.accessTokenExpiresAt != null,
-        derive: _deriveState,
+        // Who signed in here is worked out by [_finishSignIn]; a session
+        // restored at the start by [initialize].
+        derive: () => WeftSessionState.connecting,
       ),
     );
   }
 
   WeftSessionState _deriveState() {
     final client = _client;
-    if (client == null || client.userID == null) {
-      return WeftSessionState.loggedOut;
+    if (client == null || endedSession != null || client.userID == null) {
+      return _signedOut;
     }
-    if (!client.encryptionEnabled) return WeftSessionState.ready;
-    return needsVerification
-        ? WeftSessionState.unverified
-        : WeftSessionState.ready;
+    return WeftSessionState.ready;
   }
 
   void _emit(WeftSessionState next) {
@@ -811,26 +1118,29 @@ class WeftMatrixSession {
 /// Both are held at [current]: the soft logout so that the sign-in screen
 /// does not flash up — taking a verification in progress down with it — while
 /// the SDK fetches a new token by itself, and the login so that the state is
-/// not worked out again halfway through setup. By then the SDK has downloaded
-/// this device's keys and trusts its own device, so [derive] answers `ready`
-/// and the verification step was skipped for the notification prompt. OAuth
-/// sessions refresh every few minutes, which is where that showed up.
+/// not worked out again halfway through setup. OAuth sessions refresh every few
+/// minutes, which is where that showed up.
 ///
 /// [refreshable] is whether the token expires, and so whether the SDK can
 /// recover by itself; a soft logout it cannot recover from still signs out.
+/// [ended] is whether the server ended the session and its data was kept.
 @visibleForTesting
 WeftSessionState sessionStateAfterLogin(
   sdk.LoginState login, {
   required WeftSessionState current,
   required bool refreshable,
   required WeftSessionState Function() derive,
+  bool ended = false,
 }) {
   final signedIn =
       current == WeftSessionState.unverified ||
       current == WeftSessionState.ready;
   return switch (login) {
-    sdk.LoginState.loggedOut => WeftSessionState.loggedOut,
-    sdk.LoginState.softLoggedOut when signedIn && refreshable => current,
+    sdk.LoginState.loggedOut =>
+      ended ? WeftSessionState.softLoggedOut : WeftSessionState.loggedOut,
+    sdk.LoginState.softLoggedOut
+        when refreshable && (signedIn || current == .connecting) =>
+      current,
     sdk.LoginState.softLoggedOut => WeftSessionState.softLoggedOut,
     sdk.LoginState.loggedIn when signedIn => current,
     sdk.LoginState.loggedIn => derive(),
@@ -854,14 +1164,21 @@ Future<OAuthServer?> oauthServerOf(sdk.Client client) async {
   }
 }
 
-/// The SDK's client, with the OAuth metadata read leniently.
+/// The SDK's client, with the OAuth metadata read leniently and local data
+/// kept when the server ends the session.
+///
+/// On a token the server no longer knows, the SDK empties its database, and
+/// with it every encryption key this device holds. A session can end without
+/// anybody having asked for that — an expired token, a server that cleaned up
+/// its sessions — so [clear] only stops the client unless the clear-out was
+/// asked for with [logout] or [wipe]; [init] then goes on with what was kept.
 ///
 /// The SDK parses the metadata strictly: an account-page action newer than
 /// it throws a `TypeError`, and a server that only serves the metadata at
 /// MSC2965's unstable path is not found at all. Every OAuth call it makes —
 /// registration, sign-in, token refresh, sign-out — goes through
 /// [getAuthMetadata], so it is overridden here once.
-class _WeftClient extends sdk.Client {
+class _WeftClient extends sdk.Client with HistoryPaging, HeldSends {
   _WeftClient(
     super.clientName, {
     required super.database,
@@ -872,6 +1189,314 @@ class _WeftClient extends sdk.Client {
     super.onSoftLogout,
     super.supportedLoginTypes,
   });
+
+  /// The account whose session ended, while its data waits for it.
+  EndedSession? ended;
+
+  /// The clear-out was asked for.
+  bool _wiping = false;
+
+  /// An [init] is under way, so a [clear] is it giving up and not the server
+  /// ending anything.
+  bool _starting = false;
+
+  static const String _endedMark = 'weft.session_ended';
+
+  Future<Map<String, dynamic>?> _stored() async {
+    final account = await database.getClient(clientName);
+    return account?['user_id'] is String && account?['token'] is String
+        ? account
+        : null;
+  }
+
+  EndedSession _endedOf(Map<String, dynamic> account) => EndedSession(
+    userId: account['user_id'] as String,
+    homeserver: account['homeserver_url'] as String? ?? '',
+  );
+
+  Future<void> _mark({required bool ended}) =>
+      database.cacheCustomObject(_endedMark, {'ended': ended});
+
+  Future<String?> keptDeviceId() async =>
+      ended == null ? null : (await _stored())?['device_id'] as String?;
+
+  /// Whether an earlier run left an ended session; the client then stays
+  /// signed out, with its server set.
+  Future<bool> restoreEnded() async {
+    final mark = await database.getCustomCacheObject(_endedMark);
+    if (mark?.content['ended'] != true) return false;
+    final account = await _stored();
+    if (account == null) return false;
+    ended = _endedOf(account);
+    homeserver = Uri.tryParse(ended!.homeserver);
+    return true;
+  }
+
+  /// Gets a new token, or ends the session when the server will not give one.
+  ///
+  /// Never throws a [sdk.MatrixException]: the SDK reads that as the end of
+  /// the session whatever it says, and "too many requests" is not the end.
+  Future<void> refreshOrEnd() async {
+    if ((await _stored())?['refresh_token'] == null) {
+      await clear();
+      throw Exception('The session ended');
+    }
+    try {
+      await refreshAccessToken();
+    } on sdk.MatrixException catch (e) {
+      if (_refusedForGood(e)) await clear();
+      throw Exception('No new token: ${e.errcode}');
+    }
+  }
+
+  static bool _refusedForGood(sdk.MatrixException e) =>
+      const {
+        'M_UNKNOWN_TOKEN',
+        'M_MISSING_TOKEN',
+        'M_FORBIDDEN',
+        'M_USER_DEACTIVATED',
+      }.contains(e.errcode) ||
+      // An OAuth server has its own names for it.
+      const {
+        'invalid_grant',
+        'invalid_client',
+        'unauthorized_client',
+      }.contains(e.raw['error']);
+
+  @override
+  Future<void> logout() => _wipingWhile(super.logout);
+
+  @override
+  Future<void> logoutAll() => _wipingWhile(super.logoutAll);
+
+  /// Empties everything this device holds for the account.
+  Future<void> wipe() => _wipingWhile(clear);
+
+  Future<void> _wipingWhile(Future<void> Function() action) async {
+    _wiping = true;
+    try {
+      await action();
+    } finally {
+      _wiping = false;
+    }
+  }
+
+  @override
+  Future<void> clear() async {
+    final account = _wiping ? null : await _stored();
+    if (account == null) {
+      ended = null;
+      return super.clear();
+    }
+    await abortSync();
+    accessToken = null;
+    if (!_starting) await _mark(ended: true);
+    ended = _endedOf(account);
+    onLoginStateChanged.add(sdk.LoginState.loggedOut);
+  }
+
+  @override
+  Future<void> init({
+    String? newToken,
+    DateTime? newTokenExpiresAt,
+    String? newRefreshToken,
+    Uri? newHomeserver,
+    String? newUserID,
+    String? newDeviceName,
+    String? newDeviceID,
+    String? newOlmAccount,
+    String? newOidcClientId,
+    bool waitForFirstSync = true,
+    bool waitUntilLoadCompletedLoaded = true,
+    void Function()? onMigration,
+    void Function(sdk.InitState)? onInitStateChanged,
+  }) async {
+    Future<void> start({String? userId, String? deviceId, String? olm}) =>
+        super.init(
+          newToken: newToken,
+          newTokenExpiresAt: newTokenExpiresAt,
+          newRefreshToken: newRefreshToken,
+          newHomeserver: newHomeserver,
+          newUserID: userId ?? newUserID,
+          newDeviceName: newDeviceName,
+          newDeviceID: deviceId ?? newDeviceID,
+          newOlmAccount: olm ?? newOlmAccount,
+          newOidcClientId: newOidcClientId,
+          waitForFirstSync: waitForFirstSync,
+          waitUntilLoadCompletedLoaded: waitUntilLoadCompletedLoaded,
+          onInitStateChanged: onInitStateChanged,
+        );
+
+    _starting = true;
+    try {
+      final account = newToken == null || ended == null
+          ? null
+          : await _stored();
+      if (account == null) return await start();
+
+      // Whose token it is; an OAuth sign-in does not say.
+      var userId = newUserID;
+      var deviceId = newDeviceID;
+      if (userId == null || deviceId == null) {
+        homeserver = newHomeserver ?? homeserver;
+        accessToken = newToken;
+        try {
+          final owner = await getTokenOwner();
+          userId = owner.userId;
+          deviceId = owner.deviceId;
+        } finally {
+          accessToken = null;
+        }
+      }
+      if (userId != account['user_id']) {
+        await _giveBack(newToken!, newHomeserver, newOidcClientId);
+        throw OtherAccountException(ended!);
+      }
+
+      if (deviceId != null && deviceId == account['device_id']) {
+        // Without the old tokens: [init] would pair them with the new one.
+        await _putBack(account, tokens: false);
+        // Set again by [clear] if the start fails.
+        ended = null;
+        await start(
+          userId: userId,
+          deviceId: deviceId,
+          olm: account['olm_account'] as String?,
+        );
+        await _uploadKeysAgain();
+      } else {
+        await _startAsNewDevice(
+          account,
+          () => start(userId: userId, deviceId: deviceId),
+        );
+      }
+      await _mark(ended: false);
+      // [clear] stopped it.
+      backgroundSync = true;
+    } finally {
+      _starting = false;
+    }
+  }
+
+  /// Writes [account] as the stored one.
+  Future<void> _putBack(Map<String, dynamic> account, {bool tokens = true}) {
+    final expires = int.tryParse(account['token_expires_at'] as String? ?? '');
+    return database.updateClient(
+      account['homeserver_url'] as String,
+      account['token'] as String,
+      tokens && expires != null
+          ? DateTime.fromMillisecondsSinceEpoch(expires)
+          : null,
+      tokens ? account['refresh_token'] as String? : null,
+      account['user_id'] as String,
+      account['device_id'] as String?,
+      account['device_name'] as String?,
+      account['prev_batch'] as String?,
+      account['olm_account'] as String?,
+      tokens ? account['oidc_client_id'] as String? : null,
+    );
+  }
+
+  /// Signs in as another device of the same account, which a server may
+  /// insist on. The keys to its encrypted messages come along; the rest was
+  /// the old device's and is fetched again.
+  Future<void> _startAsNewDevice(
+    Map<String, dynamic> account,
+    Future<void> Function() start,
+  ) async {
+    final sessions = await database.getAllInboundGroupSessions();
+    Future<void> storeSessions() async {
+      for (final session in sessions) {
+        await database.storeInboundGroupSession(
+          session.roomId,
+          session.sessionId,
+          session.pickle,
+          session.content,
+          session.indexes,
+          session.allowedAtIndex,
+          session.senderKey,
+          session.senderClaimedKeys,
+        );
+      }
+    }
+
+    final server = homeserver;
+    await super.clear();
+    await storeSessions();
+    homeserver = server;
+    ended = null;
+    try {
+      await start();
+    } on Object {
+      // Back to what was there, for the next try. [clear] may have emptied
+      // the database.
+      await _putBack(account);
+      await storeSessions();
+      ended = _endedOf(account);
+      homeserver = server;
+      rethrow;
+    }
+  }
+
+  /// Uploads this device's own keys, which the server forgets with a device
+  /// it signed out.
+  Future<void> _uploadKeysAgain() async {
+    // Refused while the first sync uploads its one-time keys, so asked again.
+    for (var attempt = 1; attempt <= 5; attempt++) {
+      final olm = encryption?.olmManager;
+      if (olm == null || !olm.enabled) return;
+      try {
+        final done = await olm.uploadKeys(
+          uploadDeviceKeys: true,
+          oldKeyCount: null,
+          unusedFallbackKey: null,
+        );
+        if (done) return;
+      } on Object catch (error) {
+        debugPrint('weft: device keys not uploaded: ${error.runtimeType}');
+      }
+      await Future<void>.delayed(Duration(milliseconds: 200 * attempt));
+    }
+  }
+
+  /// Ends the session just opened for an account that is not used here.
+  Future<void> _giveBack(
+    String token,
+    Uri? homeserver,
+    String? oidcClientId,
+  ) async {
+    try {
+      if (oidcClientId != null) {
+        await revokeOidcToken(oidcClientId, token, 'access_token');
+      } else if (homeserver != null) {
+        await httpClient.post(
+          homeserver.resolve('_matrix/client/v3/logout'),
+          headers: {'authorization': 'Bearer $token'},
+        );
+      }
+    } on Object {
+      // It stays in that account's list of devices, where it can be removed.
+    }
+  }
+
+  /// Told the public account key right before it is uploaded.
+  Future<void> Function(String? publicKey)? beforeCrossSigningUpload;
+
+  @override
+  Future<void> uploadCrossSigningKeys({
+    sdk.AuthenticationData? auth,
+    sdk.MatrixCrossSigningKey? masterKey,
+    sdk.MatrixCrossSigningKey? selfSigningKey,
+    sdk.MatrixCrossSigningKey? userSigningKey,
+  }) async {
+    await beforeCrossSigningUpload?.call(masterKey?.publicKey);
+    await super.uploadCrossSigningKeys(
+      auth: auth,
+      masterKey: masterKey,
+      selfSigningKey: selfSigningKey,
+      userSigningKey: userSigningKey,
+    );
+  }
 
   Uri? _metadataFor;
   Map<String, Object?>? _metadata;

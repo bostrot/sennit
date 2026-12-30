@@ -8,6 +8,7 @@ import '../../app/localisation.dart';
 import '../../app/reply_draft_providers.dart' show AiComposerState;
 import '../../services/ai/reply_draft.dart';
 import '../call/call_labels.dart' show formatCallDuration;
+import 'composer_shell.dart';
 
 /// The composer's AI button: a tap writes a reply draft into the field,
 /// a long press or a right click offers the rewrites.
@@ -155,15 +156,47 @@ class AiReplyChips extends StatelessWidget {
     required this.suggestions,
     required this.onPick,
     required this.onDismiss,
+    this.onDraft,
   });
 
   final List<String> suggestions;
   final ValueChanged<String> onPick;
   final VoidCallback onDismiss;
 
+  /// Writes a longer reply into the field, as the composer's AI button does.
+  /// Null where that is not set up.
+  final VoidCallback? onDraft;
+
+  /// Pills with an edge in the ink of the page, for a design that wants them.
+  Widget _pill(
+    BuildContext context, {
+    required String label,
+    required VoidCallback onPressed,
+    IconData? icon,
+    String? tooltip,
+  }) {
+    final ink = context.colors.onSurface;
+    return ActionChip(
+      avatar: icon == null ? null : Icon(icon, size: 16, color: ink),
+      label: Text(label),
+      tooltip: tooltip,
+      labelStyle: context.text.labelLarge?.copyWith(
+        color: ink,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+      ),
+      backgroundColor: context.colors.surface,
+      shape: const StadiumBorder(),
+      side: BorderSide(color: ink),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      onPressed: onPressed,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final outlined = context.design.replies.outlined;
     return Semantics(
       container: true,
       label: l10n.aiReplySuggestionsLabel,
@@ -175,12 +208,14 @@ class AiReplyChips extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(
-              Icons.auto_awesome_rounded,
-              size: 16,
-              color: context.colors.primary,
-            ),
-            const SizedBox(width: WeftSpace.sm),
+            if (!outlined) ...[
+              Icon(
+                Icons.auto_awesome_rounded,
+                size: 16,
+                color: context.colors.primary,
+              ),
+              const SizedBox(width: WeftSpace.sm),
+            ],
             Expanded(
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -191,11 +226,25 @@ class AiReplyChips extends StatelessWidget {
                         padding: const EdgeInsetsDirectional.only(
                           end: WeftSpace.sm,
                         ),
-                        child: ActionChip(
-                          label: Text(reply),
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => onPick(reply),
-                        ),
+                        child: outlined
+                            ? _pill(
+                                context,
+                                label: reply,
+                                onPressed: () => onPick(reply),
+                              )
+                            : ActionChip(
+                                label: Text(reply),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => onPick(reply),
+                              ),
+                      ),
+                    if (onDraft case final onDraft? when outlined)
+                      _pill(
+                        context,
+                        icon: Icons.auto_awesome_rounded,
+                        label: l10n.aiReplyDraftPill,
+                        tooltip: l10n.aiReplyTooltip,
+                        onPressed: onDraft,
                       ),
                   ],
                 ),
@@ -204,7 +253,7 @@ class AiReplyChips extends StatelessWidget {
             IconButton(
               icon: const Icon(Icons.close_rounded, size: 18),
               tooltip: l10n.commonClose,
-              visualDensity: VisualDensity.compact,
+              visualDensity: outlined ? null : VisualDensity.compact,
               onPressed: onDismiss,
             ),
           ],
@@ -284,7 +333,7 @@ class _AiDraftBarState extends State<AiDraftBar> {
     final l10n = context.l10n;
     final busy = widget.busy;
     final waited = _waited.elapsed;
-    return Container(
+    return ComposerStrip(
       color: context.colors.surfaceContainerHigh,
       padding: const EdgeInsetsDirectional.only(
         start: WeftSpace.lg,

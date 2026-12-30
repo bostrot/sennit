@@ -228,6 +228,163 @@ void main() {
       );
     });
 
+    group('the first start', () {
+      test('stays on its own phone', () async {
+        final settings = SettingsStore(source)
+          ..setString(WeftSettings.designDefault, 'clean')
+          ..setBool(WeftSettings.createdHere, value: true)
+          ..setInt(WeftSettings.firstStartPage, 2)
+          ..setString(WeftSettings.firstStartEndedOn, '2026-05-04')
+          ..setBool(WeftSettings.contactsOffered, value: true)
+          ..setString(WeftSettings.firstStepsSince, '2026-05-04')
+          ..setBool(WeftSettings.quietAppsOffered, value: true)
+          ..setBool(WeftSettings.quietAppsDone, value: true)
+          ..setBool(WeftSettings.onboardingDone, value: true);
+        expect(settings.getString(WeftSettings.designDefault), 'clean');
+        await restore(await archive(source), target);
+
+        final there = SettingsStore(target).all().keys;
+        expect(there, isNot(contains(WeftSettings.designDefault)));
+        expect(there, isNot(contains(WeftSettings.createdHere)));
+        expect(there, isNot(contains(WeftSettings.firstStartPage)));
+        expect(there, isNot(contains(WeftSettings.firstStartEndedOn)));
+        expect(there, isNot(contains(WeftSettings.contactsOffered)));
+        expect(there, isNot(contains(WeftSettings.firstStepsSince)));
+        expect(there, isNot(contains(WeftSettings.quietAppsOffered)));
+        expect(there, isNot(contains(WeftSettings.quietAppsDone)));
+      });
+
+      test('a backup of somebody who never chose a design ends the one a new '
+          'user begins with', () async {
+        seed(source);
+        SettingsStore(target).setString(WeftSettings.designDefault, 'clean');
+        await restore(await archive(source), target);
+        expect(
+          SettingsStore(target).getString(WeftSettings.designDefault),
+          isNull,
+        );
+      });
+
+      test('a design in the backup wins', () async {
+        seed(source);
+        SettingsStore(source).setString(WeftSettings.design, 'bold');
+        SettingsStore(target).setString(WeftSettings.designDefault, 'clean');
+        await restore(await archive(source), target);
+        expect(SettingsStore(target).getString(WeftSettings.design), 'bold');
+      });
+    });
+
+    group('the AI companion', () {
+      const kept = {
+        'companion.enabled': 'true',
+        'companion.settings': '{"name":"Robin"}',
+        'companion.conversation': '{"messages":["Rehearsal went well"]}',
+        'companion.memory': '{"notes":["Sings in a choir"]}',
+      };
+
+      Map<String, String> companionOf(WeftDatabase db) => {
+        for (final MapEntry(:key, :value) in SettingsStore(db).all().entries)
+          if (key.startsWith('companion.')) key: value,
+      };
+
+      setUp(() {
+        seed(source);
+        kept.forEach(SettingsStore(source).setString);
+      });
+
+      test('is all there on another phone', () async {
+        await restore(await archive(source), target);
+        expect(companionOf(target), kept);
+      });
+
+      test('what it may do on this device is not in it', () async {
+        final settings = SettingsStore(source);
+        for (final key in const [
+          'companion.tools',
+          'companion.tools_account',
+          'companion.tool_sends',
+          'companion.tool_support',
+          'companion.open_cards',
+        ]) {
+          settings.setString(key, '{"mode":"yolo"}');
+        }
+        await restore(await archive(source), target);
+        expect(companionOf(target), kept);
+      });
+
+      test('cannot be read in the file', () async {
+        // An archive is always encrypted; there is no other way out.
+        final text = String.fromCharCodes(await archive(source));
+        for (final secret in ['companion', 'Robin', 'Rehearsal', 'choir']) {
+          expect(text, isNot(contains(secret)));
+        }
+      });
+
+      test('a merging restore leaves the conversation here alone', () async {
+        final here = SettingsStore(target)
+          ..setString('companion.conversation', '{"messages":["Here"]}');
+        final bytes = await archive(source);
+        await restore(bytes, target);
+        await restore(bytes, target);
+        expect(here.getString('companion.conversation'), contains('Here'));
+        expect(
+          here.getString('companion.conversation'),
+          isNot(contains('Rehearsal')),
+        );
+      });
+
+      test('a replacing restore takes the one in the file', () async {
+        SettingsStore(
+          target,
+        ).setString('companion.conversation', '{"messages":["Here"]}');
+        await restore(await archive(source), target, mode: ImportMode.replace);
+        expect(companionOf(target), kept);
+      });
+
+      test('a file without one restores all the same', () async {
+        kept.keys.forEach(SettingsStore(source).remove);
+        await restore(await archive(source), target);
+        expect(companionOf(target), isEmpty);
+        expect(
+          SettingsStore(target).getString('appearance.theme_mode'),
+          'dark',
+        );
+      });
+    });
+
+    test(
+      'scheduled messages arrive as nobody\'s, on this device too',
+      () async {
+        seed(source);
+        SettingsStore(source)
+          ..setString(
+            'schedule.outbox',
+            '{"device":"phone-1","pending":[{"id":"m1"}]}',
+          )
+          ..setString('schedule.device', 'phone-1')
+          ..setString('mcp.requests', '{"requests":[]}');
+        final bytes = await archive(source);
+        await restore(bytes, target);
+        final arrived = SettingsStore(target);
+        expect(arrived.getJson('schedule.outbox'), {
+          'device': '',
+          'pending': [
+            {'id': 'm1'},
+          ],
+        });
+        expect(arrived.getString('schedule.device'), isNull);
+        expect(arrived.getString('mcp.requests'), isNull);
+
+        // An old backup brought back where it was made: what it lists may have
+        // gone out since.
+        await restore(bytes, source, mode: ImportMode.replace);
+        expect(
+          SettingsStore(source).getJson('schedule.outbox')!['device'],
+          isEmpty,
+        );
+      },
+    );
+
     test('the link preview cache is deliberately left behind', () async {
       seed(source);
       await restore(await archive(source), target);

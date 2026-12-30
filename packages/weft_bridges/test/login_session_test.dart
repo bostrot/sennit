@@ -18,6 +18,10 @@ class _ScriptedBridge {
     baseUrl: Uri.parse('https://bridge.example.org/_matrix/provision'),
     accessToken: 't',
     httpClient: MockClient((r) async {
+      // Asked before every sign-in, and no part of its steps.
+      if (r.url.path.endsWith('/whoami')) {
+        return http.Response('{"logins":[]}', 200);
+      }
       paths.add(r.url.path);
       bodies.add(r.body.isEmpty ? null : jsonDecode(r.body));
       // The last entry repeats, which models a bridge still waiting.

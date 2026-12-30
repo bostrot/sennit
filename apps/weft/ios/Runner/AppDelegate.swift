@@ -4,6 +4,7 @@ import Flutter
 import Intents
 import MetricKit
 import Network
+import Photos
 import UIKit
 import flutter_local_notifications
 
@@ -20,6 +21,9 @@ import flutter_local_notifications
     FlutterLocalNotificationsPlugin.setPluginRegistrantCallback { registry in
       GeneratedPluginRegistrant.register(with: registry)
     }
+    // Before any plugin registers: see `NotificationRouter.swift`.
+    WeftNotificationRouter.install()
+    WeftNotificationCategories.install()
     // Crash and hang reports iOS collects for us, delivered about once a day
     // and kept on the device for "Send debug log". Nothing is sent.
     WeftDiagnostics.subscribe()
@@ -27,7 +31,18 @@ import flutter_local_notifications
     // over wakes the app through PushKit, and the registry has to exist by
     // the time that push is delivered.
     WeftCallManager.shared.registerForVoipPushes()
+    // Before the Flutter engine too: with Sennit as the default carrier
+    // messaging app, an incoming text can launch the app in the background,
+    // and TelephonyMessagingKit discards what nobody picks up in time.
+    WeftSms.start()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// Every plugin that wants to hear from the app passes here, which is the
+  /// only place the notification plugins' own instances can be had.
+  override func add(_ delegate: any FlutterApplicationLifeCycleDelegate) {
+    super.add(delegate)
+    WeftNotificationRouter.shared.attach(delegate)
   }
 
   /// APNs answered `registerForRemoteNotifications`: the token Sennit's
@@ -142,6 +157,15 @@ import flutter_local_notifications
     {
       WeftTextRecognitionChannel.register(with: registrar)
     }
+    // Making photos and videos smaller before they are sent. Costs nothing
+    // until used.
+    if let registrar = registry.registrar(forPlugin: "WeftMediaShrink") {
+      WeftMediaShrinkChannel.register(with: registrar)
+    }
+    // Apple Reminders for the to-do list. Asks nothing until its switch is on.
+    if let registrar = registry.registrar(forPlugin: "WeftReminders") {
+      WeftRemindersChannel.register(with: registrar)
+    }
     // What the notification service extension reads: the account, the room
     // directory and the room keys.
     if let registrar = registry.registrar(
@@ -175,6 +199,10 @@ import flutter_local_notifications
     if let registrar = registry.registrar(forPlugin: "WeftSaveFile") {
       WeftSaveFile.register(with: registrar)
     }
+    // Keeping photos taken in Sennit. Asks for nothing until used.
+    if let registrar = registry.registrar(forPlugin: "WeftPhotoLibrary") {
+      WeftPhotoLibrary.register(with: registrar)
+    }
     // Whether the network is metered, for "Prefetch media". Starts watching
     // the path now so the first question has an answer.
     if let registrar = registry.registrar(forPlugin: "WeftNetwork") {
@@ -183,6 +211,24 @@ import flutter_local_notifications
     // "Send debug log": the device and the build. Costs nothing until used.
     if let registrar = registry.registrar(forPlugin: "WeftDiagnostics") {
       WeftDiagnostics.register(with: registrar)
+    }
+    // The chat of a tapped push or text. On the launch path because a tap is
+    // often what launched it.
+    if let registrar = registry.registrar(forPlugin: "WeftTaps") {
+      WeftTaps.register(messenger: registrar.messenger())
+    }
+    if let registrar = registry.registrar(forPlugin: "WeftSmsLinks") {
+      WeftSmsLinks.register(with: registrar)
+    }
+    // The buttons on a push. On the launch path because a press is often what
+    // launched it.
+    if let registrar = registry.registrar(forPlugin: "WeftPushActions") {
+      WeftPushActions.shared.register(messenger: registrar.messenger())
+    }
+    // SMS, MMS and RCS on iOS 26 and later. Registered on every iOS so Dart
+    // gets an answer ("not supported") instead of a missing plugin.
+    if let registrar = registry.registrar(forPlugin: "WeftSms") {
+      WeftSms.register(with: registrar)
     }
   }
 }
@@ -489,6 +535,76 @@ enum WeftSaveFile {
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
       finish(nil)
     }
+  }
+}
+
+/// `com.bostrot.weft/photo_library`: photos taken in Sennit into Photos.
+///
+/// Add-only access throughout: it cannot read the library, and the system
+/// asks a smaller question for it. The file goes in as the photo's resource,
+/// so its bytes and metadata stay as the camera wrote them.
+enum WeftPhotoLibrary {
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "com.bostrot.weft/photo_library", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "isSupported":
+        result(true)
+      case "requestAccess":
+        requestAccess { result($0) }
+      case "addPhoto":
+        let arguments = call.arguments as? [String: Any] ?? [:]
+        guard let path = arguments["path"] as? String,
+          let name = arguments["name"] as? String
+        else {
+          result(FlutterError(code: "bad_arguments", message: nil, details: nil))
+          return
+        }
+        requestAccess { allowed in
+          guard allowed else {
+            result(FlutterError(code: "not_allowed", message: nil, details: nil))
+            return
+          }
+          add(URL(fileURLWithPath: path), name: name) { code in
+            result(code.map { FlutterError(code: $0, message: nil, details: nil) })
+          }
+        }
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  /// Shows the system's question the first time and only answers after that.
+  private static func requestAccess(_ done: @escaping (Bool) -> Void) {
+    PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+      DispatchQueue.main.async { done(status == .authorized || status == .limited) }
+    }
+  }
+
+  /// Answers nil once the photo is in, or an error code.
+  private static func add(_ file: URL, name: String, done: @escaping (String?) -> Void) {
+    PHPhotoLibrary.shared().performChanges {
+      let options = PHAssetResourceCreationOptions()
+      options.originalFilename = name
+      PHAssetCreationRequest.forAsset().addResource(with: .photo, fileURL: file, options: options)
+    } completionHandler: { added, error in
+      let code = added ? nil : self.code(for: error)
+      DispatchQueue.main.async { done(code) }
+    }
+  }
+
+  private static func code(for error: Error?) -> String {
+    if let error = error as? PHPhotosError {
+      switch error.code {
+      case .accessUserDenied, .accessRestricted: return "not_allowed"
+      case .notEnoughSpace: return "no_space"
+      default: break
+      }
+    }
+    if let error = error as? CocoaError, error.code == .fileWriteOutOfSpace { return "no_space" }
+    return "write_failed"
   }
 }
 

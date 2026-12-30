@@ -194,6 +194,7 @@ class WeftMessage {
     this.undecryptable = false,
     this.bridgedLinkPreviews,
     this.membershipChange,
+    this.mentionNames = const {},
   });
 
   final String eventId;
@@ -486,6 +487,11 @@ class WeftMessage {
   /// too.
   final MembershipChange? membershipChange;
 
+  /// What to call the merged contacts this message mentions, by user id: see
+  /// [PeopleLookup]. [body] and [formattedBody] keep the words as they were
+  /// sent, because those are what a forward or an edit sends on.
+  final Map<String, String> mentionNames;
+
   /// Whether this is a membership line; see [membershipChange].
   bool get isMembershipChange => membershipChange != null;
 
@@ -545,13 +551,15 @@ class WeftMessage {
     bool? redacted,
     DeliveryState? deliveryState,
     bool? isOwn,
+    String? senderName,
+    Map<String, String>? mentionNames,
   }) {
     return WeftMessage(
       eventId: eventId,
       roomId: roomId,
       network: network,
       senderId: senderId,
-      senderName: senderName,
+      senderName: senderName ?? this.senderName,
       timestamp: timestamp,
       kind: kind,
       isOwn: isOwn ?? this.isOwn,
@@ -594,6 +602,7 @@ class WeftMessage {
       undecryptable: undecryptable,
       bridgedLinkPreviews: bridgedLinkPreviews,
       membershipChange: membershipChange,
+      mentionNames: mentionNames ?? this.mentionNames,
     );
   }
 

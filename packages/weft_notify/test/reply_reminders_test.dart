@@ -127,6 +127,20 @@ void main() {
       expect(skipFor(chat), ReplyReminderSkip.answered);
     });
 
+    test('a note to self waits for nobody', () {
+      final other = waiting();
+      final chat = Chat(
+        id: other.id,
+        title: other.title,
+        sources: other.sources,
+        lastMessage: other.lastMessage,
+        isNoteToSelf: true,
+      );
+      expect(skipFor(other), isNull);
+      expect(isUnanswered(chat), isFalse);
+      expect(skipFor(chat), ReplyReminderSkip.answered);
+    });
+
     test('a reaction on a message after the one waiting answers it', () {
       final chat = waiting(reactedUpTo: sentAt.add(const Duration(minutes: 5)));
       expect(skipFor(chat), ReplyReminderSkip.answered);

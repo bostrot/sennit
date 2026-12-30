@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import 'contrast.dart';
+import 'designs/design.dart';
 import 'surface.dart';
+import 'todo_colors.dart';
 import 'tokens.dart';
 
 /// How dark Weft should be. Kept separate from [ThemeMode] because AMOLED is a
@@ -24,6 +26,8 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
     required this.railBackground,
     required this.railSelected,
     required this.unreadDot,
+    required this.onUnreadDot,
+    required this.selection,
     required this.mergedAccent,
     required this.online,
     required this.readReceipt,
@@ -38,6 +42,7 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
     required this.networkColors,
     required this.networkTextColors,
     required this.networkInk,
+    this.loud = const [],
   });
 
   final Color ownBubble;
@@ -47,6 +52,12 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
   final Color railBackground;
   final Color railSelected;
   final Color unreadDot;
+
+  /// The count on [unreadDot].
+  final Color onUnreadDot;
+
+  /// Behind a chosen row, and the bar that counts what is chosen.
+  final Color selection;
 
   /// Accent marking a merged conversation — the visual signature of the
   /// feature, so it is a first-class token rather than a one-off colour.
@@ -129,6 +140,11 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
   /// bug rather than as contrast care.
   final Color networkInk;
 
+  /// The fills of cards meant to be seen first, in the order they take turns.
+  /// Draw them with `loudTone`, which picks the inks. Empty for a design
+  /// without any, and then such a card has the accent's container colour.
+  final List<Color> loud;
+
   Color networkColor(ChatNetwork network) =>
       networkColors[network] ?? Color(network.brandColor);
 
@@ -166,11 +182,24 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
   /// hue is preserved wherever it can be — this is the one colour in the app
   /// that is learned rather than derived, and a read tick that stopped being
   /// blue would stop being recognisable.
-  Color readReceiptOn(Color background) => WeftContrast.ensure(
-    readReceipt,
-    background,
-    minRatio: WeftContrast.uiComponent,
-  );
+  ///
+  /// [ink] is the clock beside it, which it has to be as light or as dark as;
+  /// see [WeftContrast.beside].
+  Color readReceiptOn(Color background, {Color? ink}) => ink == null
+      ? WeftContrast.ensure(
+          readReceipt,
+          background,
+          minRatio: WeftContrast.uiComponent,
+        )
+      : WeftContrast.beside(
+          ink,
+          readReceipt,
+          background,
+          original: readReceiptBlue,
+        );
+
+  /// The tick blue of every messenger, which is the point of it.
+  static const Color readReceiptBlue = Color(0xFF34B7F1);
 
   @override
   WeftPalette copyWith({
@@ -181,6 +210,8 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
     Color? railBackground,
     Color? railSelected,
     Color? unreadDot,
+    Color? onUnreadDot,
+    Color? selection,
     Color? mergedAccent,
     Color? online,
     Color? readReceipt,
@@ -195,6 +226,7 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
     Map<ChatNetwork, Color>? networkColors,
     Map<ChatNetwork, Color>? networkTextColors,
     Color? networkInk,
+    List<Color>? loud,
   }) {
     return WeftPalette(
       ownBubble: ownBubble ?? this.ownBubble,
@@ -204,6 +236,8 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
       railBackground: railBackground ?? this.railBackground,
       railSelected: railSelected ?? this.railSelected,
       unreadDot: unreadDot ?? this.unreadDot,
+      onUnreadDot: onUnreadDot ?? this.onUnreadDot,
+      selection: selection ?? this.selection,
       mergedAccent: mergedAccent ?? this.mergedAccent,
       online: online ?? this.online,
       readReceipt: readReceipt ?? this.readReceipt,
@@ -218,6 +252,7 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
       networkColors: networkColors ?? this.networkColors,
       networkTextColors: networkTextColors ?? this.networkTextColors,
       networkInk: networkInk ?? this.networkInk,
+      loud: loud ?? this.loud,
     );
   }
 
@@ -232,6 +267,8 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
       railBackground: Color.lerp(railBackground, other.railBackground, t)!,
       railSelected: Color.lerp(railSelected, other.railSelected, t)!,
       unreadDot: Color.lerp(unreadDot, other.unreadDot, t)!,
+      onUnreadDot: Color.lerp(onUnreadDot, other.onUnreadDot, t)!,
+      selection: Color.lerp(selection, other.selection, t)!,
       mergedAccent: Color.lerp(mergedAccent, other.mergedAccent, t)!,
       online: Color.lerp(online, other.online, t)!,
       readReceipt: Color.lerp(readReceipt, other.readReceipt, t)!,
@@ -246,6 +283,7 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
       networkColors: t < 0.5 ? networkColors : other.networkColors,
       networkTextColors: t < 0.5 ? networkTextColors : other.networkTextColors,
       networkInk: Color.lerp(networkInk, other.networkInk, t)!,
+      loud: t < 0.5 ? loud : other.loud,
     );
   }
 }
@@ -280,7 +318,10 @@ abstract final class WeftTheme {
     bool reduceMotion = false,
     WeftSurface surface = WeftSurface.touch,
     bool? pointer,
+    WeftDesign design = WeftDesign.current,
   }) {
+    final spec = design.spec;
+    final when = (seed: seed, amoled: amoled, highContrast: highContrast);
     final scheme = ColorScheme.fromSeed(
       seedColor: seed,
       brightness: brightness,
@@ -318,7 +359,7 @@ abstract final class WeftTheme {
     // AMOLED pushes the base surface to true black to save power on OLED and
     // to make the accent colours pop, but keeps elevated surfaces lifted so the
     // hierarchy doesn't collapse into an unreadable void.
-    final effectiveScheme = amoled && brightness == Brightness.dark
+    final accented = amoled && brightness == Brightness.dark
         ? seeded.copyWith(
             surface: const Color(0xFF000000),
             surfaceContainerLowest: const Color(0xFF000000),
@@ -328,14 +369,19 @@ abstract final class WeftTheme {
             surfaceContainerHighest: const Color(0xFF222229),
           )
         : seeded;
+    // The design's own colours before anything is derived from them, so the
+    // corrections in [_paletteFor] hold for them too.
+    final effectiveScheme = spec.scheme?.call(accented, when) ?? accented;
 
     final isDark = brightness == Brightness.dark;
-    final palette = _paletteFor(
+    final derived = _paletteFor(
       effectiveScheme,
       isDark: isDark,
       amoled: amoled,
       highContrast: highContrast,
     );
+    final palette =
+        spec.palette?.call(derived, effectiveScheme, when) ?? derived;
 
     // A visible ring rather than Material's default focus overlay, which is an
     // alpha wash of `onSurface` — on the AMOLED palette that is a very dark
@@ -440,12 +486,20 @@ abstract final class WeftTheme {
       ),
       extensions: [
         palette,
+        spec.tokens,
+        WeftTodoColors.from(
+          effectiveScheme,
+          amoled: amoled,
+          highContrast: highContrast,
+        ),
         WeftMotionTokens(reduced: reduceMotion),
         WeftSurfaceTokens(surface: surface, pointer: pointer),
       ],
     );
 
-    return mac ? _macify(base, palette) : base;
+    if (mac) return _macify(base, palette);
+    final text = spec.text;
+    return text == null ? base : base.copyWith(textTheme: text(base.textTheme));
   }
 
   /// Re-fits a built theme to the desktop.
@@ -681,9 +735,6 @@ abstract final class WeftTheme {
     // and the call fills stay put with corrected ink instead.
     const brandGreen = Color(0xFF2ECC71);
     const brandRed = Color(0xFFE5484D);
-    // WhatsApp's tick blue, which is the point of it: this mark means the same
-    // thing in every messenger anyone has used.
-    const brandBlue = Color(0xFF34B7F1);
 
     // The "Merged" pill tints its own background with the accent at 16% and
     // then puts the same accent on top, so one of the backgrounds this has to
@@ -750,13 +801,17 @@ abstract final class WeftTheme {
           : scheme.surfaceContainerLowest,
       railSelected: scheme.primaryContainer,
       unreadDot: scheme.primary,
+      onUnreadDot: scheme.onPrimary,
+      // Words and marks on it are those of any other row, so it is a tint and
+      // not the accent.
+      selection: scheme.surfaceContainerHighest,
       mergedAccent: mergedAccent,
       online: _ensureOn(brandGreen, (_) => backgrounds, WeftContrast.bodyText),
       // Read against the own bubble far more often than against the page, so
       // the own bubble's fill is one of the backgrounds it has to clear. A
       // 13dp tick is a graphic that carries meaning, not body text.
       readReceipt: _ensureOn(
-        brandBlue,
+        WeftPalette.readReceiptBlue,
         (_) => [...backgrounds, ownBubble],
         WeftContrast.uiComponent,
       ),

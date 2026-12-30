@@ -101,6 +101,18 @@ void main() {
     4: 'order 12345678 has shipped',
   };
 
+  test('a hit is from whoever the user knows the sender as', () async {
+    final engine = SearchEngine(
+      backend: _FakeBackend(corpus),
+      people: (userId) => userId == '@peer:example.org'
+          ? const KnownPerson(contactId: 'c', name: 'Mara')
+          : null,
+    );
+    final results = await engine.search(const SearchQuery(text: 'clinical'));
+    expect(results.single.senderName, 'Mara');
+    expect(results.single.eventId, r'$1');
+  });
+
   group('without an embedding provider', () {
     test('still searches by keyword', () async {
       final engine = SearchEngine(backend: _FakeBackend(corpus));

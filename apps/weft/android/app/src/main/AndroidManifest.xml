@@ -124,7 +124,9 @@
         android:label="Sennit"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:localeConfig="@xml/locales_config">
+        android:localeConfig="@xml/locales_config"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -415,6 +417,11 @@
         <receiver
             android:name=".sms.SmsStatusReceiver"
             android:exported="false"/>
+        <!-- Reply, mark as read and swipe on a text's notification, which
+             `SmsReceiver` posts itself. Not exported, for the same reason. -->
+        <receiver
+            android:name=".sms.SmsNotificationReceiver"
+            android:exported="false"/>
         <!-- "Respond via message" from the incoming-call screen. The dialer
              starts this while Weft is not running and often while the screen is
              locked, so it sends in Kotlin and never wakes Flutter: an engine
@@ -678,6 +685,18 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/notification_image_paths"/>
         </provider>
+        <!-- An event's .ics file, for the calendar app the user picks; see
+             CalendarChannel.kt. Not exported: only the picked app gets read
+             access, to that one file. -->
+        <provider
+            android:name="com.bostrot.weft.CalendarFileProvider"
+            android:authorities="${applicationId}.calendarfiles"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/calendar_file_paths"/>
+        </provider>
         <provider
             android:name="com.bostrot.weft.update.UpdateFileProvider"
             android:authorities="${applicationId}.updates"
@@ -715,6 +734,11 @@
         <intent>
             <action android:name="android.intent.action.INSERT"/>
             <data android:mimeType="vnd.android.cursor.dir/event"/>
+        </intent>
+        <!-- Calendar apps that only take a file. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="content" android:mimeType="text/calendar"/>
         </intent>
         <!-- Sign-in in the person's own browser (BrowserAuth.kt): which
              browser can open a Custom Tab, and whether it can open an Auth

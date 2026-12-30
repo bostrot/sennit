@@ -20,23 +20,35 @@ const int kTodoMaxTitleLength = 120;
 /// An entry the assistant wants on the list.
 @immutable
 class TodoProposal {
-  const TodoProposal({required this.title, this.due, this.difficulty});
+  const TodoProposal({
+    required this.title,
+    this.due,
+    this.difficulty,
+    this.sources = const [],
+  });
 
   final String title;
   final DateTime? due;
 
   /// How much work the model thinks it is, 1 to 5; null when it did not say.
   final int? difficulty;
+
+  /// The messages it came from — see `todoSourcesFor`. Empty until the agent
+  /// matched them.
+  final List<TodoSource> sources;
 }
 
 /// A change to an open entry: a new title, a new day, or both. Null keeps
 /// what the entry has.
 @immutable
 class TodoEdit {
-  const TodoEdit({this.title, this.due});
+  const TodoEdit({this.title, this.due, this.sources = const []});
 
   final String? title;
   final DateTime? due;
+
+  /// The message that changed it, added to the entry's sources.
+  final List<TodoSource> sources;
 
   bool get isEmpty => title == null && due == null;
 }

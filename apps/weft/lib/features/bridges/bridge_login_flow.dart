@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -15,11 +14,16 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 
 import '../../app/a11y.dart';
+import '../../app/first_start_page.dart';
+import '../../app/first_steps.dart' show runsOnPhone;
+import '../../app/l10n_labels.dart' show isolatedAccount;
 import '../../app/localisation.dart';
 import '../components/qr_card.dart';
 import 'bridge_browser_sign_in.dart';
 import 'bridge_external_sign_in.dart';
 import 'bridge_guides.dart';
+import 'connected_page.dart';
+import 'sign_in_way_screen.dart';
 
 /// Connecting an account, as one guided flow.
 ///
@@ -50,11 +54,13 @@ class BridgeLoginFlowScreen extends StatefulWidget {
     this.flows,
     this.bridgeLabel,
     this.reloginId,
+    this.reloginPhone,
     this.onUseAdminRoom,
     this.browserSignIn,
     this.externalSignIn,
     this.onPhone,
     this.openUrl,
+    this.connectedPage,
   });
 
   final BridgeLoginBackend client;
@@ -69,6 +75,10 @@ class BridgeLoginFlowScreen extends StatefulWidget {
 
   /// An account to sign in again rather than adding a new one.
   final String? reloginId;
+
+  /// The phone number of that account, when it is known: it is then sent
+  /// without asking, and the first thing on screen is the code.
+  final String? reloginPhone;
 
   /// Opens the bot's chat, for the few things only it can do.
   final VoidCallback? onUseAdminRoom;
@@ -92,11 +102,17 @@ class BridgeLoginFlowScreen extends StatefulWidget {
   /// the platform; tests hand in a fake.
   final Future<bool> Function(Uri url)? openUrl;
 
+  /// The page after a first sign-in, for a caller that has more to say than
+  /// that it worked; it is given what closes the flow.
+  final Widget Function(BuildContext context, VoidCallback onClose)?
+  connectedPage;
+
   @override
   State<BridgeLoginFlowScreen> createState() => _BridgeLoginFlowScreenState();
 }
 
-class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
+class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen>
+    with WidgetsBindingObserver {
   List<LoginMethod>? _methods;
   BridgeException? _loadError;
 
@@ -131,6 +147,14 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
   /// pre-filled with a phone number.
   String? _inputsForStep;
 
+  /// The number to answer the next question for a phone number with, instead
+  /// of asking: the account's own when signing in again, and the one typed a
+  /// moment ago when its code ran out. Used once.
+  String? _phoneToSend;
+
+  /// The number that was sent that way, shown with a way to change it.
+  String? _phoneSent;
+
   /// The refresh count last announced, so each fresh QR is said once.
   int _announcedRefreshes = 0;
 
@@ -139,6 +163,9 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
   List<ExternalSignInProvider>? _providers;
   String? _providersForStep;
 
+  /// Whether the app has been out of sight since it was last in front.
+  bool _wasAway = false;
+
   /// A browser sign-in is open; its buttons wait for it.
   bool _externalBusy = false;
 
@@ -146,12 +173,13 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
 
   String get _networkName => widget.bridgeLabel ?? widget.network.label;
 
-  bool get _onPhone =>
-      widget.onPhone ?? (!kIsWeb && (Platform.isAndroid || Platform.isIOS));
+  bool get _onPhone => widget.onPhone ?? runsOnPhone;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.reloginId != null) _phoneToSend = widget.reloginPhone;
     final flows = widget.flows;
     if (flows != null) {
       _offer(flows);
@@ -160,8 +188,25 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
     }
   }
 
+  /// Coming back is usually coming back from the network's own app, where the
+  /// sign-in was just confirmed, with the request that waited for it cut by
+  /// the phone. So the bridge is asked at once.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.hidden || AppLifecycleState.paused:
+        _wasAway = true;
+      case AppLifecycleState.resumed when _wasAway:
+        _wasAway = false;
+        _session?.recheck();
+      case _:
+        break;
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_updates?.cancel());
     final session = _session;
     if (session != null && !session.isComplete) session.cancel();
@@ -222,9 +267,12 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
       reloginId: widget.reloginId,
     );
     _announcedRefreshes = 0;
+    _phoneSent = null;
+    if (method.flow.id != _method?.flow.id) _lastPhone = null;
     _updates = session.updates.listen((_) {
       if (!mounted) return;
       setState(_syncInputsToStep);
+      _sendKnownPhone();
       if (session.refreshes > _announcedRefreshes) {
         _announcedRefreshes = session.refreshes;
         announce(context, context.l10n.bridgeFlowRefreshed);
@@ -248,6 +296,71 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
     if (previous != null) await previous;
     if (!mounted || !identical(_session, session)) return;
     await session.start();
+  }
+
+  /// Whether the attempt that stopped connected the account after all, which
+  /// the screen then shows. Asked before anything starts another attempt, so
+  /// that "Try again" never signs in a second time.
+  Future<bool> _connectedAfterAll() async {
+    final session = _session;
+    if (session == null) return false;
+    return await session.connectedAfterAll() ||
+        !mounted ||
+        !identical(session, _session);
+  }
+
+  /// "Try again" after a failure: goes on with the same sign-in when only the
+  /// connection was lost, and otherwise starts a new one, with a fresh code.
+  Future<void> _retry() async {
+    final session = _session;
+    if (session != null && session.canResume) return session.resume();
+    // The number was right; only its code ran out.
+    final phone = _expired ? _lastPhone : null;
+    if (await _connectedAfterAll()) return;
+    _phoneToSend = phone;
+    _restart();
+  }
+
+  /// Whether the attempt on screen failed for nothing but time.
+  bool get _expired =>
+      isExpiredCode(errorCode: _session?.errorCode, problem: _session?.problem);
+
+  /// The phone number the attempt on screen was started with.
+  String? _lastPhone;
+
+  /// Answers a step that asks for nothing but a phone number with the one
+  /// already known, if the bridge would take it. Otherwise it is asked for,
+  /// with the number filled in.
+  void _sendKnownPhone() {
+    final session = _session;
+    final step = session?.currentStep;
+    final phone = _phoneToSend;
+    if (phone == null ||
+        step == null ||
+        session!.status != BridgeLoginStatus.waitingForUser) {
+      return;
+    }
+    _phoneToSend = null;
+    final field = step.fields.length == 1 ? step.fields.single : null;
+    if (step.type != LoginStepType.userInput || field?.type != 'phone_number') {
+      return;
+    }
+    _controllerFor(field!).text = phone;
+    if (!field.validate(phone)) return;
+    _submit(step);
+    setState(() => _phoneSent = phone);
+  }
+
+  /// Back to the question for the number, filled in with the one that was
+  /// sent.
+  void _changePhone() => _restart();
+
+  Future<void> _tryAnotherAfterFailure() async {
+    if (!await _connectedAfterAll()) _chooseAnother();
+  }
+
+  Future<void> _useQrAfterFailure(LoginMethod qr) async {
+    if (!await _connectedAfterAll()) _choose(qr);
   }
 
   void _chooseAnother() {
@@ -332,7 +445,11 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
     if (external == null || params == null || _externalBusy) return;
     setState(() => _externalBusy = true);
     try {
-      final values = await external.signIn(params, provider);
+      final values = await external.signIn(
+        params,
+        provider,
+        confirmAccount: _confirmExternalAccount,
+      );
       if (!mounted || values == null) return;
       unawaited(_session?.submitCookies(values));
     } on ExternalSignInException {
@@ -342,6 +459,32 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
     } finally {
       if (mounted) setState(() => _externalBusy = false);
     }
+  }
+
+  /// Whether [account] on [server] is the person's, before its session goes
+  /// to the bridge: the browser's answer could have come from another app.
+  Future<bool> _confirmExternalAccount(String account, Uri server) async {
+    if (!mounted) return false;
+    final answer = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.bridgeBrowserExternalConfirmTitle(account)),
+        content: Text(
+          context.l10n.bridgeBrowserExternalConfirmBody(account, server.host),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(context.l10n.commonCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(context.l10n.commonContinue),
+          ),
+        ],
+      ),
+    );
+    return answer ?? false;
   }
 
   Future<void> _openBrowser(LoginStep step) async {
@@ -398,6 +541,11 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
       for (final field in step.fields)
         if (_rememberable(field)) field.id: _inputs[field.id]?.text ?? '',
     };
+    for (final field in step.fields) {
+      if (field.type == 'phone_number') {
+        _lastPhone = _inputs[field.id]?.text.trim();
+      }
+    }
     unawaited(
       _session!.submitInput({
         for (final field in step.fields)
@@ -441,7 +589,7 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
     final session = _session;
     if (session != null && session.isComplete) {
       Navigator.of(context).pop(true);
-    } else if (_stepBack != null) {
+    } else if (_canStepBack) {
       _restart();
     } else if (session != null && !_choosing && _hasAlternatives) {
       _chooseAnother();
@@ -450,19 +598,22 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
     }
   }
 
-  /// The words for going back within a method, or null on its first step,
-  /// where [_back] leaves the method instead.
-  String? get _stepBack {
+  /// Whether going back stays within the method: past its first step, where
+  /// [_back] leaves the method instead.
+  bool get _canStepBack {
     final session = _session;
-    if (session == null || _choosing) return null;
+    if (session == null || _choosing) return false;
     if (session.status == BridgeLoginStatus.failed || session.isComplete) {
-      return null;
+      return false;
     }
-    if (session.stepNumber < 2) return null;
-    return session.stepNumber == 2
-        ? context.l10n.commonBack
-        : context.l10n.bridgeFlowStartOver;
+    if (session.stepNumber < 2) return false;
+    // The number was never asked for: the code is the first step here.
+    return session.stepNumber > 2 || _phoneSent == null;
   }
+
+  /// Further in than one step, going back is said for what it is.
+  VoidCallback? get _startOver =>
+      _canStepBack && (_session?.stepNumber ?? 0) > 2 ? _restart : null;
 
   Future<bool> _open(Uri url) async {
     final open = widget.openUrl;
@@ -476,23 +627,37 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
 
   void _openLink(Uri url) => unawaited(_open(url));
 
-  /// Copies a pairing code and opens the network's app to type it into, on
-  /// a phone where the app can be opened by link; null elsewhere, where the
-  /// plain copy is all there is.
-  ValueChanged<String>? get _copyAndOpen {
+  /// Opens the network's own app, where this phone has it and a link does
+  /// that; null elsewhere, where the code is for another device.
+  VoidCallback? get _openApp {
     if (!_onPhone) return null;
     final app = phoneAppUri(
       widget.network,
       ios: defaultTargetPlatform == TargetPlatform.iOS,
     );
     if (app == null) return null;
-    return (code) async {
-      await Clipboard.setData(ClipboardData(text: code));
-      if (!mounted) return;
-      showWeftMessage(context, context.l10n.bridgeFlowCodeCopied);
-      await _open(app);
+    return () async {
+      final opened = await _open(app);
+      if (!opened && mounted) {
+        showWeftMessage(context, context.l10n.phoneAwayNotHere(_networkName));
+      }
     };
   }
+
+  void _showWay(String displayType) => unawaited(
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SignInWayScreen(
+          network: widget.network,
+          displayType: displayType,
+          iphone:
+              defaultTargetPlatform == TargetPlatform.iOS ||
+              defaultTargetPlatform == TargetPlatform.macOS,
+          onOpenApp: displayType == 'code' ? _openApp : null,
+        ),
+      ),
+    ),
+  );
 
   void _leave(bool connected) {
     final session = _session;
@@ -507,201 +672,307 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
   static bool _noReply(String? code) =>
       code == BridgeCommandClient.errorNoReply;
 
-  String get _title => widget.reloginId != null
-      ? context.l10n.bridgeFlowReconnectTitle(_networkName)
-      : context.l10n.botLoginTitle(_networkName);
+  void _close() => Navigator.of(context).pop(true);
 
+  Widget _connected() {
+    final page = widget.connectedPage;
+    if (page != null && widget.reloginId == null) return page(context, _close);
+    return ConnectedPage(
+      network: widget.network,
+      // A new SimpleX profile has no contacts yet: the next step is handing
+      // out its address, which Messengers shows.
+      body: widget.network == ChatNetwork.simplex
+          ? context.l10n.bridgeFlowSimplexConnectedBody
+          : widget.reloginId != null
+          ? context.l10n.connectKeepsChats
+          : context.l10n.bridgeFlowConnectedBody,
+      onClose: _close,
+    );
+  }
+
+  /// Every state is a page of its own: what it is about at the top, the one
+  /// thing to do next at the bottom, and the same way back, which the
+  /// system's back takes too. Going back is one step back where there is one,
+  /// rather than out of the whole flow; leaving abandons the attempt, because
+  /// a half-finished login holds a slot on some bridges, and one left running
+  /// would fail the *next* attempt with "already in progress".
   @override
   Widget build(BuildContext context) {
     final session = _session;
     final step = session?.currentStep;
     final methods = _methods;
 
-    final Widget body;
     if (_alreadyConnected(_loadError?.errorCode) ||
         (session?.status == BridgeLoginStatus.failed &&
             _alreadyConnected(session?.errorCode))) {
       // The bridge already holds a session: that is where the person wanted
       // to end up, not a failure to explain.
-      body = _Done(
+      return ConnectedPage(
         network: widget.network,
-        alreadyConnected: true,
-        onClose: () => Navigator.of(context).pop(true),
+        body: context.l10n.bridgeFlowAlreadyConnectedBody(widget.network.label),
+        onClose: _close,
       );
-    } else if (_loadError != null) {
-      body = _Failed(
+    }
+    if (_loadError case final error?) {
+      return _Failed(
+        network: widget.network,
         networkName: _networkName,
         message: friendlyLoginError(
           context.l10n,
           widget.network,
-          errorCode: _loadError!.errorCode,
-          failure: _loadError!.failure,
-          details: _loadError!.message,
+          errorCode: error.errorCode,
+          failure: error.failure,
+          details: error.message,
         ),
-        details: _loadError!.message,
+        details: error.message,
         onRetry: _loadFlows,
-        onClose: () => _leave(false),
-        onUseAdminRoom: _noReply(_loadError!.errorCode)
+        onBack: _back,
+        onUseAdminRoom: _noReply(error.errorCode)
             ? widget.onUseAdminRoom
             : null,
       );
-    } else if (methods == null) {
-      body = _Working(
+    }
+    if (methods == null) {
+      return _Working(
+        network: widget.network,
         label: context.l10n.bridgeFlowLoadingMethods(_networkName),
+        onBack: _back,
       );
-    } else if (methods.isEmpty) {
-      body = _Failed(
-        networkName: _networkName,
-        message: context.l10n.bridgeFlowNoMethods(_networkName),
-        onClose: () => _leave(false),
-        onUseAdminRoom: widget.onUseAdminRoom,
-      );
-    } else if (_choosing || session == null) {
-      body = _ChooseMethod(
+    }
+    if (methods.isEmpty) {
+      return _Failed(
         network: widget.network,
         networkName: _networkName,
+        message: context.l10n.bridgeFlowNoMethods(_networkName),
+        onBack: _back,
+        onUseAdminRoom: widget.onUseAdminRoom,
+      );
+    }
+    if (_choosing || session == null) {
+      return _ChooseMethod(
+        network: widget.network,
+        title: widget.reloginId != null
+            ? context.l10n.bridgeFlowReconnectTitle(_networkName)
+            : context.l10n.bridgeFlowConnectTitle(_networkName),
         methods: methods,
         onPick: _choose,
+        onBack: _back,
       );
-    } else {
-      body = switch ((session.status, step)) {
-        (BridgeLoginStatus.complete, _) => _Done(
-          network: widget.network,
-          onClose: () => Navigator.of(context).pop(true),
-        ),
-        (BridgeLoginStatus.failed, _) => _Failed(
-          networkName: _networkName,
-          message: friendlyLoginError(
-            context.l10n,
-            widget.network,
-            errorCode: session.errorCode,
-            failure: session.failure,
-            problem: session.problem,
-            details: session.error,
-          ),
-          details: session.error,
-          onRetry: _restart,
-          onTryAnother: _onTryAnother,
-          onUseQr: _onUseQr,
-          onClose: () => _leave(false),
-          onUseAdminRoom: _noReply(session.errorCode)
-              ? widget.onUseAdminRoom
-              : null,
-        ),
-        // Which buttons the step gets depends on what the server offers in
-        // the browser, so it waits for that answer — a moment, and only on
-        // the platforms that can open one.
-        (BridgeLoginStatus.waitingForUser, final s?)
-            when s.type == LoginStepType.cookies && _askingProviders(s) =>
-          _Working(label: context.l10n.bridgeFlowLoadingMethods(_networkName)),
-        (BridgeLoginStatus.waitingForUser, final s?)
-            when s.type == LoginStepType.cookies &&
-                (_browser != null || _providersFor(s).isNotEmpty) =>
-          _BrowserStep(
-            network: widget.network,
-            networkName: _networkName,
-            onOpen: _browser != null ? () => _openBrowser(s) : null,
-            providers: _providersFor(s),
-            onOpenExternal: (provider) => _openExternal(s, provider),
-            externalBusy: _externalBusy,
-            onTryAnother: _onTryAnother,
-            onUseQr: _onUseQr,
-            backLabel: _stepBack,
-            onBack: _back,
-          ),
-        (BridgeLoginStatus.waitingForUser, final s?)
-            when s.type == LoginStepType.cookies =>
-          _CookiesUnsupported(
-            networkName: _networkName,
-            onTryAnother: _onTryAnother,
-            onUseAdminRoom: widget.onUseAdminRoom,
-          ),
-        (BridgeLoginStatus.waitingForUser, final s?) => _InputStep(
-          step: s,
-          network: widget.network,
-          networkName: _networkName,
-          controllerFor: _controllerFor,
-          errors: _fieldErrors,
-          showErrors: _submitted,
-          bridgeError: session.problem == BridgeLoginProblem.invalidInput
-              ? session.error
-              : null,
-          onChanged: () => setState(() {}),
-          onSubmit: () => _submit(s),
-          onTryAnother: _onTryAnother,
-          onUseQr: _onUseQr,
-          backLabel: _stepBack,
-          onBack: _back,
-          onLink: _openLink,
-        ),
-        (BridgeLoginStatus.waitingForRemote, final s?) => _WaitStep(
-          step: s,
-          network: widget.network,
-          networkName: _networkName,
-          flowName: _method?.flow.name ?? '',
-          refreshes: session.refreshes,
-          onPhone: _onPhone,
-          onTryAnother: _onTryAnother,
-          onUseQr: _onUseQr,
-          onCancel: () => _leave(false),
-          backLabel: _stepBack,
-          onBack: _back,
-          onLink: _openLink,
-          onCopyAndOpen: _copyAndOpen,
-        ),
-        _ => _Working(label: context.l10n.bridgeFlowConnecting),
-      };
     }
-
-    // The system's back goes where the app bar's does: one step back where
-    // there is one, rather than out of the whole flow.
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _back();
-      },
-      child: Scaffold(
-        appBar: WeftAppBar(
-          title: Text(_title),
-          // Leaving mid-flow abandons the attempt rather than backgrounding it:
-          // a half-finished login holds a slot on some bridges, and one left
-          // running would fail the *next* attempt with "already in progress".
-          leading: BackButton(onPressed: _back),
-        ),
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Padding(
-                padding: const EdgeInsets.all(WeftSpace.xl),
-                child: body,
+    return switch ((session.status, step)) {
+      (BridgeLoginStatus.complete, _) => _connected(),
+      (BridgeLoginStatus.failed, _) => _Failed(
+        network: widget.network,
+        networkName: _networkName,
+        title: _expired ? context.l10n.connectLateTitle : null,
+        message: _expired && _lastPhone != null
+            ? context.l10n.connectLateBody(_networkName)
+            : friendlyLoginError(
+                context.l10n,
+                widget.network,
+                errorCode: session.errorCode,
+                failure: session.failure,
+                problem: session.problem,
+                details: session.error,
               ),
-            ),
-          ),
-        ),
+        details: session.error,
+        onRetry: _retry,
+        retryLabel: _expired ? context.l10n.bridgeFlowNewCode : null,
+        onTryAnother: _onTryAnother == null ? null : _tryAnotherAfterFailure,
+        onUseQr: switch (_qrFallback) {
+          final qr? => () => _useQrAfterFailure(qr),
+          null => null,
+        },
+        onBack: _back,
+        onUseAdminRoom: _noReply(session.errorCode)
+            ? widget.onUseAdminRoom
+            : null,
       ),
-    );
+      // Which buttons the step gets depends on what the server offers in
+      // the browser, so it waits for that answer — a moment, and only on
+      // the platforms that can open one.
+      (BridgeLoginStatus.waitingForUser, final s?)
+          when s.type == LoginStepType.cookies && _askingProviders(s) =>
+        _Working(
+          network: widget.network,
+          label: context.l10n.bridgeFlowLoadingMethods(_networkName),
+          onBack: _back,
+        ),
+      (BridgeLoginStatus.waitingForUser, final s?)
+          when s.type == LoginStepType.cookies &&
+              (_browser != null || _providersFor(s).isNotEmpty) =>
+        _BrowserStep(
+          network: widget.network,
+          networkName: _networkName,
+          onOpen: _browser != null ? () => _openBrowser(s) : null,
+          providers: _providersFor(s),
+          onOpenExternal: (provider) => _openExternal(s, provider),
+          externalBusy: _externalBusy,
+          onTryAnother: _onTryAnother,
+          onUseQr: _onUseQr,
+          onStartOver: _startOver,
+          onBack: _back,
+        ),
+      (BridgeLoginStatus.waitingForUser, final s?)
+          when s.type == LoginStepType.cookies =>
+        _CookiesUnsupported(
+          network: widget.network,
+          networkName: _networkName,
+          onTryAnother: _onTryAnother,
+          onUseAdminRoom: widget.onUseAdminRoom,
+          onBack: _back,
+        ),
+      (BridgeLoginStatus.waitingForUser, final s?) => _InputStep(
+        step: s,
+        network: widget.network,
+        networkName: _networkName,
+        kind: _method?.kind,
+        controllerFor: _controllerFor,
+        errors: _fieldErrors,
+        showErrors: _submitted,
+        bridgeError: session.problem == BridgeLoginProblem.invalidInput
+            ? session.error
+            : null,
+        onChanged: () => setState(() {}),
+        onSubmit: () => _submit(s),
+        onOpenApp: _openApp,
+        onTryAnother: _onTryAnother,
+        onUseQr: _onUseQr,
+        onStartOver: _startOver,
+        onBack: _back,
+        onLink: _openLink,
+        // Not under the question for the number itself.
+        sentPhone: s.fields.any((f) => f.type == 'phone_number')
+            ? null
+            : _phoneSent,
+        onChangePhone: _changePhone,
+      ),
+      (BridgeLoginStatus.waitingForRemote, final s?) => _WaitStep(
+        step: s,
+        network: widget.network,
+        networkName: _networkName,
+        refreshes: session.refreshes,
+        reconnecting: session.reconnecting,
+        again: widget.reloginId != null,
+        onPhone: _onPhone,
+        onOpenApp: _openApp,
+        onShowWay: _showWay,
+        onTryAnother: _onTryAnother,
+        onUseQr: _onUseQr,
+        onStartOver: _startOver,
+        onBack: _back,
+        onLink: _openLink,
+        sentPhone: _phoneSent,
+        onChangePhone: _changePhone,
+      ),
+      _ => _Working(
+        network: widget.network,
+        label: context.l10n.bridgeFlowConnecting,
+        onBack: _back,
+      ),
+    };
   }
+}
+
+/// The network's mark on every page of the flow.
+class _Mark extends StatelessWidget {
+  const _Mark(this.network, {this.size = 48});
+
+  final ChatNetwork network;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      NetworkGlyph(network: network, size: size, semanticsLabel: '');
+}
+
+/// The words under a page's title, which can be the bridge's own.
+class _Lead extends StatelessWidget {
+  const _Lead(this.text, {this.onLink});
+
+  final String text;
+  final ValueChanged<Uri>? onLink;
+
+  @override
+  Widget build(BuildContext context) => _LinkedText(
+    text,
+    onLink: onLink,
+    style: context.text.bodyMedium?.copyWith(
+      color: context.colors.onSurfaceVariant,
+      height: 1.4,
+    ),
+  );
+}
+
+/// The quieter ways on, under what the page is about.
+class _OtherWays extends StatelessWidget {
+  const _OtherWays({
+    this.onUseQr,
+    this.onTryAnother,
+    this.onStartOver,
+    this.onUseAdminRoom,
+    this.networkName = '',
+  });
+
+  final VoidCallback? onUseQr;
+  final VoidCallback? onTryAnother;
+
+  /// From the third step on, where going back is starting the bridge's
+  /// process again.
+  final VoidCallback? onStartOver;
+
+  /// Opens the bot's chat; [networkName] names it.
+  final VoidCallback? onUseAdminRoom;
+  final String networkName;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      if (onUseQr != null)
+        TextButton.icon(
+          onPressed: onUseQr,
+          icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+          label: Text(context.l10n.bridgeMethodQrOtherDeviceTitle),
+        ),
+      if (onTryAnother != null)
+        TextButton(
+          onPressed: onTryAnother,
+          child: Text(context.l10n.bridgeFlowTryAnotherWay),
+        ),
+      if (onStartOver != null)
+        TextButton(
+          onPressed: onStartOver,
+          child: Text(context.l10n.bridgeFlowStartOver),
+        ),
+      if (onUseAdminRoom != null)
+        TextButton(
+          onPressed: onUseAdminRoom,
+          child: Text(context.l10n.bridgesAdvancedOpenChat(networkName)),
+        ),
+    ],
+  );
 }
 
 /// Which way to sign in.
 ///
-/// A screen rather than a sheet of list tiles, because this is a real decision
+/// A page rather than a sheet of list tiles, because this is a real decision
 /// with real consequences: scanning a QR with the phone that holds the account
 /// and typing a phone number to be texted a code are different amounts of
 /// work. The easiest is marked; the technical ones wait behind a fold.
 class _ChooseMethod extends StatefulWidget {
   const _ChooseMethod({
     required this.network,
-    required this.networkName,
+    required this.title,
     required this.methods,
     required this.onPick,
+    required this.onBack,
   });
 
   final ChatNetwork network;
-  final String networkName;
+  final String title;
   final List<LoginMethod> methods;
   final ValueChanged<LoginMethod> onPick;
+  final VoidCallback onBack;
 
   @override
   State<_ChooseMethod> createState() => _ChooseMethodState();
@@ -718,14 +989,12 @@ class _ChooseMethodState extends State<_ChooseMethod> {
     // are not hidden behind a fold.
     final showAdvanced = _showAdvanced || everyday.isEmpty;
 
-    return ListView(
-      shrinkWrap: true,
+    return FirstStartPage(
+      onBack: widget.onBack,
+      mark: _Mark(widget.network),
+      title: widget.title,
+      actions: const [],
       children: [
-        _Header(
-          network: widget.network,
-          title: context.l10n.bridgeFlowConnectTitle(widget.networkName),
-        ),
-        const SizedBox(height: WeftSpace.lg),
         for (final method in everyday) ...[
           _MethodCard(
             network: widget.network,
@@ -862,40 +1131,60 @@ class _InputStep extends StatelessWidget {
     required this.step,
     required this.network,
     required this.networkName,
+    required this.kind,
     required this.controllerFor,
     required this.errors,
     required this.showErrors,
     required this.onChanged,
     required this.onSubmit,
+    required this.onBack,
     this.bridgeError,
+    this.onOpenApp,
     this.onTryAnother,
     this.onUseQr,
-    this.backLabel,
-    this.onBack,
+    this.onStartOver,
     this.onLink,
+    this.sentPhone,
+    this.onChangePhone,
   });
 
   final LoginStep step;
   final ChatNetwork network;
   final String networkName;
+
+  /// The way in this step belongs to.
+  final LoginMethodKind? kind;
   final TextEditingController Function(LoginInputField) controllerFor;
   final Map<String, String> errors;
   final bool showErrors;
   final VoidCallback onChanged;
   final VoidCallback onSubmit;
+  final VoidCallback onBack;
 
   /// What the bridge said about the last value, when it refused it and kept
   /// the step open.
   final String? bridgeError;
+
+  /// Opens the network's app on this phone, for a code it was sent there.
+  final VoidCallback? onOpenApp;
   final VoidCallback? onTryAnother;
   final VoidCallback? onUseQr;
-
-  /// "Back" or "Start over" past the first step, with what it does.
-  final String? backLabel;
-  final VoidCallback? onBack;
+  final VoidCallback? onStartOver;
 
   /// Opens a link in the bridge's instructions.
   final ValueChanged<Uri>? onLink;
+
+  /// The number sent without asking, and the way back to typing it.
+  final String? sentPhone;
+  final VoidCallback? onChangePhone;
+
+  bool get _asksForNumber =>
+      step.fields.length == 1 && step.fields.single.type == 'phone_number';
+
+  bool get _asksForSentCode =>
+      kind == LoginMethodKind.phone &&
+      step.fields.length == 1 &&
+      step.fields.single.type == '2fa_code';
 
   /// The heading, from what is being asked for.
   String _heading(BuildContext context) {
@@ -904,7 +1193,7 @@ class _InputStep extends StatelessWidget {
     if (step.fields.length == 1) {
       if (step.fields.single.isPin) return l10n.bridgeInputPinHeading;
       return switch (step.fields.single.type) {
-        'phone_number' => l10n.bridgeInputPhoneHeading,
+        'phone_number' => l10n.connectNumberTitle(networkName),
         '2fa_code' => l10n.bridgeInputCodeHeading,
         'email' => l10n.bridgeInputEmailHeading,
         'password' => l10n.bridgeInputPasswordHeading,
@@ -932,40 +1221,78 @@ class _InputStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final single = step.fields.length == 1 ? step.fields.single : null;
-    final hint = single == null
+    final hint = single == null ? null : fieldHint(l10n, network, single);
+    // What the number is for leads where that is known, and how to write it
+    // moves under the field.
+    final purpose = !_asksForNumber
         ? null
-        : fieldHint(context.l10n, network, single);
+        : switch (kind) {
+            LoginMethodKind.pairingCode => l10n.connectNumberLead(networkName),
+            LoginMethodKind.phone => l10n.bridgeMethodPhoneSubtitle(
+              networkName,
+            ),
+            _ => null,
+          };
     // The guide's words lead; the bridge's instruction is kept when the guide
     // has none, and promoted to a warning when it reports a failed try.
-    final subtitle = _isRetry ? hint : (hint ?? step.instructions);
+    final lead = purpose ?? (_isRetry ? hint : (hint ?? step.instructions));
     final warning = _sentence(
       bridgeError ?? (_isRetry ? step.instructions : null),
     );
+    final otherPhone = onUseQr == null || !_asksForNumber
+        ? null
+        : TextButton.icon(
+            onPressed: onUseQr,
+            icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+            label: Text(l10n.connectOnOtherPhone(networkName)),
+          );
+    final openApp = onOpenApp == null || !_asksForSentCode
+        ? null
+        : TextButton.icon(
+            onPressed: onOpenApp,
+            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+            label: Text(l10n.phoneAwayAction(networkName)),
+          );
+    final second = openApp ?? otherPhone;
+    // Over the keyboard there is room for one button.
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
 
-    return ListView(
-      shrinkWrap: true,
-      children: [
-        _Header(
-          network: network,
-          title: _heading(context),
-          subtitle: subtitle,
-          onLink: onLink,
+    return FirstStartPage(
+      onBack: onBack,
+      mark: _Mark(network, size: 56),
+      title: _heading(context),
+      leadWidget: lead == null || lead.trim().isEmpty
+          ? null
+          : _Lead(lead, onLink: onLink),
+      actions: [
+        FilledButton(
+          // Always pressable: a disabled button explains nothing, and pressing
+          // this one is what puts the reason under the field that is wrong.
+          onPressed: onSubmit,
+          child: Text(
+            _asksForNumber && purpose != null
+                ? l10n.connectGetCode
+                : l10n.commonContinue,
+          ),
         ),
+        if (second != null && !typing) second,
+      ],
+      children: [
         // Said before anything is created, in Sennit's words rather than the
         // bridge's: where the messages are decrypted, and that this is not
         // the profile on the person's phone.
         if (network == ChatNetwork.simplex) ...[
-          const SizedBox(height: WeftSpace.md),
-          _Notice(text: context.l10n.bridgeSimplexPrivacyNote, info: true),
+          _Notice(text: l10n.bridgeSimplexPrivacyNote, info: true),
           const SizedBox(height: WeftSpace.sm),
-          _Notice(text: context.l10n.bridgeSimplexNewProfileNote, info: true),
+          _Notice(text: l10n.bridgeSimplexNewProfileNote, info: true),
+          const SizedBox(height: WeftSpace.lg),
         ],
         if (warning != null) ...[
-          const SizedBox(height: WeftSpace.md),
           _Notice(text: warning, onLink: onLink),
+          const SizedBox(height: WeftSpace.lg),
         ],
-        const SizedBox(height: WeftSpace.lg),
         for (final field in step.fields) ...[
           if (field.isSelect)
             _SelectField(
@@ -978,6 +1305,7 @@ class _InputStep extends StatelessWidget {
               field: field,
               controller: controllerFor(field),
               error: showErrors ? errors[field.id] : null,
+              hint: purpose == null ? null : hint,
               autofocus: field == step.fields.first,
               last: field == step.fields.last,
               onChanged: onChanged,
@@ -985,28 +1313,14 @@ class _InputStep extends StatelessWidget {
             ),
           const SizedBox(height: WeftSpace.md),
         ],
-        const SizedBox(height: WeftSpace.sm),
-        FilledButton(
-          // Always pressable: a disabled button explains nothing, and pressing
-          // this one is what puts the reason under the field that is wrong.
-          onPressed: onSubmit,
-          child: Text(context.l10n.commonContinue),
+        if (sentPhone != null)
+          _SentPhone(number: sentPhone!, onChange: onChangePhone!),
+        if (second != null && typing) Center(child: second),
+        _OtherWays(
+          onUseQr: otherPhone == null ? onUseQr : null,
+          onTryAnother: onTryAnother,
+          onStartOver: onStartOver,
         ),
-        if (onUseQr != null) ...[
-          const SizedBox(height: WeftSpace.sm),
-          _UseQrButton(onPressed: onUseQr!),
-        ],
-        if (onTryAnother != null) ...[
-          const SizedBox(height: WeftSpace.sm),
-          TextButton(
-            onPressed: onTryAnother,
-            child: Text(context.l10n.bridgeFlowTryAnotherWay),
-          ),
-        ],
-        if (backLabel != null && onBack != null) ...[
-          const SizedBox(height: WeftSpace.sm),
-          _BackButton(label: backLabel!, onPressed: onBack!),
-        ],
       ],
     );
   }
@@ -1064,6 +1378,7 @@ class _LoginField extends StatefulWidget {
     required this.onChanged,
     required this.onSubmit,
     this.error,
+    this.hint,
     this.autofocus = false,
     this.last = true,
   });
@@ -1073,6 +1388,9 @@ class _LoginField extends StatefulWidget {
   final VoidCallback onChanged;
   final VoidCallback onSubmit;
   final String? error;
+
+  /// Under the field, where the bridge has no words of its own for it.
+  final String? hint;
   final bool autofocus;
 
   /// Whether Enter submits the step, or moves on to the field after this one.
@@ -1115,12 +1433,6 @@ class _LoginFieldState extends State<_LoginField> {
         '2fa_code' => const [AutofillHints.oneTimeCode],
         _ => null,
       },
-      // The last field brings the Continue button under it into view with
-      // it, so the keyboard covers neither.
-      scrollPadding: widget.last
-          ? const EdgeInsets.only(top: 20, bottom: 96) +
-                const EdgeInsets.symmetric(horizontal: 20)
-          : const EdgeInsets.all(20),
       keyboardType: switch (field.keyboardHint) {
         'phone' => TextInputType.phone,
         'email' => TextInputType.emailAddress,
@@ -1145,9 +1457,12 @@ class _LoginFieldState extends State<_LoginField> {
           FilteringTextInputFormatter.digitsOnly,
       ],
       decoration: InputDecoration(
-        labelText: field.name,
+        // The bridge's own words are English.
+        labelText: field.type == 'phone_number'
+            ? context.l10n.connectNumberField
+            : field.name,
         hintText: field.placeholder,
-        helperText: field.description,
+        helperText: field.description ?? widget.hint,
         helperMaxLines: 3,
         errorText: widget.error,
         errorMaxLines: 3,
@@ -1177,40 +1492,53 @@ class _WaitStep extends StatefulWidget {
     required this.step,
     required this.network,
     required this.networkName,
-    required this.flowName,
     required this.refreshes,
-    required this.onCancel,
+    required this.onBack,
+    required this.onShowWay,
+    this.reconnecting = false,
+    this.again = false,
     this.onPhone = false,
+    this.onOpenApp,
     this.onTryAnother,
     this.onUseQr,
-    this.backLabel,
-    this.onBack,
+    this.onStartOver,
     this.onLink,
-    this.onCopyAndOpen,
+    this.sentPhone,
+    this.onChangePhone,
   });
 
   final LoginStep step;
   final ChatNetwork network;
   final String networkName;
-  final String flowName;
   final int refreshes;
-  final VoidCallback onCancel;
+  final VoidCallback onBack;
+
+  /// Shows where to tap in the network's app for this kind of code.
+  final ValueChanged<String> onShowWay;
+
+  /// The connection is gone and Sennit is getting it back: said, so that a
+  /// code that does nothing is not a mystery, but nothing to act on.
+  final bool reconnecting;
+
+  /// An account that was connected before signs in again.
+  final bool again;
 
   /// A QR code here is most likely on the very phone that should scan it, so
   /// it is offered to share to another screen.
   final bool onPhone;
+
+  /// Opens the network's app on this phone, where it can be opened.
+  final VoidCallback? onOpenApp;
   final VoidCallback? onTryAnother;
   final VoidCallback? onUseQr;
-
-  /// "Back" or "Start over" past the first step, with what it does.
-  final String? backLabel;
-  final VoidCallback? onBack;
+  final VoidCallback? onStartOver;
 
   /// Opens a link in the bridge's instructions.
   final ValueChanged<Uri>? onLink;
 
-  /// Copies a pairing code and opens the network's app, where it can.
-  final ValueChanged<String>? onCopyAndOpen;
+  /// The number sent without asking, and the way back to typing it.
+  final String? sentPhone;
+  final VoidCallback? onChangePhone;
 
   @override
   State<_WaitStep> createState() => _WaitStepState();
@@ -1219,57 +1547,139 @@ class _WaitStep extends StatefulWidget {
 class _WaitStepState extends State<_WaitStep> {
   bool _trouble = false;
 
+  /// The code that is on the clipboard.
+  String? _copied;
+
+  String get _type => widget.step.displayType ?? 'nothing';
+
+  /// The code to type into the app on this very phone, which can then paste
+  /// it. On another device it would only push out what was copied there.
+  String? get _codeForHere => _type == 'code' && widget.onOpenApp != null
+      ? widget.step.displayData
+      : null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_codeForHere case final code?) unawaited(_copy(code));
+  }
+
+  @override
+  void didUpdateWidget(_WaitStep old) {
+    super.didUpdateWidget(old);
+    final code = _codeForHere;
+    if (code != null && code != old.step.displayData) unawaited(_copy(code));
+  }
+
+  Future<void> _copy(String code) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: code));
+    } on PlatformException {
+      // The button to copy it stays.
+      return;
+    }
+    if (mounted) setState(() => _copied = code);
+  }
+
+  /// Something else may have been copied since the code was.
+  Future<void> _openApp(String? code) async {
+    if (code != null) await _copy(code);
+    widget.onOpenApp!();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final step = widget.step;
-    final type = step.displayType ?? 'nothing';
+    final type = _type;
     final data = step.displayData;
-    final steps = phoneSteps(l10n, widget.network, type);
-
+    final isQr = data != null && type == 'qr';
+    final here = _codeForHere;
     final title = switch (type) {
       'qr' => l10n.bridgeFlowQrTitle(widget.networkName),
+      'code' when widget.again => l10n.connectWelcomeBack,
       'code' => l10n.bridgeFlowPairingCodeTitle(widget.networkName),
       'emoji' => l10n.bridgeFlowEmojiTitle,
       _ => step.instructions ?? l10n.bridgeFlowConfirmOnOther,
     };
+    final steps = widget.network == ChatNetwork.whatsapp && type == 'code'
+        ? <GuideStep>[
+            (
+              title: here != null
+                  ? l10n.phoneAwayAction(widget.networkName)
+                  : l10n.bridgeStepWhatsappOpen,
+              hint: null,
+            ),
+            (
+              title: l10n.connectCodeNotification,
+              hint: l10n.connectCodeNotificationHint,
+            ),
+            if (here != null)
+              (title: l10n.connectCodePaste, hint: l10n.connectCodePasteHint)
+            else
+              (title: l10n.bridgeStepTypeCode, hint: null),
+          ]
+        : [
+            for (final line
+                in phoneSteps(l10n, widget.network, type) ?? const <String>[])
+              (title: line, hint: null),
+          ];
+    final hasWay = signInWay(l10n, widget.network, type, iphone: false) != null;
 
-    return ListView(
-      shrinkWrap: true,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            style: context.text.titleMedium,
+    return FirstStartPage(
+      onBack: widget.onBack,
+      mark: _Mark(widget.network),
+      markBeside: true,
+      title: title,
+      actions: [
+        if (here != null)
+          FilledButton.icon(
+            onPressed: () => unawaited(_openApp(here)),
+            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+            label: Text(l10n.phoneAwayAction(widget.networkName)),
+          )
+        else if (isQr && widget.onPhone)
+          Builder(
+            builder: (button) => FilledButton.icon(
+              onPressed: () => unawaited(_shareQr(button, data)),
+              icon: const Icon(Icons.ios_share_rounded, size: 18),
+              label: Text(l10n.bridgeFlowShareQr),
+            ),
           ),
-        ),
-        const SizedBox(height: WeftSpace.lg),
-        if (data != null && type == 'qr' && widget.onPhone) ...[
+      ],
+      children: [
+        if (widget.reconnecting) ...[
+          Semantics(
+            liveRegion: true,
+            child: _Notice(text: l10n.bridgeFlowReconnecting, info: true),
+          ),
+          const SizedBox(height: WeftSpace.md),
+        ],
+        if (isQr && widget.onPhone) ...[
           _Notice(
             text: l10n.bridgeFlowQrOnThisPhone(widget.networkName),
             info: true,
           ),
           const SizedBox(height: WeftSpace.md),
         ],
-        if (data != null && type == 'qr')
+        if (isQr) ...[
           Center(child: QrCard.data(data, size: 240, semanticsLabel: title)),
-        if (data != null && type == 'qr' && widget.onPhone)
-          Center(
-            child: Builder(
-              builder: (button) => TextButton.icon(
-                onPressed: () => unawaited(_shareQr(button, data)),
-                icon: const Icon(Icons.ios_share_rounded, size: 16),
-                label: Text(l10n.bridgeFlowShareQr),
-              ),
+          const SizedBox(height: WeftSpace.md),
+          Text(
+            widget.refreshes > 0
+                ? l10n.bridgeFlowRefreshed
+                : l10n.bridgeFlowRefreshes,
+            textAlign: TextAlign.center,
+            style: context.text.bodyMedium?.copyWith(
+              color: context.colors.onSurfaceVariant,
             ),
           ),
+        ],
         if (data != null && type == 'code')
           _BigCode(
             code: data,
-            networkName: widget.networkName,
-            onCopyAndOpen: widget.onCopyAndOpen,
+            copied: _copied == data,
+            onCopy: () => unawaited(_copy(data)),
           ),
         if (data != null && type == 'emoji')
           Center(
@@ -1279,9 +1689,9 @@ class _WaitStepState extends State<_WaitStep> {
               semanticsLabel: data,
             ),
           ),
-        const SizedBox(height: WeftSpace.lg),
-        if (steps != null)
-          _PhoneSteps(steps: steps)
+        const SizedBox(height: WeftSpace.md),
+        if (steps.isNotEmpty)
+          GuideSteps(steps)
         else if (step.instructions != null && type != 'nothing')
           _LinkedText(
             step.instructions!,
@@ -1289,48 +1699,37 @@ class _WaitStepState extends State<_WaitStep> {
             style: context.text.bodyMedium,
             onLink: widget.onLink,
           ),
-        if (type == 'qr') ...[
-          const SizedBox(height: WeftSpace.md),
+        if (hasWay)
+          Center(
+            child: TextButton.icon(
+              onPressed: () => widget.onShowWay(type),
+              icon: const Icon(Icons.help_rounded, size: 18),
+              label: Text(
+                type == 'code'
+                    ? l10n.connectNoNotification
+                    : l10n.connectShowWay,
+              ),
+            ),
+          ),
+        if (widget.again) ...[
+          const SizedBox(height: WeftSpace.sm),
           Text(
-            widget.refreshes > 0
-                ? l10n.bridgeFlowRefreshed
-                : l10n.bridgeFlowRefreshes,
+            l10n.connectKeepsChats,
             textAlign: TextAlign.center,
-            style: context.text.bodySmall?.copyWith(
+            style: context.text.bodyMedium?.copyWith(
               color: context.colors.onSurfaceVariant,
             ),
           ),
         ],
-        const SizedBox(height: WeftSpace.lg),
-        // One live node over the spinner and its caption. This step ends when
-        // the *other* device does something, so the user is waiting on an
-        // event they cannot see coming — and every transition out of here
-        // replaces the whole body.
-        Semantics(
-          liveRegion: true,
-          container: true,
-          label: l10n.bridgeFlowWaitingSemantics,
-          excludeSemantics: true,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-              const SizedBox(width: WeftSpace.sm),
-              Text(
-                l10n.bridgeFlowWaiting,
-                style: context.text.bodySmall?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-            ],
+        if (widget.sentPhone != null)
+          _SentPhone(
+            number: widget.sentPhone!,
+            onChange: widget.onChangePhone!,
           ),
-        ),
+        const SizedBox(height: WeftSpace.md),
+        const _Waiting(),
+        const SizedBox(height: WeftSpace.sm),
         if (type == 'qr') ...[
-          const SizedBox(height: WeftSpace.md),
           Center(
             child: TextButton(
               onPressed: () => setState(() => _trouble = !_trouble),
@@ -1346,151 +1745,137 @@ class _WaitStepState extends State<_WaitStep> {
               ),
             ),
         ],
-        if (widget.onUseQr != null) ...[
-          const SizedBox(height: WeftSpace.md),
-          _UseQrButton(onPressed: widget.onUseQr!),
-        ],
-        const SizedBox(height: WeftSpace.md),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: WeftSpace.sm,
-          children: [
-            if (widget.backLabel != null && widget.onBack != null)
-              _BackButton(label: widget.backLabel!, onPressed: widget.onBack!),
-            if (widget.onTryAnother != null)
-              TextButton(
-                onPressed: widget.onTryAnother,
-                child: Text(l10n.bridgeFlowTryAnotherWay),
-              ),
-            TextButton(
-              onPressed: widget.onCancel,
-              child: Text(l10n.commonCancel),
-            ),
-          ],
+        _OtherWays(
+          onUseQr: widget.onUseQr,
+          onTryAnother: widget.onTryAnother,
+          onStartOver: widget.onStartOver,
         ),
       ],
     );
   }
 }
 
-/// A pairing code to read off this screen and type into the phone.
+/// One live node over the spinner and its caption. The step ends when the
+/// *other* device does something, so the user is waiting on an event they
+/// cannot see coming — and every transition out of here replaces the page.
+class _Waiting extends StatelessWidget {
+  const _Waiting();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    container: true,
+    label: context.l10n.bridgeFlowWaitingSemantics,
+    excludeSemantics: true,
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+        const SizedBox(width: WeftSpace.sm),
+        Flexible(
+          child: Text(
+            context.l10n.bridgeFlowWaiting,
+            style: context.text.bodySmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Which number the code is for, when it was not typed just now.
+class _SentPhone extends StatelessWidget {
+  const _SentPhone({required this.number, required this.onChange});
+
+  final String number;
+  final VoidCallback onChange;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.center,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Text(
+        context.l10n.bridgeFlowForNumber(isolatedAccount(context.l10n, number)),
+        style: context.text.bodyMedium?.copyWith(
+          color: context.colors.onSurfaceVariant,
+        ),
+      ),
+      TextButton(
+        onPressed: onChange,
+        child: Text(context.l10n.bridgeFlowChangeNumber),
+      ),
+    ],
+  );
+}
+
+/// A pairing code to paste into the app on this phone, or to read off this
+/// screen and type into another.
 class _BigCode extends StatelessWidget {
   const _BigCode({
     required this.code,
-    required this.networkName,
-    this.onCopyAndOpen,
+    required this.copied,
+    required this.onCopy,
   });
 
   final String code;
-  final String networkName;
 
-  /// Copies the code and opens the network's app, on a phone that has it;
-  /// the plain copy stays beside it for anyone typing it in elsewhere.
-  final ValueChanged<String>? onCopyAndOpen;
+  /// Whether it is on the clipboard already.
+  final bool copied;
+  final VoidCallback onCopy;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(WeftSpace.md),
+    decoration: BoxDecoration(
+      color: context.colors.surfaceContainerLow,
+      borderRadius: WeftRadius.allLg,
+    ),
+    child: Column(
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: WeftSpace.lg,
-            vertical: WeftSpace.md,
-          ),
-          decoration: BoxDecoration(
-            color: context.colors.surfaceContainerHigh,
-            borderRadius: WeftRadius.allMd,
-          ),
+        // On one line however large the text is: broken in two it reads as
+        // two codes.
+        FittedBox(
+          fit: BoxFit.scaleDown,
           child: SelectableText(
             code,
-            textAlign: TextAlign.center,
-            style: context.text.headlineMedium?.copyWith(
-              fontFamily: 'monospace',
-              letterSpacing: 4,
-              fontWeight: FontWeight.w600,
+            maxLines: 1,
+            textDirection: TextDirection.ltr,
+            style: context.text.displaySmall?.copyWith(
+              letterSpacing: 3,
+              fontWeight: FontWeight.w700,
+              // Tall enough to be held for copying.
+              height: 1.4,
+              fontFeatures: const [ui.FontFeature.tabularFigures()],
             ),
           ),
         ),
         const SizedBox(height: WeftSpace.sm),
-        if (onCopyAndOpen != null) ...[
-          FilledButton.icon(
-            onPressed: () => onCopyAndOpen!(code),
-            icon: const Icon(Icons.open_in_new_rounded, size: 18),
-            label: Text(context.l10n.bridgeFlowCopyAndOpen(networkName)),
-          ),
-          const SizedBox(height: WeftSpace.xs),
-        ],
         TextButton.icon(
-          onPressed: () {
-            Clipboard.setData(ClipboardData(text: code));
-            showWeftMessage(context, context.l10n.bridgeFlowCodeCopied);
-          },
-          icon: const Icon(Icons.copy_rounded, size: 16),
-          label: Text(context.l10n.bridgeFlowCopyCode),
+          style: TextButton.styleFrom(
+            backgroundColor: context.colors.primary.withValues(alpha: 0.12),
+            shape: const StadiumBorder(),
+          ),
+          onPressed: onCopy,
+          icon: Icon(
+            copied ? Icons.check_rounded : Icons.copy_rounded,
+            size: 16,
+          ),
+          label: Text(
+            copied
+                ? context.l10n.connectCodeCopied
+                : context.l10n.bridgeFlowCopyCode,
+          ),
         ),
       ],
-    );
-  }
-}
-
-/// What to do on the phone, as a numbered list.
-class _PhoneSteps extends StatelessWidget {
-  const _PhoneSteps({required this.steps});
-
-  final List<String> steps;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(WeftSpace.md),
-      decoration: BoxDecoration(
-        color: context.colors.surfaceContainerLow,
-        borderRadius: WeftRadius.allMd,
-        border: Border.all(color: context.palette.border, width: 0.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            context.l10n.bridgeFlowOnYourPhone,
-            style: context.text.labelMedium?.copyWith(
-              color: context.colors.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: WeftSpace.sm),
-          for (final (index, line) in steps.indexed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: WeftSpace.xs),
-              child: MergeSemantics(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 22,
-                      height: 22,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: context.colors.primaryContainer,
-                        shape: BoxShape.circle,
-                      ),
-                      // l10n-ignore: a step number, the same in every language.
-                      child: Text(
-                        '${index + 1}',
-                        style: context.text.labelSmall?.copyWith(
-                          color: context.colors.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: WeftSpace.sm),
-                    Expanded(child: Text(line, style: context.text.bodyMedium)),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+    ),
+  );
 }
 
 /// A warning line inside a step, for "that code was wrong".
@@ -1534,7 +1919,7 @@ class _Notice extends StatelessWidget {
             Expanded(
               child: _LinkedText(
                 text,
-                style: context.text.bodySmall?.copyWith(color: foreground),
+                style: context.text.bodyMedium?.copyWith(color: foreground),
                 onLink: onLink,
               ),
             ),
@@ -1543,37 +1928,6 @@ class _Notice extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The way back to a QR code from a way that works on one phone, for someone
-/// who has a second device after all.
-class _UseQrButton extends StatelessWidget {
-  const _UseQrButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => TextButton.icon(
-    onPressed: onPressed,
-    icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-    label: Text(context.l10n.bridgeMethodQrOtherDeviceTitle),
-  );
-}
-
-/// Back one step, or back to the first: the bridge's process starts again
-/// and the first step returns as it was left.
-class _BackButton extends StatelessWidget {
-  const _BackButton({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => TextButton.icon(
-    onPressed: onPressed,
-    icon: const WeftMirroredIcon(Icons.arrow_back_rounded, size: 18),
-    label: Text(label),
-  );
 }
 
 /// The web address in [url], or null for anything else.
@@ -1599,11 +1953,6 @@ class _LinkedText extends StatefulWidget {
   final TextStyle? style;
   final TextAlign? textAlign;
   final ValueChanged<Uri>? onLink;
-
-  /// Whether [text] has an address worth making tappable.
-  static bool hasLink(String text) => linkifyPlainRun(
-    text,
-  ).any((span) => span is RichLink && _webLink(span.url) != null);
 
   @override
   State<_LinkedText> createState() => _LinkedTextState();
@@ -1733,21 +2082,19 @@ class _BrowserStep extends StatelessWidget {
     required this.network,
     required this.networkName,
     required this.onOpen,
+    required this.onBack,
     this.providers = const [],
     this.onOpenExternal,
     this.externalBusy = false,
     this.onTryAnother,
     this.onUseQr,
-    this.backLabel,
-    this.onBack,
+    this.onStartOver,
   });
 
   final ChatNetwork network;
   final String networkName;
-
-  /// "Back" or "Start over" past the first step, with what it does.
-  final String? backLabel;
-  final VoidCallback? onBack;
+  final VoidCallback onBack;
+  final VoidCallback? onStartOver;
 
   /// Opens the sign-in page inside Sennit; null where there is none.
   final VoidCallback? onOpen;
@@ -1770,26 +2117,21 @@ class _BrowserStep extends StatelessWidget {
     final l10n = context.l10n;
     final external = providers.isNotEmpty && onOpenExternal != null;
     final onOpen = this.onOpen;
-    return ListView(
-      shrinkWrap: true,
-      children: [
-        _Header(
-          network: network,
-          title: l10n.bridgeMethodBrowserTitle(networkName),
-          subtitle: external
-              ? l10n.bridgeBrowserExternalIntro(networkName)
-              : l10n.bridgeBrowserIntro(networkName),
-        ),
-        const SizedBox(height: WeftSpace.lg),
+    return FirstStartPage(
+      onBack: onBack,
+      mark: _Mark(network, size: 56),
+      title: l10n.bridgeMethodBrowserTitle(networkName),
+      lead: external
+          ? l10n.bridgeBrowserExternalIntro(networkName)
+          : l10n.bridgeBrowserIntro(networkName),
+      actions: [
         if (external) ...[
-          for (final provider in providers) ...[
+          for (final provider in providers)
             FilledButton.icon(
               onPressed: externalBusy ? null : () => onOpenExternal!(provider),
               icon: const Icon(Icons.open_in_browser_rounded, size: 18),
               label: Text(l10n.bridgeBrowserExternal(provider.label)),
             ),
-            const SizedBox(height: WeftSpace.sm),
-          ],
           if (onOpen != null)
             OutlinedButton(
               onPressed: externalBusy ? null : onOpen,
@@ -1801,21 +2143,13 @@ class _BrowserStep extends StatelessWidget {
             icon: const Icon(Icons.open_in_new_rounded, size: 18),
             label: Text(l10n.bridgeBrowserContinue(networkName)),
           ),
-        if (onUseQr != null) ...[
-          const SizedBox(height: WeftSpace.sm),
-          _UseQrButton(onPressed: onUseQr!),
-        ],
-        if (onTryAnother != null) ...[
-          const SizedBox(height: WeftSpace.sm),
-          TextButton(
-            onPressed: onTryAnother,
-            child: Text(l10n.bridgeFlowTryAnotherWay),
-          ),
-        ],
-        if (backLabel != null && onBack != null) ...[
-          const SizedBox(height: WeftSpace.sm),
-          _BackButton(label: backLabel!, onPressed: onBack!),
-        ],
+      ],
+      children: [
+        _OtherWays(
+          onUseQr: onUseQr,
+          onTryAnother: onTryAnother,
+          onStartOver: onStartOver,
+        ),
       ],
     );
   }
@@ -1824,147 +2158,73 @@ class _BrowserStep extends StatelessWidget {
 /// The one step type Sennit cannot render.
 class _CookiesUnsupported extends StatelessWidget {
   const _CookiesUnsupported({
+    required this.network,
     required this.networkName,
+    required this.onBack,
     this.onTryAnother,
     this.onUseAdminRoom,
   });
 
+  final ChatNetwork network;
   final String networkName;
-
+  final VoidCallback onBack;
   final VoidCallback? onTryAnother;
   final VoidCallback? onUseAdminRoom;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ExcludeSemantics(
-          child: Icon(
-            Icons.public_rounded,
-            size: 40,
-            color: context.colors.onSurfaceVariant,
-          ),
+  Widget build(BuildContext context) => FirstStartPage(
+    onBack: onBack,
+    mark: _Mark(network, size: 56),
+    title: context.l10n.bridgeFlowCookiesTitle,
+    // "Pick another way" only when there is one to pick.
+    lead: onTryAnother != null
+        ? context.l10n.bridgeFlowCookiesBody
+        : context.l10n.bridgeFlowCookiesOnlyWay(networkName),
+    actions: [
+      if (onTryAnother != null)
+        FilledButton(
+          onPressed: onTryAnother,
+          child: Text(context.l10n.bridgeFlowTryAnotherWay),
         ),
-        const SizedBox(height: WeftSpace.lg),
-        Text(
-          context.l10n.bridgeFlowCookiesTitle,
-          style: context.text.titleSmall,
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: WeftSpace.sm),
-        Text(
-          // "Pick another way" only when there is one to pick.
-          onTryAnother != null
-              ? context.l10n.bridgeFlowCookiesBody
-              : context.l10n.bridgeFlowCookiesOnlyWay(networkName),
-          textAlign: TextAlign.center,
-          style: context.text.bodySmall?.copyWith(
-            color: context.colors.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: WeftSpace.lg),
-        if (onTryAnother != null)
-          FilledButton(
-            onPressed: onTryAnother,
-            child: Text(context.l10n.bridgeFlowTryAnotherWay),
-          ),
-        if (onUseAdminRoom != null)
-          TextButton(
-            onPressed: onUseAdminRoom,
-            child: Text(context.l10n.bridgesAdvancedOpenChat(networkName)),
-          ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(context.l10n.commonBack),
-        ),
-      ],
-    );
-  }
-}
-
-class _Done extends StatelessWidget {
-  const _Done({
-    required this.network,
-    required this.onClose,
-    this.alreadyConnected = false,
-  });
-
-  final ChatNetwork network;
-  final VoidCallback onClose;
-
-  /// Nothing was signed in just now: the bridge had a session already.
-  final bool alreadyConnected;
-
-  @override
-  Widget build(BuildContext context) {
-    // Live, because the step before it was "waiting for something you cannot
-    // see", and this is that something having happened.
-    return Semantics(
-      liveRegion: true,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ExcludeSemantics(
-            child: Icon(
-              Icons.check_circle_rounded,
-              size: 44,
-              color: context.palette.online,
-            ),
-          ),
-          const SizedBox(height: WeftSpace.lg),
-          Text(
-            context.l10n.bridgeFlowConnected(network.label),
-            style: context.text.titleSmall,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: WeftSpace.sm),
-          Text(
-            alreadyConnected
-                ? context.l10n.bridgeFlowAlreadyConnectedBody(network.label)
-                // A new SimpleX profile has no contacts yet: the next step is
-                // handing out its address, which Messengers shows.
-                : network == ChatNetwork.simplex
-                ? context.l10n.bridgeFlowSimplexConnectedBody
-                : context.l10n.bridgeFlowConnectedBody,
-            textAlign: TextAlign.center,
-            style: context.text.bodySmall?.copyWith(
-              color: context.colors.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: WeftSpace.lg),
-          FilledButton(
-            onPressed: onClose,
-            child: Text(context.l10n.commonDone),
-          ),
-        ],
-      ),
-    );
-  }
+    ],
+    children: [
+      _OtherWays(onUseAdminRoom: onUseAdminRoom, networkName: networkName),
+    ],
+  );
 }
 
 class _Failed extends StatefulWidget {
   const _Failed({
+    required this.network,
     required this.networkName,
     required this.message,
-    required this.onClose,
+    required this.onBack,
+    this.title,
     this.details,
     this.onRetry,
+    this.retryLabel,
     this.onTryAnother,
     this.onUseQr,
     this.onUseAdminRoom,
   });
 
+  final ChatNetwork network;
   final String networkName;
+
+  /// "Could not sign in" when null.
+  final String? title;
   final String message;
 
   /// The bridge's own words, kept for whoever has to work out what happened.
   final String? details;
   final VoidCallback? onRetry;
+
+  /// What [onRetry] gets the person, when that is more than another try.
+  final String? retryLabel;
   final VoidCallback? onTryAnother;
   final VoidCallback? onUseQr;
   final VoidCallback? onUseAdminRoom;
-  final VoidCallback onClose;
+  final VoidCallback onBack;
 
   @override
   State<_Failed> createState() => _FailedState();
@@ -1975,159 +2235,125 @@ class _FailedState extends State<_Failed> {
 
   @override
   Widget build(BuildContext context) {
-    final details = widget.details;
-    return Semantics(
-      liveRegion: true,
-      child: ListView(
-        shrinkWrap: true,
-        children: [
-          ExcludeSemantics(
-            child: Icon(
-              Icons.error_rounded,
-              size: 44,
-              color: context.colors.error,
-            ),
+    // The bridge's own words can name the account too.
+    final details = switch (widget.details) {
+      final text? => withoutUserIds(text),
+      null => null,
+    };
+    return FirstStartPage(
+      onBack: widget.onBack,
+      actions: [
+        // Retry first, because most of what lands here is recoverable: an
+        // expired QR, a mistyped code, a bridge that was restarting.
+        if (widget.onRetry != null)
+          FilledButton(
+            onPressed: widget.onRetry,
+            child: Text(widget.retryLabel ?? context.l10n.settingsTryAgain),
           ),
-          const SizedBox(height: WeftSpace.lg),
-          Text(
-            context.l10n.bridgeFlowFailed,
-            style: context.text.titleSmall,
-            textAlign: TextAlign.center,
+        if (widget.onUseQr != null)
+          TextButton.icon(
+            onPressed: widget.onUseQr,
+            icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+            label: Text(context.l10n.bridgeMethodQrOtherDeviceTitle),
           ),
-          const SizedBox(height: WeftSpace.sm),
-          Text(
-            widget.message,
-            textAlign: TextAlign.center,
-            style: context.text.bodyMedium,
-          ),
-          if (details != null &&
-              details.isNotEmpty &&
-              details != widget.message) ...[
-            Center(
-              child: TextButton(
-                onPressed: () => setState(() => _details = !_details),
-                child: Text(context.l10n.bridgeFlowDetails),
-              ),
-            ),
-            if (_details)
-              SelectableText(
-                details,
+      ],
+      children: [
+        const SizedBox(height: WeftSpace.xl),
+        Center(child: _Mark(widget.network, size: 72)),
+        const SizedBox(height: WeftSpace.xl),
+        Semantics(
+          liveRegion: true,
+          child: Column(
+            children: [
+              Text(
+                widget.title ?? context.l10n.bridgeFlowFailed,
+                style: context.text.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
                 textAlign: TextAlign.center,
-                style: context.text.bodySmall?.copyWith(
+              ),
+              const SizedBox(height: WeftSpace.sm),
+              Text(
+                widget.message,
+                textAlign: TextAlign.center,
+                style: context.text.bodyMedium?.copyWith(
                   color: context.colors.onSurfaceVariant,
-                  fontFamily: 'monospace',
+                  height: 1.4,
                 ),
               ),
-          ],
-          const SizedBox(height: WeftSpace.lg),
-          // Retry first, because most of what lands here is recoverable: an
-          // expired QR, a mistyped code, a bridge that was restarting.
-          if (widget.onRetry != null)
-            FilledButton(
-              onPressed: widget.onRetry,
-              child: Text(context.l10n.settingsTryAgain),
+            ],
+          ),
+        ),
+        if (details != null &&
+            details.isNotEmpty &&
+            details != widget.message) ...[
+          Center(
+            child: TextButton(
+              onPressed: () => setState(() => _details = !_details),
+              child: Text(context.l10n.bridgeFlowDetails),
             ),
-          if (widget.onUseQr != null) _UseQrButton(onPressed: widget.onUseQr!),
-          if (widget.onTryAnother != null)
-            TextButton(
-              onPressed: widget.onTryAnother,
-              child: Text(context.l10n.bridgeFlowTryAnotherWay),
-            ),
-          if (widget.onUseAdminRoom != null)
-            TextButton(
-              onPressed: widget.onUseAdminRoom,
-              child: Text(
-                context.l10n.bridgesAdvancedOpenChat(widget.networkName),
+          ),
+          if (_details)
+            SelectableText(
+              details,
+              textAlign: TextAlign.center,
+              style: context.text.bodySmall?.copyWith(
+                color: context.colors.onSurfaceVariant,
+                fontFamily: 'monospace',
               ),
             ),
-          TextButton(
-            onPressed: widget.onClose,
-            child: Text(context.l10n.commonClose),
-          ),
         ],
-      ),
+        _OtherWays(
+          onTryAnother: widget.onTryAnother,
+          onUseAdminRoom: widget.onUseAdminRoom,
+          networkName: widget.networkName,
+        ),
+      ],
     );
   }
 }
 
 class _Working extends StatelessWidget {
-  const _Working({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    label: label,
-    excludeSemantics: true,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
-        const SizedBox(height: WeftSpace.md),
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          style: context.text.bodySmall?.copyWith(
-            color: context.colors.onSurfaceVariant,
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-/// The network's mark over a heading and a line of explanation.
-class _Header extends StatelessWidget {
-  const _Header({
+  const _Working({
     required this.network,
-    required this.title,
-    this.subtitle,
-    this.onLink,
+    required this.label,
+    required this.onBack,
   });
 
   final ChatNetwork network;
-  final String title;
-  final String? subtitle;
-
-  /// Opens a link in [subtitle], which can be the bridge's own instruction.
-  final ValueChanged<Uri>? onLink;
+  final String label;
+  final VoidCallback onBack;
 
   @override
-  Widget build(BuildContext context) {
-    final column = Column(
-      children: [
-        ExcludeSemantics(child: NetworkGlyph(network: network, size: 40)),
-        const SizedBox(height: WeftSpace.md),
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            style: context.text.titleMedium,
-          ),
-        ),
-        if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
-          const SizedBox(height: WeftSpace.sm),
-          _LinkedText(
-            subtitle!,
-            textAlign: TextAlign.center,
-            style: context.text.bodySmall?.copyWith(
-              color: context.colors.onSurfaceVariant,
+  Widget build(BuildContext context) => FirstStartPage(
+    onBack: onBack,
+    actions: const [],
+    children: [
+      const SizedBox(height: WeftSpace.xl),
+      Center(child: _Mark(network, size: 72)),
+      const SizedBox(height: WeftSpace.xl),
+      Semantics(
+        liveRegion: true,
+        label: label,
+        excludeSemantics: true,
+        child: Column(
+          children: [
+            const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
             ),
-            onLink: onLink,
-          ),
-        ],
-      ],
-    );
-    // One node for the heading and its line, unless a link in the line has
-    // to stay a node of its own that can be tapped.
-    final linked =
-        onLink != null && subtitle != null && _LinkedText.hasLink(subtitle!);
-    return linked ? column : MergeSemantics(child: column);
-  }
+            const SizedBox(height: WeftSpace.md),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: context.text.bodyMedium?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 }

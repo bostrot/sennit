@@ -19,14 +19,26 @@ final class PushResolver {
   private let directory: () -> WeftNotificationShare.Directory?
   private let roomKeys: () -> WeftNotificationShare.RoomKeys?
   private let avatarCache: URL?
+  private let now: () -> Date
+  private let zone: () -> TimeZone
+  private let settle: UInt64
 
   /// [directory], [roomKeys] and [avatarCache] default to what the app left
-  /// in the App Group; a test hands in its own.
+  /// in the App Group; a test hands in its own, and [protocolClasses] that
+  /// answer for the homeserver.
   init(
     session: WeftNotificationShare.Session,
     directory: (() -> WeftNotificationShare.Directory?)? = nil,
     roomKeys: (() -> WeftNotificationShare.RoomKeys?)? = nil,
-    avatarCache: URL? = WeftNotificationShare.avatarsURL()
+    avatarCache: URL? = WeftNotificationShare.avatarsURL(),
+    protocolClasses: [AnyClass]? = nil,
+    now: @escaping () -> Date = Date.init,
+    zone: @escaping () -> TimeZone = {
+      // The process may outlive a flight; the zone is asked for afresh.
+      NSTimeZone.resetSystemTimeZone()
+      return .current
+    },
+    settle: UInt64 = 2 * NSEC_PER_SEC
   ) {
     self.session = session
     let key = session.fileKey
@@ -39,6 +51,9 @@ final class PushResolver {
         WeftNotificationShare.RoomKeys.self, from: WeftNotificationShare.keysFile, key: key)
     }
     self.avatarCache = avatarCache
+    self.now = now
+    self.zone = zone
+    self.settle = settle
     let configuration = URLSessionConfiguration.ephemeral
     configuration.timeoutIntervalForRequest = 8
     configuration.timeoutIntervalForResource = 12
@@ -46,6 +61,7 @@ final class PushResolver {
     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
     configuration.urlCache = nil
     configuration.httpCookieStorage = nil
+    if let protocolClasses { configuration.protocolClasses = protocolClasses }
     http = URLSession(configuration: configuration)
   }
 
@@ -58,6 +74,18 @@ final class PushResolver {
     var messageImage: Data? = nil
     /// Set when the event is a live `m.call.invite` for us: ring, don't notify.
     var call: CallPush?
+    /// How the user's settings on this phone let it be shown.
+    var delivery = PushDelivery.alert
+    /// Set when a network ended an account's sign-in: shown instead of the
+    /// bot's message.
+    var signIn: PushSignIn.Notice?
+  }
+
+  /// How a push in [roomId] that nothing more is learnt about is shown. As
+  /// one without a mention: without the text there is no telling, and Sennit
+  /// says so when it next runs.
+  func deliveryUnresolved(roomId: String) -> PushDelivery {
+    PushDelivery.of(directory(), roomId: roomId, at: now(), in: zone(), mentioned: false)
   }
 
   func resolve(roomId: String, eventId: String, fallbackBody: String) async -> Resolved? {
@@ -66,6 +94,16 @@ final class PushResolver {
 
     guard let event = await json(clientPath(rooms: roomId, "event", eventId)) else { return nil }
     let sender = event["sender"] as? String ?? ""
+
+    if let directory, let bot = directory.bots?[sender],
+      let report = PushSignIn.of(messageContent(event, roomId: roomId)),
+      // An older app left no words for the warning: the bridge's own, then.
+      report.signIn != .phoneAway || bot.awayTitle != nil
+    {
+      return await resolveSignIn(
+        report, bot: bot, directory: directory, roomId: roomId, eventId: eventId, sender: sender,
+        fallbackBody: fallbackBody)
+    }
 
     async let member = memberOf(roomId: roomId, userId: sender)
     // A listed room already has its name and picture, as the app shows them.
@@ -93,6 +131,15 @@ final class PushResolver {
     }
 
     let readable = event["type"] as? String == "m.room.encrypted" ? decrypted : event
+    // After the call, which rings through every one of these settings.
+    let delivery = PushDelivery.of(
+      directory, roomId: roomId, at: now(), in: zone(),
+      mentioned: PushMute.mentions(
+        readable, userId: session.userId, names: directory?.names ?? []))
+    if delivery == .nothing {
+      return Resolved(
+        presentation: presentation, senderImage: nil, groupImage: nil, delivery: .nothing)
+    }
     let pictureSource = PushImage.source(
       type: readable?["type"] as? String, content: readable?["content"] as? [String: Any],
       showImages: (directory?.showPreviews ?? false) && (directory?.showImages ?? false))
@@ -102,7 +149,56 @@ final class PushResolver {
     async let messageImage = picture(pictureSource)
     return Resolved(
       presentation: presentation, senderImage: await senderImage, groupImage: await groupImage,
-      messageImage: await messageImage)
+      messageImage: await messageImage, delivery: delivery)
+  }
+
+  /// A bot's report about an account: a notice when the sign-in was lost just
+  /// now or soon will be, nothing otherwise.
+  private func resolveSignIn(
+    _ report: PushSignIn, bot: WeftNotificationShare.Bot,
+    directory: WeftNotificationShare.Directory, roomId: String, eventId: String, sender: String,
+    fallbackBody: String
+  ) async -> Resolved {
+    var resolved = Resolved(
+      presentation: PushPresentation(
+        threadId: roomId, title: bot.title, senderId: sender, senderName: bot.title,
+        body: fallbackBody, isGroup: false),
+      delivery: .nothing)
+    guard var notice = report.notice(bot), report.signIn == .lost || report.signIn == .phoneAway,
+      bot.off != true, directory.off != true
+    else { return resolved }
+
+    // The reconnect may be right behind it.
+    try? await Task.sleep(nanoseconds: settle)
+    let around = await json(
+      clientPath(rooms: roomId, "context", eventId), query: [URLQueryItem(name: "limit", value: "50")])
+    func reports(_ field: String) -> [PushSignIn] {
+      (around?[field] as? [[String: Any]] ?? []).compactMap {
+        $0["sender"] as? String == sender ? PushSignIn.of(messageContent($0, roomId: roomId)) : nil
+      }
+    }
+    guard report.isNews(before: reports("events_before"), after: reports("events_after")) else {
+      return resolved
+    }
+
+    resolved.delivery = notice.quiet ? .silent : .alert
+    let now = now()
+    let zone = zone()
+    if let quiet = directory.quiet, PushQuiet.isActive(quiet, at: now, in: zone) {
+      resolved.delivery = quiet.silent ? .silent : .nothing
+      // Held, not lost: no message follows that would say it again.
+      if !quiet.silent { notice.delay = PushQuiet.remaining(quiet, at: now, in: zone) }
+    }
+    resolved.signIn = notice
+    return resolved
+  }
+
+  /// The content of a message [event], decrypted when it is encrypted.
+  private func messageContent(_ event: [String: Any], roomId: String) -> [String: Any]? {
+    let readable =
+      event["type"] as? String == "m.room.encrypted" ? decrypt(event, roomId: roomId) : event
+    guard readable?["type"] as? String == "m.room.message" else { return nil }
+    return readable?["content"] as? [String: Any]
   }
 
   /// The message's picture from [source], decrypted when it is encrypted;
@@ -211,8 +307,8 @@ final class PushResolver {
     return request
   }
 
-  private func json(_ url: URL?) async -> [String: Any]? {
-    guard let url,
+  private func json(_ url: URL?, query: [URLQueryItem] = []) async -> [String: Any]? {
+    guard let url = query.isEmpty ? url : url?.appending(queryItems: query),
       let (data, response) = try? await http.data(for: request(url)),
       (response as? HTTPURLResponse)?.statusCode == 200
     else { return nil }

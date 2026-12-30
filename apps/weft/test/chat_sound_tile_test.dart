@@ -76,14 +76,14 @@ void main() {
   }
 
   /// Taps [finder] and lets the real file work behind it run until [done]
-  /// holds, or ten seconds have passed: a loaded machine takes its time.
+  /// holds, or thirty seconds have passed: a loaded machine takes its time.
   Future<void> tapAndWait(
     WidgetTester tester,
     Finder finder, {
     required bool Function() done,
   }) async {
     await tester.tap(finder);
-    for (var i = 0; i < 100 && !done(); i++) {
+    for (var i = 0; i < 300 && !done(); i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 100)),
       );

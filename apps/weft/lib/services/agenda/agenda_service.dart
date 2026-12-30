@@ -85,6 +85,48 @@ class AgendaService {
 
   bool hasVerdict(String eventId) => _verdicts.containsKey(eventId);
 
+  /// How many put away offers are remembered, the oldest forgotten first: by
+  /// then its date is past.
+  static const int _maxPutAway = 200;
+
+  /// Whether the offer for this message was answered, with "not now" or by
+  /// adding it, and is a chip from then on rather than a card.
+  bool isPutAway(String eventId) => _putAway.contains(eventId);
+
+  late final List<String> _putAway = switch (storesOrNull(
+    _ref,
+  )?.settings.getJson(WeftSettings.calendarOffersPutAway)?['ids']) {
+    final List<Object?> ids => ids.whereType<String>().toList(),
+    _ => [],
+  };
+
+  void putAway(String eventId) {
+    if (_putAway.contains(eventId)) return;
+    _putAway.add(eventId);
+    if (_putAway.length > _maxPutAway) _putAway.removeAt(0);
+    storesOrNull(
+      _ref,
+    )?.settings.setJson(WeftSettings.calendarOffersPutAway, {'ids': _putAway});
+  }
+
+  /// Whether a message newer than [message] in [conversation], newest first,
+  /// names the same day. Only the last of them is worth a card.
+  bool isRepeatedIn(WeftMessage message, Iterable<WeftMessage> conversation) {
+    final day = _verdicts[message.eventId]?.start;
+    if (day == null) return false;
+    for (final other in conversation) {
+      if (other.eventId == message.eventId) return false;
+      final start = _verdicts[other.eventId]?.start;
+      if (start != null &&
+          start.year == day.year &&
+          start.month == day.month &&
+          start.day == day.day) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// Examines [message] once, remembering the answer.
   Future<AgendaCandidate?> detect(WeftMessage message) async {
     if (!enabled) return null;

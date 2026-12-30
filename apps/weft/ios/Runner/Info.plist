@@ -22,6 +22,22 @@
 				<string>weft</string>
 			</array>
 		</dict>
+		<!-- iOS lists an app under Settings, Apps, Default Apps, Messaging,
+		     "Text Messaging App" only when it has the entitlement
+		     com.apple.developer.carrier-messaging-app AND claims sms links.
+		     Without this entry Sennit is never offered, and nothing says so.
+		     iOS keeps giving sms links to Messages until Sennit is chosen.
+		     See docs/architecture/sms-integration.md. -->
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>com.bostrot.weft.sms</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>sms</string>
+			</array>
+		</dict>
 	</array>
 
 	<key>CADisableMinimumFrameDurationOnPhone</key>
@@ -40,6 +56,9 @@
 	     the strings are what the permission prompt shows the user. -->
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Sennit needs your photo library so you can send photos and videos in a conversation.</string>
+	<!-- Add-only: keeping photos taken in Sennit, once that is switched on. -->
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Sennit adds photos you take in Sennit to your photo library if you turn that on. This does not let it see your other photos.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Sennit needs the camera so you can take a photo to send, or scan the code another device shows when you verify it.</string>
 	<!-- Calling. Without this key the app is *terminated* the first time WebRTC
@@ -65,6 +84,13 @@
 	<string>Sennit shows your calendar next to your chats, saves invitations you accept as events and keeps them up to date. Events stay on this device; your AI only learns when you are busy, and only if you turn that on.</string>
 	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 	<string>Sennit adds an event to your calendar when you accept an invitation or ask it to, for a date mentioned in a chat.</string>
+	<!-- "Apple Reminders" in the to-do settings. Full access is the only kind
+	     Reminders has; asked for only when that switch is turned on. The
+	     second key is what iOS 16 reads. -->
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Sennit keeps your to-dos in one list of the Reminders app and brings what you tick, change or add there back. It never reads or changes your other lists.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Sennit keeps your to-dos in one list of the Reminders app and brings what you tick, change or add there back. It never reads or changes your other lists.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Sennit uses Face ID to unlock the app when you turn on App lock.</string>
 	<key>NSContactsUsageDescription</key>
@@ -109,6 +135,12 @@
 	<string>Incoming call</string>
 	<key>SennitPushIncomingVideoCall</key>
 	<string>Incoming video call</string>
+	<!-- Shown by the app itself, when a reply typed on a push is not out by
+	     the time iOS stops it (PushActions.swift). -->
+	<key>SennitReplyNotSentTitle</key>
+	<string>Reply not sent yet</string>
+	<key>SennitReplyNotSentBody</key>
+	<string>Open Sennit to send it.</string>
 	<!-- The keychain group the app shares with the notification service
 	     extension alone; see WeftNotificationShare.keychainGroup. -->
 	<key>WeftNotificationKeychainGroup</key>

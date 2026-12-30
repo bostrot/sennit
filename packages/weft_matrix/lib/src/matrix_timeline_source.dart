@@ -1,8 +1,15 @@
+import 'dart:async';
+import 'dart:io' show IOException;
+
+import 'package:collection/collection.dart';
+import 'package:http/http.dart' show ClientException;
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 
+import 'device_unlock.dart';
+import 'history.dart';
 import 'mapping.dart';
 
 /// Adapts a Matrix [sdk.Timeline] to the [TimelineSource] contract that
@@ -18,13 +25,34 @@ class MatrixTimelineSource extends TimelineSource {
     required String? ownUserId,
     Duration clockOffset = Duration.zero,
     MergedIdentityResolver resolveSender = senderIsIdentity,
+    PeopleLookup people = nobodyKnown,
+    int Function()? peopleRevision,
     Set<String> purgedEventIds = const {},
   }) : _timeline = timeline,
        _ownUserId = ownUserId,
        _clockOffset = clockOffset,
        _resolveSender = resolveSender,
+       _people = people,
+       _peopleRevision = peopleRevision,
        _purgedEventIds = purgedEventIds {
+    openTimelinesOf(timeline.room.client).add(timeline);
+    if (timeline.room.client.database case final WeftMatrixStore store) {
+      _gaps = store.gaps
+          .where((gapped) => gapped == roomId)
+          .listen((_) => _startOver());
+    }
     _requestMissingKeys();
+  }
+
+  StreamSubscription<String>? _gaps;
+
+  /// A gap: what lies below it is out of reach until the rest is loaded, and
+  /// how far back the room is read is counted anew.
+  void _startOver() {
+    _timeline.events.removeWhere((e) => e.status.isSynced);
+    _reached = null;
+    _reachedCount = -1;
+    _reachedAt = null;
   }
 
   final sdk.Timeline _timeline;
@@ -34,6 +62,11 @@ class MatrixTimelineSource extends TimelineSource {
   /// Which annotation senders are the same person. Injected because the answer
   /// lives in the identity graph, which this package deliberately does not own.
   final MergedIdentityResolver _resolveSender;
+
+  /// What the merged contacts in the room are called, and a number that moves
+  /// whenever an answer of it may have.
+  final PeopleLookup _people;
+  final int Function()? _peopleRevision;
 
   /// Events this device has deleted and must never show again — a retention
   /// sweep's tombstones, read once when the timeline is opened.
@@ -89,7 +122,10 @@ class MatrixTimelineSource extends TimelineSource {
   @override
   List<WeftMessage> get loaded {
     final events = _timeline.events;
-    final signature = _signatureOf(events, _timeline.room);
+    final signature = Object.hash(
+      _signatureOf(events, _timeline.room),
+      _peopleRevision?.call(),
+    );
 
     if (_cache != null &&
         _cacheLength == events.length &&
@@ -98,7 +134,11 @@ class MatrixTimelineSource extends TimelineSource {
     }
 
     final mapped = <WeftMessage>[];
+    final calendarFiles = <String>{};
+    final seen = <String>{};
     for (final event in events) {
+      // Two pages from the store can overlap: see [WeftMatrixStore].
+      if (!seen.add(event.eventId)) continue;
       if (_purgedEventIds.contains(event.eventId)) continue;
       final message =
           mapEvent(
@@ -107,17 +147,66 @@ class MatrixTimelineSource extends TimelineSource {
             ownUserId: _ownUserId,
             timeline: _timeline,
             resolveSender: _resolveSender,
+            people: _people,
           ) ??
           // Who joined, left, was added or removed: a quiet line in the
           // conversation. Here and nowhere else — see [mapMembershipChange].
-          mapMembershipChange(event, network: network, ownUserId: _ownUserId);
-      if (message != null) mapped.add(message);
+          mapMembershipChange(
+            event,
+            network: network,
+            ownUserId: _ownUserId,
+            people: _people,
+          );
+      if (message == null) continue;
+      mapped.add(message);
+      if (isCalendarFile(event.content)) calendarFiles.add(event.eventId);
     }
 
+    if (calendarFiles.isNotEmpty) _dropRepeatedInvites(mapped, calendarFiles);
     _cache = List.unmodifiable(_withReplyPreviews(mapped));
     _cacheLength = events.length;
     _cacheSignature = signature;
     return _cache!;
+  }
+
+  /// Takes out the calendar files that only repeat an invitation's card.
+  ///
+  /// A Sennit across a bridge sends the event's `.ics` for people without
+  /// Sennit: after the text where the network has no captions, and again when
+  /// the event moves. Here the card says it all, so a file of the same sender
+  /// goes when it has the card's name, or a caption that is the card word for
+  /// word. When an edit did not cross the bridge the captions differ, and the
+  /// new card stays.
+  static void _dropRepeatedInvites(
+    List<WeftMessage> mapped,
+    Set<String> calendarFiles,
+  ) {
+    bool repeats(WeftMessage file, WeftMessage card) {
+      final invite = card.calendarInvite;
+      if (invite == null ||
+          card.eventId == file.eventId ||
+          card.senderId != file.senderId ||
+          card.timestamp.isAfter(file.timestamp)) {
+        return false;
+      }
+      final own = file.calendarInvite;
+      if (own == null) {
+        return (file.attachmentName ?? file.body) ==
+            calendarFileName(invite.title);
+      }
+      return own.title == invite.title &&
+          own.start == invite.start &&
+          own.end == invite.end &&
+          own.cancelled == invite.cancelled;
+    }
+
+    final repeated = {
+      for (final file in mapped)
+        if (calendarFiles.contains(file.eventId) &&
+            mapped.any((card) => repeats(file, card)))
+          file.eventId,
+    };
+    mapped.removeWhere((message) => repeated.contains(message.eventId));
   }
 
   /// Fills in the reply previews this room can answer for itself.
@@ -150,15 +239,152 @@ class MatrixTimelineSource extends TimelineSource {
     return mapped;
   }
 
-  @override
-  bool get hasMore => _timeline.canRequestHistory;
+  /// The token behind which the server had nothing, once it said so.
+  ///
+  /// The SDK goes by the token alone, and by nothing at all in a room without
+  /// events: a server that answers a page with no messages and the same token
+  /// would be asked for ever, and an empty room held its whole merged chat
+  /// back for good.
+  String? _endToken;
+  bool _ended = false;
 
   @override
-  Future<int> loadMore({int count = 30}) async {
+  bool get hasMore =>
+      _timeline.canRequestHistory &&
+      !(_ended && _timeline.room.prev_batch == _endToken);
+
+  /// How far back this room is read, by anything that happened in it and not
+  /// only by what is shown: a page of reactions moves it on as well.
+  ///
+  /// The lowest a page ended on. A bridge writes the room's first events on
+  /// the day it is connected and older messages after them, so the last event
+  /// of a page can be newer than the page before it.
+  @override
+  DateTime? get oldestLoadedTimestamp {
+    final events = _timeline.events;
+    final last = events.lastOrNull?.eventId;
+    if (events.length != _reachedCount || last != _reachedAt) {
+      _reachedCount = events.length;
+      _reachedAt = last;
+      for (final at in [
+        events.lastOrNull?.originServerTs,
+        loaded.lastOrNull?.timestamp,
+      ]) {
+        final reached = _reached;
+        if (at != null && (reached == null || at.isBefore(reached))) {
+          _reached = at;
+        }
+      }
+    }
+    return _reached?.add(_clockOffset);
+  }
+
+  DateTime? _reached;
+  int _reachedCount = 0;
+  String? _reachedAt;
+
+  Future<int>? _loading;
+
+  @override
+  Future<int> loadMore({int count = 30}) =>
+      // One page at a time: the SDK answers a second request at once with
+      // nothing, which reads as a room with nothing older.
+      _loading ??= _loadPage(count).whenComplete(() => _loading = null);
+
+  /// Pages in a row without any event.
+  int _barren = 0;
+  static const int _barrenLimit = 50;
+
+  /// Whether [_findPlace] has been tried.
+  bool _placed = false;
+
+  Future<int> _loadPage(int count) async {
+    final room = _timeline.room;
     final before = _timeline.events.length;
-    await _timeline.requestHistory(historyCount: count);
+    final token = room.prev_batch;
+    final page = HistoryPage();
+    try {
+      await page.run(() => _timeline.requestHistory(historyCount: count));
+    } on HistoryMoved {
+      // Reading goes on from the new place.
+      return 0;
+    } on sdk.MatrixException catch (error) {
+      switch (error.error) {
+        case sdk.MatrixError.M_FORBIDDEN ||
+            sdk.MatrixError.M_GUEST_ACCESS_FORBIDDEN ||
+            sdk.MatrixError.M_NOT_FOUND:
+          throw HistoryRefused(error.errcode);
+        // About the account, and signing in is what helps.
+        case sdk.MatrixError.M_UNKNOWN_TOKEN:
+          rethrow;
+        case sdk.MatrixError.M_LIMIT_EXCEEDED:
+          throw HistoryFailed(error.errcode, everyRoom: true);
+        default:
+          throw HistoryFailed(error.errcode);
+      }
+    } on ClientException {
+      rethrow;
+    } on IOException {
+      rethrow;
+    } on TimeoutException {
+      rethrow;
+    } on Exception catch (error) {
+      // An answer that is not the homeserver's: a proxy whose server is away.
+      throw HistoryFailed('${error.runtimeType}', everyRoom: true);
+    }
+    if (page.moved) return 0;
     _requestMissingKeys();
-    return _timeline.events.length - before;
+    final added = _timeline.events.length - before;
+    if (added != 0) {
+      _barren = 0;
+      return added > 0 ? added : 0;
+    }
+    if (room.prev_batch == token) {
+      _ended = true;
+      _endToken = token;
+    } else if (page.received == 0 && room.prev_batch != null) {
+      // Not the beginning, but no server should do that for ever.
+      if (++_barren >= _barrenLimit) {
+        _barren = 0;
+        throw const HistoryFailed('empty pages');
+      }
+    } else if (room.prev_batch != null && !_placed) {
+      // Once, whatever comes of it: a server in trouble would otherwise be
+      // asked again with every page.
+      _placed = true;
+      await _findPlace();
+    }
+    return 0;
+  }
+
+  /// Goes to the oldest event the device has.
+  ///
+  /// A page of nothing new is what a room gives whose place was lost, as it
+  /// was on every install before [WeftMatrixStore]. Without this the server
+  /// would hand out again, page after page, everything the device holds.
+  Future<void> _findPlace() async {
+    final room = _timeline.room;
+    final oldest = _timeline.events.lastWhereOrNull((e) => e.status.isSynced);
+    if (oldest == null) return;
+    final token = room.prev_batch;
+    final sdk.EventContext around;
+    try {
+      around = await room.client.getEventContext(
+        room.id,
+        oldest.eventId,
+        limit: 1,
+      );
+    } on Exception {
+      // Then the long way, page by page. When it is the connection, the next
+      // page says so.
+      return;
+    }
+    // The token after the event and not the one before: what else the answer
+    // holds lies between them, and must not be left out.
+    final place = around.end;
+    if (place == null || room.prev_batch != token) return;
+    room.prev_batch = place;
+    await room.client.database.setRoomPrevBatch(place, room.id, room.client);
   }
 
   /// Asks for the keys of the events here this device cannot read yet.
@@ -177,5 +403,9 @@ class MatrixTimelineSource extends TimelineSource {
   }
 
   /// Releases the underlying timeline's subscriptions.
-  void dispose() => _timeline.cancelSubscriptions();
+  void dispose() {
+    openTimelinesOf(_timeline.room.client).remove(_timeline);
+    unawaited(_gaps?.cancel());
+    _timeline.cancelSubscriptions();
+  }
 }

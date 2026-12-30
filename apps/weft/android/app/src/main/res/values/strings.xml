@@ -100,4 +100,16 @@
     <string name="update_channel_description">New versions of Sennit</string>
     <string name="update_available_title">Sennit %1$s is available</string>
     <string name="update_available_body">Tap to see what\'s new and update.</string>
+    <!-- The notification for a text, which the SMS receiver posts with no
+         Flutter engine alive. The words are the ones `notification_channels.dart`
+         and the app's own message notifications use. -->
+    <string name="sms_channel_name">SMS</string>
+    <string name="sms_channel_group">Messages</string>
+    <string name="sms_channel_description">Messages that arrive over SMS.</string>
+    <string name="sms_reply">Reply</string>
+    <string name="sms_mark_read">Mark read</string>
+    <string name="sms_hidden_preview">New message</string>
+    <string name="sms_you">You</string>
+    <string name="sms_not_sent">Message not sent.</string>
+    <string name="sms_mms_not_loaded">Picture or group message (MMS). Sennit can\'t load these yet.</string>
 </resources>

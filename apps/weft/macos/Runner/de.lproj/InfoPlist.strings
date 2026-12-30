@@ -12,3 +12,4 @@
 "NSLocationUsageDescription" = "Weft teilt deinen Standort nur, wenn du in einem Chat auf „Standort teilen“ tippst.";
 "NSMicrophoneUsageDescription" = "Weft braucht das Mikrofon, damit du in einem Sprach- oder Videoanruf sprechen kannst.";
 "NSCameraUsageDescription" = "Weft braucht die Kamera, damit du in einem Videoanruf zu sehen bist.";
+"NSRemindersFullAccessUsageDescription" = "Sennit führt deine To-dos in einer Liste der App Erinnerungen und übernimmt, was du dort abhakst, änderst oder hinzufügst. Deine anderen Listen liest und ändert Sennit nie.";

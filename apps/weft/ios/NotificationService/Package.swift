@@ -16,7 +16,7 @@ let package = Package(
       dependencies: ["NotificationCore"],
       path: "Tests/NotificationCoreTests",
       exclude: ["make_megolm_vectors.py"],
-      resources: [.copy("megolm_vectors.json")]
+      resources: [.copy("megolm_vectors.json"), .copy("quiet_cases.json")]
     ),
   ]
 )

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
 
 import '../../app/calendar_providers.dart';
 import '../../app/localisation.dart';
@@ -125,9 +124,10 @@ String describeBusyOnDay(BusyBlock block, DateTime dayStart, String allDay) {
   final from = block.start.isBefore(dayStart) ? dayStart : block.start;
   final to = block.end.isAfter(dayEnd) ? dayEnd : block.end;
   if (!from.isAfter(dayStart) && !to.isBefore(dayEnd)) return allDay;
-  final clock = DateFormat.Hm();
+  final clock = clockFormat();
   // Midnight at the end reads as 24:00 in a span, not as the start of a day.
-  final end = to == dayEnd ? '24:00' : clock.format(to);
+  // A 12-hour clock has no such hour: there it is plain 12:00 AM.
+  final end = to == dayEnd && uses24HourClock ? '24:00' : clock.format(to);
   return '${clock.format(from)}–$end';
 }
 

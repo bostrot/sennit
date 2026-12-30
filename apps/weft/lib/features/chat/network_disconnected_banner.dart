@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/localisation.dart';
+import 'composer_shell.dart';
 
 /// Says, above the composer, that the network this chat sends on is signed
 /// out, with the one thing that fixes it.
@@ -36,48 +37,42 @@ class NetworkDisconnectedBanner extends StatelessWidget {
       container: true,
       explicitChildNodes: true,
       label: message,
-      child: Material(
+      child: ComposerStrip(
         color: context.colors.errorContainer,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.only(
-            start: WeftSpace.lg,
-            end: WeftSpace.sm,
-            top: WeftSpace.xs,
-            bottom: WeftSpace.xs,
-          ),
-          child: Row(
-            children: [
-              ExcludeSemantics(
-                child: Icon(
-                  Icons.link_off_rounded,
-                  size: 20,
-                  color: foreground,
+        padding: const EdgeInsetsDirectional.only(
+          start: WeftSpace.lg,
+          end: WeftSpace.sm,
+          top: WeftSpace.xs,
+          bottom: WeftSpace.xs,
+        ),
+        child: Row(
+          children: [
+            ExcludeSemantics(
+              child: Icon(Icons.link_off_rounded, size: 20, color: foreground),
+            ),
+            const SizedBox(width: WeftSpace.md),
+            Expanded(
+              child: ExcludeSemantics(
+                child: Text(
+                  message,
+                  style: context.text.bodySmall?.copyWith(color: foreground),
                 ),
               ),
-              const SizedBox(width: WeftSpace.md),
-              Expanded(
-                child: ExcludeSemantics(
-                  child: Text(
-                    message,
-                    style: context.text.bodySmall?.copyWith(color: foreground),
-                  ),
-                ),
+            ),
+            const SizedBox(width: WeftSpace.sm),
+            // "Reconnect" alone has no object once read out of the strip.
+            Semantics(
+              label: l10n.chatNetworkReconnect(network),
+              button: true,
+              excludeSemantics: true,
+              onTap: onReconnect,
+              child: TextButton(
+                onPressed: onReconnect,
+                style: TextButton.styleFrom(foregroundColor: foreground),
+                child: Text(l10n.bridgesReconnect),
               ),
-              const SizedBox(width: WeftSpace.sm),
-              // "Reconnect" alone has no object once read out of the strip.
-              Semantics(
-                label: l10n.chatNetworkReconnect(network),
-                button: true,
-                excludeSemantics: true,
-                onTap: onReconnect,
-                child: TextButton(
-                  onPressed: onReconnect,
-                  style: TextButton.styleFrom(foregroundColor: foreground),
-                  child: Text(l10n.bridgesReconnect),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

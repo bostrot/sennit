@@ -49,6 +49,29 @@ void main() {
     platform.dispose();
   });
 
+  group('a number from an sms link', () {
+    test('finds the thread however the number is written', () async {
+      platform.threads = [
+        smsThreadRow(id: '7', addresses: const ['+441234567890']),
+        smsThreadRow(id: '8', addresses: const ['Vodafone']),
+        smsThreadRow(
+          id: '9',
+          addresses: const ['+441234567892', '+441234567893'],
+        ),
+      ];
+      await start();
+
+      expect(sms.roomIdForAddress('+44 1234 567890'), 'sms:thread:7');
+      expect(sms.roomIdForAddress('01234 567890'), 'sms:thread:7');
+      expect(sms.roomIdForAddress('vodafone'), 'sms:thread:8');
+      // Somebody new, somebody only in a group, and a part of a number.
+      expect(sms.roomIdForAddress('+441234567891'), isNull);
+      expect(sms.roomIdForAddress('+441234567892'), isNull);
+      expect(sms.roomIdForAddress('567890'), isNull);
+      expect(sms.roomIdForAddress(''), isNull);
+    });
+  });
+
   group('the inbox', () {
     test('threads become chats on the SMS network', () async {
       platform.threads = [
@@ -111,6 +134,71 @@ void main() {
       expect(sms.status.availability, SmsAvailability.unsupported);
       expect(sms.chats, isEmpty);
     });
+  });
+
+  group('unread', () {
+    test('a text that started the process is counted once', () async {
+      // It is in the store and in the queue the receiver left for Dart.
+      platform.threads = [smsThreadRow(unreadCount: 1)];
+      platform.pending = [
+        {
+          'event': 'onSmsReceived',
+          'payload': {...smsRow(), 'unreadCount': 1},
+        },
+      ];
+
+      await start();
+      await pumpEventQueue();
+
+      expect(sms.chats.single.unreadCount, 1);
+    });
+
+    test('the count is the one the phone sends along', () async {
+      platform.threads = [smsThreadRow(unreadCount: 2)];
+      await start();
+
+      await platform.emit('onSmsReceived', {
+        ...smsRow(id: '20'),
+        'unreadCount': 2,
+      });
+      await pumpEventQueue();
+
+      expect(sms.chats.single.unreadCount, 2);
+    });
+
+    test('marking read in the notification clears the row', () async {
+      platform.threads = [smsThreadRow(unreadCount: 3)];
+      await start();
+
+      await platform.emit('onThreadRead', {'threadId': '7'});
+      await pumpEventQueue();
+
+      expect(sms.chats.single.unreadCount, 0);
+    });
+  });
+
+  test('a reply from the notification joins the open thread', () async {
+    platform.threads = [smsThreadRow()];
+    platform.messages = [smsRow()];
+    await start();
+    final source = await sms.openTimeline('sms:thread:7');
+    await source!.loadMore();
+
+    await platform.emit(
+      'onSmsSent',
+      smsRow(
+        id: '12',
+        body: 'on my way',
+        timestamp: 1700000001000,
+        type: SmsProviderType.outbox,
+      ),
+    );
+    await pumpEventQueue();
+
+    expect(source.loaded.first.body, 'on my way');
+    expect(source.loaded.first.isOwn, isTrue);
+    expect(sms.chats.single.lastMessage?.body, 'on my way');
+    expect(sms.chats.single.unreadCount, 0);
   });
 
   group('messages', () {

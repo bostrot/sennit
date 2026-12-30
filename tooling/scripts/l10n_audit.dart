@@ -204,7 +204,7 @@ void main(List<String> args) {
       _flagValue(args, '--out') ?? 'docs/quality/l10n-inventory.md';
   final report = File('${root.path}/$reportPath')
     ..parent.createSync(recursive: true)
-    ..writeAsStringSync(_renderReport(findings, ignored, filesScanned));
+    ..writeAsStringSync(_renderReport(findings, ignored));
 
   _printSummary(
     findings,
@@ -547,11 +547,7 @@ void _printSummary(
   stdout.writeln('Report: $reportPath');
 }
 
-String _renderReport(
-  List<Finding> findings,
-  List<Finding> ignored,
-  int filesScanned,
-) {
+String _renderReport(List<Finding> findings, List<Finding> ignored) {
   final byArea = <String, List<Finding>>{};
   for (final f in findings) {
     (byArea[f.area] ??= []).add(f);
@@ -584,7 +580,7 @@ String _renderReport(
     ..writeln()
     ..writeln(
       '**${findings.length}** hardcoded literals across '
-      '**${byArea.length}** areas, in $filesScanned files scanned.',
+      '**${byArea.length}** areas.',
     )
     ..writeln();
 

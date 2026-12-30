@@ -21,6 +21,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
@@ -74,27 +75,44 @@ MessageContent messageContent(WeftMessage message) {
   final hit = _documentCache[key];
   if (hit != null &&
       hit.body == message.body &&
-      hit.formattedBody == message.formattedBody) {
+      hit.formattedBody == message.formattedBody &&
+      mapEquals(hit.mentionNames, message.mentionNames)) {
     return hit.content;
   }
 
-  final content = HotPath.measure(
-    'richtext.parse',
-    () => parseMessageContent(
+  final content = HotPath.measure('richtext.parse', () {
+    final sent = parseMessageContent(
       body: message.body,
       formattedBody: message.formattedBody,
-    ),
-  );
+    );
+    return message.mentionNames.isEmpty
+        ? sent
+        : MessageContent(
+            renameMentions(sent.document, message.mentionNames),
+            buttons: sent.buttons,
+          );
+  });
   if (_documentCache.length >= _documentCacheLimit) {
     _documentCache.remove(_documentCache.keys.first);
   }
   _documentCache[key] = _CachedDocument(
     message.body,
     message.formattedBody,
+    message.mentionNames,
     content,
   );
   return content;
 }
+
+/// [message] as it was sent, for text that leaves the app: whom it
+/// mentions goes by the sender's name for them, not by the user's own. See
+/// `WeftMessage.mentionNames`.
+RichDocument sentDocument(WeftMessage message) => message.mentionNames.isEmpty
+    ? messageDocument(message)
+    : parseMessageContent(
+        body: message.body,
+        formattedBody: message.formattedBody,
+      ).document;
 
 /// Parses one body into a document, reply fallback and all.
 ///
@@ -160,10 +178,16 @@ const int _documentCacheLimit = 256;
 final Map<String, _CachedDocument> _documentCache = {};
 
 class _CachedDocument {
-  const _CachedDocument(this.body, this.formattedBody, this.content);
+  const _CachedDocument(
+    this.body,
+    this.formattedBody,
+    this.mentionNames,
+    this.content,
+  );
 
   final String body;
   final String? formattedBody;
+  final Map<String, String> mentionNames;
   final MessageContent content;
 }
 

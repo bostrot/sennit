@@ -18,12 +18,14 @@ void main() {
   });
   tearDown(() => container.dispose());
 
-  test('the build has the four registered features, in order', () {
+  test('the build has the registered features, in order', () {
     expect(registry.features.map((f) => f.id), [
       'todo',
       'reply_reminders',
       'greetings',
       'companion',
+      'now',
+      'tips',
     ]);
   });
 
@@ -45,11 +47,20 @@ void main() {
     );
   });
 
-  test('a notifications entry draws its own row; the companion has none', () {
+  test('Discover sits under About', () {
+    expect(
+      registry
+          .settingsEntries(c, section: SettingsSection.about)
+          .map((e) => e.id),
+      ['tips/discover'],
+    );
+  });
+
+  test('every entry draws its own row but the companion', () {
     for (final entry in registry.settingsEntries(c)) {
       expect(
         entry.tile != null,
-        entry.section == SettingsSection.notifications,
+        entry.section != SettingsSection.aiFeatures,
         reason: entry.id,
       );
       expect(entry.searchRows, isNotNull, reason: entry.id);

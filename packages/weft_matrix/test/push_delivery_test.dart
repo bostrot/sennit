@@ -392,6 +392,26 @@ void main() {
       await pipeline.dispose();
     });
 
+    test('an archived chat notifies, unless archived chats stay put', () async {
+      var keep = false;
+      final pipeline = MatrixNotificationPipeline(
+        session: _FakeSession(),
+        chatForRoom: (_) => _chat().copyWith(archived: true),
+        policy: NotificationPolicy.new,
+        keepArchived: () => keep,
+        now: () => now,
+      );
+
+      // It is on its way back to the inbox, so it rings like any other chat.
+      final back = await pipeline.handleMessage(_message());
+      expect(back?.delivers, isTrue);
+
+      keep = true;
+      final kept = await pipeline.handleMessage(_message(eventId: r'$2'));
+      expect(kept?.suppression, NotificationSuppression.chatArchived);
+      await pipeline.dispose();
+    });
+
     test('a label outside its active hours mutes the chat', () async {
       LabelSchedules labels(int startHour) => LabelSchedules(
         labelsByChat: {

@@ -39,7 +39,14 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/inbox-dark.png" width="860" alt="Sennit on the desktop: merged inbox with one conversation open" />
+  <img src="docs/images/now-start.webp" width="32%" alt="Start page of the Now design: a question from a friend with suggested answers" />
+  <img src="docs/images/now-chats.webp" width="32%" alt="Chat list of the Now design: favourites, networks and conversations" />
+  <img src="docs/images/now-chat.webp" width="32%" alt="One conversation with the same person over WhatsApp and Signal, Now design" />
+</p>
+
+<p align="center">
+  The Now design. Since version 1.0.46 you can switch the design under
+  <b>Appearance</b>: <a href="#other-designs">Clean, Bold or Classic</a>.
 </p>
 
 ---
@@ -61,9 +68,9 @@ are optional.
   collapses into a single thread. Replies ride the network the last message
   arrived on, or the one you pin. Identical names across networks merge
   automatically; everything else is a suggestion you decide.
-- 🔀 Per-message network badges, per-network notification channels, and a
-  network rail for one-tap filtering. Hide a work bridge from the combined
-  view and reach it only from its rail entry.
+- 🔀 Per-message network badges, per-network notification channels, and
+  one-tap filtering by network. Hide a work bridge from the combined view and
+  reach it only from its own entry.
 - 📱 Android, iOS, macOS, Linux, Windows — with home-screen widgets, watch
   companions, share sheet integration and full desktop pointer UX
   (right-click menus, hover actions).
@@ -103,17 +110,64 @@ are optional.
   scheduled sending, reminders, and Home&nbsp;Assistant / paperless-ngx
   integrations.
 - 🛠️ An embedded [MCP](https://modelcontextprotocol.io) server, so your own
-  agents can search and send through Sennit — guarded by scoped API keys.
+  agents can search, send and schedule through Sennit — guarded by scoped API
+  keys, and by default nothing is sent without your OK.
 
 ## Screenshots
 
-| Unified inbox | Dark |
-|:---:|:---:|
-| ![Inbox with a merged conversation open, light](docs/images/inbox-light.png) | ![Inbox with a merged conversation open, dark](docs/images/inbox-dark.png) |
+<p align="center">
+  <img src="docs/images/now-todos.webp" width="32%" alt="To-do list with points, due dates and the chats the to-dos came from" />
+  <img src="docs/images/now-ai.webp" width="32%" alt="Chat with the AI companion about food for a picnic" />
+  <img src="docs/images/now-appearance.webp" width="32%" alt="Appearance settings with the four designs, theme and accent colour" />
+</p>
 
-| Mobile | Merged conversation | Media |
-|:---:|:---:|:---:|
-| ![Mobile inbox](docs/images/inbox-mobile.png) | ![Merged chat](docs/images/chat-light.png) | ![Photos and video in a chat, dark](docs/images/chat-media-dark.png) |
+<p align="center">
+  <img src="docs/images/now-start-dark.webp" width="32%" alt="Start page of the Now design, dark" />
+  <img src="docs/images/now-calendar-dark.webp" width="32%" alt="Calendar month with appointments, dark" />
+  <img src="docs/images/now-photos-dark.webp" width="32%" alt="Photo and video in a group chat, dark" />
+</p>
+
+<p align="center">
+  <img src="docs/images/now-desktop.webp" width="97%" alt="Chat list and an open conversation side by side in a wide window" />
+</p>
+
+### Other designs
+
+<details>
+<summary><b>Clean</b>: plain and calm</summary>
+<br />
+
+<p align="center">
+  <img src="docs/images/clean-chats.webp" width="32%" alt="Chat list, Clean design" />
+  <img src="docs/images/clean-chat.webp" width="32%" alt="Conversation over WhatsApp and Signal, Clean design" />
+  <img src="docs/images/clean-todos.webp" width="32%" alt="To-do list, Clean design" />
+</p>
+
+</details>
+
+<details>
+<summary><b>Bold</b>: large type and cards</summary>
+<br />
+
+<p align="center">
+  <img src="docs/images/bold-chats.webp" width="32%" alt="Chat list, Bold design" />
+  <img src="docs/images/bold-chat.webp" width="32%" alt="Conversation over WhatsApp and Signal, Bold design" />
+  <img src="docs/images/bold-todos.webp" width="32%" alt="To-do list, Bold design" />
+</p>
+
+</details>
+
+<details>
+<summary><b>Classic</b>: the original look</summary>
+<br />
+
+<p align="center">
+  <img src="docs/images/classic-chats.webp" width="32%" alt="Chat list, Classic design" />
+  <img src="docs/images/classic-chat.webp" width="32%" alt="Conversation over WhatsApp and Signal, Classic design" />
+  <img src="docs/images/classic-todos.webp" width="32%" alt="To-do list, Classic design" />
+</p>
+
+</details>
 
 ## Install
 
@@ -176,9 +230,15 @@ Releases ship an x64 build; on arm64,
 Install the runtime libraries first:
 
 ```bash
-sudo apt install libgtk-3-0 libsecret-1-0 libsqlite3-0 libmpv2   # Debian / Ubuntu
-sudo dnf install gtk3 libsecret sqlite-libs mpv-libs              # Fedora
+sudo apt install libgtk-3-0 libgles2 libsecret-1-0 libsqlite3-0 libmpv2   # Debian / Ubuntu
+sudo dnf install gtk3 libglvnd-gles libsecret sqlite-libs mpv-libs         # Fedora
 ```
+
+The app needs GTK 3, OpenGL ES, libsecret and glibc 2.38 or newer (Ubuntu
+24.04, Debian 13, Fedora 40). libmpv plays voice messages. Two things are
+optional: with FFmpeg 8 (`libavcodec.so.62`, as in Ubuntu 26.04) videos get a
+preview picture, and on-device transcription needs glibc 2.43. Without them
+the rest works the same. libjpeg and ONNX Runtime come with the app.
 
 Then:
 
@@ -188,7 +248,8 @@ curl -fsSL https://raw.githubusercontent.com/bostrot/sennit/main/tooling/install
 
 Installs into `~/.local/share`, links the binary into `~/.local/bin` and adds
 a desktop entry to your app launcher, after checking the download against the
-SHA-256 the release lists. To do it by hand, download
+SHA-256 the release lists. At the end it names any library that is still
+missing. To do it by hand, download
 `*-linux-x64.tar.gz`, extract it and run `./weft`.
 
 </details>

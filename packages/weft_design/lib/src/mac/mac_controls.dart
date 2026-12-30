@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,6 +8,7 @@ import '../tab_moves_focus.dart';
 import '../tap_target.dart';
 import '../theme.dart';
 import '../tokens.dart';
+import 'mac_toolbar.dart';
 
 /// The pause before a tooltip appears, as the system uses it.
 ///
@@ -245,7 +248,11 @@ class _MacSearchFieldState extends State<MacSearchField> {
       duration: context.motion.fast,
       curve: context.motion.standard,
       width: _focused ? widget.focusedWidth : widget.width,
-      height: MacMetrics.fieldHeight,
+      // As tall as its text at a large text size, where a line outgrows 24pt.
+      height: math.max(
+        MacMetrics.fieldHeight,
+        macLineHeight(context, context.text.bodyMedium).ceilToDouble(),
+      ),
       padding: const EdgeInsetsDirectional.only(
         start: WeftSpace.dense,
         end: WeftSpace.xs,

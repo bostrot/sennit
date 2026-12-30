@@ -331,7 +331,26 @@ builds the same object from the same two settings rows.
   nothing does when it is off.
 - **Never sent to the server.** Like quiet hours, it is local policy, not a push
   rule, so other clients are not silenced. The iOS notification service
-  extension does not evaluate the policy and is not affected.
+  extension gets the hours with the room directory; see below.
+- **While the iPhone app is closed.** The extension applies the mutes that exist
+  only on the device: timed mutes, snoozes, networks, label hours and mentions
+  only. `DeviceMute` in `weft_notify` writes them into the sealed directory,
+  `PushMute.swift` reads them. They come from `notify.policy` and the labels, so
+  they are written again on the first start after a reinstall once device sync
+  or a backup has brought those back.
+
+### Quiet hours and the main switch
+
+- **Clock.** The window is a time of day. The stored offset is the one of the
+  day it was edited, so whoever decides about a message passes the device's own
+  of that moment (`NotificationPolicy.onClock`): the app, the background push
+  boot and the reply reminders. It is not written back, or two synced devices in
+  different time zones would take turns.
+- **While the iPhone app is closed.** `DeviceQuiet` puts the switch and the
+  window, without an offset, into the sealed directory; `PushQuiet.swift` reads
+  them on the phone's clock. Both sides are tested with the same cases
+  (`quiet_cases.json`). An unreadable directory shows the notification.
+- **Calls** consult neither, nor a mute: they ring, with the app open or closed.
 
 `reactionsOff` and `staleReaction` cover the one kind of notice that is not a
 message; see [Reactions to the user's messages](#reactions-to-the-users-messages).
@@ -595,6 +614,27 @@ conversation is not in your inbox" for a conversation that was about to be
 there — the one failure a router cannot be blamed for, since it had already done
 its job.
 
+On iOS both a tap and the question "show this while Sennit is in front?" go to
+the notification centre's one delegate. That is `WeftNotificationRouter`
+(`ios/Runner/NotificationRouter.swift`), installed before any plugin runs, which
+hands each notification to whoever posted it: `flutter_local_notifications`,
+`background_downloader`, or the texts of `SmsChannel.swift`. Without it
+`firebase_messaging` takes the place, shows nothing in front and drops every tap
+and button. A push is not shown in front, because the app posts that message
+itself. Anything new that posts notifications natively gets an owner there, not
+a delegate of its own. `ios/RunnerTests` tests it on a simulator.
+
+A tapped push has no `weft://` link, only the `room_id` it arrived with.
+`WeftTaps`, in the same file, passes that to Dart, which opens the room's chat.
+The push can be ahead of the inbox; then the inbox is shown and `ChatArrival`
+(`lib/app/chat_arrival.dart`) opens the chat when it arrives, unless something
+else was opened since or a minute has passed.
+
+Buttons have the same trouble as taps: `setNotificationCategories` replaces
+every category there is, and each plugin registers only its own.
+`WeftNotificationCategories` puts itself in that method's place and adds instead,
+so the first notification of a model download no longer removes Reply.
+
 `WeftLink.parse` decodes exactly once. It used to decode twice —
 `Uri.pathSegments` is already percent-decoded and the code called
 `Uri.decodeComponent` on the result — which cancelled out for every id Weft
@@ -625,6 +665,17 @@ inside the broadcast receiver these actions do not use, so the dismissal is
 Weft's own and happens *after* the work succeeded. A reply that could not be sent
 leaves its notification standing, which is the only remaining evidence that the
 message was neither read nor answered.
+
+**The buttons on an iOS push take another way in.** No plugin posted a push, so
+none reports its buttons. `PushActions.swift` writes each press to disk first,
+then holds iOS's completion handler for up to 27 seconds while the app's own
+engine, started in background if Sennit was closed, runs `PushActionRunner`. A
+press leaves the disk only when it is done, so what was cut off is done at the
+next start. A reply is sent under the id of its press as Matrix transaction id
+(`OnceSender`), which is why a repetition does not send twice. With each reply
+goes a local notice that it is not sent yet, due after 45 seconds and taken back
+once it is out: iOS shows it even when the app was stopped. Signing out deletes
+what waits; a session the server ended does not.
 
 **Background decrypt is not implemented, and that is a decision rather than an
 omission.** A push arriving while the app is terminated wakes the process, and
@@ -666,6 +717,63 @@ those either.
   would otherwise append to one thread out of order and race to post two
   summaries that each believe they are the latest.
 
+## A messenger that is signed out
+
+`LostSignIns` (`apps/weft/lib/services/bridges/lost_sign_ins.dart`) holds every
+connected account whose sign-in the network ended, and tells the user once:
+with a notification, or, while Sennit is open, with the notice above the chats
+(`features/inbox/sign_in_note.dart`). Both open the sign-in for that account
+(`weft://bridges/signin?network=…&login=…`), and both go when the account is
+connected again.
+
+It hears of a loss two ways:
+
+- **The bridge writes it** into its own chat, as a message with
+  `fi.mau.bridge_state`. `BridgeStateReport` in `weft_matrix` reads it, from
+  sync and from a push. `bridge_status_notices` in the bridge's config decides
+  whether it writes at all; `errors`, the default, covers a loss.
+- **The app asks the bridge** (`whoami`), after the first sync, when a chat or
+  the Bridges screen opens, and on coming back while something is lost.
+
+| The bridge says | What the user gets |
+|---|---|
+| `BAD_CREDENTIALS` | One notification, and the notice until solved or put away |
+| `LOGGED_OUT`: the user signed it out | Nothing; an earlier loss ends |
+| `CONNECTED` | Notification and notice go |
+| Anything else: an outage, a restart, an error it retries | Nothing, not even the bridge's own text |
+| `error: wa-phone-offline`: WhatsApp has not seen the phone for more than 12 days | One silent notification and the notice "Open WhatsApp once", until the bridge says `CONNECTED` or the user puts it away |
+| Another outage with `user_action: OPEN_NATIVE` | The bridge's own message, as before: nothing else says it |
+
+- A loss waits two seconds and asks the bridge before it is told, for the
+  reconnect that may be right behind it. A repeat, as after a bridge restart, is
+  the same loss.
+- The phone warning comes as a `TRANSIENT_DISCONNECT` although the account still
+  works, so it is told by its error code. The bridge gives no date, and neither
+  does the app. It shares the list and the rules here with a loss, opens
+  WhatsApp instead of a sign-in, and putting it away does not hide a loss that
+  follows. Its link is `weft://bridges/phone?…`.
+- The main switch, a network switched off and quiet hours hold. Quiet hours
+  queue the notification for their end, or show it silently if the user
+  chose that.
+- Putting the notice away is synced (`inbox.dismissed_sign_ins`, hashed) and
+  counts for that loss only. What is lost is each device's own
+  (`bridges.lost_sign_ins`).
+- **iOS while closed**: the service extension words it itself
+  (`Core/PushSignIn.swift`). It keeps no list: it reads the bot's chat around
+  the message to tell a repeat, or an account that is back already.
+- A bridge's `CONNECTED` is a notice and sends no push. So with Sennit closed, a
+  notification goes when Sennit next runs.
+
+### Sennit's own session
+
+When the server ends it (`softLoggedOut`), the chats and room keys stay on the
+device: `WeftMatrixSession` keeps the database, the sign-in screen says what
+happened and for which account, and signing in as the same account goes on
+where it was. Another account is refused until the user chooses "Use another
+account" and confirms what is removed. No push arrives without a session, so a
+closed app learns of it at its next sync: at once with Android's built-in
+connection, otherwise when it is opened.
+
 ## Tests
 
 **171 tests in `weft_notify`** (`rules_test` 88, `content_test` 59,
@@ -698,3 +806,33 @@ The one thing on that list that cannot be reproduced is a *push*: it needs a
 sygnal instance and a Firebase project, neither of which this repository can
 host. On a device without them the settings screen says so in a sentence and
 notifications arrive from sync, which is what the run above exercised.
+
+## Archived chats
+
+The archive is Matrix's `m.lowpriority` tag on every room of the chat, so it is
+the same on all of the user's devices, other Matrix apps show it, and a bridge
+sets it for a chat archived on the network itself. A new message from somebody
+else takes the tag off again (`MatrixChatRepository._checkArchive`, once per
+applied sync; the headless push stack runs the same code).
+
+- **What counts** is an unread message newer than the moment of archiving. Not
+  the user's own, a reaction, an edit, a membership change, a notice, a call, or
+  anything older. A muted chat stays; with mentions only, a mention is needed.
+- **That moment is in the tag**, as its `order` (`archiveOrderFor`): the time of
+  the newest event the chat held. Every device decides from the same value and
+  only ever removes the tag, so two devices cannot fight. A tag another app or a
+  bridge set has no moment; there each device starts from what the chat held
+  when it first saw the tag.
+- **"Keep chats archived"** (`inbox.keep_archived`, synced, off by default)
+  leaves the tag alone and silences the chat, mentions included
+  (`NotificationSuppression.chatArchived`; on iOS the `quiet` mark in the
+  extension's directory). Calls still ring. Without it an archived chat notifies
+  like any other, since the message brings it back.
+- **The WhatsApp status broadcast** gets the same tag from its bridge, to keep it
+  low in lists rather than to archive it. It counts as archived only with a
+  moment, so when the user archived it in Sennit.
+- **The note after the update.** Versions before this one wrote the tag and never
+  read it. `ArchiveMoved` (`rooms.archive_moved`) keeps the rooms whose tag was
+  there or arrived within ten minutes of the first sync, on devices that had the
+  account before; `archiveNoteCountProvider` counts their chats after merging.
+  Closing it is `inbox.archive_note_closed`, synced.

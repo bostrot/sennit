@@ -46,6 +46,7 @@ decides nothing.
 | Plan | `packages/weft_sms/lib/src/mms.dart` | `planMmsPart` — what MMS will carry, and the sentence for what it will not |
 | Read/write | `android/…/sms/SmsProvider.kt` | `content://sms`, `content://mms`, `content://mms-sms/conversations` |
 | Receive | `android/…/sms/SmsReceiver.kt`, `MmsReceiver.kt` | `SMS_DELIVER`, `WAP_PUSH_DELIVER` |
+| Announce | `android/…/sms/SmsNotifications.kt`, `SmsNotificationRules.kt` | The notification, its reply and mark-read, and the mutes the app wrote down for it |
 | Send | `android/…/sms/SmsSender.kt`, `SmsStatusReceiver` | `sendMultipartTextMessage`, the two PendingIntents |
 | Reach Dart | `android/…/sms/SmsBridge.kt` | `com.bostrot.weft/sms`, and the queue for events that precede the engine |
 | Decode | `apps/weft/lib/services/sms/sms_platform.dart` | `SmsGateway`, `SmsPlatform`, `smsMessageFromPlatform` |
@@ -58,6 +59,7 @@ flowchart TD
   subgraph In[A text arrives]
     B[SMS_DELIVER broadcast] --> R[SmsReceiver<br/>join multipart PDUs]
     R --> W[(system provider<br/>content://sms)]
+    W --> N[SmsNotifications<br/>no Flutter needed]
     R --> Q[SmsBridge<br/>queue if no engine]
   end
   subgraph Out[A text is sent]
@@ -181,6 +183,44 @@ android`, **stated rather than read from the provider**. Watching
 `MethodChannel` and read `storesProvider` for a menu that may never open — and
 `storesProvider` throws before bootstrap, which is exactly the state the inbox
 golden pumps in.
+
+## A text is announced without Flutter
+
+Android starts a process for `SMS_DELIVER` and gives it seconds. A Flutter
+engine, the encrypted database and a Matrix sync are not things to wait for in
+that time, and on a phone that was only just restarted they may not be there at
+all. So everything a text needs happens in the receiver, off the main thread
+and with the broadcast held open (`SmsWork`):
+
+1. store the row in `content://sms`;
+2. draw the notification from the store;
+3. hand the row to Dart, or queue it if there is no engine.
+
+**The notification is drawn from the store, not from the broadcast.**
+`SmsNotifications.showThread` reads the thread's unread, unseen rows and posts
+them under one tag per thread. A broadcast delivered twice finds its row
+already there (`writeInbox` compares sender, sent time and text), and a process
+that died in between draws what is missing with the next text.
+
+**A row the provider refuses is kept.** `SmsUnstored` holds the text in the
+app's own preferences, the person sees it, and the next text or the next start
+of the app writes it to the store.
+
+**Dart decides, Kotlin applies.** Mutes, quiet hours, labels, sounds, hidden
+previews and archived chats live in `NotificationPolicy`.
+`smsNotificationRules` writes them down as one JSON document whenever they
+change, and `SmsNotificationRules` reads it back with the app closed, the same
+split the iOS notification service uses. Both read `quiet_cases.json` in their
+tests, so the two cannot drift apart. With no document at all the text is
+announced: an app that was never opened still has to say so.
+
+A thread on screen is not announced; every other one is, also with the app in
+front. Replying sends through `SmsSender` and marks the thread read. Marking
+read reaches the store and, if Dart is running, the inbox. Swiping only marks
+the rows seen, so they stay unread and do not come back with the next text.
+
+Before the first unlock after a restart Android holds texts itself and shows
+its own "new messages" notice; `SMS_DELIVER` arrives after the unlock.
 
 ## A phone number is merge evidence, and a wrong one merges strangers
 
@@ -425,6 +465,9 @@ On the Dart side, `incoming` and `statusUpdates` are two streams on purpose: one
 appends a bubble and the other changes one already drawn, and merging them
 duplicates every message the user sends.
 
+A message that failed after the app was closed has no bubble to turn red, so
+`SmsStatusReceiver` posts "Message not sent" for its thread.
+
 ### Refusals and silent no-ops
 
 Three gaps are `StateError`s the composer already renders as a sentence, because
@@ -450,6 +493,10 @@ the queue exists to save.
 Losing the queue loses nothing permanent: every message is written to the
 provider first, so a process that dies before Dart attaches is a message
 re-read rather than one lost.
+
+A queued message is therefore in the store as well. Unread counts come with the
+event, counted in the store, and `start()` drains before it reads the threads:
+adding one per event would count every text that started the process twice.
 
 `refreshStatus()` exists to avoid subscribing twice. `start()` is the only path
 that attaches to the three streams, so the SMS screen's "Check again" takes it
@@ -497,9 +544,10 @@ part by part. Android exposes the transport
 `com.google.android.mms.pdu` is hidden API, which is why every third-party SMS
 app on the store vendors a copy of AOSP's.
 
-Weft does not vendor it yet. `MmsReceiver` acknowledges the push and emits
-`onMmsPush` → `SmsMmsPush`; `SmsChatRepository` logs it and re-reads the
-provider. It deliberately does **not** write a placeholder row, because a
+Weft does not vendor it yet. `MmsReceiver` posts a notification that a picture
+message arrived and could not be loaded, with the sender `MmsNotice` reads from
+the push, and emits `onMmsPush` → `SmsMmsPush`; `SmsChatRepository` re-reads
+the provider. It deliberately does **not** write a placeholder row, because a
 placeholder in `content://mms` is a message the rest of the phone — and the
 user's next SMS app — reads as real and can never fill in. MMS already in the
 provider, put there by whichever app held the role before, are read and shown
@@ -508,7 +556,7 @@ normally, parts and all.
 Stated at this length because the failure is otherwise invisible: an MMS that is
 never fetched looks exactly like an MMS nobody sent.
 
-## `ACTION_SENDTO` is parsed and routed; its screen is missing
+## `ACTION_SENDTO` opens the chat with that number
 
 `WeftLink.parse` returns `ComposeSmsLink(addresses, body)` for all four schemes,
 in both the opaque (`sms:+44…`) and authority (`sms://+44…`) spellings, with
@@ -519,9 +567,81 @@ intent from at least one dialer.
 
 Addresses are **not** normalised there: that needs the device region, this
 parser has no business knowing it, and the raw string is what the composer
-should show. `main.dart` currently routes the link to the inbox with a
-`debugPrint`, the same honest placeholder `OpenUserLink` uses. The composer it
-should open is unbuilt.
+should show. `main.dart` asks `SmsChatRepository.roomIdForAddress`, which does
+know the region, for the thread with that number and opens it with the text
+filled in. With no thread yet it opens the search on the number and copies the
+text: a new SMS conversation cannot be started from Sennit.
+
+## iPhone: TelephonyMessagingKit
+
+On iOS 26 and later, in the EU, the user can pick Sennit as the default
+carrier messaging app: Settings, Apps, Default Apps, Messaging, section "Text
+Messaging App" (German: Einstellungen, Apps, Standard-Apps, Nachrichten,
+"Textnachrichten-App"). The app is signed with
+`com.apple.developer.carrier-messaging-app` (the "Default Carrier Messaging
+App" capability on the `com.bostrot.weft` App ID) and
+`ios/Runner/SmsChannel.swift` answers the same `com.bostrot.weft/sms` channel
+with the same methods and maps as `SmsBridge.kt`, so nothing above
+`SmsPlatform` knows which phone it runs on. What differs:
+
+- **Two conditions to be listed, one undocumented.** iOS offers an app under
+  "Text Messaging App" only when it is signed with the entitlement *and*
+  claims the `sms` URL scheme in `Info.plist`. Apple's
+  [article](https://developer.apple.com/documentation/telephonymessagingkit/creating-a-carrier-messaging-app)
+  names only the entitlement. The scheme is in LaunchServices' table of
+  default-app categories (read in the iOS 26.4 simulator runtime): browser
+  needs `http` and `https`, mail `mailto`, messaging `im`, carrier messaging
+  `sms`. Asked there about two otherwise equal apps, LaunchServices counts the
+  one with entitlement and scheme as a carrier messaging app and the one with
+  the entitlement alone as nothing. 1.0.50 had the entitlement alone and was
+  not offered.
+  `tooling/store/check_signed_app.py` checks every signed build for both.
+- **Not the other messaging default.** The same page has a second section,
+  "Start New Messages From" ("Neue Nachrichten erstellen in"). That one is for
+  internet messengers (`com.apple.developer.messaging-app` and the `im`
+  scheme, worldwide from iOS 18.2), carries no SMS, and Sennit is not in it.
+- **What iOS asks of the phone.** An iPhone, iOS 26, an Apple account from an
+  EU country, and the iPhone in the EU. iOS hides the section otherwise. The
+  SMS screen names the one that is missing where the app can know it
+  (`SmsMissing`): device, iOS version, and the App Store country outside
+  TestFlight. Not whether the iPhone is in the EU.
+- **sms links.** Once Sennit is chosen, "Message" in Phone, Contacts or Safari
+  opens the SMS chat with that number (`WeftSmsLinks`), or the search when
+  there is none yet.
+- **No system store.** TelephonyMessagingKit hands each SMS, MMS and RCS
+  message over once and keeps no history, so Sennit stores them itself
+  (`NotificationService/Core/SmsStore.swift`): JSON files under
+  `Application Support/sms`, readable after first unlock, excluded from
+  backups. Nothing leaves the phone except what the carrier carries. Messages
+  that arrived in another app before the switch are not readable and stay
+  there.
+- **An unreadable file is never an empty one.** Each message is written to a
+  file of its own first and joined to its thread's file once that can be read:
+  before the first unlock, or with a file whose rights are wrong, it waits and
+  is shown from there. A damaged file is renamed, never deleted or
+  overwritten, and tried again on every start; a missing or damaged list of
+  threads is made again from the threads.
+- **No dialog.** `requestRole` answers `unavailable`; the screen shows where
+  in Settings the choice is (`roleInSettings`) and opens Default Apps.
+- **RCS is carried, not lost.** Incoming RCS text joins the sender's thread;
+  sending tries RCS when the recipient's capabilities allow chat and falls
+  back to SMS (`carriesRcs`). RCS file transfers and group chats are stored
+  as placeholders and cannot be replied to yet.
+- **Notifications are Sennit's.** iOS posts none for a carrier messaging app,
+  so the Swift side does, also when the system launched the app in the
+  background with no Flutter engine: stored first, then announced, in one
+  background task. `SmsNotice.swift` decides by the rules Dart writes for
+  Android too (`sms_notification_rules.dart`): mutes, quiet hours, hidden
+  previews, and not for the chat on screen. While the rules cannot be read,
+  before the first unlock, it only says that a text came. A tap opens the
+  chat. There is no reply or mark-as-read action yet.
+- **Silent for everybody else.** Listeners start only while iOS says Sennit is
+  the default carrier messaging app; nothing asks for a permission.
+- **Weak-linked.** `TelephonyMessagingKit` is linked with `-weak_framework`
+  so builds still launch on iOS 16 to 25, where the status is "unsupported".
+
+Ids are random, never numbers, so logs, file names and room ids carry no
+phone number.
 
 ## Tests
 
@@ -577,8 +697,8 @@ by the widget test.
 
 - **Incoming MMS are never downloaded.** Needs AOSP's PDU parser vendored in.
   The largest gap here, and the one most visible to a user.
-- **No SMS composer for `ACTION_SENDTO`.** The intent is parsed and routed to
-  the inbox.
+- **No new SMS conversation from `ACTION_SENDTO`.** A number without a thread
+  lands in the search; several numbers land in the inbox.
 - **No group MMS send.** Refused with a sentence rather than sent to the first
   participant.
 - **No settings control for `WeftSettings.defaultCountryCode`.** The key is

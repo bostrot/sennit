@@ -18,6 +18,7 @@
     "See docs/TRANSLATING.md."
   ],
   "de": {
+    "mediaQualityStandard": "'Standard' is the German word too.",
     "aiSourceServerStatus": "'Server' is the German word; only the host varies.",
     "autoReplyAudienceLabel": "Same word as contactLabels: Sennit's German keeps 'Label'.",
     "autoReplyNameLabel": "'Name' is German.",
@@ -62,9 +63,14 @@
     "notificationSpoiler": "Same word as composerFormatSpoiler.",
     "todoStatsLevel": "'Level' is the ordinary German word in games; only the number varies.",
     "companionNameTitle": "'Name' is German.",
-    "mainScreenTitleStandard": "'Standard' is the German word for the default choice."
+    "mainScreenTitleStandard": "'Standard' is the German word for the default choice.",
+    "appearanceDesign": "'Design' is the German word too.",
+    "homeTabChats": "German messengers say 'Chats'.",
+    "homeTabTodos": "'To-dos' is what this catalogue calls them in German.",
+    "companionAskChat": "Same word as settingsSectionChats, singular."
   },
   "es": {
+    "scheduledChats": "'chat' and 'chats' are the Spanish words too.",
     "appLockAfterMinutes": "'min' is the usual Spanish abbreviation for minutes.",
     "composerPickerStickers": "Same word as messageKindSticker: Spanish messengers say 'Stickers'.",
     "messageKindAudio": "'Audio' is Spanish.",
@@ -81,9 +87,14 @@
     "networkExperimental": "'Experimental' is the ordinary word in this language too.",
     "networkExperimentalLabel": "Same word as networkExperimental; only the network name varies.",
     "composerFormatSpoiler": "Spanish messengers say 'Spoiler'.",
-    "notificationSpoiler": "Same word as composerFormatSpoiler."
+    "notificationSpoiler": "Same word as composerFormatSpoiler.",
+    "homeTabChats": "Spanish messengers say 'Chats'.",
+    "companionAskChat": "Same word as settingsSectionChats, singular."
   },
   "fr": {
+    "mediaQualityStandard": "'Standard' is the French word too.",
+    "chatLensPhotos": "French says photos too.",
+    "nowGroupMessages": "'message' is French too.",
     "appLockAfterMinutes": "'min' is the usual French abbreviation for minutes.",
     "attachmentContactFallbackName": "'Contact' is French.",
     "attachmentKindApplication": "'Application' is French.",
@@ -128,7 +139,10 @@
     "notificationSpoiler": "Same word as composerFormatSpoiler.",
     "todoPoints": "'point'/'points' is French, with the same plural.",
     "todoStatsTotalPoints": "'Points' is French.",
-    "mainScreenTitleStandard": "'Standard' is the French word for the default choice."
+    "mainScreenTitleStandard": "'Standard' is the French word for the default choice.",
+    "appearanceDesign": "'Design' is the French word for it too.",
+    "companionToolContacts": "'Contacts' is French.",
+    "todoBadges": "'Badges' is the ordinary French word for them."
   },
   "pt": {
     "appLockAfterMinutes": "'min' is the usual Portuguese abbreviation for minutes.",
@@ -143,7 +157,8 @@
     "networkExperimental": "'Experimental' is the ordinary word in this language too.",
     "networkExperimentalLabel": "Same word as networkExperimental; only the network name varies.",
     "composerFormatSpoiler": "Brazilian messengers say 'Spoiler'.",
-    "notificationSpoiler": "Same word as composerFormatSpoiler."
+    "notificationSpoiler": "Same word as composerFormatSpoiler.",
+    "appearanceDesign": "'Design' is the Portuguese word for it too."
   },
   "zh": {
     "companionAiBadge": "Chinese UI writes 'AI' in Latin letters, as the rest of this catalogue does."
@@ -152,8 +167,10 @@
     "companionAiBadge": "A two-letter badge: Arabic UI uses the Latin 'AI' tag; the full term does not fit, and the chat bar spells it out."
   },
   "hi": {
-    "settingsAiTitle": "Hindi UIs say 'AI' (Google, Microsoft); 'कृत्रिम बुद्धिमत्ता' is a textbook word nobody taps.",
     "companionAiBadge": "Hindi UI writes 'AI' in Latin letters, as the rest of this catalogue does.",
-    "companionNoticeTitle": "Only the name and the Latin 'AI' tag, which Hindi UI keeps."
+    "companionNoticeTitle": "Only the name and the Latin 'AI' tag, which Hindi UI keeps.",
+    "connectLabelTelegramDevices": "Telegram has no Hindi menus: this is the button as its app shows it.",
+    "connectLabelTelegramLink": "Telegram has no Hindi menus: this is the button as its app shows it.",
+    "settingsAiTitle": "Hindi UIs say 'AI' (Google, Microsoft); 'कृत्रिम बुद्धिमत्ता' is a textbook word nobody taps."
   }
 }

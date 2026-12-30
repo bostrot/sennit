@@ -12,7 +12,8 @@
 //
 //   1. Connect, pick a decoy on the "phone": the page says the numbers did
 //      not match, and nothing is paired.
-//   2. Connect, pick the number the page shows: the chat list opens.
+//   2. Connect at once: the phone pauses and the page says so. Afterwards,
+//      pick the number the page shows: the chat list opens.
 //   3. Reload: the browser reconnects without pairing again.
 //
 // No dependencies beyond Node 22+ (its WebSocket) and Chrome. CHROME names
@@ -212,7 +213,13 @@ if ((await control('/paired')).length !== 0) fail('a wrong pick paired the brows
 await shot('3-mismatch.png');
 console.log('ok  a wrong number refuses and pairs nothing');
 
-// 2. The right one.
+// 2. The pause after it, and then the right one.
+await click('Connect');
+await until('the pause message', async () => (await pageText())?.includes('Try again in a minute'));
+if ((await control('/prompt')) !== null) fail('the phone asked during its pause');
+await shot('3b-pause.png');
+console.log('ok  the phone pauses after a wrong number and the page says so');
+await sleep(16000);
 await click('Connect');
 code = await until('a fresh code', codeOnPage);
 if (Number(code[1] + code[2]) === shown) console.log('note: the same code twice (1 in 10^6)');

@@ -18,13 +18,12 @@ void main() {
     String id,
     String title, {
     ChatNetwork network = ChatNetwork.whatsapp,
-    String? handleId,
     int daysAgo = 0,
     bool archived = false,
   }) => Chat(
     id: id,
     title: title,
-    sources: [ChatSource(roomId: id, network: network, handleId: handleId)],
+    sources: [ChatSource(roomId: id, network: network)],
     activityAt: DateTime(2026, 12, 14).subtract(Duration(days: daysAgo)),
     archived: archived,
   );
@@ -37,13 +36,7 @@ void main() {
     network: ChatNetwork.signal,
     daysAgo: 2,
   );
-  final anna = chat(
-    '!anna',
-    'Anna',
-    network: ChatNetwork.telegram,
-    handleId: 'telegram:+4915142227832',
-    daysAgo: 5,
-  );
+  final anna = chat('!anna', 'Anna', network: ChatNetwork.telegram, daysAgo: 5);
   final old = chat('!old', 'Archived friend', archived: true);
 
   group('chatMatchesQuery', () {
@@ -52,19 +45,6 @@ void main() {
       expect(chatMatchesQuery(jose, 'ALVAREZ'), isTrue);
       expect(chatMatchesQuery(jose, 'josé á'), isTrue);
       expect(chatMatchesQuery(jose, 'maria'), isFalse);
-    });
-
-    test('compares numbers by their digits', () {
-      for (final query in ['+44 7984', '447984917261', '7984 917 261']) {
-        expect(chatMatchesQuery(spaced, query), isTrue, reason: query);
-        expect(chatMatchesQuery(plain, query), isTrue, reason: query);
-      }
-      expect(chatMatchesQuery(spaced, '+49'), isFalse);
-    });
-
-    test('finds a named chat by the number behind it', () {
-      expect(chatMatchesQuery(anna, '0151 4222'), isFalse);
-      expect(chatMatchesQuery(anna, '151 4222 7832'), isTrue);
     });
 
     test('matches the network, word by word', () {
@@ -141,9 +121,24 @@ void main() {
 
     testWidgets('filters as the user types', (tester) async {
       await open(tester);
-      await tester.enterText(find.byType(TextField), '7984917');
+      for (final query in [
+        '7984917',
+        '+44 7984',
+        '447984917261',
+        '0044 (0)7984 917-261',
+        '07984 917261',
+      ]) {
+        await tester.enterText(find.byType(TextField), query);
+        await tester.pump();
+        expect(titles(tester), [
+          '+44 7984 917261',
+          '+447984917261',
+        ], reason: query);
+      }
+
+      await tester.enterText(find.byType(TextField), '+49 7984');
       await tester.pump();
-      expect(titles(tester), ['+44 7984 917261', '+447984917261']);
+      expect(titles(tester), isEmpty);
 
       await tester.enterText(find.byType(TextField), 'jose');
       await tester.pump();

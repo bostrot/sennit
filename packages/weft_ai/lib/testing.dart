@@ -21,6 +21,13 @@ sealed class FakeLlmReply {
   /// An HTTP error with no answer.
   const factory FakeLlmReply.status(int status) = _Status;
 
+  /// A 200 that asks for [calls], with [content] beside them.
+  const factory FakeLlmReply.tools(List<LlmToolCall> calls, {String? content}) =
+      _Tools;
+
+  /// An HTTP error that says the model cannot use tools.
+  const factory FakeLlmReply.toolsRefused([int status]) = _ToolsRefused;
+
   /// The request takes longer than it may: [TimeoutException].
   const factory FakeLlmReply.timeout() = _Throw.timeout;
 
@@ -39,6 +46,17 @@ class _Text extends FakeLlmReply {
 
 class _Status extends FakeLlmReply {
   const _Status(this.status);
+  final int status;
+}
+
+class _Tools extends FakeLlmReply {
+  const _Tools(this.calls, {this.content});
+  final List<LlmToolCall> calls;
+  final String? content;
+}
+
+class _ToolsRefused extends FakeLlmReply {
+  const _ToolsRefused([this.status = 400]);
   final int status;
 }
 
@@ -99,6 +117,16 @@ class FakeLlmClient implements LlmClient {
       finishReason: finishReason,
     ),
     _Status(:final status) => LlmAnswer(status: status),
+    _Tools(:final calls, :final content) => LlmAnswer(
+      status: 200,
+      content: content,
+      finishReason: 'tool_calls',
+      toolCalls: calls,
+    ),
+    _ToolsRefused(:final status) => LlmAnswer(
+      status: status,
+      toolsRefused: true,
+    ),
     _Throw(failure: _Failure.timeout) => throw TimeoutException('fake'),
     _Throw(failure: _Failure.aborted) => throw http.RequestAbortedException(),
     _Throw(failure: _Failure.unreachable) => throw http.ClientException(

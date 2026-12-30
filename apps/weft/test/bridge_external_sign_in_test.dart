@@ -161,15 +161,21 @@ void main() {
     );
   });
 
+  Future<bool> noConfirm(String account, Uri server) async =>
+      fail('asked to confirm $account');
+
   test('signs in through the browser and hands the bridge its field', () async {
     Uri? openedAt;
     String? scheme;
     final signIn = MattermostExternalSignIn(
+      httpClient: MockClient((_) async => fail('looked up the account')),
       authenticate: (url, {required callbackScheme}) async {
         openedAt = url;
         scheme = callbackScheme;
-        return Uri.parse(
-          'mmauth://callback?MMAUTHTOKEN=sess&MMCSRF=c&srv=https%3A%2F%2Fmm.example.com',
+        return BrowserCallback(
+          Uri.parse(
+            'mmauth://callback?MMAUTHTOKEN=sess&MMCSRF=c&srv=https%3A%2F%2Fmm.example.com',
+          ),
         );
       },
     );
@@ -178,22 +184,98 @@ void main() {
       'EnableSaml': 'true',
     }).single;
 
-    expect(await signIn.signIn(params, provider), {'token': 'sess'});
+    expect(await signIn.signIn(params, provider, confirmAccount: noConfirm), {
+      'token': 'sess',
+    });
     expect(openedAt, provider.url);
     expect(scheme, 'mmauth');
 
     final closed = MattermostExternalSignIn(
       authenticate: (_, {required callbackScheme}) async => null,
     );
-    expect(await closed.signIn(params, provider), isNull);
+    expect(
+      await closed.signIn(params, provider, confirmAccount: noConfirm),
+      isNull,
+    );
 
     final empty = MattermostExternalSignIn(
       authenticate: (_, {required callbackScheme}) async =>
-          Uri.parse('mmauth://callback'),
+          BrowserCallback(Uri.parse('mmauth://callback')),
     );
     expect(
-      () => empty.signIn(params, provider),
+      () => empty.signIn(params, provider, confirmAccount: noConfirm),
       throwsA(isA<ExternalSignInException>()),
     );
+  });
+
+  group('a callback any app could have sent', () {
+    final params = cookies('https://mm.example.com/login');
+    final provider = MattermostExternalSignIn.providersFromConfig(server, {
+      'EnableSignUpWithOpenId': 'true',
+    }).single;
+
+    MattermostExternalSignIn signInWith(
+      MockClient client, {
+      String callback = 'mmauth://callback?MMAUTHTOKEN=other',
+    }) => MattermostExternalSignIn(
+      httpClient: client,
+      authenticate: (_, {required callbackScheme}) async =>
+          BrowserCallback(Uri.parse(callback), anyAppCouldSend: true),
+    );
+
+    final me = MockClient((request) async {
+      expect(request.url.toString(), 'https://mm.example.com/api/v4/users/me');
+      expect(request.headers['Authorization'], 'Bearer other');
+      return http.Response(jsonEncode({'username': 'mallory'}), 200);
+    });
+
+    test('goes to the bridge only once the person knows the account', () async {
+      final asked = <String>[];
+      final values = await signInWith(me).signIn(
+        params,
+        provider,
+        confirmAccount: (account, at) async {
+          asked.add('$account@${at.host}');
+          return true;
+        },
+      );
+      expect(asked, ['@mallory@mm.example.com']);
+      expect(values, {'token': 'other'});
+    });
+
+    test('is dropped when the account is not theirs', () async {
+      final values = await signInWith(
+        me,
+      ).signIn(params, provider, confirmAccount: (_, _) async => false);
+      expect(values, isNull);
+    });
+
+    test('fails when the server does not know the session', () async {
+      final rejected = signInWith(
+        MockClient((_) async => http.Response('{}', 401)),
+      );
+      await expectLater(
+        rejected.signIn(params, provider, confirmAccount: noConfirm),
+        throwsA(isA<ExternalSignInException>()),
+      );
+      final down = signInWith(MockClient((_) async => throw Exception('x')));
+      await expectLater(
+        down.signIn(params, provider, confirmAccount: noConfirm),
+        throwsA(isA<ExternalSignInException>()),
+      );
+    });
+  });
+
+  test('reads both platform answers', () {
+    expect(browserCallbackFrom(null), isNull);
+    final sheet = browserCallbackFrom('mmauth://callback?MMAUTHTOKEN=t')!;
+    expect(sheet.uri.queryParameters['MMAUTHTOKEN'], 't');
+    expect(sheet.anyAppCouldSend, isFalse);
+    final redirect = browserCallbackFrom({
+      'uri': 'mmauth://callback?MMAUTHTOKEN=t',
+      'anyApp': true,
+    })!;
+    expect(redirect.anyAppCouldSend, isTrue);
+    expect(browserCallbackFrom({'anyApp': true}), isNull);
   });
 }

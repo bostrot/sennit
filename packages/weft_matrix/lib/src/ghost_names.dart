@@ -43,7 +43,10 @@ String ghostRemoteId(String matrixUserId, ChatNetwork network) {
   return underscore >= 0 ? localpart.substring(underscore + 1) : localpart;
 }
 
-final RegExp _phoneDigits = RegExp(r'^\d{6,15}$');
+/// What the user calls [user]: the merged contact they belong to, by the rule
+/// of [PeopleLookup], and otherwise their [ghostDisplayName].
+String memberName(sdk.User user, ChatNetwork network, PeopleLookup people) =>
+    people(user.id)?.name ?? ghostDisplayName(user, network);
 
 /// What to call [user] in a list of names: the member event's name without
 /// the bridge's network tag.
@@ -55,10 +58,29 @@ final RegExp _phoneDigits = RegExp(r'^\d{6,15}$');
 /// "Whatsapp 4915112345678".
 String ghostDisplayName(sdk.User user, ChatNetwork network) {
   final name = user.displayName?.trim();
-  if (name != null && name.isNotEmpty) return stripNetworkTag(name);
+  if (name != null && name.isNotEmpty) {
+    return isAccountName(user.id, name)
+        ? readableAccountName(name)
+        : stripNetworkTag(name);
+  }
   if (network != ChatNetwork.matrix) {
-    final remote = ghostRemoteId(user.id, network);
-    if (_phoneDigits.hasMatch(remote)) return '+$remote';
+    final phone = phoneFromRemoteId(network, ghostRemoteId(user.id, network));
+    if (phone != null) return phone;
   }
   return user.calcDisplayname();
+}
+
+/// Whether [name] is only the account name of [userId], which homeservers
+/// give an account as its name until its owner chooses one.
+bool isAccountName(String userId, String name) => userId.startsWith('@$name:');
+
+final RegExp _accountNameParts = RegExp('[._=/+-]+');
+
+/// An account name written like a name: "tom.example" is "Tom Example".
+String readableAccountName(String localpart) {
+  final words = [
+    for (final word in localpart.split(_accountNameParts))
+      if (word.isNotEmpty) word[0].toUpperCase() + word.substring(1),
+  ];
+  return words.isEmpty ? localpart : words.join(' ');
 }

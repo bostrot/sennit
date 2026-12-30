@@ -1,5 +1,7 @@
 import 'package:meta/meta.dart';
+import 'package:weft_domain/weft_domain.dart' show PeopleLookup, nobodyKnown;
 
+import 'parse.dart' show parseMessageDocument;
 import 'span.dart';
 
 /// What a permalink points at, once it has been unpicked.
@@ -152,6 +154,75 @@ List<RichSpan> _resolveSpans(List<RichSpan> spans) {
   }
   return out;
 }
+
+/// [document] with the people in [names], by user id, called that instead of
+/// what the sender's client wrote. See `WeftMessage.mentionNames`.
+RichDocument renameMentions(RichDocument document, Map<String, String> names) =>
+    names.isEmpty
+    ? document
+    : RichDocument(_renameSpans(document.children, names));
+
+List<RichSpan> _renameSpans(
+  List<RichSpan> spans,
+  Map<String, String> names,
+) => [
+  for (final span in spans)
+    switch (span) {
+      RichMention(kind: MentionKind.user) => switch (names[span.targetId]) {
+        null => span,
+        final name => RichMention(
+          targetId: span.targetId,
+          // "@anna" stays an "@Anna", as the sender's app writes them.
+          display: span.display.startsWith('@') && span.display != span.targetId
+              ? '@$name'
+              : name,
+          kind: span.kind,
+          eventId: span.eventId,
+          style: span.style,
+        ),
+      },
+      RichLink() => RichLink(
+        url: span.url,
+        children: _renameSpans(span.children, names),
+        inferred: span.inferred,
+      ),
+      RichBlock() => RichBlock(
+        kind: span.kind,
+        children: _renameSpans(span.children, names),
+        level: span.level,
+        language: span.language,
+        start: span.start,
+      ),
+      _ => span,
+    },
+];
+
+/// What [people] calls the merged contacts a message mentions, for
+/// `WeftMessage.mentionNames`. Parses only a message that links to a user.
+Map<String, String> mentionNamesIn({
+  required String body,
+  required String? formattedBody,
+  required PeopleLookup people,
+}) {
+  if (identical(people, nobodyKnown)) return const {};
+  if (!_userLink.hasMatch(formattedBody ?? body)) return const {};
+  final document = parseMessageDocument(
+    body: body,
+    formattedBody: formattedBody,
+  );
+  return {
+    for (final mention in document.mentions)
+      if (mention.kind == MentionKind.user)
+        if (people(mention.targetId) case final person?)
+          mention.targetId: person.name,
+  };
+}
+
+/// A link to a user, raw or percent-encoded: `matrix.to/#/@…`, `matrix:u/…`.
+final RegExp _userLink = RegExp(
+  r'matrix\.to/#/(@|%40)|matrix:u/',
+  caseSensitive: false,
+);
 
 List<RichSpan> _resolveTextRun(RichTextRun run) {
   if (run.style.code) return [run];

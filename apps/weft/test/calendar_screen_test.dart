@@ -6,12 +6,15 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:kalender/kalender.dart' show KalenderView;
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/calendar/calendar_screen.dart';
 import 'package:weft/services/agenda/ics_calendar.dart';
 import 'package:weft/services/agenda/native_calendar.dart';
+import 'package:weft_store/weft_store.dart';
 
 import 'support/fake_native_calendar.dart';
 import 'support/golden_harness.dart';
@@ -377,6 +380,93 @@ void main() {
       expect(find.text(en.calendarAccessNeeded), findsNothing);
       expect(find.text('Zahnarzt'), findsNothing);
       expect(find.text('Brückentag'), findsOneWidget);
+    });
+
+    testWidgets('one that cannot be read leaves the others, is named, and '
+        'loads on Try again', (tester) async {
+      var down = true;
+      String ics(String title) =>
+          'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nSUMMARY:$title\r\n'
+          'DTSTART:${stamp(DateTime(day.year, day.month, day.day, 12))}\r\n'
+          'DTEND:${stamp(DateTime(day.year, day.month, day.day, 13))}\r\n'
+          'END:VEVENT\r\nEND:VCALENDAR\r\n';
+      IcsCalendar calendar(String name, http.Response Function() answer) =>
+          IcsCalendar(
+            url: Uri.parse('https://cal.example/$name.ics'),
+            client: MockClient((_) async => answer()),
+          );
+      await pumpWeft(
+        tester,
+        CalendarScreen(initialDay: day),
+        size: const Size(420, 900),
+        stores: WeftStores.inMemory(),
+        nativeCalendar: device,
+        sharedCalendar: IcsCalendarGroup([
+          calendar('a', () => http.Response(ics('Chor'), 200)),
+          calendar(
+            'b',
+            () => down
+                ? http.Response('', 503)
+                : http.Response(ics('Lauftreff'), 200),
+          ),
+        ]),
+      );
+      await view(tester, en.calendarAgenda);
+      expect(find.text('Zahnarzt'), findsOneWidget);
+      expect(find.text('Chor'), findsOneWidget);
+      expect(find.text('Lauftreff'), findsNothing);
+      expect(find.text(en.calendarSharedFailed(1)), findsOneWidget);
+
+      down = false;
+      await tester.tap(find.text(en.settingsTryAgain));
+      await tester.pumpAndSettle();
+      expect(find.text('Chor'), findsOneWidget);
+      expect(find.text('Lauftreff'), findsOneWidget);
+      expect(find.text(en.calendarSharedFailed(1)), findsNothing);
+    });
+
+    testWidgets('one that answers late shows once it does', (tester) async {
+      final feed =
+          'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nSUMMARY:Chor\r\n'
+          'DTSTART:${stamp(DateTime(day.year, day.month, day.day, 12))}\r\n'
+          'DTEND:${stamp(DateTime(day.year, day.month, day.day, 13))}\r\n'
+          'END:VEVENT\r\nEND:VCALENDAR\r\n';
+      await pumpWeft(
+        tester,
+        CalendarScreen(initialDay: day),
+        size: const Size(420, 900),
+        stores: WeftStores.inMemory(),
+        nativeCalendar: device,
+        sharedCalendar: IcsCalendar(
+          url: Uri.parse('https://cal.example/a.ics'),
+          client: MockClient(
+            (_) => Future.delayed(
+              const Duration(seconds: 8),
+              () => http.Response(feed, 200),
+            ),
+          ),
+        ),
+        settle: false,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('Chor'), findsNothing);
+      await tester.pump(const Duration(seconds: 8));
+      await view(tester, en.calendarAgenda);
+      expect(find.text('Chor'), findsOneWidget);
+    });
+
+    testWidgets('lost links are told, also without calendar access', (
+      tester,
+    ) async {
+      device.accessNow = CalendarAccess.denied;
+      await pumpWeft(
+        tester,
+        CalendarScreen(initialDay: day),
+        size: const Size(420, 900),
+        stores: WeftStores.inMemory(lostSecrets: {SecretStore.calendarIcsUrl}),
+        nativeCalendar: device,
+      );
+      expect(find.text(en.calendarSharedLinksLost), findsOneWidget);
     });
 
     testWidgets('one that cannot be read leaves the device events', (

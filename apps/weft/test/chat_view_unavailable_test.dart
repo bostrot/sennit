@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/data/chat_repository.dart';
 import 'package:weft/data/demo_repository.dart';
+import 'package:weft/data/first_sync.dart';
 import 'package:weft/features/chat/chat_view.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_design/weft_design.dart';
@@ -168,8 +169,12 @@ class _NoRoomsRepository implements ChatRepository {
   final DemoChatRepository _inner;
 
   @override
-  Future<MergedTimeline> timelineFor(String chatId) async =>
-      throw StateError('Chat $chatId has no reachable rooms');
+  Future<MergedTimeline> timelineFor(String chatId) async => reachable
+      ? _inner.timelineFor(chatId)
+      : throw StateError('Chat $chatId has no reachable rooms');
+
+  /// The rooms turning up after all.
+  bool reachable = false;
 
   @override
   List<ChatNetwork> get availableNetworks => _inner.availableNetworks;
@@ -296,11 +301,15 @@ class _NoRoomsRepository implements ChatRepository {
 /// the conversation the link names is briefly absent, and [timelineFor]
 /// answers exactly as the real repositories do for an id it has never heard
 /// of.
-class _SyncingRepository extends RecordingChatRepository {
+class _SyncingRepository extends RecordingChatRepository
+    implements FirstSyncState {
   _SyncingRepository(DemoChatRepository super.inner);
 
   final _chats = StreamController<List<Chat>>.broadcast();
   var _synced = false;
+
+  @override
+  bool receivingFirstSync = false;
 
   @override
   Stream<List<Chat>> watchChats() async* {
@@ -328,12 +337,19 @@ class _SyncingRepository extends RecordingChatRepository {
 }
 
 void main() {
-  Future<void> pump(WidgetTester tester, ChatRepository repository, String id) {
+  Future<void> pump(
+    WidgetTester tester,
+    ChatRepository repository,
+    String id, {
+    Locale? locale,
+  }) {
     return tester.pumpWidget(
       ProviderScope(
         overrides: [chatRepositoryProvider.overrideWithValue(repository)],
         child: MaterialApp(
           localizationsDelegates: weftLocalizationsDelegates,
+          supportedLocales: weftSupportedLocales,
+          locale: locale,
           theme: WeftTheme.build(),
           home: ChatView(chatId: id),
         ),
@@ -357,12 +373,76 @@ void main() {
     );
   });
 
-  testWidgets('a chat whose rooms are gone explains itself', (tester) async {
-    await pump(tester, _NoRoomsRepository(DemoChatRepository()), 'merged:anna');
-    await tester.pumpAndSettle();
+  /// Everything written on the page.
+  String page(WidgetTester tester) => [
+    for (final text in tester.widgetList<Text>(find.byType(Text)))
+      text.data ?? text.textSpan?.toPlainText() ?? '',
+  ].join('\n');
+
+  // Regression: on a phone that had just signed in, a merged chat showed
+  // "Chat merged:contact_… has no reachable rooms", English and with an
+  // internal id, and stayed that way.
+  testWidgets('a chat none of whose rooms opens is loading at first, then '
+      'says what to do', (tester) async {
+    await pump(
+      tester,
+      _NoRoomsRepository(DemoChatRepository()),
+      'merged:anna',
+      locale: const Locale('de'),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Chat wird geladen …'), findsOneWidget);
+    expect(find.byType(AppBar), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
 
     expect(tester.takeException(), isNull);
-    expect(find.textContaining('no reachable rooms'), findsOneWidget);
+    expect(
+      find.text('Dieser Chat lässt sich gerade nicht öffnen.'),
+      findsOneWidget,
+    );
+    expect(page(tester), isNot(contains('merged:')));
+    expect(page(tester), isNot(contains('reachable')));
+    expect(page(tester), isNot(contains('Link ist veraltet')));
+  });
+
+  testWidgets('a chat whose rooms arrive while it is loading opens by itself', (
+    tester,
+  ) async {
+    final repository = _NoRoomsRepository(DemoChatRepository());
+    await pump(tester, repository, 'merged:anna');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Loading this chat…'), findsOneWidget);
+
+    repository.reachable = true;
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Loading this chat…'), findsNothing);
+    expect(find.text('Anna Maven'), findsWidgets);
+  });
+
+  testWidgets('a chat called unavailable opens by itself once it can', (
+    tester,
+  ) async {
+    final repository = _NoRoomsRepository(DemoChatRepository());
+    await pump(tester, repository, 'merged:anna');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+    expect(find.text('This chat can’t be opened right now.'), findsOneWidget);
+
+    repository.reachable = true;
+    await tester.pump(const Duration(seconds: 16));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This chat can’t be opened right now.'), findsNothing);
+    expect(find.text('Anna Maven'), findsWidgets);
   });
 
   testWidgets('a known chat still opens normally', (tester) async {
@@ -449,5 +529,43 @@ void main() {
       find.text('That conversation is not in your inbox.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a chat called missing opens by itself when it turns up', (
+    tester,
+  ) async {
+    final repository = _SyncingRepository(DemoChatRepository());
+    addTearDown(repository.dispose);
+    await pump(tester, repository, 'merged:anna');
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('That conversation is not in your inbox.'),
+      findsOneWidget,
+    );
+
+    await repository.sync();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Anna Maven'), findsWidgets);
+  });
+
+  testWidgets('nothing is called missing during the first sync', (
+    tester,
+  ) async {
+    final repository = _SyncingRepository(DemoChatRepository())
+      ..receivingFirstSync = true;
+    addTearDown(repository.dispose);
+    await pump(tester, repository, 'merged:anna');
+    for (var minute = 0; minute < 3; minute++) {
+      await tester.pump(const Duration(minutes: 1));
+    }
+    expect(find.text('Loading this chat…'), findsOneWidget);
+
+    repository.receivingFirstSync = false;
+    await repository.sync();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Anna Maven'), findsWidgets);
   });
 }

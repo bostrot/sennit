@@ -6,20 +6,35 @@ import android.content.Intent
 import android.provider.Telephony
 import android.util.Log
 
+/// One received text, its parts joined.
+data class IncomingSms(
+    val address: String,
+    val body: String,
+    /// The network's stamp, not this phone's clock: a message the carrier held
+    /// while the phone was off is ordered by when it was sent, which is the
+    /// order the conversation happened in.
+    val sentAtMs: Long,
+    val subscriptionId: Int?,
+)
+
 /// `SMS_DELIVER` — a received text, delivered to the default app and no one
 /// else.
 ///
-/// Two obligations, in this order, and the order is the point:
+/// Three obligations, in this order, and the order is the point:
 ///
 /// 1. **Write it to the system provider.** No other app on the device will.
 ///    `SMS_DELIVER` is not `SMS_RECEIVED` — the read-only broadcast every app
 ///    gets — and nothing in the platform stores the message on the default
 ///    app's behalf. Skipping this write does not lose the message from *Weft*;
 ///    it loses it from the phone.
-/// 2. **Tell Dart**, so the thread updates while the app is open. Best-effort:
-///    Flutter may not be running, and [SmsBridge] queues for that case, but a
-///    process that dies before Dart attaches is a message re-read from the
-///    provider rather than one that never happened.
+/// 2. **Show the notification.** Here, in Kotlin: the process was often
+///    started for this broadcast alone, with no Flutter engine and no database
+///    key, and a text must not wait for either. See [SmsNotifications].
+/// 3. **Tell Dart**, so the thread updates while the app is open. Best-effort:
+///    Flutter may not be running, and Dart reads the provider when it starts.
+///
+/// All of it off the main thread, one message after the other, and inside the
+/// broadcast ([goAsync]) so the process is not frozen or killed half way.
 ///
 /// A multipart message arrives here as several PDUs in one intent, already
 /// reassembled by the platform in the sense that they all turn up together —
@@ -29,33 +44,48 @@ import android.util.Log
 class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_DELIVER_ACTION) return
+        val app = context.applicationContext
+        SmsWork.run(this) { read(intent)?.let { receive(app, it) } }
+    }
 
+    private fun read(intent: Intent): IncomingSms? {
         val parts = try {
             Telephony.Sms.Intents.getMessagesFromIntent(intent)
         } catch (e: Exception) {
-            Log.w(TAG, "unreadable SMS_DELIVER payload", e)
+            Log.w(TAG, "unreadable SMS_DELIVER payload: ${e.javaClass.simpleName}")
             null
-        } ?: return
-        if (parts.isEmpty()) return
-
-        val first = parts.first()
-        val address = first.displayOriginatingAddress ?: first.originatingAddress ?: return
-        val body = parts.joinToString("") { it.displayMessageBody ?: it.messageBody ?: "" }
-        // The network's timestamp, not this device's: a message held by the
-        // carrier while the phone was off is ordered by when it was sent, which
-        // is the order the conversation actually happened in.
-        val timestamp = first.timestampMillis.takeIf { it > 0 } ?: System.currentTimeMillis()
-        val subscriptionId = intent.getIntExtra("subscription", -1).takeIf { it >= 0 }
-
-        val row = SmsProvider.writeInbox(context, address, body, timestamp, subscriptionId)
-        if (row == null) {
-            Log.w(TAG, "received a message that could not be stored")
-            return
         }
-        SmsBridge.deliverReceived(row)
+        val first = parts?.firstOrNull() ?: return null
+        return IncomingSms(
+            address = first.displayOriginatingAddress ?: first.originatingAddress ?: return null,
+            body = parts.joinToString("") { it.displayMessageBody ?: it.messageBody ?: "" },
+            sentAtMs = first.timestampMillis.takeIf { it > 0 } ?: System.currentTimeMillis(),
+            subscriptionId = intent.getIntExtra("subscription", -1).takeIf { it >= 0 },
+        )
     }
 
-    private companion object {
-        const val TAG = "WeftSms"
+    companion object {
+        private const val TAG = "WeftSms"
+
+        /// Stores [message], shows it and tells Dart. On [SmsWork]'s thread.
+        fun receive(context: Context, message: IncomingSms) {
+            SmsUnstored.retry(context)
+            val row = SmsProvider.writeInbox(context, message)
+            if (row == null) {
+                // The one copy there is. Kept until the provider takes it, and
+                // shown now: it may be a while.
+                Log.w(TAG, "received a message that could not be stored yet")
+                SmsUnstored.keep(context, message)
+                SmsNotifications.showUnstored(context, message)
+                return
+            }
+            announce(context, row)
+        }
+
+        fun announce(context: Context, row: Map<String, Any?>) {
+            val threadId = row["threadId"] as? String ?: return
+            SmsNotifications.showThread(context, threadId)
+            SmsBridge.deliverReceived(row + ("unreadCount" to SmsProvider.unreadIn(context, threadId)))
+        }
     }
 }

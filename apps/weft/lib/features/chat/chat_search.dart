@@ -6,6 +6,7 @@ import 'package:weft_richtext/weft_richtext.dart';
 import 'package:weft_search/weft_search.dart';
 
 import '../../app/localisation.dart';
+import 'chat_bar.dart';
 
 /// The words a reader typed into a conversation's search, as the needles the
 /// matches are checked against.
@@ -224,31 +225,44 @@ class ChatSearchBar extends StatelessWidget implements PreferredSizeWidget {
       );
     }
 
+    // Back closes the search, not the conversation — the arrow is where the
+    // bar's own back arrow was a moment ago, and the reader is still here.
+    final leading = IconButton(
+      tooltip: l10n.chatSearchClose,
+      icon: const Icon(Icons.arrow_back_rounded),
+      onPressed: onClose,
+    );
+    final actions = [
+      status,
+      IconButton(
+        tooltip: l10n.chatSearchOlder,
+        icon: const Icon(Icons.keyboard_arrow_up_rounded),
+        onPressed: _canOlder ? onOlder : null,
+      ),
+      IconButton(
+        tooltip: l10n.chatSearchNewer,
+        icon: const Icon(Icons.keyboard_arrow_down_rounded),
+        onPressed: _canNewer ? onNewer : null,
+      ),
+    ];
+    if (ChatBarShell.floats(context)) {
+      return ChatBarPills(
+        leading: leading,
+        child: Row(
+          children: [
+            Expanded(child: field),
+            ...actions,
+          ],
+        ),
+      );
+    }
     return AppBar(
       toolbarHeight: 64,
       backgroundColor: context.colors.surfaceContainerLowest,
-      // Back closes the search, not the conversation — the arrow is where the
-      // bar's own back arrow was a moment ago, and the reader is still here.
-      leading: IconButton(
-        tooltip: l10n.chatSearchClose,
-        icon: const Icon(Icons.arrow_back_rounded),
-        onPressed: onClose,
-      ),
+      leading: leading,
       titleSpacing: 0,
       title: field,
-      actions: [
-        status,
-        IconButton(
-          tooltip: l10n.chatSearchOlder,
-          icon: const Icon(Icons.keyboard_arrow_up_rounded),
-          onPressed: _canOlder ? onOlder : null,
-        ),
-        IconButton(
-          tooltip: l10n.chatSearchNewer,
-          icon: const Icon(Icons.keyboard_arrow_down_rounded),
-          onPressed: _canNewer ? onNewer : null,
-        ),
-      ],
+      actions: actions,
     );
   }
 }

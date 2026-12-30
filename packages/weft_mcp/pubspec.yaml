@@ -12,6 +12,7 @@ environment:
 dependencies:
   collection: ^1.19.0
   crypto: ^3.0.7
+  http: ^1.6.0
   mcp_dart: ^2.4.0
   meta: ^1.17.0
   shelf: ^1.4.2

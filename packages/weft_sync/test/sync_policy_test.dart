@@ -19,6 +19,11 @@ void main() {
     expect(SyncPolicy.syncsSetting('inbox.last_quick_filter'), isFalse);
     expect(SyncPolicy.syncsSetting('inbox.last_label'), isFalse);
     expect(SyncPolicy.syncsSetting('inbox.hidden_from_all'), isTrue);
+    expect(SyncPolicy.syncsSetting('inbox.keep_archived'), isTrue);
+    expect(SyncPolicy.syncsSetting('inbox.ai_chat_hidden'), isTrue);
+    expect(SyncPolicy.syncsSetting('inbox.ai_chat_not_on_top'), isTrue);
+    expect(SyncPolicy.syncsSetting('companion.conversation'), isFalse);
+    expect(SyncPolicy.syncsSetting('rooms.archive_seen'), isFalse);
   });
 
   test('the to-do list travels one row per entry, the old blob does not', () {
@@ -38,5 +43,21 @@ void main() {
 
   test('snoozed chats travel, one row each', () {
     expect(SyncPolicy.syncsSetting('snooze.!room:example.org'), isTrue);
+  });
+
+  test('answers on the Now start tab travel, nothing else of it does', () {
+    expect(SyncPolicy.syncsSetting('now.mark.!room:example.org'), isTrue);
+    expect(SyncPolicy.syncsSetting('now.anything'), isFalse);
+    // The offer to switch "Good to know" on, answered either way.
+    expect(SyncPolicy.syncsSetting('ai.feature.good_to_know'), isTrue);
+  });
+
+  test('answers to tips travel, what they are chosen by does not', () {
+    expect(SyncPolicy.syncsSetting('tips.enabled'), isTrue);
+    expect(SyncPolicy.syncsSetting('tips.tip.quietHours'), isTrue);
+    expect(SyncPolicy.syncsSetting('tips.star'), isTrue);
+    expect(SyncPolicy.syncsSetting('tip_signs.archived'), isFalse);
+    expect(SyncPolicy.syncsSetting('attention.last_ms'), isFalse);
+    expect(SyncPolicy.syncsSetting('attention.card'), isFalse);
   });
 }

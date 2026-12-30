@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/companion_row.dart' show companionUnreadProvider;
 import '../../app/localisation.dart';
 import '../../app/native_calendar_providers.dart';
 import '../../app/providers.dart';
+import '../../app/thread_attention.dart';
 import '../../app/todo_providers.dart';
 import '../../app/update_providers.dart';
 import '../../services/agenda/native_calendar.dart'
@@ -17,10 +19,19 @@ final openTodoCountProvider = Provider<int>(
   (ref) => ref.watch(todoListProvider).where((item) => !item.done).length,
 );
 
+/// The unread messages, the AI chat's among them, as the rail counts them.
+int unreadMessageCount(WidgetRef ref) =>
+    ref.watch(companionUnreadProvider) +
+    ref.watch(
+      unreadByNetworkProvider.select(
+        (counts) => counts.values.fold(0, (sum, count) => sum + count),
+      ),
+    );
+
 /// Archived conversations with something unread in them — the archive is
 /// where a chat goes to be out of the way, not where messages go unseen.
 final archivedUnreadCountProvider = Provider<int>((ref) {
-  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  final chats = watchAttentionChats(ref) ?? const <Chat>[];
   final service = ref.watch(chatRepositoryProvider).serviceChatIds;
   return chats
       .where((c) => c.archived && c.unreadCount > 0 && !service.contains(c.id))
@@ -131,9 +142,12 @@ class InboxMenuLabel extends StatelessWidget {
 /// The overflow button's icon, with a small dot while any entry behind it
 /// has something waiting.
 class InboxMenuIcon extends StatelessWidget {
-  const InboxMenuIcon({super.key, required this.pending});
+  const InboxMenuIcon({super.key, required this.pending, this.dot});
 
   final bool pending;
+
+  /// The dot's colour. Null for the unread dot's.
+  final Color? dot;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -143,7 +157,7 @@ class InboxMenuIcon extends StatelessWidget {
     child: Badge(
       isLabelVisible: pending,
       smallSize: 8,
-      backgroundColor: context.palette.unreadDot,
+      backgroundColor: dot ?? context.palette.unreadDot,
       child: const Icon(Icons.more_vert),
     ),
   );

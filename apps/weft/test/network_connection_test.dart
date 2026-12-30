@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/lost_sign_in_providers.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/features/bridges/bridge_guides.dart';
+import 'package:weft/features/bridges/bridge_login_flow.dart';
 import 'package:weft/features/bridges/bridges_screen.dart';
 import 'package:weft/features/bridges/network_connection.dart';
 import 'package:weft/features/chat/network_disconnected_banner.dart';
@@ -19,6 +22,7 @@ class _StatusBridge implements BridgeLoginBackend {
 
   List<BridgeLogin> logins;
   int asked = 0;
+  final started = <String?>[];
 
   @override
   Future<BridgeWhoami> whoami() async {
@@ -27,16 +31,21 @@ class _StatusBridge implements BridgeLoginBackend {
   }
 
   @override
-  Future<List<BridgeLoginFlow>> loginFlows() async => const [];
+  Future<List<BridgeLoginFlow>> loginFlows() async => const [
+    BridgeLoginFlow(id: 'qr', name: 'QR'),
+  ];
 
   @override
-  Future<LoginStep> startLogin(String flowId, {String? reloginId}) =>
-      throw UnimplementedError();
+  Future<LoginStep> startLogin(String flowId, {String? reloginId}) {
+    started.add(reloginId);
+    return Completer<LoginStep>().future;
+  }
 
   @override
   Future<LoginStep> waitForStep({
     required String loginId,
     required String stepId,
+    String? txnId,
   }) => Completer<LoginStep>().future;
 
   @override
@@ -44,6 +53,7 @@ class _StatusBridge implements BridgeLoginBackend {
     required String loginId,
     required String stepId,
     required String stepType,
+    String? txnId,
     Map<String, Object?>? body,
   }) => throw UnimplementedError();
 
@@ -58,6 +68,9 @@ class _StatusBridge implements BridgeLoginBackend {
 
   @override
   bool get acceptsUnlistedFlows => true;
+
+  @override
+  bool get waitsOverRequest => false;
 
   @override
   void dispose() {}
@@ -206,6 +219,89 @@ void main() {
       await pump(tester);
       expect(find.text('Reconnect'), findsNothing);
     });
+  });
+
+  testWidgets('the notice signs in the account it is about', (tester) async {
+    const second = BridgeLogin(
+      id: 'second',
+      state: BridgeLoginState.badCredentials,
+      name: '+49 30 000002',
+    );
+    final stores = WeftStores.inMemory();
+    addTearDown(stores.dispose);
+    final bridge = _StatusBridge([_connected, second]);
+    String? asked;
+    late BuildContext context;
+    late WidgetRef ref;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          storesProvider.overrideWithValue(stores),
+          detectedBridgesProvider.overrideWithValue(const []),
+          bridgeEndpointsProvider.overrideWith((ref) async => const {}),
+          bridgeBackendFactoryProvider.overrideWithValue((
+            network, {
+            botUserId,
+            provisioningUrl,
+          }) {
+            asked = botUserId;
+            return bridge;
+          }),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: weftLocalizationsDelegates,
+          theme: WeftTheme.build(),
+          home: Consumer(
+            builder: (c, r, _) {
+              context = c;
+              ref = r;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    ref
+        .read(signedOutNetworksProvider.notifier)
+        .record(ChatNetwork.whatsapp, BridgeWhoami(logins: bridge.logins));
+    await tester.pump();
+    final loss = ref.read(lostSignInsProvider)!.all.single;
+    expect(loss.loginId, 'second');
+    expect(ref.read(signInNoteProvider)!.account, '+49 30 000002');
+
+    unawaited(
+      reconnectLost(
+        context,
+        ref,
+        loss.copyWith(botUserId: '@whatsappbot:hs.example'),
+      ),
+    );
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(find.byType(BridgeLoginFlowScreen), findsOneWidget);
+    expect(asked, '@whatsappbot:hs.example');
+    expect(bridge.started, ['second']);
+    expect(
+      tester
+          .widget<BridgeLoginFlowScreen>(find.byType(BridgeLoginFlowScreen))
+          .reloginPhone,
+      '+4930000002',
+    );
+  });
+
+  test('the number to sign in again with is the account\'s own', () {
+    BridgeLogin login({String? name, String? phone}) => BridgeLogin(
+      id: '1',
+      state: BridgeLoginState.badCredentials,
+      name: name,
+      phone: phone,
+    );
+    expect(phoneNumberOf(login(name: '+49 30 000001')), '+4930000001');
+    expect(phoneNumberOf(login(name: 'Anna', phone: '+4930000001')), isNotNull);
+    expect(phoneNumberOf(login(name: '@anna')), isNull);
+    expect(phoneNumberOf(login(name: '030 000001')), isNull);
+    expect(phoneNumberOf(null), isNull);
   });
 
   testWidgets('the Bridges screen shares what it finds with the chats', (

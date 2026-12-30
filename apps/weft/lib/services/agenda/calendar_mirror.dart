@@ -184,6 +184,7 @@ class CalendarMirror {
     required NativeCalendar calendar,
     required SettingsStore settings,
     this.subscribed,
+    this.subscribedLost,
     this.untitled = '—',
     DateTime Function()? now,
   }) : _calendar = calendar,
@@ -196,6 +197,10 @@ class CalendarMirror {
 
   /// The shared ICS calendars, when the user has any.
   final SharedCalendar? Function()? subscribed;
+
+  /// Whether this device lost the shared calendars' links. None of them then
+  /// is not "the user has none", and their events stay.
+  final bool Function()? subscribedLost;
 
   /// The title of a shared event that has none; the calendar needs one.
   final String untitled;
@@ -325,7 +330,8 @@ class CalendarMirror {
     final to = now.add(inviteHorizon);
 
     final desired = <MirrorEntry>[..._inviteEntries(from, to)];
-    var subscribedFailed = false;
+    var subscribedFailed =
+        includesSubscribed && (subscribedLost?.call() ?? false);
     final shared = includesSubscribed ? subscribed?.call() : null;
     if (shared != null) {
       try {

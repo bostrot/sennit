@@ -35,6 +35,19 @@ void main() {
     ]);
   });
 
+  test('a row can stand for several members, found by any of their ids', () {
+    const mara = ChatMember(
+      userId: '@signal_1:hs',
+      roomId: '!g:hs',
+      network: ChatNetwork.signal,
+      displayName: 'Mara',
+      memberCount: 2,
+      otherUserIds: ['@signal_2:hs'],
+    );
+    expect(ChatMember.countOf([mara, member('Me', self: true)]), 3);
+    expect(mara.matches('signal_2'), isTrue);
+  });
+
   test('a search matches the start of any word of the name, or the id', () {
     final anna = member('Anna Schmidt', id: '@whatsapp_4915112345678:hs');
     expect(anna.matches(''), isTrue);

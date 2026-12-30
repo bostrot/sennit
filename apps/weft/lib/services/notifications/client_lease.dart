@@ -133,3 +133,25 @@ Future<bool> releaseHeadlessClient({
   Duration acceptWithin = const Duration(seconds: 1),
   Duration doneWithin = const Duration(seconds: 10),
 }) => _ask(name, _release, acceptWithin: acceptWithin, doneWithin: doneWithin);
+
+/// The name a background start holds while it has the message index open.
+const String kHeadlessStoresPortName = 'weft.stores.headless';
+
+/// A background start's claim on the index: [release] closes it when the app
+/// asks.
+ClientLease serveHeadlessStores(
+  Future<void> Function() release, {
+  String name = kHeadlessStoresPortName,
+}) => _serve(name, (request) async {
+  if (request == _release) await release();
+});
+
+/// Asks a background start in this process to close the message index, which
+/// the app needs to itself while it encrypts one from before encryption.
+Future<void> releaseHeadlessStores({String name = kHeadlessStoresPortName}) =>
+    _ask(
+      name,
+      _release,
+      acceptWithin: const Duration(seconds: 1),
+      doneWithin: const Duration(seconds: 5),
+    );

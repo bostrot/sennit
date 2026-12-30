@@ -196,6 +196,78 @@ AppL10n weftPlatformL10n() {
       : lookupAppL10n(const Locale('en'));
 }
 
+/// Whether clock times are written on a 24-hour clock. See [applyClockFormat].
+bool get uses24HourClock => _uses24HourClock;
+bool _uses24HourClock = true;
+
+/// Points [clockFormat] and [LocalClock.addClock] at the device's own 12- or
+/// 24-hour setting.
+///
+/// A global like `Intl.defaultLocale`, and for the same reason: labels such as
+/// "Muted until 15:30" are built where there is no context to ask. A widget
+/// that stays on screen while the setting changes reads
+/// `MediaQuery.alwaysUse24HourFormatOf` as well, so that it is rebuilt.
+/// [DeviceClock] is what calls this in the app.
+void applyClockFormat({required bool use24Hour}) =>
+    _uses24HourClock = use24Hour;
+
+/// A time of day as the reader's device writes it: "15:30" or "3:30 PM".
+///
+/// Without the 24-hour setting it is the language's own habit, which is still
+/// "15:30" in German or French. Use this, never `DateFormat.Hm()`, for
+/// anything a person reads.
+DateFormat clockFormat([String? locale]) =>
+    _uses24HourClock ? DateFormat.Hm(locale) : DateFormat.jm(locale);
+
+/// [clockFormat] after a date: `DateFormat.MMMEd().addClock()`.
+extension LocalClock on DateFormat {
+  DateFormat addClock() => _uses24HourClock ? add_Hm() : add_jm();
+}
+
+/// Keeps every time below it on the device's 12- or 24-hour clock.
+///
+/// Flutter's own `MediaQuery` does not listen for this setting: it notices a
+/// change only when something else, such as the window's size, changes too. So
+/// this asks again whenever the app comes back to the front, which is where
+/// somebody returns from the system's settings to.
+class DeviceClock extends StatefulWidget {
+  const DeviceClock({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<DeviceClock> createState() => _DeviceClockState();
+}
+
+class _DeviceClockState extends State<DeviceClock> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final use24Hour = View.of(context).platformDispatcher.alwaysUse24HourFormat;
+    applyClockFormat(use24Hour: use24Hour);
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: use24Hour),
+      child: widget.child,
+    );
+  }
+}
+
 /// Points `intl`'s date formatting at [locale], when it has data for it.
 ///
 /// Every `DateFormat` in Sennit is constructed without a locale — `DateFormat.Hm()`

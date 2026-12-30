@@ -2,9 +2,11 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/chat_mute.dart';
 import 'package:weft/app/notification_providers.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/data/demo_repository.dart';
 import 'package:weft/features/contact/contact_profile.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/inbox/mute_sheet.dart';
@@ -49,6 +51,38 @@ void main() {
   ).read(chatsProvider).value!.firstWhere((c) => c.id == chatId);
 
   final mutedGlyph = find.byIcon(Icons.notifications_off_rounded);
+
+  testWidgets('an open-ended mute of a chat with only texts stays here', (
+    tester,
+  ) async {
+    final repository = _MuteRecorder();
+    await pumpWeft(
+      tester,
+      Consumer(
+        builder: (context, ref, _) => Column(
+          children: [
+            for (final id in ['sms:thread:7', chatId])
+              TextButton(
+                onPressed: () => muteChatFor(ref, id, duration: null),
+                child: Text(id),
+              ),
+          ],
+        ),
+      ),
+      repository: repository,
+      stores: WeftStores.inMemory(),
+    );
+
+    await tester.tap(find.text('sms:thread:7'));
+    await tester.tap(find.text(chatId));
+    await tester.pumpAndSettle();
+
+    final policy = container(tester, Consumer).read(notificationPolicyProvider);
+    expect(policy.overrideFor('sms:thread:7').muted, isTrue);
+    // A chat with a room is muted on the server, as before.
+    expect(policy.overrideFor(chatId).muted, isFalse);
+    expect(repository.mutedOnServer, [chatId]);
+  });
 
   group('the inbox row', () {
     Future<void> pumpRow(WidgetTester tester, WeftStores stores) => pumpWeft(
@@ -376,4 +410,13 @@ void main() {
       expect(find.text('Mute'), findsOneWidget);
     });
   });
+}
+
+class _MuteRecorder extends DemoChatRepository {
+  final List<String> mutedOnServer = [];
+
+  @override
+  Future<void> setMuted(String chatId, {required bool muted}) async {
+    mutedOnServer.add(chatId);
+  }
 }

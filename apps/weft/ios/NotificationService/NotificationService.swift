@@ -26,14 +26,22 @@ import UserNotifications
 /// refuses that is it shown, as "Incoming call" with the caller, so the phone
 /// still makes a sound.
 ///
-/// **It never drops a notification.** Whatever fails — no shared session yet,
+/// A bridge's report about its own state is not a message either: a lost
+/// sign-in is shown in the app's words (`PushSignIn`), anything else not at all.
+///
+/// What the user turned off on this phone alone is the exception: a muted chat
+/// (`PushMute`), an archived one that stays archived, quiet hours and the main switch (`PushDelivery`). The
+/// homeserver does not know of these and pushes, and this extension delivers an
+/// empty notification, which iOS does not show, or one without a sound.
+///
+/// **Otherwise it never drops a notification.** Whatever fails — no shared session yet,
 /// no network, an expired token, a room key that arrived while the app was
 /// closed — the notification is shown with what is known, down to the generic
 /// "New message" in the chat's thread. The app re-posts the real one when it
 /// next runs, as before.
 class NotificationService: UNNotificationServiceExtension {
   private var contentHandler: ((UNNotificationContent) -> Void)?
-  private var bestAttempt: UNMutableNotificationContent?
+  private var bestAttempt: UNNotificationContent?
   private let lock = NSLock()
   private var task: Task<Void, Never>?
 
@@ -76,22 +84,39 @@ class NotificationService: UNNotificationServiceExtension {
       return
     }
 
+    let resolver = PushResolver(session: session)
+    // What is shown if nothing more is learnt in time.
+    let unresolved: UNNotificationContent
+    switch resolver.deliveryUnresolved(roomId: roomId) {
+    case .alert: unresolved = content
+    case .silent: unresolved = Self.silent(content)
+    case .nothing: unresolved = UNNotificationContent()
+    }
+    bestAttempt = unresolved
+
     task = Task { [weak self] in
-      let resolver = PushResolver(session: session)
       let resolved = await Self.withDeadline(Self.deadline) {
         await resolver.resolve(roomId: roomId, eventId: eventId, fallbackBody: fallbackBody)
       }
       guard let self else { return }
       guard let resolved else {
-        self.deliver(content)
+        self.deliver(unresolved)
+        return
+      }
+      if let notice = resolved.signIn {
+        self.deliver(await Self.signIn(notice, delivery: resolved.delivery, over: content))
+        return
+      }
+      if resolved.delivery == .nothing {
+        self.deliver(UNNotificationContent())
         return
       }
       if let call = resolved.call {
         self.deliver(await Self.ring(call, presentation: resolved.presentation, over: content))
         return
       }
-      self.deliver(
-        await Self.apply(resolved, to: content, selfUserId: session.userId))
+      let shown = await Self.apply(resolved, to: content, selfUserId: session.userId)
+      self.deliver(resolved.delivery == .silent ? Self.silent(shown) : shown)
     }
   }
 
@@ -109,6 +134,52 @@ class NotificationService: UNNotificationServiceExtension {
     contentHandler = nil
     lock.unlock()
     handler?(content)
+  }
+
+  /// [content] as quiet hours show it: listed, with no sound, and not lighting
+  /// the screen.
+  static func silent(_ content: UNNotificationContent) -> UNNotificationContent {
+    guard let copy = content.mutableCopy() as? UNMutableNotificationContent else {
+      return content
+    }
+    copy.sound = nil
+    copy.interruptionLevel = .passive
+    return copy
+  }
+
+  /// "WhatsApp is signed out", or the warning before it: not a message, so without the reply actions
+  /// and the sender of one. During quiet hours it is queued for their end and
+  /// nothing is shown now.
+  static func signIn(
+    _ notice: PushSignIn.Notice, delivery: PushDelivery, over original: UNMutableNotificationContent
+  ) async -> UNNotificationContent {
+    let center = UNUserNotificationCenter.current()
+    // The app, still running in the background, may have been first.
+    let shown = await center.deliveredNotifications()
+    if shown.contains(where: {
+      $0.request.content.userInfo["payload"] as? String == notice.link
+    }) {
+      return UNNotificationContent()
+    }
+    let content = original.mutableCopy() as? UNMutableNotificationContent ?? original
+    content.title = notice.title
+    content.subtitle = ""
+    content.body = notice.body
+    content.categoryIdentifier = ""
+    content.threadIdentifier = "weft.sign_in"
+    content.userInfo.merge(notice.userInfo) { _, new in new }
+    if let delay = notice.delay {
+      content.sound = notice.quiet ? nil : .default
+      if notice.quiet { content.interruptionLevel = .passive }
+      // Under the app's own id, so that it can take it back.
+      try? await center.add(
+        UNNotificationRequest(
+          identifier: String(notice.id), content: content,
+          trigger: UNTimeIntervalNotificationTrigger(
+            timeInterval: max(delay, 1), repeats: false)))
+      return UNNotificationContent()
+    }
+    return delivery == .silent ? silent(content) : content
   }
 
   /// Hands [call] to the app to ring through CallKit, and what to deliver

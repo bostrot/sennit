@@ -187,8 +187,18 @@ dependencies {
     // The 12-hourly update check of the release-page APK while Sennit is
     // closed (UpdateCheckWorker.kt).
     implementation("androidx.work:work-runtime:2.11.0")
+    // Re-encoding a video before it is sent, on the phone's own encoder. The
+    // same version video_player pulls in for playback, so most of it is in
+    // the app already. Apache 2.0.
+    implementation("androidx.media3:media3-transformer:1.9.2")
+    implementation("androidx.media3:media3-effect:1.9.2")
+    implementation("androidx.media3:media3-common:1.9.2")
     // The other half of `isCoreLibraryDesugaringEnabled` above.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Plain JVM tests (`src/test`): what a receiver decides with no Flutter
+    // engine there. `org.json` for real, since the SDK's jar only has stubs.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     // The other half of `execution = "ANDROIDX_TEST_ORCHESTRATOR"`. It is an
     // APK installed alongside the test APK rather than a library linked into
     // it, which is why it is `androidTestUtil` and not

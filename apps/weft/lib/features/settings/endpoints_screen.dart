@@ -528,7 +528,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
         ],
       ),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             Text(

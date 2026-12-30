@@ -33,18 +33,12 @@ import 'transcription_service.dart';
 class AutoReplyRules extends Notifier<List<AutoReplyRule>> {
   @override
   List<AutoReplyRule> build() {
-    try {
-      return AutoReplyRule.listFromJson(
-        ref.read(storesProvider).settings.getJson(WeftSettings.autoReplyRules),
-      );
-    } on Object {
-      // Stores not bootstrapped — a widget test pumping the screen directly,
-      // or a launch that has not finished. `Object` rather than `StateError`
-      // because Riverpod wraps what a provider throws, so the bootstrap's own
-      // `StateError` never arrives as one. No rules is the safe direction to
-      // fail in: nothing is ever sent.
-      return const [];
-    }
+    // No rules without stores — a widget test pumping the screen directly, or
+    // a launch that has not finished. That is the safe direction to fail in:
+    // nothing is ever sent.
+    return AutoReplyRule.listFromJson(
+      watchStoredJson(ref, WeftSettings.autoReplyRules),
+    );
   }
 
   /// Replaces the list and persists it.

@@ -194,6 +194,10 @@ class VoicePlayer extends Notifier<VoicePlayback> {
 
   @override
   VoicePlayback build() {
+    // A note already playing follows the switch at once.
+    ref.listen(raiseToListenProvider, (_, enabled) {
+      unawaited(_earpiece?.setEnabled(enabled));
+    });
     ref.onDispose(() {
       unawaited(_teardown());
     });
@@ -253,9 +257,19 @@ class VoicePlayer extends Notifier<VoicePlayback> {
       speed: speed,
     );
 
-    final bytes = await ref
-        .read(chatRepositoryProvider)
-        .attachmentBytes(message.roomId, message.eventId, thumbnail: false);
+    final repository = ref.read(chatRepositoryProvider);
+    Future<Uint8List?> download() => repository.attachmentBytes(
+      message.roomId,
+      message.eventId,
+      thumbnail: false,
+    );
+    var bytes = await download();
+    if (serial != _requestSerial) return;
+    // Too old for the server: ask the messenger it came from.
+    if (bytes == null &&
+        await ref.read(mediaRecoveryProvider.notifier).recover(message)) {
+      bytes = await download();
+    }
     if (serial != _requestSerial) return;
     if (bytes == null) {
       state = VoicePlayback.idle(speed: speed);
@@ -292,6 +306,7 @@ class VoicePlayer extends Notifier<VoicePlayback> {
       inCall: () => ref.read(callServiceProvider)?.state.hasCall ?? false,
       pause: () async => _player?.pause(),
       routePlayer: _routePlayer,
+      enabled: ref.read(raiseToListenProvider),
     );
     await player.setSpeed(state.speed);
     state = VoicePlayback(
@@ -359,11 +374,6 @@ class VoicePlayer extends Notifier<VoicePlayback> {
     }
   }
 }
-
-/// The device side of raise-to-listen. Overridden in tests.
-final voiceEarpieceBridgeProvider = Provider<VoiceEarpieceBridge>(
-  (ref) => PlatformVoiceEarpieceBridge(),
-);
 
 final voicePlayerProvider = NotifierProvider<VoicePlayer, VoicePlayback>(
   VoicePlayer.new,

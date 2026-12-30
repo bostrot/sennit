@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/lost_sign_in_providers.dart';
 import 'package:weft/services/notifications/notification_share.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
@@ -59,6 +60,107 @@ const _climbing = Chat(
 
 void main() {
   group('notificationShareDirectory', () {
+    final now = DateTime.utc(2026, 12, 23, 12);
+
+    Map<String, Object?> directoryUnder(NotificationPolicy policy) =>
+        notificationShareDirectory(
+          chats: [_anna, _climbing],
+          showPreviews: true,
+          words: WeftNotifyStrings.english,
+          muteFor: (chat, source) => DeviceMute.of(
+            chatId: chat.id,
+            network: source.network,
+            policy: policy,
+            now: now,
+          ),
+          ownNames: () => {'Mia', '@me:hs'},
+        );
+    test('merged contacts are listed by account', () {
+      const mara = KnownPerson(
+        contactId: 'c',
+        name: 'Mara',
+        avatarUrl: 'https://hs/mara',
+      );
+      Map<String, Object?> listing(Map<String, KnownPerson> people) =>
+          notificationShareDirectory(
+            chats: [_climbing],
+            showPreviews: true,
+            words: WeftNotifyStrings.english,
+            people: people,
+          );
+      expect(listing({'@mara:hs': mara})['people'], {
+        '@mara:hs': {'name': 'Mara', 'avatar': 'https://hs/mara'},
+      });
+      expect(listing(const {}), isNot(contains('people')));
+    });
+
+    Object? muteOf(Map<String, Object?> directory, String roomId) =>
+        ((directory['rooms']! as Map)[roomId] as Map)['mute'];
+
+    test('lists the bridge bots with the words for a lost sign-in', () {
+      expect(directoryUnder(NotificationPolicy()).containsKey('bots'), isFalse);
+      final directory = notificationShareDirectory(
+        chats: const [],
+        showPreviews: true,
+        words: WeftNotifyStrings.english,
+        bots: shareBots(
+          const {
+            '@whatsappbot:hs': ChatNetwork.whatsapp,
+            '@signalbot:hs': ChatNetwork.signal,
+          },
+          losses: null,
+          policy: NotificationPolicy(
+            disabledNetworks: const {ChatNetwork.signal},
+          ),
+        ),
+      );
+      final bots = directory['bots']! as Map;
+      expect(bots['@whatsappbot:hs'], {
+        'network': 'whatsapp',
+        'title': 'WhatsApp is signed out',
+        'body': 'Sign in again to keep getting messages.',
+        // U+FFFC is what `WeftNotificationShare.Bot` looks for.
+        'bodyAccount': '\uFFFC · Sign in again to keep getting messages.',
+        'awayTitle': 'Open WhatsApp once',
+        'awayBody': _awayBody,
+        'awayBodyAccount': '\uFFFC · $_awayBody',
+        'accounts': <String>[],
+      });
+      expect((bots['@signalbot:hs'] as Map)['off'], isTrue);
+    });
+
+    test('says nothing of mutes while there are none', () {
+      final directory = directoryUnder(NotificationPolicy());
+      expect(muteOf(directory, '!climb:hs'), isNull);
+      expect(directory.containsKey('names'), isFalse);
+    });
+
+    // The homeserver pushes for these, and the extension shows whatever it
+    // is not told to keep quiet.
+    test('tells the extension of a mute with an end, for every leg', () {
+      final until = now.add(const Duration(hours: 1));
+      final directory = directoryUnder(
+        NotificationPolicy().muteChat('merged:anna', until: until),
+      );
+      final mute = {'until': until.millisecondsSinceEpoch, 'mentions': true};
+      expect(muteOf(directory, '!wa:hs'), mute);
+      expect(muteOf(directory, '!sig:hs'), mute);
+      expect(muteOf(directory, '!climb:hs'), isNull);
+      expect(directory['names'], ['@me:hs', 'Mia']);
+    });
+
+    test('a muted network is a mute for its leg alone', () {
+      final directory = directoryUnder(
+        NotificationPolicy(
+          mutedNetworks: const {ChatNetwork.whatsapp},
+          mentionsBypassMute: false,
+        ),
+      );
+      expect(muteOf(directory, '!wa:hs'), {'muted': true, 'mentions': false});
+      expect(muteOf(directory, '!sig:hs'), isNull);
+      // No mention gets through, so nobody needs the names.
+      expect(directory.containsKey('names'), isFalse);
+    });
     test('names the sound a chat plays, for the extension to play', () {
       final directory = notificationShareDirectory(
         chats: [_anna, _climbing],
@@ -72,6 +174,31 @@ void main() {
       expect((rooms['!wa:hs'] as Map)['sound'], 'bell-1a2b3c4d.wav');
       expect((rooms['!sig:hs'] as Map)['sound'], 'bell-1a2b3c4d.wav');
       expect((rooms['!climb:hs'] as Map).containsKey('sound'), isFalse);
+    });
+
+    test('marks an archived chat quiet, when archived chats stay put', () {
+      Map<String, Object?> room({required bool quietArchived}) =>
+          ((notificationShareDirectory(
+                        chats: [_climbing.copyWith(archived: true), _anna],
+                        showPreviews: true,
+                        words: WeftNotifyStrings.english,
+                        quietArchived: quietArchived,
+                      )['rooms']!
+                      as Map)['!climb:hs']
+                  as Map)
+              .cast();
+
+      expect(room(quietArchived: true)['quiet'], isTrue);
+      expect(room(quietArchived: false).containsKey('quiet'), isFalse);
+      final others =
+          notificationShareDirectory(
+                chats: [_anna],
+                showPreviews: true,
+                words: WeftNotifyStrings.english,
+                quietArchived: true,
+              )['rooms']!
+              as Map;
+      expect((others['!wa:hs'] as Map).containsKey('quiet'), isFalse);
     });
 
     test('lists every leg under its chat, as the extension decodes it', () {
@@ -234,3 +361,7 @@ void main() {
     });
   });
 }
+
+const _awayBody =
+    'Your phone hasn’t been online in WhatsApp for more than 12 days. If the '
+    'app stays closed, WhatsApp soon signs Sennit out.';

@@ -14,6 +14,7 @@ import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_gamification_providers.dart';
 import 'package:weft/app/todo_providers.dart';
+import 'package:weft/features/todo/todo_card.dart';
 import 'package:weft/features/todo/todo_screen.dart';
 import 'package:weft/features/todo/todo_stats_screen.dart';
 import 'package:weft/services/todo/todo_assistant.dart';
@@ -167,7 +168,12 @@ void main() {
       ], now: now);
       final days = stats.buckets(TodoStatsPeriod.day, count: 3);
       expect(days, [
-        TodoStatsBucket(start: DateTime(2026, 12, 14), count: 1, points: 1),
+        TodoStatsBucket(
+          start: DateTime(2026, 12, 14),
+          count: 1,
+          points: 1,
+          easyPoints: 1,
+        ),
         TodoStatsBucket(start: DateTime(2026, 12, 15), count: 0, points: 0),
         TodoStatsBucket(start: DateTime(2026, 12, 16), count: 1, points: 3),
       ]);
@@ -512,7 +518,7 @@ void main() {
       await pump(tester, const TodoScreen(), stores: stores);
       expect(find.byKey(const ValueKey('todo-stats')), findsNothing);
       expect(find.byKey(const ValueKey('todo-points-summary')), findsNothing);
-      expect(find.text(en.todoDifficultyShort(2)), findsNothing);
+      expect(find.byType(TodoEffortDots), findsNothing);
     });
 
     testWidgets('points on show the difficulty and open the statistics', (
@@ -529,7 +535,10 @@ void main() {
         ),
       );
       await pump(tester, const TodoScreen(), stores: stores);
-      expect(find.text(en.todoDifficultyShort(4)), findsOneWidget);
+      expect(
+        tester.widget<TodoEffortDots>(find.byType(TodoEffortDots)).effort,
+        4,
+      );
 
       await tester.tap(find.byType(Checkbox));
       await tester.pumpAndSettle();

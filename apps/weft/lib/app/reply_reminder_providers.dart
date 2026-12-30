@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -30,7 +31,7 @@ import 'transcription_service.dart';
 class ReplyReminderSettingsNotifier extends Notifier<ReplyReminderSettings> {
   @override
   ReplyReminderSettings build() => ReplyReminderSettings.fromJson(
-    storesOrNull(ref)?.settings.getJson(WeftSettings.notifyReplyReminders),
+    watchStoredJson(ref, WeftSettings.notifyReplyReminders),
   );
 
   /// Replaces the settings, persists them, and replans at once — switching
@@ -95,10 +96,14 @@ Future<ReplyVerdict?> askReplyNeeded(Ref ref, Chat chat) async {
   final endpoint = ref.read(autoReplyEndpointProvider);
   if (endpoint == null) return null;
   final timeline = await ref.read(chatRepositoryProvider).timelineFor(chat.id);
-  final messages = timeline.view().messages;
-  final recent = messages.length > kReplyCheckMessages * 2
-      ? messages.sublist(messages.length - kReplyCheckMessages * 2)
-      : messages;
+  // The view is newest first, the transcript oldest first.
+  final recent = timeline
+      .view()
+      .messages
+      .take(kReplyCheckMessages * 2)
+      .toList()
+      .reversed
+      .toList();
   // The last message may not be what is encrypted; nothing of such a chat
   // goes, as with learning.
   if (recent.any((m) => m.encrypted) && !_encryptedChatsAllowed(ref)) {
@@ -133,7 +138,9 @@ final replyReminderServiceProvider = Provider<ReplyReminderService>((ref) {
     poster: ref.watch(replyReminderPosterProvider),
     store: storesOrNull(ref)?.settings,
     settings: () => ref.read(replyReminderSettingsProvider),
-    policy: () => ref.read(notificationPolicyProvider),
+    policy: () => ref
+        .read(notificationPolicyProvider)
+        .onClock(clock.now().timeZoneOffset),
     words: () {
       final l10n = weftPlatformL10n();
       return (

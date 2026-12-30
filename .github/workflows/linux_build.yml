@@ -1,0 +1,70 @@
+name: Linux release build
+
+# CI's other jobs run the Linux app out of its build directory, where every
+# library it was built against is still there. A tarball that left one behind
+# went out as 1.0.50 and started on no machine but the runner. This
+# packs what release.yml packs and puts it through the same two checks: the
+# archive brings its libraries, and the app opens its window on clean systems.
+on:
+  pull_request:
+    paths:
+      - 'pubspec.lock'
+      - '**/pubspec.yaml'
+      - 'apps/weft/linux/**'
+      - 'packages/*/hook/**'
+      - 'packages/*/native/**'
+      - 'tooling/install/**'
+      - '.github/workflows/linux_build.yml'
+      - '.github/workflows/release.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.44.0'
+
+jobs:
+  build:
+    name: Build, unpack and start
+    # Never a fork's pull request, like the integration jobs in ci.yaml.
+    if: ${{ !github.event.pull_request.head.repo.fork }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Linux desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev libsecret-1-dev \
+            libsqlite3-dev libjpeg-dev \
+            libavformat-dev libavcodec-dev libavutil-dev libswscale-dev
+      - uses: ./.github/actions/setup-flutter
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - run: flutter pub get
+        working-directory: apps/weft
+      - run: flutter build linux --release
+        working-directory: apps/weft
+      - name: Pack the tarball
+        run: |
+          mkdir -p dist
+          set -- apps/weft/build/linux/*/release/bundle
+          tar -czf dist/Sennit-linux.tar.gz -C "$1" .
+      - name: The tarball brings its libraries
+        run: python3 tooling/install/linux_bundle.py dist/Sennit-linux.tar.gz
+      - name: The app starts on clean systems
+        run: tooling/install/start_linux_bundle.sh dist/Sennit-linux.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-build
+          path: dist/*
+          retention-days: 3
+          if-no-files-found: ignore

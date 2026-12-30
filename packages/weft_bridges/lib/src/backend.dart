@@ -23,10 +23,13 @@ abstract interface class BridgeLoginBackend {
   Future<LoginStep> startLogin(String flowId, {String? reloginId});
 
   /// Submits a step and returns the next one.
+  ///
+  /// [txnId] is the step's own, which makes repeating the call safe.
   Future<LoginStep> submitStep({
     required String loginId,
     required String stepId,
     required String stepType,
+    String? txnId,
     Map<String, Object?>? body,
   });
 
@@ -36,7 +39,14 @@ abstract interface class BridgeLoginBackend {
   Future<LoginStep> waitForStep({
     required String loginId,
     required String stepId,
+    String? txnId,
   });
+
+  /// Whether a wait is one open request, which a lost connection ends.
+  ///
+  /// The provisioning API's is. The bot's answers arrive as chat messages,
+  /// which the next sync brings whatever happened to the connection.
+  bool get waitsOverRequest;
 
   /// Abandons a login in progress. Best effort: a bridge too old to know the
   /// call forgets the attempt on its own timeout.

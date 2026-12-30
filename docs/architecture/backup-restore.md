@@ -241,7 +241,7 @@ is where Sennit's own answer to "what was said, by whom, on which network, in
 which unified chat" lives, and that answer is what stops existing once a bridge
 is gone.
 
-Two settings keys are excluded by name, in `kSettingsExcludedFromBackup`. Not
+Some settings keys are excluded by name, in `kSettingsExcludedFromBackup`. Not
 secrets — those live in the platform keychain via `SecretStore` and were never in
 this table — but facts true of *one device*:
 
@@ -252,6 +252,30 @@ this table — but facts true of *one device*:
 - `notify.permission_asked`, because both platforms give an app exactly one
   prompt and restoring a `true` onto a fresh install spends that chance without
   ever showing the rationale sheet.
+- `companion.tools`, `companion.tool_sends`, `companion.tool_support` and
+  `companion.open_cards`, because what the AI companion may do without asking
+  was said on one device, for that device, and a message card in a restored
+  conversation must not be sent a second time. See [[companion-tools]].
+- `mcp.requests`, what programs connected to the MCP server wait for a yes to,
+  for the same reason; and `schedule.device`, which device the scheduled
+  messages are of.
+
+The scheduled messages themselves (`schedule.outbox`) do travel, so they are not
+lost with a phone. The restore marks them as from elsewhere, and the app leaves
+those to the user instead of sending them: since the backup was made they may
+have gone out, also from this very device.
+
+The AI companion's conversation, memory and settings (`companion.`) are in the
+archive like every other setting. They are not in device sync, and Sennit Web is
+not sent them. The conversation is one row, so a merging restore keeps the
+conversation that is on the device as it is and takes the archive's only where
+there is none; the two are never mixed. After a restore the companion reads its
+rows again and drops a message prepared for later, whose notification is on the
+device that wrote the archive.
+
+And one prefix, in `kSettingPrefixesExcludedFromBackup`: `now.mark.`, whom the
+user put off or put away on the Now start tab
+([ADR-009](../decisions/adr-009-now.md)). Sennit Web is not sent it either.
 
 ## What an archive deliberately does not hold
 

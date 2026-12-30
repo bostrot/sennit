@@ -35,5 +35,9 @@
 	<true/>
 	<key>com.apple.security.personal-information.location</key>
 	<true/>
+	<!-- Apple Reminders for the to-do list. EventKit guards reminders with the
+	     calendar key; without it the permission prompt never appears. -->
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
 </dict>
 </plist>

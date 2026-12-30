@@ -8,6 +8,7 @@ import 'package:weft/data/demo_repository.dart';
 import 'package:weft/features/chat/agenda_chip.dart';
 import 'package:weft/features/chat/chat_view.dart';
 import 'package:weft/services/agenda/agenda_service.dart';
+import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
 
@@ -80,8 +81,10 @@ class _Repository extends RecordingChatRepository {
 void main() {
   Future<_Repository> open(
     WidgetTester tester,
-    List<WeftMessage> messages,
-  ) async {
+    List<WeftMessage> messages, {
+    WeftDesign design = WeftDesign.current,
+    WeftStores? stores,
+  }) async {
     final repository = _Repository(_Source(messages));
     addTearDown(repository.dispose);
     await pumpWeft(
@@ -90,8 +93,9 @@ void main() {
       repository: repository,
       // With stores, so the detector's setting exists and is on, as it is by
       // default in the app.
-      stores: WeftStores.inMemory(),
+      stores: stores ?? WeftStores.inMemory(),
       size: const Size(412, 915),
+      design: design,
     );
     await tester.pumpAndSettle();
     return repository;
@@ -114,6 +118,33 @@ void main() {
       _message(r'$en', 'friday at 7', minutesAgo: 1),
     ]);
     expect(chip(), findsNWidgets(2));
+  });
+
+  testWidgets('as a card, "not now" leaves the chip, for good', (tester) async {
+    final stores = WeftStores.inMemory();
+    addTearDown(stores.dispose);
+    final messages = [_message(r'$event', 'Let us meet tomorrow at 3pm')];
+    await open(tester, messages, design: WeftDesign.bold, stores: stores);
+    expect(chip(), findsNothing);
+    expect(find.text('Found in this chat'), findsOneWidget);
+
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(chip(), findsOneWidget);
+    expect(find.text('Found in this chat'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await open(tester, messages, design: WeftDesign.bold, stores: stores);
+    expect(chip(), findsOneWidget);
+  });
+
+  testWidgets('one card for a day several messages name', (tester) async {
+    await open(tester, [
+      _message(r'$new', 'tomorrow at 4pm then?'),
+      _message(r'$old', 'Let us meet tomorrow at 3pm', minutesAgo: 5),
+    ], design: WeftDesign.bold);
+    expect(find.text('Found in this chat'), findsOneWidget);
+    expect(chip(), findsOneWidget);
   });
 
   testWidgets('a message without one shows none', (tester) async {

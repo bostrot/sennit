@@ -115,6 +115,25 @@ void main() {
       expect(whoami.logins.last.state, BridgeLoginState.badCredentials);
     });
 
+    test('list-logins tells the user signing out from the network', () async {
+      final bot = _FakeBot(
+        (command, bot) => [
+          if (command == 'list-logins')
+            _text(
+              bot,
+              '* `1` (+49 30 000001) - `LOGGED_OUT`\n'
+              '* `2` (+49 30 000002) - `BAD_CREDENTIALS`',
+            ),
+        ],
+      );
+      final client = _client(bot);
+      addTearDown(client.dispose);
+
+      final logins = (await client.whoami()).logins;
+      expect(logins.first.signedOutByUser, isTrue);
+      expect(logins.last.signedOutByUser, isFalse);
+    });
+
     test('"Unknown command" marks a legacy bot, asked with ping', () async {
       final bot = _FakeBot(
         (command, bot) => [

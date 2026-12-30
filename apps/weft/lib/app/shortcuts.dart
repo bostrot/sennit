@@ -40,8 +40,11 @@ import '../features/inbox/new_chat_sheet.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/shortcuts_sheet.dart';
+import 'companion_providers.dart' show companionServiceProvider;
+import 'companion_row.dart';
 import 'localisation.dart';
 import 'providers.dart';
+import 'tip_providers.dart' show tipSignsProvider;
 
 /// Width at which the inbox and the open conversation sit side by side.
 ///
@@ -963,7 +966,10 @@ class ComposerHandle {
 
   bool get isAvailable => _node?.canRequestFocus ?? false;
 
-  /// The open conversation, or null when none is.
+  /// Whether a conversation is open, a chat or not.
+  bool get isRegistered => _owner != null;
+
+  /// The open chat, or null when none is or the conversation is no chat.
   String? get chatId => _chatId?.call();
 
   /// Moves focus to the composer. False when there is no conversation open.
@@ -989,6 +995,21 @@ final composerHandleProvider = Provider<ComposerHandle>(
 /// send, which is the confirmation an App Action has no other way to ask for.
 class ComposerPrefill extends ChangeNotifier {
   final Map<String, String> _pending = {};
+  String? _answering;
+
+  /// Has [chatId]'s conversation open with the composer focused, for an
+  /// "Answer" button outside it.
+  void answer(String chatId) {
+    _answering = chatId;
+    notifyListeners();
+  }
+
+  /// Whether that was asked for any of [chatIds]; true once.
+  bool takeAnswer(Iterable<String> chatIds) {
+    if (!chatIds.contains(_answering)) return false;
+    _answering = null;
+    return true;
+  }
 
   /// Parks [text] for [chatId], replacing anything parked there before.
   void offer(String chatId, String text) {
@@ -1199,13 +1220,21 @@ class _WeftShortcutsState extends ConsumerState<WeftShortcuts> {
 
   /// The conversation "this chat" means: the one on screen, or the one
   /// selected in the inbox while it is still opening.
-  String? get _openChatId =>
-      ref.read(composerHandleProvider).chatId ?? ref.read(selectedChatProvider);
+  ///
+  /// Null on a conversation that is no chat, the AI companion's: the shortcut
+  /// must neither name it to the server nor act on the chat hidden under it.
+  String? get _openChatId {
+    final open = ref.read(composerHandleProvider);
+    return open.isRegistered ? open.chatId : ref.read(selectedChatProvider);
+  }
 
   void _markAllRead() {
     final repository = ref.read(chatRepositoryProvider);
     for (final chat in ref.read(visibleChatsProvider)) {
       if (chat.unreadCount > 0) unawaited(repository.markRead(chat.id));
+    }
+    if (ref.read(companionShownProvider)) {
+      ref.read(companionServiceProvider).markRead();
     }
   }
 
@@ -1268,9 +1297,11 @@ class _WeftShortcutsState extends ConsumerState<WeftShortcuts> {
             onInvoke: _markAllRead,
           ),
           MarkChatUnreadIntent: WeftGuardedAction<MarkChatUnreadIntent>(
-            onInvoke: () => unawaited(
-              ref.read(chatRepositoryProvider).markUnread(_openChatId!),
-            ),
+            onInvoke: () {
+              final chatId = _openChatId!;
+              ref.read(tipSignsProvider)?.markedUnread(chatId);
+              unawaited(ref.read(chatRepositoryProvider).markUnread(chatId));
+            },
             enabled: () => _openChatId != null,
           ),
           NextChatIntent: WeftGuardedAction<NextChatIntent>(

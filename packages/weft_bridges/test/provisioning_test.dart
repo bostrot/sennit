@@ -71,6 +71,63 @@ void main() {
       expect(login.isActive, isFalse);
     });
 
+    test('tells the user signing out from the network doing it', () async {
+      final client = clientReturning(
+        (_) => {
+          'logins': [
+            {'id': 'mine', 'state_event': 'LOGGED_OUT'},
+            {'id': 'theirs', 'state_event': 'BAD_CREDENTIALS'},
+          ],
+        },
+      );
+
+      final logins = (await client.whoami()).logins;
+      expect(logins.first.signedOutByUser, isTrue);
+      expect(logins.last.signedOutByUser, isFalse);
+    });
+
+    test('reads WhatsApp\'s warning apart from an outage', () async {
+      final client = clientReturning(
+        (_) => {
+          'logins': [
+            // As mautrix-whatsapp answers after 12 days without the phone.
+            {
+              'id': '4930000001',
+              'state_event': 'TRANSIENT_DISCONNECT',
+              'state': {
+                'state_event': 'TRANSIENT_DISCONNECT',
+                'error': 'wa-phone-offline',
+                'user_action': 'OPEN_NATIVE',
+              },
+              'name': '+4930000001',
+              'profile': {'phone': '+4930000001', 'name': 'Anna'},
+            },
+            {
+              'id': 'cut',
+              'state': {
+                'state_event': 'TRANSIENT_DISCONNECT',
+                'error': 'wa-disconnected',
+              },
+            },
+            {
+              'id': 'out',
+              'state': {
+                'state_event': 'BAD_CREDENTIALS',
+                'error': 'wa-phone-offline',
+              },
+            },
+          ],
+        },
+      );
+
+      final [away, cut, out] = (await client.whoami()).logins;
+      expect(away.phoneAway, isTrue);
+      expect(away.isActive, isTrue);
+      expect(away.phone, '+4930000001');
+      expect(cut.phoneAway, isFalse);
+      expect(out.phoneAway, isFalse);
+    });
+
     test('survives a bridge that omits optional fields', () async {
       final client = clientReturning((_) => {});
       final result = await client.whoami();

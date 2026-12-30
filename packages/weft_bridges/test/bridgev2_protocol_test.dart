@@ -221,6 +221,10 @@ void main() {
         accessToken: 'syt',
         userId: '@anna:example.org',
         httpClient: MockClient((r) async {
+          // Asked before every sign-in, and no part of its steps.
+          if (r.url.path.endsWith('/whoami')) {
+            return http.Response('{"logins":[]}', 200);
+          }
           paths?.add(r.url.path);
           bodies?.add(r.body.isEmpty ? null : jsonDecode(r.body));
           final next =
@@ -438,6 +442,9 @@ void main() {
           accessToken: 'syt',
           httpClient: MockClient((r) {
             paths.add(r.url.path);
+            if (r.url.path.endsWith('/whoami')) {
+              return Future.value(http.Response('{"logins":[]}', 200));
+            }
             calls++;
             if (calls == 1) {
               return Future.value(

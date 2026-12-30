@@ -12,13 +12,18 @@ export 'package:matrix/encryption.dart'
 export 'package:matrix/matrix.dart' show LoginFlow, OidcLoginSession;
 
 export 'src/account_deactivation.dart';
+export 'src/account_keys.dart';
 export 'src/api_session.dart';
 export 'src/blocking.dart';
 export 'src/bridge_discovery.dart';
+export 'src/bridge_state.dart';
 export 'src/call_signalling.dart';
 export 'src/database.dart';
+export 'src/device_unlock.dart';
 export 'src/devices.dart';
 export 'src/ghost_names.dart';
+export 'src/held_sends.dart';
+export 'src/history.dart';
 export 'src/homeserver.dart';
 export 'src/key_backup.dart';
 export 'src/link_preview.dart';
@@ -39,6 +44,7 @@ export 'src/room_photo.dart';
 export 'src/session.dart';
 export 'src/turn_servers.dart';
 export 'src/shrink.dart';
+export 'src/stand_in_swaps.dart';
 export 'src/sticker_packs.dart';
 export 'src/todo_scores.dart';
 export 'src/upload.dart';

@@ -54,6 +54,16 @@ void main() {
       expect(row.avatarUrl, isNull);
     });
 
+    test('an archived chat is neither listed nor counted', () {
+      final snapshot = build([
+        chat(unreadCount: 3).copyWith(archived: true),
+        mergedChat(unreadCount: 2),
+      ], policy: const SnapshotPolicy(enabled: true));
+
+      expect(snapshot.rows, hasLength(1));
+      expect(snapshot.totalUnread, 2);
+    });
+
     test('enabled with no chats is a different state from disabled', () {
       // "Nothing to show" and "switched off" are two things a surface says
       // differently, and `enabled` is the only field that tells them apart.

@@ -1,7 +1,7 @@
 name: weft_store
 description: >-
   Persistence: the identity graph, chat preferences, settings, and the search
-  index (FTS5 keywords plus quantised embedding vectors), on plain SQLite.
+  index (FTS5 keywords plus quantised embedding vectors), on encrypted SQLite.
 version: 0.1.0
 publish_to: none
 resolution: workspace
@@ -13,6 +13,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  collection: ^1.19.1
+  # Linux: whether the session has a secret service at all.
+  dbus: ^0.7.11
   flutter_secure_storage: ^11.0.0
   meta: ^1.17.0
   path: ^1.9.1
@@ -35,5 +38,7 @@ dependencies:
 
 dev_dependencies:
   flutter_lints: ^6.0.0
+  # The real plugin, whose way of reading its file `SecretsFile` relies on.
+  flutter_secure_storage_windows: ^4.2.2
   flutter_test:
     sdk: flutter

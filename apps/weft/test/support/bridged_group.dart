@@ -1,0 +1,398 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:matrix/matrix.dart' as sdk;
+import 'package:weft/data/matrix_chat_repository.dart';
+import 'package:weft_domain/weft_domain.dart' show bridgeIdentifiersKey;
+import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_store/weft_store.dart' show IdentityStore;
+
+/// An account with a bridged Signal group, and chats with one of its members
+/// on several networks: all invented, all offline.
+///
+/// Mara is in the group as [maraSignal], the stand-in the bridge made for
+/// them, or as [maraMatrix], their own Matrix account, which the bridge uses
+/// instead once they connect Signal on the same server.
+const me = '@me:example.org';
+const maraMatrix = '@marasample:example.org';
+const maraWhatsApp = '@whatsapp_4915100012345:example.org';
+const maraSignal = '@signal_0a1b2c3d:example.org';
+const maraSecondSignal = '@signal_4e5f6a7b:example.org';
+const tilman = '@signal_11111111:example.org';
+const tilmanLong = '@signal_22222222:example.org';
+const unknown = '@signal_33333333:example.org';
+const jule = '@signal_44444444:example.org';
+const signalBot = '@signalbot:example.org';
+
+const groupRoom = '!garden:example.org';
+const maraMatrixRoom = '!dm-matrix:example.org';
+const maraWhatsAppRoom = '!dm-whatsapp:example.org';
+const maraSignalRoom = '!dm-signal:example.org';
+
+class _OfflineSession extends WeftMatrixSession {
+  _OfflineSession(this._client);
+
+  final sdk.Client _client;
+
+  @override
+  sdk.Client get client => _client;
+
+  @override
+  bool get isInitialized => true;
+}
+
+class _SignedInClient extends sdk.Client {
+  _SignedInClient(
+    super.clientName, {
+    required super.database,
+    super.httpClient,
+  });
+
+  @override
+  String? get userID => me;
+
+  /// The first sync is over: everything the account has is here.
+  @override
+  String? get prevBatch => 'synced';
+}
+
+class BridgedGroup {
+  BridgedGroup._(this.client);
+
+  final sdk.Client client;
+
+  /// Bodies of the messages sent, as the homeserver got them.
+  final List<Map<String, Object?>> sent = [];
+
+  /// The group's membership history, oldest first, as the homeserver keeps it.
+  final List<Map<String, Object?>> memberHistory = [];
+
+  /// Display names of accounts' global profiles.
+  final Map<String, String> profiles = {};
+
+  /// What else the bridge lists accounts by in their profiles.
+  final Map<String, List<String>> identifiers = {};
+
+  /// Requests for [memberHistory].
+  int historyReads = 0;
+
+  static Future<BridgedGroup> open() async {
+    late final BridgedGroup account;
+    final name = 'bridged-group-${DateTime.now().microsecondsSinceEpoch}';
+    final client = _SignedInClient(
+      name,
+      database: await sdk.MatrixSdkDatabase.init(
+        name,
+        database: await openWeftSqfliteDatabase(
+          '${Directory.systemTemp.createTempSync('group').path}/sdk.sqlite',
+        ),
+      ),
+      httpClient: MockClient((request) async => account._answer(request)),
+    );
+    account = BridgedGroup._(client);
+    client.homeserver = Uri.parse('https://example.org');
+    client.accessToken = 'token';
+    return account;
+  }
+
+  http.Response _answer(http.Request request) {
+    if (request.url.path.contains('/send/m.room.message/')) {
+      sent.add((jsonDecode(request.body) as Map).cast<String, Object?>());
+      return http.Response(
+        jsonEncode({'event_id': '\$sent${sent.length}'}),
+        200,
+      );
+    }
+    if (request.url.path.endsWith('/messages') &&
+        request.url.queryParameters['filter'] ==
+            '{"types":["m.room.member"]}') {
+      historyReads++;
+      return http.Response(
+        jsonEncode({
+          'chunk': memberHistory.reversed.toList(),
+          'start': 'end-of-room',
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }
+    if (request.url.path.contains('/profile/')) {
+      final id = Uri.decodeComponent(request.url.pathSegments.last);
+      return http.Response(
+        jsonEncode({
+          'displayname': ?profiles[id],
+          bridgeIdentifiersKey: ?identifiers[id],
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }
+    if (!request.url.path.endsWith('/members')) return http.Response('{}', 200);
+    final room = client.getRoomById(
+      Uri.decodeComponent(
+        request.url.pathSegments[request.url.pathSegments.length - 2],
+      ),
+    );
+    final only = request.url.queryParameters['membership'];
+    return http.Response(
+      jsonEncode({
+        'chunk': [
+          for (final event
+              in room?.states[sdk.EventTypes.RoomMember]?.values ??
+                  const <sdk.StrippedStateEvent>[])
+            if (only == null || event.content['membership'] == only)
+              {
+                'type': 'm.room.member',
+                'state_key': event.stateKey,
+                'sender': event.stateKey,
+                'event_id': '\$member-${event.stateKey}',
+                'origin_server_ts': 1764000000000,
+                'content': event.content,
+              },
+        ],
+      }),
+      200,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+  }
+
+  sdk.Event _state(
+    sdk.Room room,
+    String type,
+    String key,
+    Map<String, Object?> content,
+  ) => sdk.Event(
+    type: type,
+    stateKey: key,
+    content: content,
+    eventId: '\$$type$key${room.id}',
+    senderId: type == sdk.EventTypes.RoomMember ? key : signalBot,
+    originServerTs: DateTime(2026, 11, 1),
+    room: room,
+  );
+
+  void member(sdk.Room room, String userId, String? name, {String? picture}) =>
+      room.setState(
+        _state(room, sdk.EventTypes.RoomMember, userId, {
+          'membership': 'join',
+          'displayname': ?name,
+          'avatar_url': ?picture,
+        }),
+      );
+
+  /// The bridge filing [room] under [id] on its own network.
+  void portal(sdk.Room room, String network, String id) => room.setState(
+    _state(room, 'm.bridge', network, {
+      'protocol': {'id': network},
+      'channel': {'id': id},
+    }),
+  );
+
+  /// The bridge taking [userId] out of [room], and why.
+  void left(sdk.Room room, String userId, {String? reason}) => room.setState(
+    _state(room, sdk.EventTypes.RoomMember, userId, {
+      'membership': 'leave',
+      'reason': ?reason,
+    }),
+  );
+
+  /// A chat with [peer] alone, called [name] by their network.
+  sdk.Room direct(String roomId, String peer, String? name, {String? picture}) {
+    final room = sdk.Room(
+      id: roomId,
+      client: client,
+      summary: sdk.RoomSummary.fromJson({
+        'm.joined_member_count': 2,
+        'm.invited_member_count': 0,
+        'm.heroes': [peer],
+      }),
+    );
+    member(room, me, 'Robin');
+    member(room, peer, name, picture: picture);
+    client.accountData['m.direct'] = sdk.BasicEvent(
+      type: 'm.direct',
+      content: {
+        ...?client.accountData['m.direct']?.content,
+        peer: [roomId],
+      },
+    );
+    client.rooms.add(room);
+    return room;
+  }
+
+  /// The Signal group "Garden club" with the user, the bridge's bot and
+  /// [members], by name. Without [bridged], the same group on Matrix, which
+  /// unlike Signal has threads.
+  sdk.Room group(
+    Map<String, String?> members, {
+    Map<String, String>? pictures,
+    bool bridged = true,
+  }) {
+    final room = sdk.Room(
+      id: groupRoom,
+      client: client,
+      summary: sdk.RoomSummary.fromJson({
+        'm.joined_member_count': members.length + (bridged ? 2 : 1),
+        'm.invited_member_count': 0,
+        'm.heroes': [...members.keys.take(5)],
+      }),
+    );
+    room.setState(
+      _state(room, sdk.EventTypes.RoomName, '', {'name': 'Garden club'}),
+    );
+    if (bridged) {
+      room
+        ..setState(
+          _state(room, 'm.bridge', 'signal', {
+            'bridgebot': signalBot,
+            'protocol': {'id': 'signal', 'displayname': 'Signal'},
+          }),
+        )
+        ..setState(
+          _state(room, sdk.EventTypes.RoomPowerLevels, '', {
+            'users': {signalBot: 100},
+          }),
+        );
+      member(room, signalBot, 'Signal bridge bot');
+    }
+    member(room, me, 'Robin');
+    for (final MapEntry(key: id, value: name) in members.entries) {
+      member(room, id, name, picture: pictures?[id]);
+    }
+    client.rooms.add(room);
+    return room;
+  }
+
+  var _changes = 0;
+
+  /// A membership event in the group's history, [after] the start of it.
+  void change(
+    String userId,
+    String membership, {
+    required Duration after,
+    String? sender,
+    Map<String, Object?> content = const {},
+  }) => memberHistory.add({
+    'type': 'm.room.member',
+    'state_key': userId,
+    'sender': sender ?? userId,
+    'event_id': '\$change${_changes++}',
+    'origin_server_ts': DateTime(2026, 12, 1).add(after).millisecondsSinceEpoch,
+    'content': {'membership': membership, ...content},
+  });
+
+  /// The bridge putting [account] into the group in place of [standIn], step
+  /// by step as it does on a real server.
+  void swap(
+    String account,
+    String? standIn, {
+    String? name,
+    Duration after = const Duration(hours: 1),
+  }) {
+    change(
+      account,
+      'invite',
+      after: after,
+      sender: signalBot,
+      content: {'fi.mau.will_auto_accept': true},
+    );
+    change(account, 'join', after: after + const Duration(milliseconds: 60));
+    if (standIn == null) return;
+    change(
+      standIn,
+      'leave',
+      after: after + const Duration(milliseconds: 120),
+      sender: signalBot,
+      content: {'displayname': ?name, 'reason': 'User is not in remote chat'},
+    );
+  }
+
+  var _minute = 0;
+
+  /// [content] arriving in [room] from [sender], as sync brings it.
+  Future<sdk.Event> arrive(
+    sdk.Room room,
+    String id,
+    String sender,
+    Map<String, Object?> content, {
+    String type = sdk.EventTypes.Message,
+  }) async {
+    final event = sdk.Event(
+      type: type,
+      content: content,
+      eventId: id,
+      senderId: sender,
+      originServerTs: DateTime(2026, 12, 20, 9, _minute++),
+      room: room,
+    );
+    await client.database.storeEventUpdate(
+      room.id,
+      event,
+      sdk.EventUpdateType.timeline,
+      client,
+    );
+    if (type == sdk.EventTypes.Message) room.lastEvent = event;
+    client.onTimelineEvent.add(event);
+    await settle();
+    return event;
+  }
+
+  Future<sdk.Event> say(
+    sdk.Room room,
+    String id,
+    String sender,
+    String body, {
+    String? html,
+    String? replyTo,
+    String? thread,
+  }) => arrive(room, id, sender, {
+    'msgtype': 'm.text',
+    'body': body,
+    if (html != null) ...{
+      'format': 'org.matrix.custom.html',
+      'formatted_body': html,
+    },
+    if (thread != null)
+      'm.relates_to': {
+        'rel_type': 'm.thread',
+        'event_id': thread,
+        'is_falling_back': true,
+        'm.in_reply_to': {'event_id': thread},
+      }
+    else if (replyTo != null)
+      'm.relates_to': {
+        'm.in_reply_to': {'event_id': replyTo},
+      },
+  });
+
+  Future<void> react(sdk.Room room, String id, String sender, String target) =>
+      arrive(room, id, sender, {
+        'm.relates_to': {
+          'rel_type': 'm.annotation',
+          'event_id': target,
+          'key': '👍',
+        },
+      }, type: sdk.EventTypes.Reaction);
+
+  Future<MatrixChatRepository> repository({IdentityStore? store}) async {
+    final repository = MatrixChatRepository(
+      _OfflineSession(client),
+      store: store,
+    );
+    await settle();
+    repository.debugRebuild();
+    return repository;
+  }
+
+  static Future<void> settle() async {
+    for (var i = 0; i < 5; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+  }
+}
+
+/// A link that mentions [userId] as the other side's app writes it.
+String mentionOf(String userId, String label) =>
+    '<a href="https://matrix.to/#/$userId">$label</a>';

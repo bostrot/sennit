@@ -251,7 +251,7 @@ void main() {
 
     final bubble = find.byWidgetPredicate(
       (w) =>
-          w.runtimeType.toString() == '_MessageBubble' &&
+          w.runtimeType.toString() == 'MessageBubble' &&
           ((w as dynamic).message as WeftMessage).eventId == target,
     );
     expect(bubble, findsOneWidget);
@@ -282,7 +282,7 @@ Set<String> _shownRooms(WidgetTester tester) => {
           .descendant(
             of: find.byType(ChatView),
             matching: find.byWidgetPredicate(
-              (w) => w.runtimeType.toString() == '_MessageBubble',
+              (w) => w.runtimeType.toString() == 'MessageBubble',
             ),
           )
           .evaluate())

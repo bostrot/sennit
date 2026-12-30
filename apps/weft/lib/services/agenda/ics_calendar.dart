@@ -78,6 +78,52 @@ List<Uri> icsUrisFrom(String? raw) {
   return uris;
 }
 
+/// The calendar links as stored, one per line, blank ones left out.
+List<String> icsLinesOf(String? raw) => [
+  for (final line in (raw ?? '').split('\n'))
+    if (line.trim().isNotEmpty) line.trim(),
+];
+
+/// Two edits of the link list put together: what either added is in, what
+/// either removed from [base] is out. Null when no link is left.
+String? mergeIcsLines({String? base, String? mine, String? theirs}) {
+  final before = icsLinesOf(base).toSet();
+  final here = icsLinesOf(mine);
+  final there = icsLinesOf(theirs);
+  final merged = {
+    for (final line in here)
+      if (there.contains(line) || !before.contains(line)) line,
+    for (final line in there)
+      if (here.contains(line) || !before.contains(line)) line,
+  };
+  return merged.isEmpty ? null : merged.join('\n');
+}
+
+/// What the shared calendars gave: the events of those that could be read,
+/// and how many could not.
+typedef SharedCalendarRead = ({IcsEventSet events, int failed});
+
+/// Reads [shared] for showing, each calendar on its own: one that is down
+/// leaves the others' events. [SharedCalendar.load] stays all or none, for
+/// the answers that must not be given from half the picture.
+Future<SharedCalendarRead> readSharedCalendars(SharedCalendar shared) async {
+  var failed = 0;
+  Future<IcsEventSet> read(SharedCalendar calendar) async {
+    try {
+      return await calendar.load();
+    } on Object catch (error) {
+      debugPrint('weft: shared calendar not shown: ${icsErrorKind(error)}');
+      failed++;
+      return IcsEventSet._(const [], const {});
+    }
+  }
+
+  final parts = shared is IcsCalendarGroup ? shared.calendars : [shared];
+  // A calendar that failed keeps its place: events are told apart by it.
+  final sets = await Future.wait(parts.map(read));
+  return (events: IcsEventSet.merged(sets), failed: failed);
+}
+
 /// The user's shared calendars as the rest of the app asks about them: one
 /// answer about when they are busy, however many addresses are behind it.
 /// Anything that can say when the user is busy: shared calendars, the

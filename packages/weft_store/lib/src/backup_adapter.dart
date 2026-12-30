@@ -41,6 +41,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -64,7 +65,78 @@ const Set<String> kSettingsExcludedFromBackup = {
   // platforms give an app exactly one prompt; restoring a `true` onto a fresh
   // install spends that one chance without ever showing the rationale sheet.
   'notify.permission_asked',
+  // Which sign-ins were lost when the backup was made says nothing about now.
+  'bridges.lost_sign_ins',
+  // Apple Reminders: the list's id and what this device last saw in it.
+  // Restored elsewhere, to-dos would look deleted in a list never read.
+  'reminders.enabled',
+  'reminders.list',
+  'reminders.links',
+  'reminders.cleared_seen',
+  // The same for the Home Assistant list.
+  'ha_todo.base',
+  'ha_todo.clearing',
+  // What the AI companion may do without asking, to whom, and with which
+  // servers: said on this device, for this device. A restore starts with
+  // every tool off. (The servers' addresses and tokens are in the keychain.)
+  'companion.tools',
+  'companion.tools_account',
+  'companion.tool_sends',
+  'companion.tool_support',
+  'companion.open_cards',
+  // What programs connected to the MCP server wait for a yes to, as said on
+  // this device.
+  'mcp.requests',
+  // Which credentials this device's keychain holds, and how often it failed
+  // to open. The credentials themselves are not in an archive.
+  'secrets.kept',
+  'secrets.failed_opens',
+  // Which device the scheduled messages in `schedule.outbox` are of. They do
+  // travel, and are left to the user where they arrive: see [_asForeign].
+  'schedule.device',
+  // Where this device's own sign-in stands with the account's keys.
+  'onboarding.account_keys_owed',
+  'onboarding.unlock_owed',
+  // How far the first start is on this device, and the design it began with.
+  'onboarding.design_default',
+  'onboarding.created_here',
+  'onboarding.page',
+  'onboarding.ended_on',
+  'onboarding.offer_contacts',
+  // What was offered after connecting a messenger, and done, on this phone.
+  'onboarding.first_steps',
+  'onboarding.quiet_offered',
+  'onboarding.quiet_done',
 };
+
+/// Scheduled messages out of an archive, marked as nobody's here: since it was
+/// made they may have gone out, from another device or from this very one.
+/// The app then leaves them to the user instead of sending them.
+String _asForeign(String outbox) {
+  try {
+    if (jsonDecode(outbox) case final Map<String, Object?> json) {
+      return jsonEncode({...json, 'device': ''});
+    }
+  } on FormatException {
+    // Nothing in it to send.
+  }
+  return '{}';
+}
+
+/// Settings that are never written into an archive, by prefix.
+///
+/// `now.mark.` is whom the user put off or put away on the start tab;
+/// `attention.` and `tip_signs.` are when this device last showed a note, and
+/// what it counted to choose a tip.
+const Set<String> kSettingPrefixesExcludedFromBackup = {
+  'now.mark.',
+  'attention.',
+  'tip_signs.',
+};
+
+bool _leftOutOfBackup(String key) =>
+    kSettingsExcludedFromBackup.contains(key) ||
+    kSettingPrefixesExcludedFromBackup.any(key.startsWith);
 
 /// Rows read out of SQLite in pages of this size.
 ///
@@ -176,7 +248,7 @@ class StoreBackupSource implements BackupSource {
 
     yield* _page(
       'SELECT * FROM settings ORDER BY key',
-      (row) => kSettingsExcludedFromBackup.contains(row['key'])
+      (row) => _leftOutOfBackup(row['key'] as String)
           ? null
           : SettingRecord(
               key: row['key'] as String,
@@ -365,6 +437,10 @@ class StoreBackupSink implements BackupSink {
 
   bool _open = false;
 
+  /// Whether the archive carried settings, and a chosen design among them.
+  bool _hasSettings = false;
+  bool _hasDesign = false;
+
   @override
   Future<void> begin(ImportMode mode) async {
     _raw.execute('BEGIN');
@@ -459,13 +535,15 @@ class StoreBackupSink implements BackupSink {
         // Filtered on the way in as well as on the way out: an archive written
         // by an older build predates the exclusion list, and the device-scoped
         // keys in it would still be wrong here.
+        _hasSettings = true;
+        _hasDesign |= r.key == 'appearance.design';
         if (kSettingsExcludedFromBackup.contains(r.key)) return false;
         _raw.execute(
           '''
           INSERT INTO settings (key, value) VALUES (?, ?)
           ON CONFLICT(key) DO NOTHING
           ''',
-          [r.key, r.value],
+          [r.key, r.key == 'schedule.outbox' ? _asForeign(r.value) : r.value],
         );
 
       case final MessageRecord r:
@@ -594,6 +672,14 @@ class StoreBackupSink implements BackupSink {
       ''',
       [DateTime.now().millisecondsSinceEpoch],
     );
+
+    // The archive is of somebody who never chose a design, and the one this
+    // device began with was for a new user.
+    if (_hasSettings && !_hasDesign) {
+      _raw.execute(
+        "DELETE FROM settings WHERE key = 'onboarding.design_default'",
+      );
+    }
 
     _raw.execute('COMMIT');
     _open = false;

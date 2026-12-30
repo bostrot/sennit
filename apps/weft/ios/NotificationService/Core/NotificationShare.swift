@@ -55,6 +55,57 @@ enum WeftNotificationShare {
     /// The sound file the chat plays, one the user picked; in the App
     /// Group's `Library/Sounds`. Nil plays the default.
     var sound: String?
+    /// The mute set for this chat on this phone, for `PushMute`; nil when
+    /// there is none. Absent from a directory an older app wrote.
+    var mute: Mute? = nil
+    /// Set for an archived chat the user keeps archived: a message in it is
+    /// not shown. A call still rings.
+    var quiet: Bool? = nil
+    /// Quiet hours do not hold for this chat.
+    var bypassQuiet: Bool? = nil
+  }
+
+  /// The app's quiet hours, for `PushQuiet`: every day from [start] to [end],
+  /// exclusive, in minutes since midnight on the phone's own clock.
+  struct Quiet: Codable, Equatable {
+    var start: Int
+    var end: Int
+    /// Whether a mention gets through.
+    var mentions: Bool
+    /// Show without a sound rather than not at all.
+    var silent: Bool
+  }
+
+  /// A chat's mute as the homeserver does not know it: with an end, by
+  /// network, by label hours, or mentions only. A mute the homeserver has as a
+  /// push rule is not in here. The server sends no push for it, and a copy
+  /// would outlive an unmute made on another device.
+  ///
+  /// `DeviceMute` in `weft_notify` writes it and evaluates it the same way.
+  struct Mute: Codable, Equatable {
+    /// The network is switched off: not even a mention gets through.
+    var off: Bool? = nil
+    /// Muted until it is turned on again.
+    var muted: Bool? = nil
+    /// Muted until then, in milliseconds since 1970.
+    var until: Double? = nil
+    /// The active hours of the chat's labels: muted while none is active.
+    var hours: [Hours]? = nil
+    /// Only a mention notifies.
+    var mentionsOnly: Bool? = nil
+    /// Whether a mention gets through a mute.
+    var mentions: Bool
+  }
+
+  /// A label's active hours; `LabelSchedule` in `weft_notify`.
+  struct Hours: Codable, Equatable {
+    /// Monday is 1, Sunday 7.
+    var days: [Int]
+    /// Minutes since midnight, [end] exclusive.
+    var start: Int
+    var end: Int
+    /// Minutes ahead of UTC.
+    var offset: Int
   }
 
   /// The words a notification body is built from, in the app's language.
@@ -70,6 +121,30 @@ enum WeftNotificationShare {
     var poll: String
   }
 
+  /// The bot of a connected network, whose reports about a sign-in the
+  /// extension words itself; see `PushSignIn`.
+  struct Bot: Codable, Equatable {
+    /// What stands for the account in [bodyAccount].
+    static let accountMark = "\u{fffc}"
+
+    var network: String
+    /// "WhatsApp is signed out".
+    var title: String
+    var body: String
+    /// The same for one of several accounts, with [accountMark] in it.
+    var bodyAccount: String
+    /// The accounts connected there, as far as the app knows.
+    var accounts: [String]
+    /// The user switched the network's notifications off.
+    var off: Bool? = nil
+    /// "Open WhatsApp once", and why: the same three for an account the
+    /// network signs out soon. Absent from a directory an older app wrote,
+    /// which shows the bridge's own text.
+    var awayTitle: String? = nil
+    var awayBody: String? = nil
+    var awayBodyAccount: String? = nil
+  }
+
   struct Directory: Codable, Equatable {
     var showPreviews: Bool
     var labels: Labels
@@ -78,6 +153,25 @@ enum WeftNotificationShare {
     /// app lock off. Absent from a directory an older app wrote, which shows
     /// none.
     var showImages: Bool? = nil
+    /// The names the user goes by, to tell a mention. Present only while a
+    /// mention gets through one of the mutes or quiet hours.
+    var names: [String]? = nil
+    /// The app's main switch for notifications is off.
+    var off: Bool? = nil
+    var quiet: Quiet? = nil
+    /// The networks' bots by user id. Absent from a directory an older app
+    /// wrote, whose bots' messages are shown like any other.
+    var bots: [String: Bot]? = nil
+    /// The merged contacts by each of their accounts, for who wrote in a
+    /// group. Absent from a directory an older app wrote.
+    var people: [String: Person]? = nil
+  }
+
+  /// A merged contact as the app shows them, whichever account they write with.
+  struct Person: Codable, Equatable {
+    var name: String
+    /// Already an HTTP thumbnail URL.
+    var avatar: String? = nil
   }
 
   /// One exported room key, by session id.

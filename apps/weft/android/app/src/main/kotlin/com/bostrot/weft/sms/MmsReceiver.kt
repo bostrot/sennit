@@ -27,8 +27,9 @@ import android.util.Log
 /// third-party SMS app on the store vendors a copy of AOSP's version.
 ///
 /// Weft does not vendor it yet, so this receiver **does not download MMS**. It
-/// acknowledges the push and tells Dart one arrived, which is enough for the
-/// conversation to say so honestly. Received MMS already in the provider — put
+/// says so in a notification, with who sent it ([MmsNotice]): no other app on
+/// the phone is told, so the person would never learn that something came.
+/// Dart is told as well. Received MMS already in the provider — put
 /// there by whichever app held the role before — are read and shown normally by
 /// `SmsProvider.messages`; it is only *new* ones that stop here.
 ///
@@ -41,7 +42,10 @@ class MmsReceiver : BroadcastReceiver() {
         if (intent.type != MMS_MIME_TYPE) return
 
         val pdu = intent.getByteArrayExtra("data")
+        val app = context.applicationContext
         Log.i(TAG, "MMS notification received (${pdu?.size ?: 0} bytes); retrieval not implemented")
+
+        SmsWork.run(this) { SmsNotifications.showMms(app, MmsNotice.sender(pdu)) }
 
         // No provider row is written. A placeholder in `content://mms` would be
         // a message the rest of the phone — and the user's next SMS app —

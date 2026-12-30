@@ -64,7 +64,25 @@ same everywhere and no workflow waits for another:
 | `release.yml` (version bump on `main`, or tag `v*`) | the release body (`--github`); the app asset, into every platform build |
 | `deploy_internal.yml` (version bump on `main`) | Play's `whatsnew-<language>`, from the short Play text; the app asset |
 | `deploy_testflight.yml` (version bump on `main`) | the app asset; after the upload, "What to Test" and "What's New" through `tooling/store/build_notes.py` |
-| `promote_to_stores.yml` (weekly, Saturday 03:00 Berlin) | nothing new: Play open testing and production get the internal release's "What's new"; the App Store version gets "What's New" from the script, run on the build's commit |
+| `promote_to_stores.yml` (weekly, Saturday 03:00 Berlin) | nothing new: Play open testing and production get the internal release's "What's new"; the App Store version gets "What's New" from the script, run on the build's commit, and in the other languages from the Play texts, see below |
+
+### The iPhone's text names no other platform
+
+App Review refuses "What's New" that names another platform. Sennit is on the
+App Store for iPhone and iPad only, so `store_text` in
+`tooling/store/build_notes.py` leaves out, for "What's New" in every language
+and TestFlight's "What to Test":
+
+- every line that names Mac, Linux, Windows, Android or a keyring,
+- the whole section under a heading that names one. Put a line that only
+  means computers but does not say so ("Waits for a busy key store") under
+  such a heading.
+
+GitHub and the app show the notes in full. A dry run of
+`promote_to_stores.yml` prints the text of every language. To correct "What to
+Test" of a build that is already on TestFlight, fix the notes on `main` and run
+**TestFlight notes** (`testflight_notes.yml`) with the version and build, dry
+run first.
 
 ### Play's short text
 
@@ -190,6 +208,28 @@ below (`APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`,
 The app is signed with `macos/Runner/Release.entitlements`, so the release
 runs in the same sandbox as a debug build.
 
+**The keychain.** The app keeps the keys of its encrypted databases in the
+data protection keychain, which macOS opens only to an app signed with
+`keychain-access-groups` (or an application identifier), and an app may only
+claim those with a provisioning profile that allows them inside it
+(`Contents/embedded.provisionprofile`; Apple's TN3125 and TN3137). So
+release.yml fetches the Developer ID profile `Sennit CI Developer ID
+com.bostrot.weft` by name, embeds it, adds the entitlements while signing, and
+fails when the signed app could not use the keychain
+(`tooling/store/mac_signing.py`). They are not in `Release.entitlements`,
+because a build without the profile would then not start at all: a local or ad
+hoc build runs without the keychain and says on its Storage page that the data
+is not encrypted.
+
+The profile is made once, by `ios_signing.yml` with `action: mac-profile`, which
+refuses when there is one already. It needs no new capability and no secret. It lasts 18 years; the app
+stops launching when it runs out, so a release fails with less than five years
+left. A new Developer ID certificate needs a new profile, which is a
+change to `mac_signing.py`; do not delete the old one.
+
+**Never publish a Mac build without it again**: once the databases are
+encrypted, such a build cannot open them.
+
 Without the certificate, the app is ad-hoc signed: it runs, but Gatekeeper
 makes the user right-click → Open on first launch, and the Homebrew cask in
 `bostrot/homebrew-tap` is not bumped to it.
@@ -271,8 +311,10 @@ declaration (builds 366 and 1565):
    encryption algorithms instead of, or in addition to, using or accessing the
    encryption within Apple's operating system.** End-to-end encryption runs
    in the app, in vodozemac (Olm and Megolm: AES-256, Curve25519, Ed25519,
-   HMAC-SHA256), not only through iOS. These are standard, published
-   algorithms; nothing is proprietary.
+   HMAC-SHA256), not only through iOS. The databases on the device are
+   encrypted with ChaCha20-Poly1305 (RFC 8439), through
+   SQLite3MultipleCiphers. These are standard, published algorithms; nothing
+   is proprietary.
 2. *Will your app be available for distribution in France?* **No.** France
    requires an encryption declaration for such apps, so Sennit is not offered
    there: in App Store Connect, Pricing and Availability lists France (and
@@ -294,8 +336,10 @@ and the newest eligible TestFlight build to **App Review**, released
 automatically once approved. A build goes only when it is newer than what the
 track or store has, reached testers within the last 192 hours (the week
 since the last run, plus a day because GitHub starts this repository's
-night runs about ten hours late), and CI and its deploy passed on its
-commit. Apple reviews one version at a time, so a build that finds another
+night runs about ten hours late), CI and its deploy passed on its
+commit, and that commit carries the tag `v<version>` of its version. A build
+uploaded by hand from `main` has no such tag: it stays with the testers, the
+log says `is no release`, and the newest release before it goes instead. Apple reviews one version at a time, so a build that finds another
 in review waits for next week's run (or a manual run once the review is
 done). The rules, and why: [[adr-005-daily-store-promotion]], made weekly by
 [[adr-007-weekly-store-promotion]].
@@ -403,6 +447,25 @@ stays green) and the App Store part goes on. Next week's run takes the
 newest build again. A weekly run also leaves a week for each review, so
 the queue rarely blocks. Play says this only at commit, so a dry run cannot tell.
 
+Two inputs are for a run by hand with **store** set to `play`; the schedule
+cannot use them:
+
+- **play_build** (`1.0.45+1783`, as `pubspec.yaml` writes it) promotes that
+  build instead of the newest one on the internal track. A deploy run must
+  have uploaded it to the testers, and the rules above hold for it too: CI
+  green, inside the window, newer than what the track has.
+- **restart_review**, off by default, cancels a review that is still running
+  and sends its changes again together with this promotion, so Google reviews
+  both from the start. The log says `RESTARTING THE REVIEW` when it did; if
+  nothing was in review it changes nothing. Without it, a promotion never
+  cancels a review.
+
+```bash
+gh workflow run promote_to_stores.yml -f store=play -f play_build=1.0.45+1783   # dry run
+gh workflow run promote_to_stores.yml -f store=play -f play_build=1.0.45+1783 \
+  -f restart_review=true -f dry_run=false
+```
+
 Export compliance is copied from the newest build a person answered (see
 above), so answer one build by hand first and keep the answer the same.
 
@@ -411,3 +474,11 @@ above), so answer one build by hand first and keep the answer the same.
 Ship unsigned. Windows SmartScreen will warn until the binary earns
 reputation or you add an Authenticode certificate — if you get one later,
 extend the `windows` job with `signtool`.
+
+The `linux` job checks the finished tarball before it is uploaded:
+`tooling/install/linux_bundle.py` fails when a library or the target of a
+symlink is missing, and `tooling/install/start_linux_bundle.sh` starts the app
+in clean Ubuntu and Fedora containers. `linux_build.yml` does the same on pull
+requests that touch the Linux app or its dependencies. When the FFmpeg version
+on the runner changes, the first check names it; update the list there, the
+README and `install.sh` together.

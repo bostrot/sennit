@@ -431,6 +431,148 @@ String? methodSubtitle(AppL10n l10n, ChatNetwork network, LoginMethod method) =>
       LoginMethodKind.other => method.flow.description,
     };
 
+/// What connecting [network] will ask for, said before the first tap: a code,
+/// a second screen, a password. Null for a network this table does not know.
+///
+/// From the way that leads ([NetworkLoginGuide]). [browser] is whether this
+/// device can open a sign-in page.
+String? connectNeeds(
+  AppL10n l10n,
+  ChatNetwork network, {
+  required bool onPhone,
+  required bool browser,
+}) {
+  // Its bridge has one way, a name and a password.
+  if (network == ChatNetwork.bluesky) return l10n.connectNeedsPassword;
+  final guide = networkLoginGuides[network];
+  final lead =
+      ((onPhone ? guide?.phoneOrder : null) ?? guide?.order)?.firstOrNull;
+  if (guide == null || lead == null) return null;
+  final kind =
+      guide.kinds[lead] ?? classifyFlow(BridgeLoginFlow(id: lead, name: lead));
+  return switch (kind) {
+    LoginMethodKind.pairingCode => l10n.connectNeedsSennitCode,
+    LoginMethodKind.phone => l10n.connectNeedsNetworkCode(network.label),
+    LoginMethodKind.qr =>
+      onPhone ? l10n.connectNeedsSecondScreen : l10n.connectNeedsScan,
+    LoginMethodKind.browser when browser => l10n.connectNeedsPage,
+    LoginMethodKind.password => l10n.connectNeedsPassword,
+    LoginMethodKind.newProfile => l10n.connectNeedsProfile,
+    _ => null,
+  };
+}
+
+/// What is drawn beside a step in the network's own app.
+enum WaySketch {
+  /// The three dots in the top corner.
+  menu,
+
+  /// The last of the tabs at the bottom.
+  tab,
+
+  /// The person's own picture in the top corner.
+  profile,
+
+  /// One row of a list.
+  row,
+
+  /// A button under a picture of two devices.
+  devices,
+
+  /// A link under a QR code.
+  code,
+}
+
+/// A step in the network's own app: what to tap, and a drawing of it with
+/// [label], the button's own words there.
+typedef WayStep = ({String text, WaySketch sketch, String? label});
+
+/// Whether [network]'s own app has its menus elsewhere on an iPhone.
+bool wayDependsOnPhone(ChatNetwork network) => network == ChatNetwork.whatsapp;
+
+/// The way through [network]'s own app to where it takes a code or scans one,
+/// or null where nobody has written it down.
+///
+/// Drawings of our own, no pictures of the other app: those age, and they are
+/// not ours. Compare the steps with the apps before a release.
+List<WayStep>? signInWay(
+  AppL10n l10n,
+  ChatNetwork network,
+  String displayType, {
+  required bool iphone,
+}) {
+  WayStep tap(String label, WaySketch sketch) =>
+      (text: l10n.connectWayTap(label), sketch: sketch, label: label);
+  switch ((network, displayType)) {
+    case (ChatNetwork.whatsapp, 'code' || 'qr'):
+      return [
+        if (iphone)
+          (text: l10n.connectWaySettings, sketch: WaySketch.tab, label: null)
+        else
+          (text: l10n.connectWayMenu, sketch: WaySketch.menu, label: null),
+        tap(l10n.connectLabelWhatsappDevices, WaySketch.row),
+        if (displayType == 'code') ...[
+          tap(l10n.connectLabelWhatsappLink, WaySketch.devices),
+          tap(l10n.connectLabelWhatsappNumber, WaySketch.code),
+        ] else
+          (
+            text: l10n.bridgeStepWhatsappScan,
+            sketch: WaySketch.devices,
+            label: l10n.connectLabelWhatsappLink,
+          ),
+      ];
+    case (ChatNetwork.signal, 'qr'):
+      return [
+        (
+          text: l10n.bridgeStepSignalLinkedDevices,
+          sketch: WaySketch.profile,
+          label: l10n.connectLabelSignalDevices,
+        ),
+        (
+          text: l10n.bridgeStepSignalScan,
+          sketch: WaySketch.devices,
+          label: l10n.connectLabelSignalLink,
+        ),
+      ];
+    case (ChatNetwork.telegram, 'qr'):
+      return [
+        (
+          text: l10n.bridgeStepTelegramDevices,
+          sketch: WaySketch.row,
+          label: l10n.connectLabelTelegramDevices,
+        ),
+        (
+          text: l10n.bridgeStepTelegramScan,
+          sketch: WaySketch.devices,
+          label: l10n.connectLabelTelegramLink,
+        ),
+      ];
+    case (ChatNetwork.gmessages, 'qr'):
+      return [
+        (
+          text: l10n.bridgeStepGmessagesPairing,
+          sketch: WaySketch.profile,
+          label: l10n.connectLabelGmessagesPairing,
+        ),
+        (
+          text: l10n.bridgeStepGmessagesScan,
+          sketch: WaySketch.code,
+          label: l10n.connectLabelGmessagesScanner,
+        ),
+      ];
+    case (ChatNetwork.discord, 'qr'):
+      return [
+        (
+          text: l10n.bridgeStepDiscordScan,
+          sketch: WaySketch.row,
+          label: l10n.connectLabelDiscordScan,
+        ),
+      ];
+    case _:
+      return null;
+  }
+}
+
 /// What to do on the phone while a code is on screen, one line per step.
 ///
 /// Null for a network this table does not know, and the screen then shows
@@ -447,10 +589,11 @@ List<String>? phoneSteps(
       l10n.bridgeStepWhatsappLinkedDevices,
       l10n.bridgeStepWhatsappScan,
     ],
+    // Its own notification leads straight to the field for the code;
+    // [signInWay] is for when it did not come.
     (ChatNetwork.whatsapp, 'code') => [
       l10n.bridgeStepWhatsappOpen,
-      l10n.bridgeStepWhatsappLinkedDevices,
-      l10n.bridgeStepWhatsappLinkWithPhone,
+      l10n.connectCodeNotification,
       l10n.bridgeStepTypeCode,
     ],
     (ChatNetwork.signal, 'qr') => [
@@ -492,6 +635,8 @@ List<String>? phoneSteps(
 /// registers it with the `send` host, which opens the app all the same.
 Uri? phoneAppUri(ChatNetwork network, {required bool ios}) => switch (network) {
   ChatNetwork.whatsapp => Uri.parse(ios ? 'whatsapp://' : 'whatsapp://send'),
+  // It sends its sign-in code into its own app.
+  ChatNetwork.telegram => Uri.parse('tg://'),
   _ => null,
 };
 
@@ -512,6 +657,32 @@ String? fieldHint(AppL10n l10n, ChatNetwork network, LoginInputField field) =>
       (_, '2fa_code') => l10n.bridgeHintCode(network.label),
       _ => null,
     };
+
+/// [text] as a phone number a bridge takes, or null when it is none: a
+/// handle, a name, a number without its country code.
+String? phoneNumberIn(String? text) {
+  final number = text?.replaceAll(RegExp(r'[\s()\-]'), '');
+  if (number == null) return null;
+  return RegExp(r'^\+[1-9]\d{6,14}$').hasMatch(number) ? number : null;
+}
+
+/// The phone number [login] was signed in with, when the bridge still knows
+/// it: what signing in again asks for.
+String? phoneNumberOf(BridgeLogin? login) =>
+    phoneNumberIn(login?.phone) ?? phoneNumberIn(login?.name);
+
+/// Whether an attempt failed only because its code ran out, so that a new code
+/// is all it takes.
+bool isExpiredCode({String? errorCode, BridgeLoginProblem? problem}) {
+  final code = errorCode?.toUpperCase() ?? '';
+  return problem == BridgeLoginProblem.timedOut ||
+      code.endsWith('LOGIN_TIMEOUT') ||
+      code.endsWith('LOGIN_TIMED_OUT') ||
+      code.endsWith('PAIR_TIMEOUT') ||
+      code.endsWith('PAIR_QR_TIMEOUT') ||
+      code.endsWith('PHONE_CODE_EXPIRED') ||
+      code.endsWith('DEVICE_LINK_CODE_INVALID');
+}
 
 /// A friendly sentence for why an attempt failed.
 ///
@@ -537,13 +708,7 @@ String friendlyLoginError(
   if (said.contains('Invalid identifier or password')) {
     return l10n.bridgeErrorPassword;
   }
-  if (problem == BridgeLoginProblem.timedOut ||
-      code.endsWith('LOGIN_TIMEOUT') ||
-      code.endsWith('LOGIN_TIMED_OUT') ||
-      code.endsWith('PAIR_TIMEOUT') ||
-      code.endsWith('PAIR_QR_TIMEOUT') ||
-      code.endsWith('PHONE_CODE_EXPIRED') ||
-      code.endsWith('DEVICE_LINK_CODE_INVALID')) {
+  if (isExpiredCode(errorCode: errorCode, problem: problem)) {
     return l10n.bridgeErrorExpired;
   }
   if (code.contains('RATE_LIMIT') || code.contains('FLOOD')) {
@@ -584,9 +749,14 @@ String friendlyLoginError(
   if (code == BridgeCommandClient.errorNoReply) {
     return l10n.bridgeErrorNoReply(name);
   }
+  // No answer at all is as likely the phone's connection as the server, so
+  // it is not blamed on either.
   if (failure == BridgeFailure.unreachable ||
-      failure == BridgeFailure.unavailable ||
-      failure == BridgeFailure.timeout ||
+      failure == BridgeFailure.timeout) {
+    return l10n.bridgeErrorNoConnection(name);
+  }
+  if (problem == BridgeLoginProblem.ended) return l10n.bridgeErrorEnded;
+  if (failure == BridgeFailure.unavailable ||
       failure == BridgeFailure.notFound) {
     return l10n.bridgeErrorOffline(name);
   }

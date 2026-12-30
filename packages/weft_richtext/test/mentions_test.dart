@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 
 void main() {
@@ -85,6 +86,40 @@ void main() {
       ).mentions.single;
       expect(mention.display, 'this');
       expect(mention.eventId, r'$ev1');
+    });
+  });
+
+  group('people the user knows by another name', () {
+    const id = '@mara:hs';
+    KnownPerson? people(String userId) => userId == id
+        ? const KnownPerson(contactId: 'c', name: 'Mara S.')
+        : null;
+    Map<String, String> names(String html) =>
+        mentionNamesIn(body: 'x', formattedBody: html, people: people);
+
+    test('are found by the link, raw or encoded, and nobody else is', () {
+      expect(names('<a href="https://matrix.to/#/$id">m</a>'), {id: 'Mara S.'});
+      expect(names('<a href="https://matrix.to/#/%40mara%3Ahs">m</a>'), {
+        id: 'Mara S.',
+      });
+      expect(names('<a href="https://matrix.to/#/@jule:hs">mara</a>'), isEmpty);
+      expect(names('mara, mara'), isEmpty);
+    });
+
+    test('are renamed inside a block and a link, keeping an @', () {
+      String text(String html) => plainMessageText(
+        body: 'x',
+        formattedBody: html,
+        mentionNames: const {id: 'Mara S.'},
+      );
+      const link = '<a href="https://matrix.to/#/$id">';
+      expect(text('Hi ${link}marasample</a>!'), 'Hi Mara S.!');
+      expect(text('Hi $link@marasample</a>!'), 'Hi @Mara S.!');
+      expect(
+        text('<blockquote>${link}marasample</a></blockquote>'),
+        contains('Mara S.'),
+      );
+      expect(text('marasample'), 'marasample');
     });
   });
 }

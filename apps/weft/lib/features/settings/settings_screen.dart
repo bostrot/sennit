@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_core/weft_core.dart' show SettingsSection;
 import 'package:weft_design/weft_design.dart';
 
 import 'package:weft_attachments/weft_attachments.dart' show MediaQuality;
@@ -9,11 +12,14 @@ import 'package:weft_store/weft_store.dart';
 import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 
 import 'contacts_access.dart' show showContactsAccessResult;
+import '../../app/account_keys_setup.dart';
+import '../../app/archive_settings.dart';
 import '../../app/billing_providers.dart';
 import '../../app/build_info.dart';
+import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
-import '../auth/walkthrough_screen.dart';
 import '../contact/block_flow.dart';
+import '../../app/praise.dart';
 import '../../app/providers.dart';
 import '../../app/shortcuts.dart' show composerHasSoftKeyboard;
 import '../../app/reply_draft_providers.dart' show aiComposerButtonWanted;
@@ -25,9 +31,11 @@ import '../../sennit_features.dart';
 import '../bridges/bridges_screen.dart';
 import '../../services/backup/backup_service.dart' show kSennitVersion;
 import '../../services/account/account_deletion.dart';
+import '../../services/audio/voice_earpiece.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
 import '../../services/contacts/device_contacts.dart';
+import '../../services/review/review_prompt.dart' show ReviewStore;
 import '../../services/status/status_feed.dart';
 import '../../services/update/app_update.dart';
 import '../lock/screen_shield.dart';
@@ -54,6 +62,7 @@ import 'profile_picture_screen.dart';
 import 'security_screen.dart';
 import 'blocked_people_screen.dart';
 import 'sennit_web_screen.dart';
+import 'settings_section.dart';
 import 'settings_search.dart';
 import 'shortcuts_sheet.dart';
 import 'sms_screen.dart';
@@ -61,6 +70,8 @@ import 'storage_screen.dart';
 import '../stickers/stickers_screen.dart';
 import 'surfaces_screen.dart';
 import 'updates_screen.dart';
+
+export 'main_screen_settings_screen.dart' show MainScreenSettingsScreen;
 
 /// The one place every setting lives.
 ///
@@ -125,6 +136,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final userId = ref.watch(ownUserIdProvider);
     final update = ref.watch(updateControllerProvider);
     final installSource = ref.watch(installSourceProvider).value;
+    final praiseStore = ref.watch(praiseStoreProvider);
     // The new version, when one was found: the row says so, as a banner.
     final newVersion = switch (update) {
       UpdateAvailable(:final release) ||
@@ -208,7 +220,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               subtitle: l10n.settingsBridgesSubtitle,
               onTap: () => push(const BridgesScreen()),
             ),
-          if (!kDemoMode && defaultTargetPlatform == TargetPlatform.android)
+          if (!kDemoMode && smsPlatformAvailable(defaultTargetPlatform))
             tile(
               icon: Icons.sms_outlined,
               title: l10n.settingsSmsTitle,
@@ -252,9 +264,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             tile(
               icon: Icons.space_dashboard_outlined,
               title: l10n.mainScreenSettingsTitle,
-              subtitle: l10n.mainScreenSettingsSubtitle,
+              subtitle: mainScreenSettingsSubtitle(context, ref),
               onTap: () => push(const MainScreenSettingsScreen()),
             ),
+          row(
+            const _KeepArchivedToggle(),
+            l10n.settingsKeepArchivedTitle,
+            l10n.settingsKeepArchivedSubtitle,
+          ),
           if (!kRemoteClient)
             tile(
               icon: Icons.notifications_outlined,
@@ -436,7 +453,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             tile(
               icon: Icons.lock_outline_rounded,
               title: l10n.settingsEncryptionTitle,
-              subtitle: l10n.settingsEncryptionSubtitle,
+              subtitle: ref.watch(keptRecoveryKeyProvider).value == null
+                  ? l10n.settingsEncryptionSubtitle
+                  : l10n.settingsEncryptionKeyUnsaved,
               onTap: () => push(const SecurityScreen()),
             ),
             tile(
@@ -576,41 +595,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               subtitle: l10n.debugLogSubtitle,
               onTap: () => push(const DebugLogScreen()),
             ),
+          // Discover.
+          for (final entry
+              in ref
+                  .read(featureRegistryProvider)
+                  .settingsEntries(
+                    featureContext(ref.read),
+                    section: SettingsSection.about,
+                  ))
+            if (entry.tile case final tile?)
+              row(tile(context), entry.title(context)),
           if (!kRemoteClient)
-            tile(
-              icon: Icons.explore_outlined,
-              title: l10n.settingsTourTitle,
-              subtitle: l10n.settingsTourSubtitle,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (route) => WalkthroughScreen(
-                    onDone: () => Navigator.of(route).pop(),
-                  ),
-                ),
+            if (praiseStore == ReviewStore.none)
+              tile(
+                icon: Icons.star_outline_rounded,
+                title: l10n.settingsStarTitle,
+                subtitle: l10n.settingsStarSubtitle,
+                onTap: () => unawaited(openPraisePage(context, ref)),
+              )
+            else
+              tile(
+                icon: Icons.star_outline_rounded,
+                title: l10n.settingsRateTitle,
+                subtitle: l10n.settingsRateSubtitle,
+                onTap: () => unawaited(openPraisePage(context, ref)),
               ),
-            ),
         ],
       ),
     ];
-
-    Widget header(String text) => Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        WeftSpace.lg,
-        WeftSpace.lg,
-        WeftSpace.lg,
-        WeftSpace.xs,
-      ),
-      child: Semantics(
-        header: true,
-        child: Text(
-          text,
-          style: context.text.labelLarge?.copyWith(
-            color: context.colors.primary,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-    );
 
     List<Widget> results() {
       final all = [
@@ -620,10 +632,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ...nestedSettingsEntries(
             l10n,
             android: defaultTargetPlatform == TargetPlatform.android,
-            showSms:
-                !kDemoMode && defaultTargetPlatform == TargetPlatform.android,
+            showSms: !kDemoMode && smsPlatformAvailable(defaultTargetPlatform),
             showSennitWeb: !kDemoMode && !kIsWeb,
             showSennitAi: ref.watch(sennitAiEnabledProvider),
+            showRaiseToListen:
+                ref.watch(raiseToListenSupportedProvider).value ?? false,
             push: (context, screen) => push(screen),
             locked: (feature) => !pro.unlocks(feature),
             openPro: pushProScreen,
@@ -654,7 +667,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.settingsTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
           children: [
             Padding(
@@ -674,7 +687,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             else
               for (final section in sections)
                 if (section.rows.isNotEmpty) ...[
-                  header(section.title),
+                  SettingsGroupTitle(section.title),
                   for (final row in section.rows) row.child!,
                 ],
           ],
@@ -712,6 +725,33 @@ class _ReadReceiptsToggle extends ConsumerWidget {
       ),
       onChanged: (value) {
         stores.settings.setBool(WeftSettings.sendReadReceipts, value: value);
+        ref.read(settingsRevisionProvider.notifier).bump();
+      },
+    );
+  }
+}
+
+/// Whether archived chats stay put when a message arrives. Off, they come
+/// back to the inbox; see [keepArchivedProvider].
+class _KeepArchivedToggle extends ConsumerWidget {
+  const _KeepArchivedToggle();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final SettingsStore settings;
+    try {
+      settings = ref.watch(storesProvider).settings;
+    } on Object {
+      return const SizedBox.shrink();
+    }
+    return SwitchListTile(
+      key: const ValueKey('settings-keep-archived'),
+      secondary: const Icon(Icons.archive_outlined),
+      title: Text(context.l10n.settingsKeepArchivedTitle),
+      subtitle: Text(context.l10n.settingsKeepArchivedSubtitle),
+      value: ref.watch(keepArchivedProvider),
+      onChanged: (value) {
+        settings.setBool(WeftSettings.keepArchived, value: value);
         ref.read(settingsRevisionProvider.notifier).bump();
       },
     );
@@ -1048,14 +1088,31 @@ class _MediaQualityTile extends ConsumerWidget {
             children: [
               for (final quality in MediaQuality.values)
                 ListTile(
-                  title: Text(mediaQualityLabel(l10n, quality)),
-                  subtitle: Text(mediaQualityHint(l10n, quality)),
+                  title: Text(l10n.mediaQualityLabel(quality)),
+                  subtitle: Text(l10n.mediaQualityHint(quality)),
                   trailing: quality == current
                       ? const Icon(Icons.check_rounded)
                       : null,
                   selected: quality == current,
                   onTap: () => Navigator.of(context).pop(quality),
                 ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  WeftSpace.lg,
+                  WeftSpace.xs,
+                  WeftSpace.lg,
+                  WeftSpace.lg,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    l10n.mediaQualityLocationNote,
+                    style: context.text.bodySmall?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -1068,27 +1125,11 @@ class _MediaQualityTile extends ConsumerWidget {
     return ListTile(
       leading: const Icon(Icons.photo_size_select_large_rounded),
       title: Text(l10n.settingsMediaQualityTitle),
-      subtitle: Text(mediaQualityLabel(l10n, current)),
+      subtitle: Text(l10n.mediaQualityLabel(current)),
       onTap: choose,
     );
   }
 }
-
-/// The name of [quality], as the settings row and its sheet show it.
-String mediaQualityLabel(AppL10n l10n, MediaQuality quality) =>
-    switch (quality) {
-      MediaQuality.original => l10n.mediaQualityOriginal,
-      MediaQuality.high => l10n.mediaQualityHigh,
-      MediaQuality.dataSaver => l10n.mediaQualityDataSaver,
-    };
-
-/// What [quality] does, in a line.
-String mediaQualityHint(AppL10n l10n, MediaQuality quality) =>
-    switch (quality) {
-      MediaQuality.original => l10n.mediaQualityOriginalHint,
-      MediaQuality.high => l10n.mediaQualityHighHint,
-      MediaQuality.dataSaver => l10n.mediaQualityDataSaverHint,
-    };
 
 /// Its own widget because it is the one row on this screen with state. Fully
 /// on-device — rules plus, when installed, the local embedding model — which

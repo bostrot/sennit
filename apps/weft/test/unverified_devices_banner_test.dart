@@ -1,9 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/features/chat/unverified_devices_banner.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/providers.dart';
+import 'package:weft/app/stores.dart';
+import 'package:weft/data/demo_repository.dart';
+import 'package:weft/features/auth/verification_screen.dart';
+import 'package:weft/features/chat/chat_view.dart';
+import 'package:weft/features/contact/contact_profile.dart';
+import 'package:weft_store/weft_store.dart';
+
+import 'support/golden_harness.dart';
+import 'support/seeded_repository.dart';
 
 /// The warning that sits above a conversation when something in it is unchecked.
 ///
@@ -21,6 +34,7 @@ void main() {
           body: UnverifiedDevicesBanner(
             trust: trust,
             onVerify: () => verifyTaps++,
+            onDismiss: () {},
           ),
         ),
       ),
@@ -91,6 +105,7 @@ void main() {
               includesOwnDevice: true,
             ),
             onVerify: () => taps++,
+            onDismiss: () {},
           ),
         ),
       ),
@@ -192,5 +207,253 @@ void main() {
 
     expect(find.textContaining('someone here'), findsOneWidget);
     expect(find.textContaining('1 people'), findsNothing);
+  });
+
+  group('in a chat', () {
+    setUpAll(loadGoldenFonts);
+
+    RoomTrust unverified(Set<String> ids, {bool own = false}) => RoomTrust(
+      encrypted: true,
+      unverifiedDevices: ids.length,
+      unverifiedUsers: 1,
+      includesOwnDevice: own,
+      unverifiedIds: ids,
+    );
+
+    final card = find.byType(UnverifiedDevicesBanner);
+    final sign = find.byType(UnverifiedDevicesSign);
+    final close = find.descendant(
+      of: card,
+      matching: find.byIcon(Icons.close_rounded),
+    );
+
+    late RoomTrust trust;
+    late WeftStores stores;
+    setUp(() {
+      trust = RoomTrust.none;
+      stores = WeftStores.inMemory();
+    });
+    tearDown(() => stores.dispose());
+
+    /// The chat pushed over a home screen, as the inbox opens it.
+    Future<void> open(
+      WidgetTester tester, {
+      WeftDesign design = WeftDesign.now,
+      Size size = const Size(390, 760),
+      WeftGoldenVariant variant = weftGoldenBaseline,
+      WeftSurface surface = WeftSurface.touch,
+      int messages = 3,
+    }) async {
+      final demo = DemoChatRepository(uploadTick: Duration.zero);
+      addTearDown(demo.dispose);
+      await pumpWeft(
+        tester,
+        const SizedBox.shrink(),
+        design: design,
+        size: size,
+        variant: variant,
+        surface: surface,
+        stores: stores,
+        repository: SeededChatRepository(
+          demo,
+          title: 'Elisabeth Zumbrunnen',
+          messages: [
+            for (var i = 0; i < messages; i++)
+              seededMessage(
+                eventId: '\$m$i',
+                body: 'Message number $i',
+                minutesAgo: i * 10,
+              ),
+          ],
+        ),
+      );
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .push(
+              MaterialPageRoute<void>(
+                builder: (_) => ProviderScope(
+                  overrides: [
+                    chatTrustProvider.overrideWith((ref, id) async => trust),
+                  ],
+                  child: const ChatView(chatId: 'seeded:chat'),
+                ),
+              ),
+            ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    /// The key store answers differently from now on.
+    Future<void> becomes(WidgetTester tester, RoomTrust next) async {
+      trust = next;
+      ProviderScope.containerOf(
+        tester.element(find.byType(ChatView)),
+      ).invalidate(chatTrustProvider);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('nothing at all while everything is verified', (tester) async {
+      await open(tester);
+      expect(card, findsNothing);
+      expect(sign, findsNothing);
+    });
+
+    testWidgets('comes for a new device, goes when put away, and comes back '
+        'for another', (tester) async {
+      await open(tester);
+      await becomes(tester, unverified({'a'}));
+      expect(card, findsOneWidget);
+      expect(sign, findsOneWidget);
+
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+      expect(sign, findsOneWidget);
+
+      // Asked again, with the same answer.
+      await becomes(tester, unverified({'a'}));
+      expect(card, findsNothing);
+
+      // As many as before, and not the one that was read about.
+      await becomes(tester, unverified({'b'}));
+      expect(card, findsOneWidget);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      await becomes(tester, unverified({'b', 'c'}));
+      expect(card, findsOneWidget);
+
+      await becomes(tester, RoomTrust.none);
+      expect(card, findsNothing);
+      expect(sign, findsNothing);
+    });
+
+    testWidgets('stays put away when the chat is opened again', (tester) async {
+      stores.settings.setJson(
+        '${WeftSettings.unverifiedSeenPrefix}seeded:chat',
+        {
+          'ids': ['a', 'b'],
+        },
+      );
+      trust = unverified({'a'});
+      await open(tester);
+      expect(card, findsNothing);
+      expect(sign, findsOneWidget);
+    });
+
+    testWidgets('what was put away is written down', (tester) async {
+      trust = unverified({'a', 'b'});
+      await open(tester);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(
+        stores.settings.getJson(
+          '${WeftSettings.unverifiedSeenPrefix}seeded:chat',
+        ),
+        {
+          'ids': ['a', 'b'],
+        },
+      );
+    });
+
+    testWidgets('the sign brings the notice back and puts it away', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      trust = unverified({'a'});
+      await open(tester);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Unverified devices in this chat'), findsOneWidget);
+
+      await tester.tap(sign);
+      await tester.pumpAndSettle();
+      expect(card, findsOneWidget);
+      expect(find.byType(ContactProfileScreen), findsNothing);
+
+      await tester.tap(sign);
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+      handle.dispose();
+    });
+
+    testWidgets('a device of one\'s own cannot be put away', (tester) async {
+      trust = unverified({'mine'}, own: true);
+      await open(tester);
+      expect(card, findsOneWidget);
+      expect(close, findsNothing);
+
+      await tester.tap(sign);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(VerificationScreen), findsOneWidget);
+    });
+
+    for (final design in WeftDesign.values) {
+      testWidgets('${design.id}: the first message starts clear of it', (
+        tester,
+      ) async {
+        trust = unverified({'a'});
+        await open(tester, design: design, messages: 30);
+        final position = tester
+            .state<ScrollableState>(
+              find
+                  .descendant(
+                    of: find.byType(ListView).last,
+                    matching: find.byType(Scrollable),
+                  )
+                  .first,
+            )
+            .position;
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getTopLeft(find.text('Message number 29')).dy,
+          greaterThan(tester.getBottomLeft(card).dy),
+        );
+      });
+
+      for (final (name, size, variant, surface) in [
+        (
+          'a narrow phone in large text',
+          const Size(320, 700),
+          const WeftGoldenVariant(name: 'large', textScale: 2),
+          WeftSurface.touch,
+        ),
+        (
+          'right to left',
+          const Size(360, 700),
+          const WeftGoldenVariant(name: 'rtl', locale: Locale('ar')),
+          WeftSurface.touch,
+        ),
+        (
+          'a computer',
+          const Size(1200, 760),
+          weftGoldenBaseline,
+          WeftSurface.mac,
+        ),
+      ]) {
+        testWidgets('${design.id}: $name', (tester) async {
+          trust = unverified({'a'});
+          await open(
+            tester,
+            design: design,
+            size: size,
+            variant: variant,
+            surface: surface,
+          );
+          expect(tester.takeException(), isNull);
+          expect(card, findsOneWidget);
+          await tester.tap(sign);
+          await tester.pumpAndSettle();
+          expect(card, findsNothing);
+          // The sign leaves the name room to be read.
+          final name = surface == WeftSurface.mac
+              ? find.text('Elisabeth Zumbrunnen').first
+              : find.byKey(const ValueKey('chat-bar-title'));
+          expect(tester.getSize(name).width, greaterThan(70));
+        });
+      }
+    }
   });
 }

@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:weft_domain/weft_domain.dart';
 
 import '../bidi.dart';
+import '../designs/design_tokens.dart';
+import '../ground.dart';
 import '../focus.dart';
 import '../semantics.dart';
 import '../strings.dart';
@@ -46,7 +49,20 @@ class ChatTile extends StatefulWidget {
     this.mutedLabel,
     this.snoozeLabel,
     this.snoozeReturned = false,
+    this.semanticsName,
+    this.onLongPressHint,
+    this.customSemanticsActions,
   });
+
+  /// Who the conversation is with, for a screen reader, where the title alone
+  /// does not say it. Null for the title.
+  final String? semanticsName;
+
+  /// What holding the row does. Null for [WeftDesignStrings.selectHint].
+  final String? onLongPressHint;
+
+  /// See [WeftFocusable.customSemanticsActions].
+  final Map<CustomSemanticsAction, VoidCallback>? customSemanticsActions;
 
   /// What the snooze glyph beside the title says — "Snoozed until 18:00" or
   /// "Back from snooze" — or null for no glyph. Its tooltip and part of the
@@ -108,9 +124,18 @@ class ChatTile extends StatefulWidget {
   /// so this package stays free of `intl`.
   final String? timeLabel;
 
+  /// What a row says about its conversation's [last] message.
+  static String previewOf(WeftDesignStrings words, WeftMessage? last) =>
+      _ChatTileState._preview(words, last);
+
   @override
   State<ChatTile> createState() => _ChatTileState();
 }
+
+/// [message] in a line of words, as the chat list says it: the text without
+/// what it quotes, "📷 Photo", a poll's question.
+String messageLine(BuildContext context, WeftMessage message) =>
+    _ChatTileState._messagePreview(WeftDesignStringsScope.of(context), message);
 
 class _ChatTileState extends State<ChatTile> {
   bool _hovered = false;
@@ -120,6 +145,8 @@ class _ChatTileState extends State<ChatTile> {
     final chat = widget.chat;
     final colors = context.colors;
     final mac = context.isMac;
+    final style = context.design.chatRow;
+    final avatarSize = mac ? 32.0 : style.avatarSize;
 
     // On a Mac a selected row is filled with the accent colour, so every piece
     // of ink inside it has to move to `onPrimary` or become unreadable. Held
@@ -133,7 +160,7 @@ class _ChatTileState extends State<ChatTile> {
     final words = WeftDesignStringsScope.of(context);
     final radius = mac
         ? BorderRadius.circular(MacMetrics.listRowRadius)
-        : WeftRadius.allLg;
+        : style.radius;
 
     // Exclusive, and that is the whole fix for what a reader hears. The label
     // was right and the node was not a container, so the title, the pin, the
@@ -153,7 +180,8 @@ class _ChatTileState extends State<ChatTile> {
       checked: widget.checked,
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
-      onLongPressHint: words.selectHint,
+      onLongPressHint: widget.onLongPressHint ?? words.selectHint,
+      customSemanticsActions: widget.customSemanticsActions,
       label: _semanticsLabel(words),
       borderRadius: radius,
       // Flush with the row's own box rather than 2dp outside it: the inbox
@@ -177,14 +205,11 @@ class _ChatTileState extends State<ChatTile> {
                   horizontal: WeftSpace.sm,
                   vertical: WeftSpace.dense,
                 )
-              : const EdgeInsets.symmetric(
-                  horizontal: WeftSpace.md,
-                  vertical: WeftSpace.md,
-                ),
+              : style.padding,
           decoration: BoxDecoration(
             color: switch ((widget.selected, _hovered, mac)) {
               (true, _, true) => colors.primary,
-              (true, _, false) => colors.primaryContainer,
+              (true, _, false) => context.palette.selection,
               (_, true, true) => colors.onSurface.withValues(alpha: 0.06),
               (_, true, false) => colors.surfaceContainerHigh,
               _ => Colors.transparent,
@@ -209,7 +234,7 @@ class _ChatTileState extends State<ChatTile> {
                       imageHeaders: widget.avatarHeaders,
                       networks: chat.networks,
                       online: widget.online,
-                      size: mac ? 32 : 46,
+                      size: avatarSize,
                     ),
                 SizedBox(width: mac ? WeftSpace.sm : WeftSpace.md),
                 Expanded(
@@ -227,7 +252,7 @@ class _ChatTileState extends State<ChatTile> {
                     maxWidth: math.max(
                       constraints.maxWidth * _trailingShare,
                       constraints.maxWidth -
-                          (mac ? 32 + WeftSpace.sm : 46 + WeftSpace.md) -
+                          (avatarSize + (mac ? WeftSpace.sm : WeftSpace.md)) -
                           WeftSpace.sm -
                           _minimumBody,
                     ),
@@ -263,7 +288,7 @@ class _ChatTileState extends State<ChatTile> {
     final chat = widget.chat;
     final last = chat.lastActivity;
     return semanticsSentence([
-      chat.title,
+      widget.semanticsName ?? chat.title,
       if (chat.isMerged)
         words.mergedAcross(
           chat.networks.length,
@@ -385,7 +410,11 @@ class _ChatTileState extends State<ChatTile> {
                 style: (mac ? context.text.bodyMedium : context.text.titleSmall)
                     ?.copyWith(
                       color: ink,
-                      fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
+                      fontWeight: mac
+                          ? (unread ? FontWeight.w700 : FontWeight.w600)
+                          : unread
+                          ? context.design.chatRow.unreadTitleWeight
+                          : context.design.chatRow.titleWeight,
                     ),
               ),
             ),
@@ -470,7 +499,9 @@ class _ChatTileState extends State<ChatTile> {
                     DeliveryState.read when ink == context.colors.onPrimary =>
                       ink,
                     DeliveryState.read => context.palette.readReceiptOn(
-                      context.colors.surface,
+                      widget.selected
+                          ? context.palette.selection
+                          : WeftGround.of(context),
                     ),
                     _ => quiet,
                   },
@@ -617,11 +648,11 @@ class _ChatTileState extends State<ChatTile> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (_mentioned)
-                _mentionBadge(palette.unreadDot, context.colors.onPrimary),
+                _mentionBadge(palette.unreadDot, palette.onUnreadDot),
               WeftUnreadBadge(
                 count: chat.unreadCount,
                 color: palette.unreadDot,
-                ink: context.colors.onPrimary,
+                ink: palette.onUnreadDot,
               ),
             ],
           ),
@@ -720,8 +751,15 @@ class _ChatTileState extends State<ChatTile> {
   /// Whether the row carries the ticks: the user's own message. Not their own
   /// reaction, whose delivery nobody tracks and whose ticks would read as the
   /// message's.
-  static bool _showsDelivery(WeftMessage? last) =>
-      last != null && last.isOwn && last.reactionKey == null;
+  /// In the note to self nobody receives or reads anything, so only a message
+  /// that has not left yet has something to say.
+  bool _showsDelivery(WeftMessage? last) =>
+      last != null &&
+      last.isOwn &&
+      last.reactionKey == null &&
+      (!widget.chat.isNoteToSelf ||
+          last.deliveryState == DeliveryState.sending ||
+          last.deliveryState == DeliveryState.failed);
 
   /// One tick sent, two ticks arrived, two blue ticks read.
   static IconData _deliveryIcon(DeliveryState? state) => switch (state) {

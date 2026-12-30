@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:collection/collection.dart'
-    show IterableExtension, IterableZip, ListEquality, MapEquality;
+    show IterableExtension, IterableZip, MapEquality;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, immutable, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_merge/weft_merge.dart' show IdentityGraph;
 import 'package:weft_notify/weft_notify.dart'
     show isUnanswered, kReplyReminderMaxGroupPeers;
 import 'package:weft_sms/weft_sms.dart';
@@ -17,7 +18,7 @@ import '../data/demo_repository.dart';
 import '../data/matrix_chat_repository.dart';
 import '../data/send_queue_source.dart';
 import '../data/sms_chat_repository.dart';
-import '../data/thread_reader.dart';
+import '../services/attachments/media_shrinker.dart';
 import '../services/background/background_work.dart';
 import '../services/sms/sms_platform.dart';
 
@@ -25,13 +26,18 @@ import 'package:weft_store/weft_store.dart';
 
 import '../services/status/status_feed.dart';
 import 'bridge_command_prefix.dart';
+import 'device_unlock_providers.dart';
 import 'draft_providers.dart';
 import 'labels.dart';
 import 'nickname_providers.dart';
+import 'note_to_self_providers.dart' show nameNoteToSelf;
 import 'reply_reminder_providers.dart' show replyReminderSettingsProvider;
 import 'session_providers.dart';
 import 'snooze.dart';
 import 'stores.dart';
+import 'thread_attention.dart';
+
+export 'media_recovery.dart' show MediaRecovery, mediaRecoveryProvider;
 
 /// The active data source.
 ///
@@ -82,22 +88,31 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     searchStore: stores.search,
     retention: stores.retention,
     settings: stores.settings,
+    shrinker: ref.watch(mediaShrinkerProvider),
     sms: ref.watch(smsRepositoryProvider),
     onUploads: ref.watch(backgroundWorkProvider).reflectUploads,
     commandPrefixFor: ref.watch(bridgeCommandPrefixProvider),
+    nicknames: ref.read(chatNicknamesProvider),
+  );
+  ref.listen(
+    chatNicknamesProvider,
+    (_, nicknames) => repository.setNicknames(nicknames),
   );
   ref.onDispose(repository.dispose);
   return repository;
 });
 
-/// SMS as one more source in the merged inbox, on the one platform that has it.
+/// SMS as one more source in the merged inbox, on the platforms that have it:
+/// Android, and an iPhone on iOS 26 or later where the user picked Sennit as
+/// the default carrier messaging app (TelephonyMessagingKit, EU only). Older
+/// iPhones answer "not supported" through the same channel.
 ///
 /// Null everywhere else — and null is not a degraded state. Weft is a Matrix
-/// client that can also carry SMS: on a desktop, on iOS, and on an Android
-/// phone where the user declined the default-app role, the SMS network is
-/// simply absent from the inbox and nothing else changes.
+/// client that can also carry SMS: on a desktop, and on a phone where the user
+/// did not make Sennit the messaging app, the SMS network is simply absent
+/// from the inbox and nothing else changes.
 final smsRepositoryProvider = Provider<SmsChatRepository?>((ref) {
-  if (kNoMatrix || defaultTargetPlatform != TargetPlatform.android) return null;
+  if (kNoMatrix || !smsPlatformAvailable(defaultTargetPlatform)) return null;
 
   final platform = SmsPlatform();
   final repository = SmsChatRepository(
@@ -115,6 +130,10 @@ final smsRepositoryProvider = Provider<SmsChatRepository?>((ref) {
   });
   return repository;
 });
+
+/// Whether [platform] has an SMS channel at all: Android, and iOS.
+bool smsPlatformAvailable(TargetPlatform platform) =>
+    platform == TargetPlatform.android || platform == TargetPlatform.iOS;
 
 /// The stored country calling code, or null when there isn't one.
 ///
@@ -174,8 +193,20 @@ final chatsProvider = StreamProvider<List<Chat>>((ref) {
   final chats = ref.watch(chatRepositoryProvider).watchChats();
   // The user's own names for people, over whatever the networks call them.
   final nicknames = ref.watch(chatNicknamesProvider);
-  return nicknames.isEmpty ? chats : chats.map(nicknames.applyTo);
+  return chats.map((chats) => nicknames.applyTo(nameNoteToSelf(chats)));
 });
+
+/// The conversation of the merged contact [userId] is an account of, or null
+/// when it belongs to none.
+Chat? mergedContactChat(IdentityGraph graph, List<Chat>? chats, String userId) {
+  final contactId = graph.contactIdForUser(userId);
+  if (contactId == null || chats == null) return null;
+  final chat = chats
+      .where((c) => !c.isGroup && c.contactId == contactId)
+      .firstOrNull;
+  if (chat == null || graph.handlesInContact(contactId).length < 2) return null;
+  return chat;
+}
 
 /// One conversation, compared by what it says rather than by which one it is.
 ///
@@ -244,11 +275,6 @@ final _visibleChatsMemo = Provider(
 final _pendingRequestsMemo = Provider(
   (ref) => _Unchanging<List<Chat>>(Chat.sameContentList),
 );
-final _unreadThreadsMemo = Provider(
-  (ref) => _Unchanging<List<UnreadThread>>(
-    const ListEquality<UnreadThread>().equals,
-  ),
-);
 final _unreadByNetworkMemo = Provider(
   (ref) => _Unchanging<Map<InboxNetwork, int>>(
     const MapEquality<InboxNetwork, int>().equals,
@@ -300,6 +326,9 @@ final chatTrustProvider = FutureProvider.family<RoomTrust, String>((
   );
   if (roomIds == null) return RoomTrust.none;
 
+  // A device of one's own that was just confirmed is not in question for
+  // another minute.
+  ref.watch(ownTrustRevisionProvider);
   final refresh = Timer(_trustRefreshInterval, ref.invalidateSelf);
   ref.onDispose(refresh.cancel);
 
@@ -626,6 +655,8 @@ class SelectedChatNotifier extends Notifier<String?> {
     // Choosing a chat by hand opens it where it was, not at a message some
     // earlier link pointed at.
     ref.read(chatJumpProvider.notifier).set(null);
+    // Chosen again, it still has to come into view from another tab.
+    if (chatId != null && chatId == state) return ref.notifyListeners();
     state = chatId;
   }
 }
@@ -716,9 +747,7 @@ final showArchivedProvider = NotifierProvider<ShowArchivedNotifier, bool>(
 class HiddenFromAllNotifier extends Notifier<Set<ChatNetwork>> {
   @override
   Set<ChatNetwork> build() {
-    final json = storesOrNull(
-      ref,
-    )?.settings.getJson(WeftSettings.inboxHiddenFromAll);
+    final json = watchStoredJson(ref, WeftSettings.inboxHiddenFromAll);
     final list = json?['networks'];
     if (list is! List) return const {};
     return {for (final id in list.whereType<String>()) ChatNetwork.fromId(id)}
@@ -818,6 +847,13 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
       ? const <String>{}
       : ref.watch(statusChatIdsProvider);
   final quick = ref.watch(inboxQuickFilterProvider);
+  // Unread for nothing but threads the user turned notifications off for.
+  final quiet = quick == InboxQuickFilter.unread
+      ? {
+          for (final chat in watchAttentionChats(ref) ?? const <Chat>[])
+            if (chat.unreadCount == 0) chat.id,
+        }
+      : const <String>{};
   final reactionsCount =
       quick == InboxQuickFilter.needsReply &&
       ref.watch(
@@ -859,21 +895,23 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
               // conversation from someone the user has never talked to should
               // be something they *choose* to look at, not a row that has
               // already pushed a real conversation down the list. They are in
-              // [pendingRequestsProvider], one tap away.
-              !c.isPendingRequest &&
+              // [pendingRequestsProvider], one tap away. Archived, they are
+              // not in there, so the archive is where they are found.
+              (showArchived || !c.isPendingRequest) &&
               !service.contains(c.id) &&
               !statusChatIds.contains(c.id) &&
               (label == null || labels.ofChat(c.id).contains(label)) &&
-              !_offDuty(labels.ofChat(c.id), offDuty) &&
+              !labelsOffDuty(labels.ofChat(c.id), offDuty) &&
               (filter.isNotEmpty ||
                   hiddenFromAll.isEmpty ||
                   c.networks.isEmpty ||
                   !c.networks.every(hiddenFromAll.contains)) &&
               switch (quick) {
                 null => true,
-                InboxQuickFilter.unread => c.unreadCount > 0,
+                InboxQuickFilter.unread =>
+                  c.unreadCount > 0 && !quiet.contains(c.id),
                 InboxQuickFilter.groups => c.isGroup,
-                InboxQuickFilter.people => !c.isGroup,
+                InboxQuickFilter.people => !c.isGroup && !c.isNoteToSelf,
                 InboxQuickFilter.needsReply => needsReply(
                   c,
                   reactionsCount: reactionsCount,
@@ -916,7 +954,7 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
 /// Whether a chat carrying [chatLabels] is out of the inbox because every one
 /// of them is off duty. One label still on keeps the chat — see
 /// `LabelSchedules` for why.
-bool _offDuty(Set<String> chatLabels, Set<String> offDuty) =>
+bool labelsOffDuty(Set<String> chatLabels, Set<String> offDuty) =>
     offDuty.isNotEmpty &&
     chatLabels.isNotEmpty &&
     chatLabels.every(offDuty.contains);
@@ -946,27 +984,39 @@ final pendingRequestsProvider = Provider<List<Chat>>((ref) {
   return ref.read(_pendingRequestsMemo)(List.unmodifiable(requests));
 });
 
-/// Every thread with replies the user has not read, across every
-/// conversation, newest activity first — the inbox's "Unread threads".
-///
-/// Archived conversations are in it on purpose: archiving a busy group is how
-/// people keep it out of the way, and a reply to them in one of its topics is
-/// exactly what they would otherwise never see. Requests and the bridges'
-/// service rooms are not, for the reasons the inbox leaves them out. Titled
-/// from [chatsProvider], so a nickname the user gave a chat is what the row
-/// says.
-final unreadThreadsProvider = Provider<List<UnreadThread>>((ref) {
-  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+/// How many chats the note about the archive is about: those that left the
+/// inbox when their archive tag was first read and that the archive now
+/// shows. 0 when there is nothing to say, or it was closed on any device.
+final archiveNoteCountProvider = Provider<int>((ref) {
   final repository = ref.watch(chatRepositoryProvider);
+  if (repository is! MatrixChatRepository) return 0;
+  ref.watch(settingsRevisionProvider);
+  final settings = storesOrNull(ref)?.settings;
+  if (settings?.getBool(WeftSettings.archiveNoteClosed) ?? false) return 0;
+  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  final moved = repository.movedToArchive;
+  if (moved.isEmpty) return 0;
   final service = repository.serviceChatIds;
-  final byId = {for (final chat in chats) chat.id: chat};
-  final threads = <UnreadThread>[
-    for (final thread in repository.unreadThreadsOrNone())
-      if (byId[thread.chatId] case final chat?
-          when !chat.isPendingRequest && !service.contains(chat.id))
-        thread.copyWith(chatTitle: chat.title),
-  ];
-  return ref.read(_unreadThreadsMemo)(List.unmodifiable(threads));
+  final statuses = ref.watch(statusModeProvider) == StatusMode.group
+      ? const <String>{}
+      : ref.watch(statusChatIdsProvider);
+  final snoozes = ref.watch(snoozeViewProvider);
+  final hidden = ref.watch(hiddenFromAllProvider);
+  final offDuty = ref.watch(hiddenLabelsProvider);
+  final labels = ref.watch(chatLabelsProvider.notifier);
+  ref.watch(chatLabelsProvider);
+  return chats
+      .where(
+        (c) =>
+            c.archived &&
+            c.roomIds.any(moved.contains) &&
+            !service.contains(c.id) &&
+            !statuses.contains(c.id) &&
+            !snoozes.isSnoozed(c.id) &&
+            !labelsOffDuty(labels.ofChat(c.id), offDuty) &&
+            (c.networks.isEmpty || !c.networks.every(hidden.contains)),
+      )
+      .length;
 });
 
 /// Unread totals per network, for the rail badges.
@@ -978,8 +1028,19 @@ final unreadThreadsProvider = Provider<List<UnreadThread>>((ref) {
 /// WhatsApp status broadcast and the bridge bots' service rooms each put a
 /// badge on a network whose inbox contains nothing unread. Tapping it showed
 /// an empty result and no way to clear the mark.
-final unreadByNetworkProvider = Provider<Map<InboxNetwork, int>>((ref) {
-  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+final unreadByNetworkProvider = Provider<Map<InboxNetwork, int>>(
+  (ref) => ref.read(_unreadByNetworkMemo)(unreadByNetwork(_countedChats(ref))),
+);
+
+/// How many conversations those messages are in.
+final unreadChatCountProvider = Provider<int>(
+  (ref) => _countedChats(ref).where((chat) => chat.unreadCount > 0).length,
+);
+
+/// The conversations whose unread messages are counted.
+List<Chat> _countedChats(Ref ref) {
+  // Without the threads the user turned notifications off for.
+  final chats = watchAttentionChats(ref) ?? const <Chat>[];
   final service = ref.watch(chatRepositoryProvider).serviceChatIds;
   // The broadcast group is a conversation only in `group` mode; in the other
   // two its content is a story row or nothing, and neither is something a
@@ -990,14 +1051,20 @@ final unreadByNetworkProvider = Provider<Map<InboxNetwork, int>>((ref) {
   // A snoozed chat is asked not to call for attention, badges included.
   final snoozes = ref.watch(snoozeViewProvider);
 
-  return ref.read(_unreadByNetworkMemo)(
-    unreadByNetwork([
-      for (final chat in chats)
-        if (!chat.archived &&
-            !snoozes.isSnoozed(chat.id) &&
-            !service.contains(chat.id) &&
-            !statusChatIds.contains(chat.id))
-          chat,
-    ]),
-  );
+  return [
+    for (final chat in chats)
+      if (!chat.archived &&
+          !snoozes.isSnoozed(chat.id) &&
+          !service.contains(chat.id) &&
+          !statusChatIds.contains(chat.id))
+        chat,
+  ];
+}
+
+/// Whether a playing voice message moves to the earpiece at the ear, true
+/// until the stores are open.
+final raiseToListenProvider = Provider<bool>((ref) {
+  ref.watch(settingsRevisionProvider);
+  final settings = storesOrNull(ref)?.settings;
+  return settings?.getBool(WeftSettings.raiseToListen, fallback: true) ?? true;
 });

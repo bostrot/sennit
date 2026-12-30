@@ -19,6 +19,59 @@ VERSION="${VERSION:-}"
 say() { printf '%s\n' "$*"; }
 die() { printf 'install: %s\n' "$*" >&2; exit 1; }
 
+# Whether the system has a library the app opens by name while it runs, which
+# ldd does not list. Without ldconfig there is no telling, so it says yes.
+has_library() {
+  known=$(PATH="$PATH:/sbin:/usr/sbin" ldconfig -p 2>/dev/null) || return 0
+  printf '%s\n' "$known" | grep -qF "$1"
+}
+
+# Says which system libraries the installed app does not find. The app is in
+# place by then, so this only reports: installing them later is enough.
+check_linux_libraries() {
+  if ! command -v ldd >/dev/null 2>&1; then
+    say "Could not check the system libraries (no ldd). Sennit needs GTK 3, OpenGL ES and libsecret, and libmpv to play voice messages."
+    return 0
+  fi
+  needs=$(LC_ALL=C ldd "$2" 2>&1) || true
+  missing=$(printf '%s\n' "$needs" | awk '/=> not found/ { print $1 }' | sort -u)
+  has_library libGLESv2.so.2 || missing="${missing:+$missing
+}libGLESv2.so.2"
+  old=$(printf '%s\n' "$needs" | sed -n "s/.*version \`\([A-Z]*_[0-9.]*\)' not found.*/\1/p" | sort -u)
+
+  if [ -n "$old" ]; then
+    say ""
+    say "Sennit will not start here: this system is older than the build allows (missing $(printf '%s' "$old" | tr '\n' ' ' | sed 's/ $//'))."
+    say "It needs Ubuntu 24.04, Debian 13, Fedora 40 or newer."
+  fi
+  if [ -n "$missing" ]; then
+    say ""
+    say "Sennit will not start yet. These libraries are missing on this system:"
+    printf '%s\n' "$missing" | sed 's/^/  /'
+  fi
+
+  mpv=yes
+  has_library libmpv.so || mpv=
+  [ -n "$mpv" ] || { say ""; say "libmpv is missing: Sennit starts without it but cannot play voice messages."; }
+
+  if [ -n "$missing" ] || [ -z "$mpv" ]; then
+    if command -v apt-get >/dev/null 2>&1; then
+      say "Install what is missing with:  sudo apt install libgtk-3-0 libgles2 libsecret-1-0 libsqlite3-0 libmpv2"
+    elif command -v dnf >/dev/null 2>&1; then
+      say "Install what is missing with:  sudo dnf install gtk3 libglvnd-gles libsecret sqlite-libs mpv-libs"
+    else
+      say "Install GTK 3, OpenGL ES (libGLESv2), libsecret, SQLite and libmpv with your package manager."
+    fi
+  fi
+
+  thumbnails="$1/lib/libfc_native_video_thumbnail_plugin.so"
+  if [ -f "$thumbnails" ] &&
+    LC_ALL=C ldd "$thumbnails" 2>/dev/null | grep -Eq '^[[:space:]]*lib(av|sw)[a-z]*\.so.* => not found'; then
+    say ""
+    say "Optional: FFmpeg 8 is not installed, so videos have no preview picture. Everything else works."
+  fi
+}
+
 command -v curl >/dev/null 2>&1 || die "curl is required"
 
 case "$(uname -s)" in
@@ -127,5 +180,5 @@ EOF
     *":$prefix/bin:"*) say "Run it with:  $lower" ;;
     *) say "Run it with:  $prefix/bin/$lower  (add $prefix/bin to PATH for '$lower')" ;;
   esac
-  say "Needs GTK 3, libsecret, SQLite and libmpv (for audio) — e.g. sudo apt install libgtk-3-0 libsecret-1-0 libsqlite3-0 libmpv2"
+  check_linux_libraries "$dest" "$bin"
 fi

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:weft_core/weft_core.dart';
 
 import '../../app/companion_providers.dart';
+import '../../app/companion_tools_providers.dart';
 import '../../app/localisation.dart';
 import '../settings/companion_screen.dart';
 
@@ -33,6 +34,14 @@ class CompanionFeature extends SennitFeature {
             subtitle: l10n.companionSettingsIntro,
           ),
           (
+            title: l10n.companionShowInList,
+            subtitle: l10n.companionShowInListBody,
+          ),
+          (
+            title: l10n.companionKeepOnTop,
+            subtitle: l10n.companionKeepOnTopBody,
+          ),
+          (
             title: l10n.companionPersonalityTitle,
             subtitle: l10n.companionPersonalitySubtitle,
           ),
@@ -45,6 +54,22 @@ class CompanionFeature extends SennitFeature {
             subtitle: l10n.companionQuietSubtitle,
           ),
           (
+            title: l10n.companionToolsReadTitle,
+            subtitle: l10n.companionToolsReadBody,
+          ),
+          (
+            title: l10n.companionToolsWriteTitle,
+            subtitle: l10n.companionToolsWriteBody,
+          ),
+          (
+            title: l10n.companionServerAdd,
+            subtitle: l10n.companionServersBody(l10n.companionDefaultName),
+          ),
+          (
+            title: l10n.companionModeTitle,
+            subtitle: l10n.companionModeSubtitle(l10n.companionDefaultName),
+          ),
+          (
             title: l10n.companionDeleteAllTitle,
             subtitle: l10n.companionDeleteAllSubtitle,
           ),
@@ -55,8 +80,10 @@ class CompanionFeature extends SennitFeature {
 
   /// The companion's next message. A no-op until the user turns it on.
   @override
-  Future<void> onSignedIn(FeatureContext c) =>
-      c.read(companionServiceProvider).plan();
+  Future<void> onSignedIn(FeatureContext c) async {
+    await c.read(companionToolsAccountProvider)();
+    await c.read(companionServiceProvider).plan();
+  }
 
   @override
   Future<void> onSignedOut(FeatureContext c) =>

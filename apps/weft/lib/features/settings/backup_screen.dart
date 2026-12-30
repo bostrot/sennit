@@ -17,12 +17,14 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_backup/weft_backup.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/a11y.dart';
+import '../../app/companion_providers.dart' show reloadAfterRestore;
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../services/backup/backup_service.dart';
@@ -122,7 +124,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.backupTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             Text(
@@ -217,6 +219,15 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 color: context.colors.onSurfaceVariant,
               ),
             ),
+            if (defaultTargetPlatform == TargetPlatform.iOS) ...[
+              const Divider(height: WeftSpace.xl),
+              SettingsSectionHeader(
+                title: l10n.backupNewIphoneTitle,
+                subtitle: l10n.backupNewIphoneBody(
+                  l10n.settingsDeviceSyncTitle,
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -318,13 +329,19 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     if (mode == null || !mounted) return;
 
     final progress = _ProgressController();
-    final running = service.restore(
-      archive: picked,
-      passphrase: passphrase,
-      mode: mode,
-      onProgress: progress.report,
-      shouldContinue: progress.shouldContinue,
-    );
+    final reload = reloadAfterRestore(ref);
+    final running = service
+        .restore(
+          archive: picked,
+          passphrase: passphrase,
+          mode: mode,
+          onProgress: progress.report,
+          shouldContinue: progress.shouldContinue,
+        )
+        .then((outcome) async {
+          await reload();
+          return outcome;
+        });
 
     try {
       final outcome = await _runWithProgress(

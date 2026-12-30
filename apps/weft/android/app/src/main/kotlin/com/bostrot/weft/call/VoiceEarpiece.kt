@@ -34,6 +34,7 @@ object VoiceEarpiece {
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, NAME).also {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "hasSensor" -> result.success(proximitySensor(app) != null)
                     "startMonitoring" -> result.success(start(app))
                     "stopMonitoring" -> {
                         stop(app)
@@ -56,10 +57,14 @@ object VoiceEarpiece {
         channel = null
     }
 
+    private fun proximitySensor(context: Context): Sensor? =
+        (context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager)
+            ?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+
     private fun start(context: Context): Boolean {
         if (listener != null) return true
         val sensors = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return false
-        val sensor = sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY) ?: return false
+        val sensor = proximitySensor(context) ?: return false
         val threshold = minOf(NEAR_CM, sensor.maximumRange)
         val next = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {

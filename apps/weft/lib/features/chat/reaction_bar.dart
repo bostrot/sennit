@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/localisation.dart';
+import '../../app/providers.dart';
 
 /// The tally chips under a bubble.
 ///
@@ -43,6 +45,10 @@ class ReactionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Without a bubble the first pill lines up with the words over it.
+    final pill = !own && WeftMessageFrame.isPlain(context, own: false)
+        ? AlignmentDirectional.topStart
+        : Alignment.topCenter;
     if (tallies.isEmpty) return const SizedBox.shrink();
 
     final people = tallies.fold(0, (sum, t) => sum + t.count);
@@ -72,12 +78,13 @@ class ReactionBar extends StatelessWidget {
           for (final tally in tallies)
             ReactionChip(
               tally: tally,
+              alignment: pill,
               onTap: () => onToggle(tally),
               onLongPress: onShowSenders == null
                   ? null
                   : () => onShowSenders!(tally),
             ),
-          if (onAdd != null) _AddReactionChip(onTap: onAdd!),
+          if (onAdd != null) _AddReactionChip(onTap: onAdd!, alignment: pill),
         ],
       ),
     );
@@ -124,16 +131,21 @@ class ReactionChip extends StatelessWidget {
     required this.tally,
     this.onTap,
     this.onLongPress,
+    this.alignment = Alignment.topCenter,
   });
 
   final ReactionTally tally;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
+  /// Where the pill is in its tap target.
+  final AlignmentGeometry alignment;
+
   @override
   Widget build(BuildContext context) {
     final mine = tally.byLocalUser;
     final accent = context.colors.primary;
+    final outlined = context.design.message.outlinedReactions;
 
     return Semantics(
       button: true,
@@ -164,10 +176,12 @@ class ReactionChip extends StatelessWidget {
       // is what used to hold the bar a finger's width off the bubble it
       // belongs to. The target is the same size; only the ink moved.
       child: WeftTapTarget(
-        alignment: Alignment.topCenter,
+        alignment: alignment,
         child: Material(
           color: mine
-              ? accent.withValues(alpha: 0.22)
+              ? accent.withValues(alpha: outlined ? 0.12 : 0.22)
+              : outlined
+              ? context.colors.surface
               : context.colors.surfaceContainerHighest,
           borderRadius: WeftRadius.pill,
           clipBehavior: Clip.antiAlias,
@@ -187,8 +201,12 @@ class ReactionChip extends StatelessWidget {
                 // colour alone is the one difference a colour-blind reader
                 // cannot use to tell "I reacted" from "someone did".
                 border: Border.all(
-                  color: mine ? accent : Colors.transparent,
-                  width: 1.5,
+                  color: mine
+                      ? accent
+                      : outlined
+                      ? context.colors.outlineVariant
+                      : Colors.transparent,
+                  width: outlined && !mine ? 1 : 1.5,
                 ),
               ),
               child: Row(
@@ -214,14 +232,16 @@ class ReactionChip extends StatelessWidget {
 }
 
 class _AddReactionChip extends StatelessWidget {
-  const _AddReactionChip({required this.onTap});
+  const _AddReactionChip({required this.onTap, required this.alignment});
 
   /// Given this chip's own context, so a popover opens *at the chip* rather
   /// than at whatever ancestor happened to hold the callback.
   final ValueChanged<BuildContext> onTap;
+  final AlignmentGeometry alignment;
 
   @override
   Widget build(BuildContext context) {
+    final outlined = context.design.message.outlinedReactions;
     // The one chip in the bar with no text in it, and so the one that announced
     // nothing: an unlabelled button sitting after a row of labelled ones.
     return Semantics(
@@ -232,13 +252,19 @@ class _AddReactionChip extends StatelessWidget {
       // Top-aligned like its neighbours, or the "+" would sit half a chip lower
       // than the tallies it follows.
       child: WeftTapTarget(
-        alignment: Alignment.topCenter,
+        alignment: alignment,
         child: Tooltip(
           message: context.l10n.reactionAdd,
           excludeFromSemantics: true,
           child: Material(
-            color: context.colors.surfaceContainerHighest,
-            borderRadius: WeftRadius.pill,
+            color: outlined
+                ? context.colors.surface
+                : context.colors.surfaceContainerHighest,
+            shape: StadiumBorder(
+              side: outlined
+                  ? BorderSide(color: context.colors.outlineVariant)
+                  : BorderSide.none,
+            ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: () => onTap(context),
@@ -264,14 +290,16 @@ class _AddReactionChip extends StatelessWidget {
 /// Who reacted with one key.
 ///
 /// [nameFor] resolves a sender id to something a human recognises. The tally
-/// carries *handles*, not unified contact ids, precisely so this sheet can name
-/// the person who actually pressed the emoji rather than the contact they were
-/// merged into — in a merged chat those are different answers, and "Anna
-/// (WhatsApp)" is the useful one.
+/// carries *handles*, not unified contact ids, so that the account the emoji
+/// was pressed with stays readable under the name: in a merged chat that is
+/// what tells Anna's WhatsApp from her Signal. [avatarFor] finds their picture
+/// and [onOpen] what a tap on them does, null for nothing.
 Future<void> showReactionSendersSheet(
   BuildContext context, {
   required ReactionTally tally,
   required String Function(String senderId) nameFor,
+  String? Function(String senderId)? avatarFor,
+  VoidCallback? Function(String senderId)? onOpen,
 }) {
   return showWeftPanel<void>(
     context: context,
@@ -307,10 +335,20 @@ Future<void> showReactionSendersSheet(
             // above it is the answer to the question the sheet asks.
             Semantics(
               label: nameFor(senderId),
+              button: onOpen?.call(senderId) != null,
+              onTap: _closing(context, onOpen?.call(senderId)),
               excludeSemantics: true,
               child: ListTile(
                 dense: true,
-                leading: WeftAvatar(label: nameFor(senderId), size: 32),
+                onTap: _closing(context, onOpen?.call(senderId)),
+                leading: Consumer(
+                  builder: (context, ref, _) => WeftAvatar(
+                    label: nameFor(senderId),
+                    imageUrl: avatarFor?.call(senderId),
+                    imageHeaders: ref.watch(mediaHeadersProvider),
+                    size: 32,
+                  ),
+                ),
                 title: Text(nameFor(senderId)),
                 subtitle: Text(
                   senderId,
@@ -327,3 +365,11 @@ Future<void> showReactionSendersSheet(
     ),
   );
 }
+
+/// [then] once the sheet under [context] is gone, or null for no [then].
+VoidCallback? _closing(BuildContext context, VoidCallback? then) => then == null
+    ? null
+    : () {
+        Navigator.of(context).pop();
+        then();
+      };

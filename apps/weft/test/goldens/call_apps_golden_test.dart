@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:weft/features/auth/walkthrough_screen.dart';
 import 'package:weft/features/notifications/call_apps_screen.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../support/golden_harness.dart';
 
-/// Goldens for the recommendation to keep the other messengers for calls: its
-/// walkthrough page, right after the one about connecting networks, and the
+/// Goldens for the recommendation to keep the other messengers for calls: the
 /// page with the steps per app, on a phone in both themes.
 void main() {
   setUpAll(loadGoldenFonts);
@@ -55,14 +53,6 @@ void main() {
       );
     }
   }
-
-  testWidgets('the walkthrough page, both themes', (tester) async {
-    await both(
-      tester,
-      'walkthrough',
-      (key) => WalkthroughScreen(key: key, onDone: () {}, initialStep: 2),
-    );
-  });
 
   testWidgets('the steps per app, both themes', (tester) async {
     await both(tester, 'page', (key) => CallAppsScreen(key: key));

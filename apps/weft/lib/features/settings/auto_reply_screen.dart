@@ -39,7 +39,7 @@ class AutoReplyScreen extends ConsumerWidget {
         label: Text(l10n.autoReplyNewRule),
       ),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsetsDirectional.fromSTEB(
             WeftSpace.lg,
             WeftSpace.lg,
@@ -345,7 +345,7 @@ class _AutoReplyRuleEditorState extends ConsumerState<AutoReplyRuleEditor> {
         ],
       ),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             WeftLabelledField(

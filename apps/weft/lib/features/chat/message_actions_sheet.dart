@@ -128,6 +128,10 @@ bool hasWords(WeftMessage message) {
 /// will happily accept a replacement of someone else's event and every
 /// well-behaved client will then ignore it, so an "edit" the reader could reach
 /// on a peer's message would be a control that does nothing.
+///
+/// [only] names the actions a conversation has at all, for one that lives on
+/// no network: nothing outside it is shown, and a delete in it applies to
+/// both sides' messages, since every one of them is the user's own copy.
 Future<MessageActionChoice?> showMessageActionsSheet(
   BuildContext context, {
   required WeftMessage message,
@@ -143,6 +147,7 @@ Future<MessageActionChoice?> showMessageActionsSheet(
   bool stickerPacksOffered = false,
   bool canReply = true,
   bool canCopyLink = false,
+  Set<MessageAction>? only,
 }) {
   return showWeftPanel<MessageActionChoice>(
     context: context,
@@ -167,6 +172,7 @@ Future<MessageActionChoice?> showMessageActionsSheet(
       stickerPacksOffered: stickerPacksOffered,
       canReply: canReply,
       canCopyLink: canCopyLink,
+      only: only,
     ),
   );
 }
@@ -186,6 +192,7 @@ class _MessageActionsSheet extends StatelessWidget {
     this.stickerPacksOffered = false,
     this.canReply = true,
     this.canCopyLink = false,
+    this.only,
   });
 
   final WeftMessage message;
@@ -224,6 +231,12 @@ class _MessageActionsSheet extends StatelessWidget {
   /// plain Matrix room. See `messageLinkFor`.
   final bool canCopyLink;
 
+  /// The only actions there are, for a conversation that lives on no network;
+  /// null for all that fit the message. See [showMessageActionsSheet].
+  final Set<MessageAction>? only;
+
+  bool _offers(MessageAction action) => only?.contains(action) ?? true;
+
   @override
   Widget build(BuildContext context) {
     void choose(MessageAction action, {String? emoji}) =>
@@ -254,7 +267,7 @@ class _MessageActionsSheet extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (live) ...[
+              if (live && _offers(MessageAction.react)) ...[
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: WeftSpace.md,
@@ -321,6 +334,8 @@ class _MessageActionsSheet extends StatelessWidget {
                   ),
                 ),
                 Divider(color: context.palette.divider, height: WeftSpace.lg),
+              ],
+              if (live) ...[
                 if (message.isOwn &&
                     message.deliveryState == DeliveryState.failed) ...[
                   ListTile(
@@ -343,13 +358,15 @@ class _MessageActionsSheet extends StatelessWidget {
                     onTap: () => choose(MessageAction.discardSend),
                   ),
                 ],
-                if (canReply)
+                if (canReply && _offers(MessageAction.reply))
                   ListTile(
                     leading: const Icon(Icons.reply_rounded),
                     title: Text(context.l10n.messageActionReply),
                     onTap: () => choose(MessageAction.reply),
                   ),
-                if (message.isOwn && message.kind == MessageKind.text)
+                if (message.isOwn &&
+                    message.kind == MessageKind.text &&
+                    _offers(MessageAction.edit))
                   ListTile(
                     leading: const Icon(Icons.edit_outlined),
                     title: Text(context.l10n.messageActionEdit),
@@ -391,30 +408,33 @@ class _MessageActionsSheet extends StatelessWidget {
                     title: Text(context.l10n.mediaOpenInWindow),
                     onTap: () => choose(MessageAction.openInWindow),
                   ),
-                ListTile(
-                  leading: const Icon(Icons.forward_rounded),
-                  title: Text(context.l10n.messageActionForward),
-                  onTap: () => choose(MessageAction.forward),
-                ),
-                ListTile(
-                  leading: Icon(
-                    isSaved
-                        ? Icons.bookmark_remove_outlined
-                        : Icons.bookmark_add_outlined,
+                if (_offers(MessageAction.forward))
+                  ListTile(
+                    leading: const Icon(Icons.forward_rounded),
+                    title: Text(context.l10n.messageActionForward),
+                    onTap: () => choose(MessageAction.forward),
                   ),
-                  title: Text(
-                    isSaved
-                        ? context.l10n.messageActionUnsave
-                        : context.l10n.messageActionSave,
+                if (_offers(MessageAction.toggleSaved))
+                  ListTile(
+                    leading: Icon(
+                      isSaved
+                          ? Icons.bookmark_remove_outlined
+                          : Icons.bookmark_add_outlined,
+                    ),
+                    title: Text(
+                      isSaved
+                          ? context.l10n.messageActionUnsave
+                          : context.l10n.messageActionSave,
+                    ),
+                    onTap: () => choose(MessageAction.toggleSaved),
                   ),
-                  onTap: () => choose(MessageAction.toggleSaved),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.alarm_add_rounded),
-                  title: Text(context.l10n.messageActionRemind),
-                  onTap: () => choose(MessageAction.remind),
-                ),
-                if (!message.isOwn)
+                if (_offers(MessageAction.remind))
+                  ListTile(
+                    leading: const Icon(Icons.alarm_add_rounded),
+                    title: Text(context.l10n.messageActionRemind),
+                    onTap: () => choose(MessageAction.remind),
+                  ),
+                if (!message.isOwn && _offers(MessageAction.markUnreadFrom))
                   ListTile(
                     leading: const Icon(Icons.mark_chat_unread_outlined),
                     title: Text(context.l10n.messageActionMarkUnreadFrom),
@@ -458,12 +478,13 @@ class _MessageActionsSheet extends StatelessWidget {
                     onTap: () => choose(MessageAction.retranscribe),
                   ),
               ],
-              ListTile(
-                leading: const Icon(Icons.visibility_off_outlined),
-                title: Text(context.l10n.messageActionHideForMe),
-                onTap: () => choose(MessageAction.hideForMe),
-              ),
-              if (message.isOwn)
+              if (_offers(MessageAction.hideForMe))
+                ListTile(
+                  leading: const Icon(Icons.visibility_off_outlined),
+                  title: Text(context.l10n.messageActionHideForMe),
+                  onTap: () => choose(MessageAction.hideForMe),
+                ),
+              if (only?.contains(MessageAction.delete) ?? message.isOwn)
                 ListTile(
                   leading: Icon(
                     Icons.delete_outline_rounded,
@@ -502,10 +523,12 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
   bool stickerPacksOffered = false,
   bool canReply = true,
   bool canCopyLink = false,
+  Set<MessageAction>? only,
 }) {
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
   final l10n = context.l10n;
   final live = !message.redacted;
+  bool offers(MessageAction action) => only?.contains(action) ?? true;
 
   PopupMenuItem<MessageActionChoice> item(
     MessageAction action,
@@ -539,7 +562,7 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
       Offset.zero & overlay.size,
     ),
     items: [
-      if (live)
+      if (live && offers(MessageAction.react))
         PopupMenuItem<MessageActionChoice>(
           enabled: false,
           child: Row(
@@ -573,13 +596,15 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
         ),
       ],
       if (live) ...[
-        if (canReply)
+        if (canReply && offers(MessageAction.reply))
           item(
             MessageAction.reply,
             Icons.reply_rounded,
             l10n.messageActionReply,
           ),
-        if (message.isOwn && message.kind == MessageKind.text)
+        if (message.isOwn &&
+            message.kind == MessageKind.text &&
+            offers(MessageAction.edit))
           item(MessageAction.edit, Icons.edit_outlined, l10n.messageActionEdit),
         if (message.isOwn && message.calendarInvite != null)
           item(
@@ -613,24 +638,27 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
             Icons.open_in_new_rounded,
             l10n.mediaOpenInWindow,
           ),
-        item(
-          MessageAction.forward,
-          Icons.forward_rounded,
-          l10n.messageActionForward,
-        ),
-        item(
-          MessageAction.toggleSaved,
-          isSaved
-              ? Icons.bookmark_remove_outlined
-              : Icons.bookmark_add_outlined,
-          isSaved ? l10n.messageActionUnsave : l10n.messageActionSave,
-        ),
-        item(
-          MessageAction.remind,
-          Icons.alarm_add_rounded,
-          l10n.messageActionRemind,
-        ),
-        if (!message.isOwn)
+        if (offers(MessageAction.forward))
+          item(
+            MessageAction.forward,
+            Icons.forward_rounded,
+            l10n.messageActionForward,
+          ),
+        if (offers(MessageAction.toggleSaved))
+          item(
+            MessageAction.toggleSaved,
+            isSaved
+                ? Icons.bookmark_remove_outlined
+                : Icons.bookmark_add_outlined,
+            isSaved ? l10n.messageActionUnsave : l10n.messageActionSave,
+          ),
+        if (offers(MessageAction.remind))
+          item(
+            MessageAction.remind,
+            Icons.alarm_add_rounded,
+            l10n.messageActionRemind,
+          ),
+        if (!message.isOwn && offers(MessageAction.markUnreadFrom))
           item(
             MessageAction.markUnreadFrom,
             Icons.mark_chat_unread_outlined,
@@ -674,12 +702,13 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
             l10n.messageActionRetranscribe,
           ),
       ],
-      item(
-        MessageAction.hideForMe,
-        Icons.visibility_off_outlined,
-        l10n.messageActionHideForMe,
-      ),
-      if (message.isOwn)
+      if (offers(MessageAction.hideForMe))
+        item(
+          MessageAction.hideForMe,
+          Icons.visibility_off_outlined,
+          l10n.messageActionHideForMe,
+        ),
+      if (only?.contains(MessageAction.delete) ?? message.isOwn)
         item(
           MessageAction.delete,
           Icons.delete_outline_rounded,
@@ -695,12 +724,14 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
 /// A dialog rather than an undo toast: a redaction is sent to the homeserver
 /// and reaches every other client in the room, so there is nothing to undo once
 /// it has gone.
-Future<bool> confirmRedaction(BuildContext context) async {
+///
+/// [body] says what the delete does where that is not "for everyone".
+Future<bool> confirmRedaction(BuildContext context, {String? body}) async {
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       title: Text(context.l10n.messageActionDeleteTitle),
-      content: Text(context.l10n.messageActionDeleteBody),
+      content: Text(body ?? context.l10n.messageActionDeleteBody),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),

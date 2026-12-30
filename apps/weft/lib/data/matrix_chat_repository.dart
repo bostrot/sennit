@@ -4,7 +4,9 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
+import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -14,21 +16,33 @@ import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../services/attachments/attachment_picker.dart'
+    show attachmentSourceForFile;
 import '../services/attachments/background_upload.dart';
+import '../services/attachments/media_shrinker.dart';
 import '../services/attachments/video_poster.dart';
+import 'archive_returns.dart';
 import 'attachment_preparer.dart';
 import 'auto_reply_transport.dart';
+import 'calendar_file_sender.dart';
 import 'device_contact_finder.dart';
 import 'story_reply_transport.dart';
 import 'room_joiner.dart';
+import 'chat_nicknames.dart';
 import 'chat_repository.dart';
 import 'direct_peer.dart';
 import 'group_photo_editor.dart';
+import 'media_sender.dart';
 import 'mention_content.dart';
+import 'missing_media_source.dart';
+import 'note_to_self.dart';
+import 'once_sender.dart';
+import 'first_sync.dart';
 import 'formatted_text_sender.dart';
 import 'link_preview_sender.dart';
 import 'own_reactions.dart';
 import 'peer_presence.dart';
+import 'people_directory.dart';
 import 'person_blocker.dart';
 import 'profile_lookups.dart';
 import 'room_activity.dart';
@@ -37,6 +51,7 @@ import 'sms_chat_repository.dart';
 import 'thread_activity.dart';
 import 'thread_reader.dart';
 import '../services/diagnostics/log_scrubber.dart';
+import '../services/sync/accepted_requests.dart';
 
 /// Reads the whole of a picked file.
 ///
@@ -51,10 +66,6 @@ typedef AttachmentBytesLoader =
 /// Sennit cannot learn it or the user has no login on that bridge.
 typedef BridgeCommandPrefixLookup =
     Future<String?> Function(ChatNetwork network);
-
-/// Scales a photo down for sending — `shrinkImage`, or a stand-in in tests.
-typedef ImageShrinker =
-    Future<ShrunkImage?> Function(Uint8List bytes, ShrinkPlan plan);
 
 /// Reads the file [AttachmentSource.filename] names.
 ///
@@ -76,15 +87,21 @@ class MatrixChatRepository
         ChatRepository,
         AutoReplyTransport,
         AttachmentPreparer,
+        MediaSender,
         StoryReplyTransport,
         SendQueueSource,
+        OnceSender,
         ThreadReader,
+        FirstSyncState,
         RoomJoiner,
         PersonBlocker,
         LinkPreviewSender,
         FormattedTextSender,
         GroupPhotoEditor,
-        DeviceContactFinder {
+        DeviceContactFinder,
+        PeopleDirectory,
+        MissingMediaSource,
+        NoteToSelfOpener {
   MatrixChatRepository(
     this._session, {
     IdentityStore? store,
@@ -94,22 +111,27 @@ class MatrixChatRepository
     MatrixAttachmentTransport? transport,
     AttachmentBytesLoader readBytes = readAttachmentFile,
     VideoPosterLoader videoPoster = extractVideoPoster,
-    ImageShrinker imageShrinker = shrinkImage,
+    MediaShrinker? shrinker,
     SmsChatRepository? sms,
     void Function(List<UploadTask> tasks)? onUploads,
     BridgeCommandPrefixLookup? commandPrefixFor,
+    ChatNicknames nicknames = const ChatNicknames(),
+    this.archiveNoteDelay = const Duration(seconds: 5),
+    NoteToSelfRooms? notesToSelf,
   }) : _store = store,
+       _nicknames = nicknames,
        _settings = settings,
        _searchStore = searchStore,
        _retention = retention,
        _transportOverride = transport,
        _readBytes = readBytes,
        _videoPoster = videoPoster,
-       _shrinkImage = imageShrinker,
+       _shrinker = shrinker ?? MediaShrinker(),
        _sms = sms,
        _onUploads = onUploads,
        _commandPrefixFor = commandPrefixFor,
-       _activity = RoomActivityLog(settings: settings) {
+       _activity = RoomActivityLog(settings: settings),
+       _notes = notesToSelf ?? NoteToSelfRooms(_session.client) {
     // Rehydrate: stored handles and decisions rebuild the same partition the
     // user last saw, which is what makes an unmerge survive a restart.
     final storedHandles = _store?.loadHandles() ?? const <NetworkHandle>[];
@@ -126,20 +148,18 @@ class MatrixChatRepository
       _handleFingerprints[handle.id] = handleFingerprint(_asPersisted(handle));
     }
     _sendNetworks.addAll(_store?.loadSendNetworks() ?? const {});
-    final accepted = _settings?.getJson(
-      WeftSettings.acceptedRequests,
-    )?['rooms'];
-    if (accepted is List) {
-      _acceptedRequests.addAll(accepted.whereType<String>());
-    }
+    _acceptedRequests.addAll(_storedAccepted());
     _ownReactions = OwnReactionLog.fromJson(
       _settings?.getJson(WeftSettings.notifyOwnReactions),
     );
     _resolveMediaSupport();
     _rebuild();
+    _noteMoved(synced: false);
     _syncSub = _session.client.onSync.stream.listen((update) {
       _forgetStalePeers(update);
       _scheduleRebuild();
+      unawaited(_checkArchive());
+      unawaited(_publishAccepted(synced: true));
     });
     _ownReactionSub = _session.client.onTimelineEvent.stream.listen(
       (event) => unawaited(_noteOwnReaction(event)),
@@ -165,7 +185,11 @@ class MatrixChatRepository
             messages,
             chatTitle: chatTitle,
           );
-      _smsSub = sms.updates.listen((_) => _rebuild());
+      _smsSub = sms.updates.listen((_) {
+        _rebuild();
+        // Not before the first sync: the tags may be days old until then.
+        if (_archiveChecked) unawaited(_checkArchive());
+      });
       // Not awaited, and it must not be: reading the provider is a method
       // channel round trip, and the inbox has four other networks to draw
       // meanwhile. A phone where Sennit is not the default SMS app settles
@@ -174,7 +198,11 @@ class MatrixChatRepository
     }
   }
 
+  /// How long the archive has to be quiet before [movedToArchive] tells.
+  final Duration archiveNoteDelay;
+
   final WeftMatrixSession _session;
+  final NoteToSelfRooms _notes;
   final IdentityStore? _store;
   final SettingsStore? _settings;
   final SearchStore? _searchStore;
@@ -189,7 +217,7 @@ class MatrixChatRepository
   /// One frame of a video being sent, for its preview.
   final VideoPosterLoader _videoPoster;
 
-  final ImageShrinker _shrinkImage;
+  final MediaShrinker _shrinker;
 
   /// The bytes of each photo scaled down for sending, held against the source
   /// that stands for them until the upload — and any retry of it — is over.
@@ -420,7 +448,27 @@ class MatrixChatRepository
 
   /// The identity graph as the store has it: stored handles with their
   /// contact assignment, and every merge verdict.
+  ///
+  /// A Matrix account known only from a group has no conversation this device
+  /// would learn of it from, so a verdict about one from another device brings
+  /// it along.
   IdentityGraph _loadGraph(List<NetworkHandle> storedHandles) {
+    final decisions = _store?.loadDecisions() ?? const <StoredDecision>[];
+    final known = {for (final handle in storedHandles) handle.id};
+    final accounts = <String>{};
+    for (final decision in decisions) {
+      if (decision.verdict != MergeVerdict.merged.name) continue;
+      final ids = decision.pair.split('|');
+      if (!ids.any(known.contains)) continue;
+      accounts.addAll(
+        ids.where(
+          (id) =>
+              !known.contains(id) &&
+              _isMatrixId(id) &&
+              networkFromUserId(id) == ChatNetwork.matrix,
+        ),
+      );
+    }
     return IdentityGraph(
       // The scorer reads its two knobs from settings: the country code that
       // makes national numbers comparable, and whether same-name pairs merge
@@ -443,9 +491,12 @@ class MatrixChatRepository
           ),
         ),
       ),
-      handles: storedHandles,
+      handles: [
+        ...storedHandles,
+        for (final id in accounts) _accountHandle(id),
+      ],
       decisions: [
-        for (final d in _store?.loadDecisions() ?? const <StoredDecision>[])
+        for (final d in decisions)
           MergeDecision(
             pair: d.pair,
             verdict: d.verdict == MergeVerdict.merged.name
@@ -528,7 +579,35 @@ class MatrixChatRepository
   }
 
   @override
-  Chat? chatForRoom(String roomId) => _chatByRoomId[roomId];
+  Chat? chatForRoom(String roomId) =>
+      _chatByRoomId[roomId] ?? _chatForMergedId(roomId);
+
+  /// The rooms of merged chats that are listed under another id by now, by
+  /// the id they had: verdicts from another device can put them in another
+  /// contact while a chat is open.
+  final Map<String, List<String>> _formerRooms = {};
+
+  /// The chat [id] stands for when no merged chat is listed under it: the
+  /// contact was put together with another, or only one of its rooms is here.
+  Chat? _chatForMergedId(String id) {
+    if (!id.startsWith(_mergedPrefix)) return null;
+    if (_chatById[id] case final chat?) return chat;
+    final rooms = [
+      ...?_formerRooms[id],
+      for (final handle in _graph.handlesInContact(
+        id.substring(_mergedPrefix.length),
+      ))
+        ?handle.roomId,
+    ];
+    for (final room in rooms) {
+      if (_chatByRoomId[room] case final chat?) return chat;
+    }
+    return null;
+  }
+
+  @override
+  bool get receivingFirstSync =>
+      _client.isLogged() && _client.prevBatch == null;
 
   @override
   Future<MergedTimeline> timelineFor(String chatId) async {
@@ -544,8 +623,7 @@ class MatrixChatRepository
     // one after another would make a three-network conversation three times
     // slower to appear.
     final opened = await Future.wait([
-      for (final source in chat.sources)
-        _openTimeline(source).catchError((_) => null),
+      for (final source in chat.sources) _tryOpenTimeline(source),
     ]);
 
     final sources = opened.whereType<TimelineSource>().toList();
@@ -557,6 +635,100 @@ class MatrixChatRepository
     _timelines[chatId] = merged;
     _sources[chatId] = sources;
     return merged;
+  }
+
+  /// [_openTimeline], or null when it fails: the other rooms of a merged chat
+  /// still open, and [_followRooms] tries this one again.
+  Future<TimelineSource?> _tryOpenTimeline(ChatSource source) async {
+    try {
+      return await _openTimeline(source);
+    } on Object catch (error) {
+      // The kind only: the text of a database error quotes room ids.
+      debugPrint(
+        'weft: a ${source.network.id} room did not open: ${error.runtimeType}',
+      );
+      return null;
+    }
+  }
+
+  /// When [_followRooms] last tried a room, by room id, and those it is on.
+  final Map<String, DateTime> _roomTriedAt = {};
+  final Set<String> _roomsOpening = {};
+  static const Duration _roomRetryAfter = Duration(seconds: 5);
+
+  /// Keeps open merged timelines on the rooms their chat has now: one that
+  /// arrived, or could not be opened before, joins in, and one that is gone
+  /// leaves. The rest keep the history they have loaded.
+  void _followRooms() {
+    for (final chatId in _timelines.keys.toList()) {
+      final chat = _chatById[chatId];
+      final open = _sources[chatId];
+      if (chat == null || open == null || !chat.isMerged) continue;
+      final wanted = {for (final s in chat.sources) s.roomId};
+      if (open.any((s) => !wanted.contains(s.roomId))) {
+        _setSources(chatId, [
+          for (final s in open)
+            if (wanted.contains(s.roomId)) s,
+        ]);
+      }
+      final now = DateTime.now();
+      for (final source in chat.sources) {
+        final id = source.roomId;
+        final tried = _roomTriedAt[id];
+        if (open.any((s) => s.roomId == id) ||
+            _roomsOpening.contains(id) ||
+            (tried != null && now.difference(tried) < _roomRetryAfter)) {
+          continue;
+        }
+        _roomTriedAt[id] = now;
+        _roomsOpening.add(id);
+        unawaited(_joinIn(chatId, source));
+      }
+    }
+  }
+
+  Future<void> _joinIn(String chatId, ChatSource source) async {
+    final opened = await _tryOpenTimeline(source);
+    _roomsOpening.remove(source.roomId);
+    if (opened == null) return;
+    final open = _sources[chatId];
+    final wanted = _chatById[chatId]?.roomIds.contains(source.roomId) ?? false;
+    if (open == null ||
+        !wanted ||
+        _chatsController.isClosed ||
+        open.any((s) => s.roomId == source.roomId)) {
+      _closeSource(opened);
+      return;
+    }
+    _setSources(chatId, [...open, opened]);
+    // A new list, or nobody is told: an equal one is no news.
+    _chatsController.add(_chats = List.of(_chats));
+  }
+
+  /// Makes [sources] the timeline of [chatId], and has open screens take it.
+  void _setSources(String chatId, List<TimelineSource> sources) {
+    for (final old in _sources[chatId] ?? const <TimelineSource>[]) {
+      if (!sources.contains(old)) _closeSource(old);
+    }
+    if (sources.isEmpty) {
+      _sources.remove(chatId);
+      _timelines.remove(chatId);
+    } else {
+      _sources[chatId] = sources;
+      _timelines[chatId] = MergedTimeline(sources: sources);
+    }
+    _timelineEpoch++;
+  }
+
+  void _closeSource(TimelineSource source) {
+    switch (source) {
+      case MatrixTimelineSource():
+        source.dispose();
+      default:
+        // An SMS leg holds no subscription of its own; the repository that
+        // built it drops its cache so a reopen re-reads the provider.
+        _sms?.closeTimeline(source.roomId);
+    }
   }
 
   Future<TimelineSource?> _openTimeline(ChatSource source) async {
@@ -575,6 +747,8 @@ class MatrixChatRepository
       network: source.network,
       ownUserId: _client.userID,
       resolveSender: _identityOf,
+      people: personFor,
+      peopleRevision: () => _peopleRevision,
       // What a retention sweep has already deleted here. Read at open rather
       // than per event: the homeserver still holds these, so a backfill would
       // otherwise walk them straight back into a conversation the user was
@@ -593,6 +767,93 @@ class MatrixChatRepository
   /// one of their reactions from the tally.
   String _identityOf(String senderId) =>
       _graph.contactIdForUser(senderId) ?? senderId;
+
+  /// The merged contacts by contact id, as of the last rebuild.
+  Map<String, KnownPerson> _people = const {};
+  int _peopleRevision = 0;
+
+  /// The nicknames and pictures the user gave their chats.
+  ChatNicknames _nicknames;
+
+  void setNicknames(ChatNicknames nicknames) {
+    if (nicknames == _nicknames) return;
+    _nicknames = nicknames;
+    _scheduleRebuild();
+  }
+
+  /// Null for the user themselves: their accounts are "You", or what the
+  /// group calls them.
+  @override
+  KnownPerson? personFor(String userId) {
+    if (_people.isEmpty || userId == _client.userID) return null;
+    return _people[_graph.contactIdForUser(userId)];
+  }
+
+  @override
+  int get peopleRevision => _peopleRevision;
+
+  @override
+  Map<String, KnownPerson> get people => {
+    for (final handle in _graph.handles)
+      handle.matrixUserId: ?personFor(handle.matrixUserId),
+  };
+
+  /// Works out what each merged contact is called, before any message is
+  /// mapped: the name and picture their own chat gets in [_applyMerges], under
+  /// the user's nickname for it.
+  void _refreshPeople(List<UnifiedContact> merged) {
+    final own = _client.userID;
+    final ownContact = own == null ? null : _graph.contactIdForUser(own);
+    final next = <String, KnownPerson>{};
+    for (final contact in merged) {
+      if (contact.id == ownContact) continue;
+      final nickname = _nicknames.ofRooms([
+        _mergedChatId(contact),
+        ...contact.roomIds,
+      ]);
+      next[contact.id] = KnownPerson(
+        contactId: contact.id,
+        name: nickname.name ?? _nameOf(contact),
+        avatarUrl:
+            nickname.photo ?? contact.avatarUrl ?? _roomPictureOf(contact),
+      );
+    }
+    if (mapEquals(next, _people)) return;
+    _people = next;
+    _peopleRevision++;
+  }
+
+  static const String _mergedPrefix = 'merged:';
+
+  static String _mergedChatId(UnifiedContact contact) =>
+      '$_mergedPrefix${contact.id}';
+
+  /// The address book's name for a merged contact, or the best of the names
+  /// their accounts have.
+  String _nameOf(UnifiedContact contact) =>
+      _contactNameForPhones([
+        for (final handle in contact.handles) handle.phoneE164,
+      ]) ??
+      contact.displayName;
+
+  /// A bridge may put the contact's picture on the chat instead of on them.
+  String? _roomPictureOf(UnifiedContact contact) {
+    for (final id in contact.roomIds) {
+      final room = _client.getRoomById(id);
+      if (room == null) continue;
+      if (_avatarFor(room) case final picture?) return picture;
+    }
+    return null;
+  }
+
+  /// [message], filed before now, with its sender called what the user calls
+  /// them.
+  WeftMessage _called(WeftMessage message) {
+    final name = personFor(message.senderId)?.name;
+    return name == null || name == message.senderName
+        ? message
+        : message.copyWith(senderName: name);
+  }
 
   /// Whether [senderId] is the user: their account, or a bridge handle merged
   /// into it — the same reading the reaction bar uses for "yours".
@@ -649,16 +910,7 @@ class MatrixChatRepository
 
   /// Releases an open chat's timelines when the user navigates away.
   void closeTimeline(String chatId) {
-    for (final source in _sources.remove(chatId) ?? const <TimelineSource>[]) {
-      switch (source) {
-        case MatrixTimelineSource():
-          source.dispose();
-        default:
-          // An SMS leg holds no subscription of its own; the repository that
-          // built it drops its cache so a reopen re-reads the provider.
-          _sms?.closeTimeline(source.roomId);
-      }
-    }
+    (_sources.remove(chatId) ?? const <TimelineSource>[]).forEach(_closeSource);
     _timelines.remove(chatId);
   }
 
@@ -677,7 +929,13 @@ class MatrixChatRepository
     final room = _roomFor(source);
     final pieces = _piecesFor(source.network, body);
     final carrier = previewPieceIndex(pieces, linkPreview);
+    var taken = 0;
     for (final (i, piece) in pieces.indexed) {
+      // Nothing can be written down here any more, so the caller has to know.
+      if (isClosing(_client)) {
+        throw ClientClosedException(unsent: body.substring(taken).trimLeft());
+      }
+      taken = body.indexOf(piece, taken) + piece.length;
       await _trackSend(
         room.id,
         (txid) => _sendPiece(
@@ -688,6 +946,87 @@ class MatrixChatRepository
         ),
       );
     }
+  }
+
+  @override
+  Future<bool> sendOnce(
+    String chatId,
+    String body, {
+    required String id,
+  }) async {
+    var source = _sendSource(chatId);
+    if (source.network == ChatNetwork.sms) {
+      throw StateError('An SMS cannot be told from its repetition');
+    }
+    // The user may have switched the chat to another network since: what
+    // started on one of them stays there.
+    for (final leg in _chatById[chatId]!.sources) {
+      if (leg.network == ChatNetwork.sms) continue;
+      final room = _client.getRoomById(leg.roomId);
+      if (room != null && await _knownSend(room, id) != null) source = leg;
+    }
+    final room = _roomFor(source);
+    var sent = true;
+    for (final (i, piece) in _piecesFor(source.network, body).indexed) {
+      final txid = i == 0 ? id : '$id.$i';
+      final known = await _knownSend(room, txid);
+      if (known != null) {
+        if (known.status.isSent) continue;
+        if (known.status.isSending &&
+            !room.sendingQueueEventsByTxId.contains(txid)) {
+          // Left by a run that was stopped: nobody is sending it.
+          known.status = sdk.EventStatus.error;
+          final eventId = await _trackSend(
+            room.id,
+            (_) => known.sendAgain(txid: txid),
+            txid: txid,
+          );
+          if (eventId != null) continue;
+        }
+        sent = false;
+        continue;
+      }
+      try {
+        final eventId = await _trackSend(
+          room.id,
+          (txid) => _sendPiece(room, piece, txid: txid),
+          txid: txid,
+        );
+        if (eventId == null) sent = false;
+      } on Object {
+        if (await _knownSend(room, txid) == null) {
+          _forgetSend(txid);
+          rethrow;
+        }
+        sent = false;
+      }
+    }
+    return sent;
+  }
+
+  /// The message sent as [txid], in whatever state it is, from this device's
+  /// own database.
+  Future<sdk.Event?> _knownSend(sdk.Room room, String txid) async {
+    final waiting = await _client.database.getEventById(txid, room);
+    if (waiting != null) return waiting;
+    // Once it is out it is kept under the server's id.
+    final recent = await _client.database.getEventList(room, limit: 200);
+    for (final event in recent) {
+      if (event.transactionId == txid) return event;
+    }
+    return null;
+  }
+
+  @override
+  Future<void> markReadUpTo(String roomId, String eventId) async {
+    final chat = chatForRoom(roomId);
+    if (chat != null && _staysUnreadOnWire(chat)) return;
+    final room = _client.getRoomById(roomId);
+    if (room == null) throw StateError('Room $roomId is not here');
+    final tellSender =
+        _settings?.getBool(WeftSettings.sendReadReceipts, fallback: true) ??
+        true;
+    await room.setReadMarker(eventId, mRead: eventId, public: tellSender);
   }
 
   @override
@@ -928,76 +1267,55 @@ class MatrixChatRepository
     ChatNetwork? via,
   }) async {
     final target = _sendSource(chatId, via: via);
-    if (target.network == ChatNetwork.sms) {
-      throw StateError('SMS cannot carry a calendar invitation');
-    }
-    final room = _roomFor(target);
-    final uid =
-        'weft-${DateTime.now().millisecondsSinceEpoch}@weft.bostrot.com';
     final when = start.toUtc();
     final until = (end ?? start.add(const Duration(hours: 1))).toUtc();
-
-    // METHOD:REQUEST is an invitation, and an invitation without an
-    // ORGANIZER is one strict clients reject or demote to a plain publish.
-    // Matrix ids are the only addresses chat people have; see [IcsPerson].
-    final own = _client.userID;
-    final ics = own == null
-        ? buildIcsEvent(uid: uid, title: title, start: when, end: until)
-        : buildIcsEvent(
-            uid: uid,
-            title: title,
-            start: when,
-            end: until,
-            method: 'REQUEST',
-            organizer: IcsPerson.matrix(
-              own,
-              name: room
-                  .unsafeGetUserFromMemoryOrFallback(own)
-                  .calcDisplayname(),
-            ),
-            attendees: [
-              for (final user in room.getParticipants(const [
-                sdk.Membership.join,
-                sdk.Membership.invite,
-              ]))
-                if (user.id != own)
-                  IcsPerson.matrix(user.id, name: user.calcDisplayname()),
-            ],
-          );
-
+    final readable = bridgedCalendarInviteLine(title, start, end: until);
+    if (target.network == ChatNetwork.sms) {
+      // A text message has no room for more, and the line says it all.
+      await _requireSms().send(target.roomId, readable);
+      return;
+    }
+    final room = _roomFor(target);
     final calendarBlock = {
-      'uid': uid,
+      'uid': _newInviteUid(),
       'title': title,
       'start': when.toIso8601String(),
       'end': until.toIso8601String(),
     };
-    final readable = bridgedCalendarInviteLine(title, start, end: until);
 
-    if (room.encrypted) {
-      // No plain-media upload in an encrypted room; the custom key carries
-      // everything a Sennit peer needs and the body carries it for humans.
-      await room.sendEvent({
-        'msgtype': sdk.MessageTypes.Text,
-        'body': readable,
-        kCalendarInviteKey: calendarBlock,
-      });
-      return;
-    }
-
-    final mxc = await _client.uploadContent(
-      Uint8List.fromList(utf8.encode(ics)),
-      filename: '$title.ics',
-      contentType: 'text/calendar',
-    );
-    await room.sendEvent({
-      'msgtype': sdk.MessageTypes.File,
-      'body': readable,
-      'filename': '$title.ics',
-      'url': mxc.toString(),
-      'info': {'mimetype': 'text/calendar', 'size': utf8.encode(ics).length},
+    final route = calendarFileRouteOf(target.network);
+    final file = route == CalendarFileRoute.captioned
+        ? await _calendarFiles.fileContent(
+            room,
+            calendarBlock,
+            caption: readable,
+          )
+        : null;
+    final eventId = await room.sendEvent({
+      // Without a file, the text: the custom key carries everything a Sennit
+      // peer needs and the body carries it for everyone else.
+      ...file ?? {'msgtype': sdk.MessageTypes.Text, 'body': readable},
       kCalendarInviteKey: calendarBlock,
     });
+    if (route == CalendarFileRoute.after && eventId != null) {
+      await _calendarFiles.sendCompanion(room, eventId, calendarBlock);
+    }
   }
+
+  /// A uid that says nothing: it travels in the file other people get.
+  static String _newInviteUid() {
+    final random = math.Random.secure();
+    final hex = [
+      for (var i = 0; i < 16; i++)
+        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+    return 'weft-$hex@weft.bostrot.com';
+  }
+
+  late final CalendarFileSender _calendarFiles = CalendarFileSender(
+    _client,
+    _transport.preparePayload,
+  );
 
   @override
   Future<void> respondCalendarInvite(
@@ -1082,6 +1400,31 @@ class MatrixChatRepository
         ? line
         : bridgedText ?? '$kBridgedCancelledMark Cancelled: $line';
 
+    // The updated file takes the old one's place in a calendar when it has
+    // the same uid and a higher SEQUENCE. The seconds since the invitation
+    // went out only ever grow, on whichever device the user changes it.
+    final network = _networkOf(room);
+    final hasUid = oldBlock is Map && oldBlock['uid'] is String;
+    final sequence = original == null
+        ? 1
+        : math.max(
+            1,
+            clock.now().difference(original.originServerTs).inSeconds,
+          );
+    // Matrix clients replace the file with the message. A bridge edits the
+    // words only, so on a network the new file is a message of its own.
+    final file =
+        hasUid &&
+            network == ChatNetwork.matrix &&
+            original?.content['msgtype'] == sdk.MessageTypes.File
+        ? await _calendarFiles.fileContent(
+            room,
+            calendarBlock,
+            caption: readable,
+            sequence: sequence,
+          )
+        : null;
+
     // A standard m.replace: Weft peers re-read the block from the newest
     // version, everyone else — bridges included — shows an edited message.
     await room.sendEvent({
@@ -1089,8 +1432,7 @@ class MatrixChatRepository
       'body': '* $readable',
       kCalendarInviteKey: calendarBlock,
       'm.new_content': {
-        'msgtype': sdk.MessageTypes.Text,
-        'body': readable,
+        ...file ?? {'msgtype': sdk.MessageTypes.Text, 'body': readable},
         kCalendarInviteKey: calendarBlock,
       },
       'm.relates_to': {
@@ -1098,6 +1440,20 @@ class MatrixChatRepository
         'event_id': inviteEventId,
       },
     });
+    final route = calendarFileRouteOf(network);
+    if (hasUid &&
+        network != ChatNetwork.matrix &&
+        route != CalendarFileRoute.none) {
+      await _calendarFiles.sendCompanion(
+        room,
+        inviteEventId,
+        calendarBlock,
+        // Says what changed where the network no longer lets a message be
+        // edited.
+        caption: route == CalendarFileRoute.captioned ? readable : null,
+        sequence: sequence,
+      );
+    }
   }
 
   @override
@@ -1116,6 +1472,26 @@ class MatrixChatRepository
     _peerCache.remove(roomId);
     _rebuild();
     return chatForRoom(roomId)?.id ?? roomId;
+  }
+
+  @override
+  Future<String> openNoteToSelf({required String name}) async {
+    final roomId = await _notes.open(name: name);
+    _rebuild();
+    return chatForRoom(roomId)?.id ?? roomId;
+  }
+
+  @override
+  Future<List<String>> ownNames() async {
+    final own = _client.userID;
+    if (own == null) return const [];
+    String? name;
+    try {
+      name = (await _client.getProfileFromUserId(own)).displayName;
+    } on Object catch (error) {
+      debugPrint('weft: own name unknown: ${error.runtimeType}');
+    }
+    return [?name, own.split(':').first.replaceFirst('@', '')];
   }
 
   @override
@@ -1198,7 +1574,9 @@ class MatrixChatRepository
   List<String> typingIn(String chatId) {
     final chat = _chatById[chatId];
     if (chat == null) return const [];
-    final names = <String>[];
+    // By person: a merged contact types with one account and is relayed under
+    // another.
+    final names = <String, String>{};
     for (final source in chat.sources) {
       final room = _client.getRoomById(source.roomId);
       if (room == null) continue;
@@ -1209,10 +1587,14 @@ class MatrixChatRepository
             _botCache[room.id] == user.id) {
           continue;
         }
-        names.add(ghostDisplayName(user, source.network));
+        names[_identityOf(user.id)] = memberName(
+          user,
+          source.network,
+          personFor,
+        );
       }
     }
-    return names;
+    return names.values.toList();
   }
 
   /// Each room's member list as last fetched, so reopening a group's info
@@ -1233,11 +1615,96 @@ class MatrixChatRepository
       if (room == null) continue;
       final cached = refresh ? null : _members[room.id];
       members.addAll(
-        cached ?? await _fetchMembers(room, source.network, refresh: refresh),
+        _asPeople(
+          cached ?? await _fetchMembers(room, source.network, refresh: refresh),
+        ),
       );
     }
     return members..sort(ChatMember.compare);
   }
+
+  /// One room's [members] with the merged contacts among them as the user
+  /// knows them, each once.
+  ///
+  /// Folded only by a recorded merge. How many members the network counts
+  /// stays on the row: in a bridged group a contact's own Matrix account is
+  /// the same member as their stand-in, while two accounts of one kind are two
+  /// members, as they are on the network itself.
+  List<ChatMember> _asPeople(List<ChatMember> members) {
+    if (_people.isEmpty) return members;
+    final out = <ChatMember>[];
+    final byContact = <String, List<ChatMember>>{};
+    for (final member in members) {
+      final person = member.isSelf ? null : personFor(member.userId);
+      if (person == null) {
+        out.add(member);
+      } else {
+        byContact.putIfAbsent(person.contactId, () => []).add(member);
+      }
+    }
+    for (final MapEntry(key: contactId, value: accounts) in byContact.entries) {
+      final person = _people[contactId]!;
+      final standIns = accounts.where(
+        (m) =>
+            m.network != ChatNetwork.matrix &&
+            networkFromUserId(m.userId) == m.network,
+      );
+      final first = standIns.firstOrNull ?? accounts.first;
+      out.add(
+        ChatMember(
+          userId: first.userId,
+          roomId: first.roomId,
+          network: first.network,
+          displayName: person.name,
+          avatarUrl:
+              person.avatarUrl ??
+              accounts.map((m) => m.avatarUrl).nonNulls.firstOrNull,
+          isAdmin: accounts.any((m) => m.isAdmin),
+          invited: accounts.every((m) => m.invited),
+          memberCount: standIns.isEmpty ? accounts.length : standIns.length,
+          otherUserIds: [
+            for (final account in accounts)
+              if (account.userId != first.userId) account.userId,
+          ],
+        ),
+      );
+    }
+    return out;
+  }
+
+  /// The Matrix accounts in a bridged [room] that are there next to their
+  /// owner's stand-in, by that stand-in: one member of the group, twice in the
+  /// room. Read from the member events at hand, so it can miss one in a group
+  /// whose members have not been loaded.
+  Map<String, String> _doublesIn(sdk.Room room) {
+    final network = _networkOf(room);
+    if (network == ChatNetwork.matrix || _people.isEmpty) return const {};
+    final states = room.states[sdk.EventTypes.RoomMember];
+    if (states == null) return const {};
+    final key = (_peopleRevision, states.length);
+    if (_doubles[room.id] case (final at, final known) when at == key) {
+      return known;
+    }
+    final standIns = <String, String>{};
+    final accounts = <(String, String)>[];
+    for (final MapEntry(key: userId, value: event) in states.entries) {
+      if (event.content['membership'] != 'join') continue;
+      final contactId = personFor(userId)?.contactId;
+      if (contactId == null) continue;
+      if (networkFromUserId(userId) == network) {
+        standIns[contactId] = userId;
+      } else {
+        accounts.add((userId, contactId));
+      }
+    }
+    final found = {
+      for (final (userId, contactId) in accounts) userId: ?standIns[contactId],
+    };
+    _doubles[room.id] = (key, found);
+    return found;
+  }
+
+  final Map<String, ((int, int), Map<String, String>)> _doubles = {};
 
   Future<List<ChatMember>> _fetchMembers(
     sdk.Room room,
@@ -1267,8 +1734,10 @@ class MatrixChatRepository
           ?_memberOf(room, network, user),
       ];
     }
+    _lookIntoAccounts(room, users);
     return _members[room.id] = [
-      for (final user in users) ?_memberOf(room, network, user),
+      for (final user in users)
+        ?_memberOf(room, network, _named[user.id]?.call(room) ?? user),
     ];
   }
 
@@ -1297,6 +1766,297 @@ class MatrixChatRepository
     );
   }
 
+  // ------------------------------------------- Matrix accounts in a bridge's
+  // groups
+
+  /// How many member events of each bridged group have been looked through for
+  /// accounts nobody has a name for.
+  final Map<String, int> _lookedInto = {};
+
+  /// The accounts already looked for, by group.
+  final Map<String, Set<String>> _accountsAsked = {};
+
+  /// Whose stand-in each account replaced, by group.
+  final Map<String, Map<String, StandIn>> _swaps = {};
+  int _swapLookups = 0;
+
+  /// Accounts whose profile says more than their group's member entry does,
+  /// as the member they should have been.
+  final Map<String, sdk.User Function(sdk.Room room)> _named = {};
+  final Set<String> _namesAsked = {};
+
+  void _lookIntoNewAccounts(sdk.Room room) {
+    final states = room.states[sdk.EventTypes.RoomMember];
+    if (states == null || _lookedInto[room.id] == states.length) return;
+    if (_networkOf(room) == ChatNetwork.matrix) return;
+    _lookedInto[room.id] = states.length;
+    _lookIntoAccounts(room, [
+      for (final id in states.keys) _memberIn(room, id),
+    ]);
+  }
+
+  sdk.User _memberIn(sdk.Room room, String userId) =>
+      room.unsafeGetUserFromMemoryOrFallback(userId);
+
+  /// Finds out who the Matrix accounts among the [users] of a bridged [room]
+  /// are, for those that are no merged contact: once their owner connects the
+  /// network on the same server, an account is in the group in place of the
+  /// stand-in the user knows them by.
+  void _lookIntoAccounts(sdk.Room room, List<sdk.User> users) {
+    final network = _networkOf(room);
+    // Before the first sync is over, a merged contact can look like nobody.
+    if (network == ChatNetwork.matrix || receivingFirstSync) return;
+    final bot = _bridgeBotOf(room);
+    final asked = _accountsAsked.putIfAbsent(room.id, () => {});
+    final accounts = <String>{
+      for (final user in users)
+        if (user.membership == sdk.Membership.join &&
+            user.id != bot &&
+            user.id != _client.userID &&
+            networkFromUserId(user.id) == ChatNetwork.matrix &&
+            networkFromBridgeBotId(user.id) == ChatNetwork.unknown &&
+            personFor(user.id) == null &&
+            asked.add(user.id))
+          user.id,
+    };
+    if (accounts.isEmpty) return;
+    for (final user in users) {
+      if (accounts.contains(user.id)) _lookUpName(room, user);
+    }
+    if (bot == null || !network.allowsAutoMerge) return;
+
+    _swapLookups++;
+    _profileLane.add(() async {
+      try {
+        _swaps[room.id] = {
+          ...?_swaps[room.id],
+          ...standInSwaps(
+            await _memberHistory(room, accounts),
+            bot: bot,
+            network: network,
+          ),
+        };
+      } on Object catch (error) {
+        debugPrint('weft: reading who joined failed: ${error.runtimeType}');
+        // Asked again with the next sync.
+        asked.removeAll(accounts);
+        _lookedInto.remove(room.id);
+      } finally {
+        // Judged once every group has answered: two groups that disagree
+        // about an account say nothing about it.
+        if (--_swapLookups == 0) _applySwaps();
+      }
+    });
+  }
+
+  /// [room]'s membership events, newest first, back to before each of
+  /// [accounts] was asked to join.
+  Future<List<sdk.MatrixEvent>> _memberHistory(
+    sdk.Room room,
+    Set<String> accounts,
+  ) async {
+    const pages = 5;
+    final events = <sdk.MatrixEvent>[];
+    final wanted = {...accounts};
+    // Past the last invite by more than one exchange takes: a second account
+    // in it would make the first one's stand-in uncertain.
+    DateTime? enough;
+    String? from;
+    for (var page = 0; page < pages; page++) {
+      final answer = await _client.getRoomEvents(
+        room.id,
+        sdk.Direction.b,
+        from: from,
+        limit: 100,
+        filter: jsonEncode({
+          'types': [sdk.EventTypes.RoomMember],
+        }),
+      );
+      for (final event in answer.chunk) {
+        events.add(event);
+        if (event.content['membership'] == 'invite' &&
+            wanted.remove(event.stateKey) &&
+            wanted.isEmpty) {
+          enough = event.originServerTs.subtract(standInExchange);
+        }
+      }
+      from = answer.end;
+      if (from == null || answer.chunk.isEmpty) return events;
+      if (enough != null && answer.chunk.last.originServerTs.isBefore(enough)) {
+        return events;
+      }
+    }
+    // Where the reading stopped may be in the middle of an exchange.
+    final last = events.last.originServerTs.add(standInExchange);
+    return [
+      for (final event in events)
+        if (event.originServerTs.isAfter(last)) event,
+    ];
+  }
+
+  /// Records what the groups said about whose account is whose, as merges
+  /// like any other: kept, synced, and undone by separating them.
+  void _applySwaps() {
+    final standIns = <String, Map<String, (StandIn, ChatNetwork)>>{};
+    final accounts = <String, Set<String>>{};
+    for (final MapEntry(key: roomId, value: swaps) in _swaps.entries) {
+      final room = _client.getRoomById(roomId);
+      if (room == null) continue;
+      for (final MapEntry(key: account, value: standIn) in swaps.entries) {
+        // One stand-in per network: an account can be connected to several.
+        (standIns[account] ??= {})[standIn.userId] = (
+          standIn,
+          _networkOf(room),
+        );
+        (accounts[standIn.userId] ??= {}).add(account);
+      }
+    }
+    var merged = false;
+    for (final MapEntry(key: account, value: found) in standIns.entries) {
+      final networks = {for (final (_, network) in found.values) network};
+      if (networks.length != found.length) continue;
+      for (final (standIn, network) in found.values) {
+        if (accounts[standIn.userId]!.length > 1) continue;
+        merged |= _join(account, standIn, network);
+      }
+    }
+    if (!merged) return;
+    _invalidateTimelines();
+    _persistGraph();
+    _rebuild();
+  }
+
+  /// Joins [account] to the contact [standIn] belongs to, unless the user has
+  /// said otherwise. Answers whether that changed anything.
+  bool _join(String account, StandIn standIn, ChatNetwork network) {
+    final has = _graph.contactIdForUser(account);
+    final gets = _graph.contactIdForUser(standIn.userId);
+    if (has != null && has == gets) return false;
+    final mine = {
+      account,
+      if (has != null)
+        for (final handle in _graph.handlesInContact(has)) handle.id,
+    };
+    final theirs = {
+      standIn.userId,
+      if (gets != null)
+        for (final handle in _graph.handlesInContact(gets)) handle.id,
+    };
+    // Two merged contacts are the user's own doing.
+    if (mine.length > 1 && theirs.length > 1) return false;
+    for (final decision in _graph.decisions) {
+      if (decision.verdict != MergeVerdict.rejected) continue;
+      final ids = decision.pair.split('|');
+      if (ids.any(mine.contains) && ids.any(theirs.contains)) return false;
+    }
+    _knowAccount(account);
+    if (_graph.handleFor(standIn.userId) == null) {
+      _addHandle(
+        NetworkHandle(
+          id: standIn.userId,
+          network: network,
+          remoteId: _remoteIdFor(standIn.userId, network),
+          matrixUserId: standIn.userId,
+          displayName: switch (standIn.name?.trim()) {
+            final name? when name.isNotEmpty => stripNetworkTag(name),
+            _ => null,
+          },
+          avatarUrl: _thumbnail(standIn.avatarUrl),
+          phoneE164: _phoneOf(standIn.userId, network),
+        ),
+      );
+    }
+    _graph.merge(standIn.userId, account, source: MergeDecisionSource.auto);
+    return true;
+  }
+
+  /// Puts [userId], known only from a group, into the identity graph so it can
+  /// be part of a contact.
+  void _knowAccount(String userId) {
+    if (_graph.handleFor(userId) != null || !_isMatrixId(userId)) return;
+    for (final room in _client.rooms) {
+      final member = room.getState(sdk.EventTypes.RoomMember, userId);
+      if (member == null) continue;
+      final user = _memberIn(room, userId);
+      _addHandle(
+        _accountHandle(
+          userId,
+          name: user.displayName,
+          avatarUrl: _thumbnail(user.avatarUrl?.toString()),
+        ),
+      );
+      return;
+    }
+    _addHandle(_accountHandle(userId));
+  }
+
+  static bool _isMatrixId(String id) => id.startsWith('@') && id.contains(':');
+
+  static NetworkHandle _accountHandle(
+    String userId, {
+    String? name,
+    String? avatarUrl,
+  }) {
+    final network = networkFromUserId(userId);
+    return NetworkHandle(
+      id: userId,
+      network: network,
+      remoteId: _remoteIdFor(userId, network),
+      matrixUserId: userId,
+      displayName: name == null ? null : stripNetworkTag(name),
+      avatarUrl: avatarUrl,
+    );
+  }
+
+  void _addHandle(NetworkHandle handle) {
+    _graph.upsertHandle(handle);
+    _persistHandle(handle);
+  }
+
+  /// Asks for the profile of a member whose entry in the group has no name but
+  /// the account's own, and names them after it.
+  void _lookUpName(sdk.Room room, sdk.User user) {
+    final name = user.displayName?.trim() ?? '';
+    if (name.isNotEmpty && !isAccountName(user.id, name)) return;
+    if (_named[user.id] case final named?) {
+      _rename(room, named);
+      return;
+    }
+    if (!_namesAsked.add(user.id)) return;
+    _profileLane.add(() async {
+      final sdk.CachedProfileInformation profile;
+      try {
+        profile = await _client.getUserProfile(user.id);
+      } on Object catch (error) {
+        debugPrint('weft: profile fetch failed: ${error.runtimeType}');
+        _namesAsked.remove(user.id);
+        return;
+      }
+      final better = profile.displayname?.trim() ?? '';
+      if (better.isEmpty || isAccountName(user.id, better)) return;
+      final named = _named[user.id] = (room) => sdk.User(
+        user.id,
+        membership: sdk.Membership.join.name,
+        displayName: better,
+        avatarUrl: (user.avatarUrl ?? profile.avatarUrl)?.toString(),
+        room: room,
+      );
+      for (final room in _client.rooms) {
+        if (room.getState(sdk.EventTypes.RoomMember, user.id) != null &&
+            _networkOf(room) != ChatNetwork.matrix) {
+          _rename(room, named);
+        }
+      }
+      _members.clear();
+      // Messages already shown carry the old name.
+      _peopleRevision++;
+      _scheduleRebuild();
+    });
+  }
+
+  void _rename(sdk.Room room, sdk.User Function(sdk.Room room) named) =>
+      room.setState(named(room));
+
   @override
   Future<void> setTyping(String chatId, {required bool typing}) async {
     // The other half of the receipt rule. A typing notification is a stronger
@@ -1305,6 +2065,8 @@ class MatrixChatRepository
     // and thinking better of it would have told them everything.
     final chat = _chatById[chatId];
     if (chat?.isPendingRequest ?? false) return;
+    // Nobody is there to see it.
+    if (chat?.isNoteToSelf ?? false) return;
 
     final source = _sendSource(chatId);
     if (source.network == ChatNetwork.sms) return;
@@ -1381,6 +2143,8 @@ class MatrixChatRepository
       if (room == null) continue;
       final bot = _bridgeBotOf(room);
       if (bot != null) bots.add(bot);
+      // Read with either account, the person has read it, once.
+      final doubles = _doublesIn(room);
 
       // One entry per reader, not one per room. Bridge ghosts' receipts are
       // the real ones: mautrix forwards the remote network's read state as the
@@ -1404,7 +2168,7 @@ class MatrixChatRepository
           if (entry.key == bot) continue;
           markers.add((
             roomId: source.roomId,
-            userId: entry.key,
+            userId: doubles[entry.key] ?? entry.key,
             eventId: entry.value.eventId,
             at: DateTime.fromMillisecondsSinceEpoch(entry.value.ts),
           ));
@@ -1464,10 +2228,7 @@ class MatrixChatRepository
       if (room == null) continue;
       final peerId = _peerOf(room);
       if (peerId == null) continue;
-      final contact = _contacts.lookupAny([
-        _graph.handleFor(peerId)?.phoneE164,
-        _remoteIdFor(peerId, _networkOf(room)),
-      ]);
+      final contact = _contacts.lookup(_graph.handleFor(peerId)?.phoneE164);
       if (contact != null) return contact;
     }
     return null;
@@ -1475,9 +2236,8 @@ class MatrixChatRepository
 
   /// The address-book name for any of [phones], or null.
   ///
-  /// The matching rules — E.164, as written, then the last nine digits — are
-  /// [ContactBook]'s, so an SMS thread and a bridged chat with the same person
-  /// resolve to the same name.
+  /// The matching rules are [ContactBook]'s, so an SMS thread and a bridged
+  /// chat with the same person resolve to the same name.
   String? _contactNameForPhones(Iterable<String?> phones) =>
       _contacts.lookupAny(phones)?.name;
 
@@ -1494,15 +2254,20 @@ class MatrixChatRepository
     if (target.network == ChatNetwork.sms) {
       throw StateError('SMS cannot carry a poll');
     }
+    final room = _roomFor(target);
     // The unstable type: it is the only one the mautrix bridges act on.
-    await _roomFor(target).sendEvent(
-      pollStartContent(
-        question: question,
-        options: options,
-        multipleChoice: multipleChoice,
-        undisclosed: undisclosed,
+    await _queueIfHeld(
+      room,
+      (txid) => room.sendEvent(
+        pollStartContent(
+          question: question,
+          options: options,
+          multipleChoice: multipleChoice,
+          undisclosed: undisclosed,
+        ),
+        type: kPollStartUnstable,
+        txid: txid,
       ),
-      type: kPollStartUnstable,
     );
   }
 
@@ -1534,9 +2299,13 @@ class MatrixChatRepository
   ) async {
     final room = _client.getRoomById(roomId);
     if (room == null) throw StateError('That poll\'s room is gone');
-    await room.sendEvent(
-      pollResponseContent(startEventId, answerIds),
-      type: kPollResponseUnstable,
+    await _queueIfHeld(
+      room,
+      (txid) => room.sendEvent(
+        pollResponseContent(startEventId, answerIds),
+        type: kPollResponseUnstable,
+        txid: txid,
+      ),
     );
   }
 
@@ -1548,9 +2317,13 @@ class MatrixChatRepository
   }) async {
     final room = _client.getRoomById(roomId);
     if (room == null) throw StateError('That poll\'s room is gone');
-    await room.sendEvent(
-      pollEndContent(startEventId, fallback),
-      type: kPollEndUnstable,
+    await _queueIfHeld(
+      room,
+      (txid) => room.sendEvent(
+        pollEndContent(startEventId, fallback),
+        type: kPollEndUnstable,
+        txid: txid,
+      ),
     );
   }
 
@@ -1566,11 +2339,15 @@ class MatrixChatRepository
       throw StateError('SMS cannot carry a location message');
     }
     final geoUri = 'geo:$latitude,$longitude';
-    await _roomFor(target).sendEvent({
-      'msgtype': sdk.MessageTypes.Location,
-      'body': 'Location: $geoUri',
-      'geo_uri': geoUri,
-    });
+    final room = _roomFor(target);
+    await _queueIfHeld(
+      room,
+      (txid) => room.sendEvent({
+        'msgtype': sdk.MessageTypes.Location,
+        'body': 'Location: $geoUri',
+        'geo_uri': geoUri,
+      }, txid: txid),
+    );
   }
 
   @override
@@ -1635,7 +2412,11 @@ class MatrixChatRepository
     // finds the target by event id alone and mautrix-whatsapp sends it as a
     // WhatsApp quote. [bridgeQuoteKey] hands the bridge the quoted text, which
     // it would otherwise try to fetch from the DM, where the story is not.
-    final quote = replyPreviewText(story);
+    // What the user calls people is not the other side's to know.
+    final quote = replyPreviewText(story.copyWith(mentionNames: const {}));
+    final author = _client
+        .getRoomById(story.roomId)
+        ?.unsafeGetUserFromMemoryOrFallback(story.senderId);
     final room = _roomFor(source);
     final pieces = _piecesFor(source.network, body);
     await _trackSend(
@@ -1653,7 +2434,8 @@ class MatrixChatRepository
         kStoryReplyKey: {
           'room_id': story.roomId,
           'sender_id': story.senderId,
-          'sender_name': story.senderName,
+          if (author != null)
+            'sender_name': ghostDisplayName(author, story.network),
           'kind': story.kind.name,
           'body': quote,
         },
@@ -1749,50 +2531,46 @@ class MatrixChatRepository
     // Per leg: a merged request is one conversation to the user and several
     // rooms underneath, and accepting it has to answer all of them or the
     // unanswered legs come straight back as a second request.
-    for (final source in chat.sources) {
-      final plan = planChatRequest(action: action, network: source.network);
-      final room = _client.getRoomById(source.roomId);
-      if (room == null) continue;
+    final open = {for (final source in chat.sources) source.roomId};
+    try {
+      for (final source in chat.sources) {
+        final plan = planChatRequest(action: action, network: source.network);
+        final room = _client.getRoomById(source.roomId);
+        if (room == null) continue;
 
-      // Deliberately no `markRead` anywhere in this method, and no
-      // `setTyping`. The whole promise of holding a stranger's message is that
-      // they learn nothing — not that it was delivered, not that it was
-      // opened, and not that it was refused.
-      if (plan.ignoreSender) {
-        final peer = _peerOf(room);
-        if (peer != null) {
-          // Not the SDK's `ignoreUser`: that one also clears the whole local
-          // cache and syncs every room again from nothing.
-          await _block([_legFor(room, peer)]).catchError((Object error) {
-            debugPrint('weft: could not ignore a user: $error');
-          });
+        // Deliberately no `markRead` anywhere in this method, and no
+        // `setTyping`. The whole promise of holding a stranger's message is
+        // that they learn nothing — not that it was delivered, not that it was
+        // opened, and not that it was refused.
+        if (plan.ignoreSender) {
+          final peer = _peerOf(room);
+          if (peer != null) {
+            // Not the SDK's `ignoreUser`: that one also clears the whole local
+            // cache and syncs every room again from nothing.
+            await _block([_legFor(room, peer)]).catchError((Object error) {
+              debugPrint('weft: could not ignore a user: $error');
+            });
+          }
         }
-      }
-      // Only an invitation is joined. A bridged stranger's room already is,
-      // and asking again is a round trip that can only fail.
-      if (plan.join && room.membership != sdk.Membership.join) {
-        await room.join();
-      }
-      if (next == ChatRequestState.accepted) {
-        // And where the account's other devices can see it. Best effort: this
-        // device already has its own record, and a homeserver that refuses a
-        // custom account-data type must not turn Accept into an error.
-        final userId = _client.userID;
-        if (userId != null) {
-          await _client
-              .setAccountDataPerRoom(userId, room.id, kRequestAcceptedType, {
-                'accepted': true,
-              })
-              .catchError((Object error) {
-                debugPrint(
-                  'weft: could not record ${room.id} accepted: $error',
-                );
-              });
+        // Only an invitation is joined. A bridged stranger's room already is,
+        // and asking again is a round trip that can only fail.
+        if (plan.join && room.membership != sdk.Membership.join) {
+          await room.join();
         }
+        // And where the account's other devices can see it: a joined room
+        // does not say who joined it, the user or a bridge.
+        if (next == ChatRequestState.accepted) await _publishAccepted();
+        if (plan.leave) {
+          await room.leave();
+        }
+        open.remove(source.roomId);
       }
-      if (plan.leave) {
-        await room.leave();
-      }
+    } on Object {
+      // Not answered after all, as every other device can see: it is a
+      // request again, to be tried once more.
+      open.forEach(_answeredRequests.remove);
+      _rebuild();
+      rethrow;
     }
 
     _rebuild();
@@ -1998,7 +2776,7 @@ class MatrixChatRepository
     await _putAccountData(
       kIgnoredUsersType,
       ignoredUsersContent(
-        _client.accountData[kIgnoredUsersType]?.content,
+        await _newestIgnored(),
         add: [for (final leg in legs) leg.userId],
       ),
     );
@@ -2025,6 +2803,17 @@ class MatrixChatRepository
     ) {
       debugPrint('weft: could not remember block: $error');
     });
+  }
+
+  /// The ignore list as the homeserver has it now, or as this device last did
+  /// where it does not say: written back whole, a copy from before another
+  /// device blocked or unblocked someone would undo that.
+  Future<Map<String, Object?>?> _newestIgnored() async {
+    try {
+      return await _client.getAccountData(_client.userID!, kIgnoredUsersType);
+    } on Object {
+      return _client.accountData[kIgnoredUsersType]?.content;
+    }
   }
 
   /// Writes account data, and this device's copy of it at once.
@@ -2128,10 +2917,7 @@ class MatrixChatRepository
     }
     await _putAccountData(
       kIgnoredUsersType,
-      ignoredUsersContent(
-        _client.accountData[kIgnoredUsersType]?.content,
-        remove: [userId],
-      ),
+      ignoredUsersContent(await _newestIgnored(), remove: [userId]),
     );
     await _putAccountData(
       kBlockedRecordsType,
@@ -2156,13 +2942,19 @@ class MatrixChatRepository
     // it the moment the homeserver did.
     final network = _networkOf(room);
     if (network == ChatNetwork.matrix) {
-      await room.sendReaction(eventId, key);
+      await _queueIfHeld(
+        room,
+        (txid) => room.sendReaction(eventId, key, txid: txid),
+      );
       return;
     }
 
     final sent = await _sendAwaitingBridge(
       room,
-      () => room.sendReaction(eventId, key),
+      () => _queueIfHeld(
+        room,
+        (txid) => room.sendReaction(eventId, key, txid: txid),
+      ),
       // No answer is the usual answer: most bridges only speak up when
       // something went wrong, and many not even then.
       window: _bridgeVerdictWindow,
@@ -2260,11 +3052,15 @@ class MatrixChatRepository
     }
     // The preview goes into `m.new_content` with the words, which is where a
     // bridge reads an edit from.
-    await _sendPiece(
+    await _queueIfHeld(
       target.room,
-      newBody,
-      editEventId: eventId,
-      linkPreview: linkPreview,
+      (txid) => _sendPiece(
+        target.room,
+        newBody,
+        txid: txid,
+        editEventId: eventId,
+        linkPreview: linkPreview,
+      ),
     );
   }
 
@@ -2277,7 +3073,13 @@ class MatrixChatRepository
     // Edits are separate events carrying the same words; redacting only the
     // original would leave every version of a deleted message readable to
     // anyone who looks at the relations.
+    final files = target.event.content[kCalendarInviteKey] is Map
+        ? await _calendarFiles.companionsOf(target.room, eventId)
+        : const <String>[];
     await target.room.redactEvent(eventId, redactAllEdits: true);
+    for (final file in files) {
+      await target.room.redactEvent(file);
+    }
   }
 
   @override
@@ -2383,6 +3185,8 @@ class MatrixChatRepository
 
   @override
   Future<void> mergeHandles(String handleIdA, String handleIdB) async {
+    _knowAccount(handleIdA);
+    _knowAccount(handleIdB);
     _graph.merge(handleIdA, handleIdB);
     _invalidateTimelines();
     _persistGraph();
@@ -2406,6 +3210,8 @@ class MatrixChatRepository
     _timelines.clear();
     _sources.clear();
     _timelineEpoch++;
+    // Who an account belongs to moved, whatever the people are called.
+    _peopleRevision++;
   }
 
   @override
@@ -2438,12 +3244,401 @@ class MatrixChatRepository
 
   @override
   Future<void> setArchived(String chatId, {required bool archived}) async {
-    for (final room in _roomsOf(chatId)) {
-      // Matrix has no "archive"; m.low_priority is the standard equivalent and
-      // syncs to the user's other clients rather than being a local-only flag.
-      await room.setLowPriority(archived);
+    final rooms = _roomsOf(chatId).toList();
+    // One moment for every leg, so what is already unread on one network does
+    // not bring the chat back the second it was put away.
+    final order = archiveOrderFor(_newestInChat(_chatById[chatId], rooms));
+    for (final room in rooms) {
+      _archivePending[room.id] = (
+        before: _archiveTag(room),
+        archived: archived,
+      );
     }
     _rebuild();
+    for (final room in rooms) {
+      try {
+        // Matrix has no "archive"; m.lowpriority is the standard equivalent
+        // and syncs to the user's other clients rather than being a
+        // local-only flag.
+        if (archived) {
+          await room.addTag(sdk.TagType.lowPriority, order: order);
+        } else {
+          await room.removeTag(sdk.TagType.lowPriority);
+        }
+      } on Object {
+        for (final room in rooms) {
+          _archivePending.remove(room.id);
+        }
+        _scheduleRebuild();
+        rethrow;
+      }
+    }
+    _scheduleRebuild();
+  }
+
+  /// Archiving and unarchiving written but not yet back from the server, by
+  /// room, with the tag as it was before: once that has moved, the server's
+  /// word counts again, whatever it is.
+  final Map<String, ({(bool, double?) before, bool archived})> _archivePending =
+      {};
+
+  (bool, double?) _archiveTag(sdk.Room room) {
+    final tag = room.tags[sdk.TagType.lowPriority];
+    return (tag != null, tag?.order);
+  }
+
+  bool _isArchived(sdk.Room room) {
+    if (room.membership == sdk.Membership.leave) return true;
+    var server = _archiveTag(room);
+    // The WhatsApp bridge gives the status broadcast this tag to keep it low
+    // in other apps' lists. Only Sennit's own mark says it was archived.
+    if (server.$1 &&
+        archivedAtFrom(server.$2, now: clock.now()) == null &&
+        isStatusBroadcastRoom(room)) {
+      server = (false, server.$2);
+    }
+    final pending = _archivePending[room.id];
+    if (pending == null) return server.$1;
+    if (pending.before != server || pending.archived == server.$1) {
+      _archivePending.remove(room.id);
+      return server.$1;
+    }
+    return pending.archived;
+  }
+
+  /// The time of the newest thing [rooms] and [chat] hold, or now for a chat
+  /// nothing is known of.
+  DateTime _newestInChat(Chat? chat, Iterable<sdk.Room> rooms) {
+    var newest = chat?.lastActivityAt;
+    void take(DateTime? at) {
+      if (at != null && (newest == null || at.isAfter(newest!))) newest = at;
+    }
+
+    for (final room in rooms) {
+      take(room.lastEvent?.originServerTs);
+      take(_activity[room.id]?.message?.at);
+      take(_activity[room.id]?.reaction?.at);
+    }
+    return newest ?? clock.now();
+  }
+
+  late final ArchiveMoved _moved = ArchiveMoved.read(
+    _settings,
+    userId: _client.userID,
+    resumed: _session.resumed,
+  );
+  Timer? _movedTimer;
+  bool _movedSettled = false;
+
+  /// The rooms whose archive tag was read for the first time by this version,
+  /// so that they left the inbox; see [ArchiveMoved]. Empty until the first
+  /// syncs have told the final number, and whether another device already
+  /// closed the note about it.
+  Set<String> get movedToArchive =>
+      _movedSettled ? _moved.rooms : const <String>{};
+
+  void _noteMoved({required bool synced}) {
+    final now = clock.now();
+    final more = _moved.update(
+      {
+        for (final room in _client.rooms)
+          if (room.membership == sdk.Membership.join &&
+              _archiveTag(room).$1 &&
+              archivedAtFrom(_archiveTag(room).$2, now: now) == null &&
+              _isArchived(room))
+            room.id,
+      },
+      now: now,
+      synced: synced,
+    );
+    if (!synced || _movedSettled || _moved.rooms.isEmpty) return;
+    if (_movedTimer != null && !more) return;
+    _movedTimer?.cancel();
+    _movedTimer = Timer(archiveNoteDelay, () {
+      _movedSettled = true;
+      _scheduleRebuild();
+    });
+  }
+
+  bool _archiveChecking = false;
+  bool _archiveCheckAgain = false;
+  bool _archiveChecked = false;
+
+  /// When a refused unarchive may be tried again, by room.
+  final Map<String, DateTime> _archiveRetryAt = {};
+
+  /// Brings archived chats somebody wrote in back to the inbox; see
+  /// [archiveOrderFor].
+  ///
+  /// Run once a sync has been applied in full, never in the middle of one: a
+  /// device that was off gets the message, the receipt for it and a newer
+  /// archive tag in the same response, and must weigh all three.
+  Future<void> _checkArchive() async {
+    if (_archiveChecking) {
+      _archiveCheckAgain = true;
+      return;
+    }
+    _archiveChecking = true;
+    _archiveChecked = true;
+    try {
+      do {
+        _archiveCheckAgain = false;
+        // The sync's events reach the activity log in the same turn.
+        await Future<void>.delayed(Duration.zero);
+        if (_chatsController.isClosed) return;
+        await _returnArchived();
+      } while (_archiveCheckAgain);
+    } on Object catch (error) {
+      debugPrint('weft: checking the archive failed: $error');
+    } finally {
+      _archiveChecking = false;
+    }
+  }
+
+  Future<void> _returnArchived() async {
+    _noteMoved(synced: true);
+    final archived = [
+      for (final room in _client.rooms)
+        if (room.membership == sdk.Membership.join &&
+            _archiveTag(room).$1 &&
+            _isArchived(room))
+          room,
+    ];
+    final weighed = {for (final room in archived) room.id: _archiveTag(room)};
+    final seen = ArchiveSeen.read(_settings)
+      ..retainOnly({for (final room in archived) room.id});
+    if (archived.isEmpty) return seen.write();
+
+    // A mute can come down in the sync that brought the message.
+    _mutedRoomIds = null;
+    final keep = _settings?.getBool(WeftSettings.keepArchived) ?? false;
+    final policy = NotificationPolicy.fromJson(
+      _settings?.getJson(WeftSettings.notifyPolicy),
+    );
+    final labels = LabelSchedules.fromJson(
+      labels: _settings?.getJson(WeftSettings.chatLabels),
+      schedules: _settings?.getJson(WeftSettings.labelSchedules),
+    );
+    final now = clock.now();
+    final since = <String, DateTime>{};
+    final back = <sdk.Room>{};
+    for (final room in archived) {
+      final chat = _chatByRoomId[room.id];
+      final from = _laterOf(
+        seen[room.id],
+        archivedAtFrom(_archiveTag(room).$2, now: now),
+      );
+      if (from == null) {
+        // Archived elsewhere: what it holds now is what was put away.
+        final newest = _newestInChat(chat, [room]);
+        seen.note(room.id, newest);
+        since[room.id] = newest;
+        continue;
+      }
+      since[room.id] = from;
+      final newest = _activity[room.id]?.message?.at;
+      if (newest == null || !newest.isAfter(from)) continue;
+      if (keep ||
+          _isServiceChat(room) ||
+          _isStatusRoom(room.id) ||
+          _isMuted(room) ||
+          (chat != null &&
+              _policyMutes(policy, labels, chat, _networkOf(room), now))) {
+        seen.note(room.id, newest);
+        continue;
+      }
+      final verdict = await _bringsBack(room, from, policy);
+      if (verdict == true) {
+        back.add(room);
+      } else if (verdict == false) {
+        seen.note(room.id, newest);
+      }
+    }
+    for (final (rooms, at, returns) in _smsNews(
+      archived,
+      since,
+      policy,
+      labels,
+      now,
+    )) {
+      if (returns && !keep) {
+        back.addAll(rooms);
+      } else {
+        for (final room in rooms) {
+          seen.note(room.id, at);
+        }
+      }
+    }
+    seen.write();
+    await Future.wait([
+      for (final room in back)
+        // Unless it was archived again while its messages were being read.
+        if (_archiveTag(room) == weighed[room.id] &&
+            !_archivePending.containsKey(room.id))
+          _takeOutOfArchive(room),
+    ]);
+  }
+
+  DateTime? _laterOf(DateTime? a, DateTime? b) {
+    if (a == null || b == null) return a ?? b;
+    return a.isAfter(b) ? a : b;
+  }
+
+  /// Whether [chat] is muted for [network], a mention or not: by
+  /// [notificationsOffBy], the rule its notifications are held to.
+  ///
+  /// The push rule is left to the caller, who reads it fresh: [_chats] is from
+  /// before the sync that may have brought it together with the message.
+  bool _policyMutes(
+    NotificationPolicy policy,
+    LabelSchedules labels,
+    Chat chat,
+    ChatNetwork network,
+    DateTime now,
+  ) =>
+      notificationsOffBy(
+        chat: chat.copyWith(muted: false),
+        source: null,
+        network: network,
+        policy: policy,
+        now: now,
+        labels: labels,
+        mentioned: true,
+      ) !=
+      null;
+
+  bool _wantsMention(NotificationPolicy policy, String chatId) =>
+      policy.overrideFor(chatId).mentionsOnly ?? policy.mentionsOnly;
+
+  /// Whether [room] holds an unread message from somebody else that is newer
+  /// than [from] — a mention, where the chat is set to those. Null when that
+  /// cannot be told yet: the message is not stored or not decrypted.
+  ///
+  /// Every message since, not only the newest: a mention is easily followed
+  /// by ten messages that are none, above all while the app was closed.
+  Future<bool?> _bringsBack(
+    sdk.Room room,
+    DateTime from,
+    NotificationPolicy policy,
+  ) async {
+    final stored = await _client.database.getEventList(
+      room,
+      limit: _activityScanDepth,
+    );
+    final marked = _activity[room.id]?.message?.event;
+    final events = {
+      for (final event in stored) event.eventId: event,
+      ?marked?.eventId: ?marked,
+    };
+    final mentionsOnly = _wantsMention(
+      policy,
+      _chatByRoomId[room.id]?.id ?? room.id,
+    );
+    final network = _networkOf(room);
+    var known = false;
+    var unreadable = false;
+    for (final event in events.values) {
+      if (!event.originServerTs.isAfter(from) ||
+          roomActivityOf(event) != RoomActivityKind.message) {
+        continue;
+      }
+      known = true;
+      if (event.redacted ||
+          isOwnSender(event.senderId) ||
+          bridgeBotNetworkOf(event.senderId) != null ||
+          _isEventRead(room, event)) {
+        continue;
+      }
+      final message = mapEvent(
+        event,
+        network: network,
+        ownUserId: _client.userID,
+      );
+      if (message == null || message.isNetworkNotice) continue;
+      // Calls and the like: something happened, nobody wrote.
+      if (message.kind == MessageKind.event && message.calendarInvite == null) {
+        continue;
+      }
+      if (!mentionsOnly || _namesUser(room, message)) return true;
+      if (message.undecryptable) unreadable = true;
+    }
+    // More came in than this device was given: the server's own count of
+    // unread mentions speaks for the ones in between.
+    if (mentionsOnly &&
+        room.highlightCount > 0 &&
+        stored.every((e) => e.originServerTs.isAfter(from))) {
+      return true;
+    }
+    return known && !unreadable ? false : null;
+  }
+
+  /// Whether the user has read [event], here or on another device.
+  bool _isEventRead(sdk.Room room, sdk.Event event) {
+    final root = threadRootEventId(event.content);
+    final receipts = room.receiptState;
+    return [
+      receipts.global.latestOwnReceipt,
+      receipts.mainThread?.latestOwnReceipt,
+      if (root != null) receipts.byThread[root]?.latestOwnReceipt,
+    ].any(
+      (own) => isReadLocally(
+        lastEventId: event.eventId,
+        lastEventSenderId: event.senderId,
+        lastEventTs: event.originServerTs.millisecondsSinceEpoch,
+        ownUserId: _client.userID,
+        readUpToEventId: _readUpTo[room.id],
+        receiptEventId: own?.eventId,
+        receiptTs: own?.ts,
+      ),
+    );
+  }
+
+  /// New messages in the SMS threads of archived people: the person's
+  /// archived rooms, the message's time, and whether it brings them back. An
+  /// SMS thread has no archive of its own, but the merged row comes back with
+  /// any of its legs.
+  Iterable<(List<sdk.Room>, DateTime, bool)> _smsNews(
+    List<sdk.Room> archived,
+    Map<String, DateTime> since,
+    NotificationPolicy policy,
+    LabelSchedules labels,
+    DateTime now,
+  ) sync* {
+    for (final leg in _sms?.chats ?? const <Chat>[]) {
+      final last = leg.lastMessage;
+      final chat = _chatByRoomId[leg.id];
+      if (last == null || last.isOwn || leg.unreadCount == 0) continue;
+      if (chat == null || !chat.archived) continue;
+      final rooms = archived.where((r) => chat.roomIds.contains(r.id)).toList();
+      if (rooms.isEmpty ||
+          rooms.any((r) => !last.timestamp.isAfter(since[r.id]!))) {
+        continue;
+      }
+      final quiet =
+          leg.muted ||
+          _policyMutes(policy, labels, chat, ChatNetwork.sms, now) ||
+          (_wantsMention(policy, chat.id) && !_namesUser(rooms.first, last));
+      yield (rooms, last.timestamp, !quiet);
+    }
+  }
+
+  /// Takes the tag off. Once: the row is out of the archive from here on, and
+  /// the next pass skips it.
+  Future<void> _takeOutOfArchive(sdk.Room room) async {
+    final now = clock.now();
+    final retryAt = _archiveRetryAt[room.id];
+    if (retryAt != null && now.isBefore(retryAt)) return;
+    _archivePending[room.id] = (before: _archiveTag(room), archived: false);
+    _scheduleRebuild();
+    try {
+      await room.removeTag(sdk.TagType.lowPriority);
+      _archiveRetryAt.remove(room.id);
+    } on Object catch (error) {
+      _archivePending.remove(room.id);
+      _archiveRetryAt[room.id] = now.add(const Duration(minutes: 1));
+      _scheduleRebuild();
+      debugPrint('weft: could not unarchive ${room.id}: $error');
+    }
   }
 
   @override
@@ -2654,13 +3849,16 @@ class MatrixChatRepository
       // about films. Nothing is the better answer when it is not: the caller
       // draws a poster instead.
       if (thumbnail &&
-          !event.hasThumbnail &&
+          (!event.hasThumbnail || _recoveredMedia.containsKey(eventId)) &&
           !attachmentServesAsThumbnail(
             messageType: event.messageType,
             mimetype: event.attachmentMimetype,
           )) {
         return null;
       }
+
+      final recovered = _recoveredMedia[eventId];
+      if (recovered != null) return await _downloadRecovered(recovered);
 
       final file = await event.downloadAndDecryptAttachment(
         getThumbnail: thumbnail,
@@ -2686,6 +3884,8 @@ class MatrixChatRepository
     if (room == null) return null;
 
     try {
+      final recovered = _recoveredMedia[eventId];
+      if (recovered != null) return _plainLocation(recovered);
       final event = await room.getEventById(eventId);
       if (event == null) return null;
       // An encrypted attachment's mxc URI addresses ciphertext. It is still
@@ -2719,26 +3919,80 @@ class MatrixChatRepository
       final mxc = event.content['url'];
       if (mxc is! String) return null;
 
-      final url = mxcToDownloadUrl(
-        _client,
-        mxc,
-        authenticatedMedia: _authenticatedMedia,
-      );
-      final parsed = url == null ? null : Uri.tryParse(url);
-      if (parsed == null) return null;
-
-      // Read per call rather than captured: the SDK refreshes access tokens
-      // underneath us, and a saved download that 401s ten minutes into a film
-      // is the failure this avoids.
-      return AttachmentLocation(
-        url: parsed,
-        headers: mediaAuthHeadersFor(_client, parsed) ?? const {},
-      );
+      return _plainLocation(mxc);
     } on Object catch (error) {
       // Same string-throw hazard as [attachmentBytes].
       debugPrint('weft: attachment location $eventId failed: $error');
       return null;
     }
+  }
+
+  AttachmentLocation? _plainLocation(String mxc) {
+    final url = mxcToDownloadUrl(
+      _client,
+      mxc,
+      authenticatedMedia: _authenticatedMedia,
+    );
+    final parsed = url == null ? null : Uri.tryParse(url);
+    if (parsed == null) return null;
+
+    // Read per call rather than captured: the SDK refreshes access tokens
+    // underneath us, and a saved download that 401s ten minutes into a film
+    // is the failure this avoids.
+    return AttachmentLocation(
+      url: parsed,
+      headers: mediaAuthHeadersFor(_client, parsed) ?? const {},
+    );
+  }
+
+  /// Addresses of attachments the server no longer had, by event id. Kept for
+  /// the session only: the bridge remembers them and answers again at once.
+  final Map<String, String> _recoveredMedia = {};
+
+  Future<Uint8List?> _downloadRecovered(String mxc) async {
+    final location = _plainLocation(mxc);
+    if (location == null) return null;
+    final response = await _client.httpClient.get(
+      location.url,
+      headers: location.headers,
+    );
+    return response.statusCode == 200 ? response.bodyBytes : null;
+  }
+
+  @override
+  Future<MediaAvailability> probeMedia(String roomId, String eventId) async {
+    final location = await attachmentLocation(roomId, eventId);
+    if (location == null) return MediaAvailability.unknown;
+    try {
+      final request = http.Request('GET', location.url)
+        ..headers.addAll(location.headers);
+      // Long enough for a bridge that has to ask the phone first.
+      final response = await _client.httpClient
+          .send(request)
+          .timeout(const Duration(seconds: 60));
+      // Only the status matters; the file itself is fetched when it is shown.
+      unawaited(response.stream.listen((_) {}).cancel());
+      return switch (response.statusCode) {
+        >= 200 && < 300 => MediaAvailability.available,
+        404 || 410 => MediaAvailability.missing,
+        _ => MediaAvailability.unknown,
+      };
+    } on Object catch (error) {
+      debugPrint('weft: could not look for attachment $eventId: $error');
+      return MediaAvailability.unknown;
+    }
+  }
+
+  @override
+  Future<MediaAvailability> useRecoveredMedia(
+    String roomId,
+    String eventId,
+    String mxc,
+  ) async {
+    _recoveredMedia[eventId] = mxc;
+    final found = await probeMedia(roomId, eventId);
+    if (found != MediaAvailability.available) _recoveredMedia.remove(eventId);
+    return found;
   }
 
   // --------------------------------------------------------------- send path
@@ -2785,7 +4039,11 @@ class MatrixChatRepository
     if (existing != null) return existing;
 
     final queue = UploadQueue(
-      transport: _PreUploadedTransport(_transport, _preUploaded),
+      transport: _PreUploadedTransport(
+        _transport,
+        _preUploaded,
+        onCancel: _shrinker.cancel,
+      ),
     );
     _uploadSub = queue.updates.listen(_onUploadsChanged);
     return _queue = queue;
@@ -2842,24 +4100,25 @@ class MatrixChatRepository
     // loader needs it before `enqueue` returns: it is what the thumbnail's own
     // upload is keyed to, and therefore what one `cancel` has to reach.
     final taskId = 'upload-${_nextUploadId++}';
-    Future<_ReadyUpload>? readying;
+    _pickedPaths[taskId] = source.filename;
     _uploads.enqueue(
       provisional as UploadPlan,
       roomId: room.id,
       id: taskId,
       loadPayload: () async {
-        // Once per task: a retry reuses the scaled-down copy and its plan.
-        final ready = await (readying ??=
+        // Once per task: a retry reuses the smaller copy and its plan.
+        final ready = await (_readying[taskId] ??=
             _readyUpload(
               source,
+              room: room,
               network: target.network,
-              encrypted: room.encrypted,
+              taskId: taskId,
               prepared: usable ? prepared : null,
               isVoiceNote: isVoiceNote,
               durationMs: durationMs,
               caption: caption,
             ).catchError((Object error) {
-              readying = null;
+              _readying.remove(taskId);
               throw error;
             }));
         _uploads.replacePlan(taskId, ready.plan);
@@ -2873,52 +4132,182 @@ class MatrixChatRepository
     // a twenty-photo share through the picker one file at a time.
   }
 
-  /// The file as it will go: scaled down, planned against the server's
-  /// limit, and with the upload the preview sheet started, when one did and
-  /// it is still good for this plan. Throws [UploadRejectedException] for a
-  /// file that cannot go at all.
+  /// Files got ready for their uploads, by task id. Taken away by a cancel,
+  /// which deletes the smaller video this may point at.
+  final Map<String, Future<_ReadyUpload>> _readying = {};
+
+  /// Uploads the user sent again another way after they failed: true for
+  /// smaller, false for full size. See [resendUpload].
+  final Map<String, bool> _resendSmaller = {};
+
+  /// The file as it will go: made smaller, planned against what the server
+  /// and the messenger take, and with the upload the preview sheet started,
+  /// when one did and it is still good for this plan. Throws
+  /// [UploadRejectedException] for a file that cannot go at all, and
+  /// [MediaShrinkException] for a video that could not be made smaller.
   Future<_ReadyUpload> _readyUpload(
     AttachmentSource source, {
+    required sdk.Room room,
     required ChatNetwork network,
-    required bool encrypted,
+    required String taskId,
     required _PreparedUpload? prepared,
     required bool isVoiceNote,
     required int? durationMs,
     required String? caption,
   }) async {
-    final planned = prepared == null ? null : await prepared.planned;
+    final again = _resendSmaller[taskId];
+    final early = again == null ? prepared : null;
+    final planned = early == null ? null : await early.planned;
     if (prepared != null && planned == null) _dropPrepared(prepared);
-    final maxUploadBytes =
-        planned?.maxUploadBytes ?? await _transport.maxUploadBytes();
-    final ready =
-        planned?.source ??
-        await _shrinkForSending(
-          source,
-          network: network,
-          maxUploadBytes: maxUploadBytes,
-        );
+    final _MediaRoute route;
+    final AttachmentSource ready;
+    if (planned != null) {
+      route = planned.route;
+      ready = planned.source;
+    } else {
+      // Sent again because it was too large: at the standard quality, which
+      // goes as far below it as the limit asks.
+      final chosen = again == true
+          ? source.sentAs(quality: MediaQuality.standard)
+          : source;
+      route = await _routeFor(chosen, room, network, isVoiceNote: isVoiceNote);
+      ready = await _shrinkForSending(
+        chosen,
+        route,
+        taskId: taskId,
+        fullSize: again == false,
+      );
+    }
 
     // Every branch of the decision belongs to `weft_attachments`; this
     // supplies only the two things it cannot know — whether the destination
-    // room is encrypted, and what the homeserver will accept.
+    // room is encrypted, and what is accepted there.
     final decision = planUpload(
       ready,
-      encrypted: encrypted,
-      maxUploadBytes: maxUploadBytes,
+      encrypted: room.encrypted,
+      maxUploadBytes: route.limitBytes ?? 0,
       isVoiceNote: isVoiceNote,
       durationMs: durationMs,
       caption: caption,
     );
     if (decision is UploadRejection) {
       if (planned != null) _dropPrepared(prepared!);
-      throw UploadRejectedException(decision);
+      throw UploadRejectedException(
+        decision.reason != UploadRejectionReason.tooLarge
+            ? decision
+            : UploadRejection(
+                reason: decision.reason,
+                message: decision.message,
+                sizeBytes: decision.sizeBytes,
+                limitBytes: decision.limitBytes,
+                network: route.limitingNetwork,
+                // Only when nothing was tried yet.
+                canShrink:
+                    again == null &&
+                    _keepsMetadata(source) &&
+                    _canShrink(source),
+              ),
+      );
     }
     final plan = decision as UploadPlan;
-    final early = planned != null && plan.encrypted == planned.encrypted
+    final uploaded = planned != null && plan.encrypted == planned.plan.encrypted
         ? prepared!.uploaded
         : null;
-    if (planned != null && early == null) _dropPrepared(prepared!);
-    return _ReadyUpload(plan: plan, early: early);
+    if (planned != null && uploaded == null) _dropPrepared(prepared!);
+    return _ReadyUpload(plan: plan, early: uploaded);
+  }
+
+  /// What applies to [source] on its way to [room].
+  Future<_MediaRoute> _routeFor(
+    AttachmentSource source,
+    sdk.Room room,
+    ChatNetwork network, {
+    bool isVoiceNote = false,
+  }) async => _MediaRoute(
+    network: network,
+    quality: _qualityOf(source),
+    limit: mediaLimitFor(
+      network,
+      source.asFile
+          ? MessageKind.file
+          : messageKindFor(sniffMimeType(source), isVoiceNote: isVoiceNote),
+      features: [
+        for (final state
+            in room.states[roomFeaturesStateType]?.values ??
+                const <sdk.Event>[])
+          state.content,
+      ],
+    ),
+    maxUploadBytes: await _transport.maxUploadBytes(),
+  );
+
+  /// The quality [source] goes at: the one chosen for it, else the setting.
+  MediaQuality _qualityOf(AttachmentSource source) =>
+      source.quality ??
+      MediaQuality.fromId(_settings?.getString(WeftSettings.mediaQuality));
+
+  /// Whether [source] goes out in its own bytes, everything the camera wrote
+  /// about it included.
+  bool _keepsMetadata(AttachmentSource source) =>
+      source.asFile || _qualityOf(source) == MediaQuality.original;
+
+  /// Whether there is a smaller version of [source] to be had.
+  bool _canShrink(AttachmentSource source) =>
+      isShrinkablePhoto(source) ||
+      (shrinksVideos &&
+          messageKindFor(sniffMimeType(source)) == MessageKind.video);
+
+  @override
+  bool get shrinksVideos => _shrinker.shrinksVideos;
+
+  @override
+  Future<MediaForecast> forecastAttachment(
+    String chatId,
+    AttachmentSource source,
+  ) async {
+    final target = _sendSource(chatId);
+    final route = await _routeFor(source, _roomFor(target), target.network);
+    MediaForecast forecast(int sizeBytes, {bool estimated = false}) =>
+        MediaForecast(
+          sizeBytes: sizeBytes,
+          estimated: estimated,
+          limitBytes: route.limitBytes,
+          network: route.limitingNetwork,
+          canShrink:
+              _canShrink(source) &&
+              (source.asFile || route.quality == MediaQuality.original),
+        );
+
+    if (!source.asFile &&
+        messageKindFor(sniffMimeType(source)) == MessageKind.video) {
+      final plan = await _planVideo(source, route);
+      return plan == null
+          ? forecast(source.sizeBytes)
+          : forecast(
+              math.min(plan.estimatedBytes, source.sizeBytes),
+              estimated: true,
+            );
+    }
+    final ready = await _shrinkForSending(source, route);
+    return forecast(ready.sizeBytes);
+  }
+
+  @override
+  Future<void> resendUpload(String taskId, {required bool smaller}) async {
+    _resendSmaller[taskId] = smaller;
+    _uploads.retry(taskId);
+  }
+
+  @override
+  void releaseAttachments(Iterable<AttachmentSource> sources) {
+    for (final source in sources) {
+      final path = source.filename;
+      if (_pickedPaths.containsValue(path)) {
+        _releasable.add(path);
+      } else {
+        unawaited(_shrinker.release(path));
+      }
+    }
   }
 
   /// Uploads started from the preview sheet, by the source the user picked.
@@ -2980,32 +4369,31 @@ class MatrixChatRepository
     _measured.remove(prepared.uploadId);
   }
 
-  /// The scaled-down copy and its plan, without a caption: the caption is
+  /// The smaller copy and its plan, without a caption: the caption is
   /// only in the event, never in what is uploaded. Null when the file would
-  /// be refused, which the send then reports in the usual way.
+  /// be refused, which the send then reports in the usual way, and for a video
+  /// that has to be made smaller first: that is minutes of work for a hot
+  /// phone, and it waits until the user has decided.
   Future<_PreparedPlan?> _planPrepared(
     AttachmentSource source,
     sdk.Room room,
     ChatNetwork network,
   ) async {
     try {
-      final maxUploadBytes = await _transport.maxUploadBytes();
-      final shrunk = await _shrinkForSending(
-        source,
-        network: network,
-        maxUploadBytes: maxUploadBytes,
-      );
+      final route = await _routeFor(source, room, network);
+      if (!source.asFile &&
+          messageKindFor(sniffMimeType(source)) == MessageKind.video &&
+          await _planVideo(source, route) != null) {
+        return null;
+      }
+      final shrunk = await _shrinkForSending(source, route);
       final decision = planUpload(
         shrunk,
         encrypted: room.encrypted,
-        maxUploadBytes: maxUploadBytes,
+        maxUploadBytes: route.limitBytes ?? 0,
       );
       if (decision is! UploadPlan) return null;
-      return _PreparedPlan(
-        source: shrunk,
-        plan: decision,
-        maxUploadBytes: maxUploadBytes,
-      );
+      return _PreparedPlan(source: shrunk, plan: decision, route: route);
     } on Object catch (error) {
       debugPrint(
         'weft: ${describeFileForLog(source.basename)} could not be prepared: '
@@ -3065,50 +4453,220 @@ class MatrixChatRepository
     return UploadPayload(bytes: const <int>[], file: result.file);
   }
 
-  /// [source] scaled down to the photo quality the user chose and to what
-  /// [network] and the homeserver take, or [source] itself when it already
-  /// fits, is not a photo, or cannot be made smaller.
+  /// [source] as it goes out: at the chosen quality and within what [route]
+  /// takes, or [source] itself when it already is, or the original was asked
+  /// for.
+  ///
+  /// [taskId] is the upload a video's progress is shown on. [fullSize] sends
+  /// the video at its own size after it could not be made smaller.
   Future<AttachmentSource> _shrinkForSending(
-    AttachmentSource source, {
-    required ChatNetwork network,
-    required int maxUploadBytes,
+    AttachmentSource source,
+    _MediaRoute route, {
+    String? taskId,
+    bool fullSize = false,
   }) async {
+    if (source.asFile) return source;
+    return switch (messageKindFor(sniffMimeType(source))) {
+      MessageKind.image => _shrinkPhoto(source, route),
+      MessageKind.video when !fullSize && taskId != null => _shrinkVideo(
+        source,
+        route,
+        taskId,
+      ),
+      _ => source,
+    };
+  }
+
+  /// Photos already made ready, by the source they came from: the preview
+  /// sheet asks first, for the size, and the send reuses what it made.
+  final Expando<({ShrinkPlan? plan, Future<AttachmentSource> photo})>
+  _readyPhotos = Expando('ready photo');
+
+  Future<AttachmentSource> _shrinkPhoto(
+    AttachmentSource source,
+    _MediaRoute route,
+  ) {
     final plan = planShrink(
       source,
-      quality: MediaQuality.fromId(
-        _settings?.getString(WeftSettings.mediaQuality),
-      ),
-      network: network,
-      maxUploadBytes: maxUploadBytes,
+      quality: route.quality,
+      limit: route.limit,
+      maxUploadBytes: route.maxUploadBytes,
     );
-    if (plan == null) return source;
+    if (plan == null && _keepsMetadata(source)) return Future.value(source);
+    final made = _readyPhotos[source];
+    if (made != null && made.plan == plan) return made.photo;
+    final photo = _makePhoto(source, plan);
+    _readyPhotos[source] = (plan: plan, photo: photo);
+    return photo;
+  }
+
+  /// The photo made smaller, or, when there is nothing to gain by that, in
+  /// its own pixels without the location and the rest of its metadata.
+  Future<AttachmentSource> _makePhoto(
+    AttachmentSource source,
+    ShrinkPlan? plan,
+  ) async {
+    // Nothing in a GIF says where it was made, and it can be large.
+    if (plan == null && sniffMimeType(source) == 'image/gif') return source;
+    final Uint8List bytes;
     try {
-      final shrunk = await _shrinkImage(await _readBytes(source), plan);
-      if (shrunk == null || shrunk.bytes.length >= source.sizeBytes) {
-        return source;
+      bytes = await _readBytes(source);
+    } on Object {
+      // Gone since it was picked. The upload reads it again, and says so.
+      return source;
+    }
+    try {
+      if (plan != null) {
+        final shrunk = await _shrinker.photo(bytes, plan);
+        if (shrunk != null &&
+            isWorthShrinking(
+              oldBytes: source.sizeBytes,
+              newBytes: shrunk.bytes.length,
+              plan: plan,
+            )) {
+          final name = source.basename;
+          final dot = name.lastIndexOf('.');
+          final stem = dot > 0 ? name.substring(0, dot) : name;
+          return _sourceOf(
+            shrunk.bytes,
+            filename: '$stem.${shrunk.mimeType == 'image/png' ? 'png' : 'jpg'}',
+            mimeType: shrunk.mimeType,
+          );
+        }
       }
-      final name = source.basename;
-      final dot = name.lastIndexOf('.');
-      final stem = dot > 0 ? name.substring(0, dot) : name;
-      final smaller = AttachmentSource(
-        filename: '$stem.${shrunk.mimeType == 'image/png' ? 'png' : 'jpg'}',
-        sizeBytes: shrunk.bytes.length,
-        header: Uint8List.sublistView(
-          shrunk.bytes,
-          0,
-          math.min(shrunk.bytes.length, 64 * 1024),
-        ),
-        declaredMimeType: shrunk.mimeType,
-      );
-      _shrunkBytes[smaller] = shrunk.bytes;
-      return smaller;
     } on Object catch (error) {
-      // The original still goes, and is refused there if it is too large.
+      // Its own bytes still go, and are refused later if they are too many.
       debugPrint(
         'weft: ${describeFileForLog(source.basename)} could not be scaled '
-        'down: $error',
+        'down: ${error.runtimeType}',
       );
+    }
+    final clean = await compute(stripImageMetadata, bytes);
+    if (listEquals(clean, bytes)) return source;
+    return _sourceOf(
+      clean,
+      filename: source.filename,
+      mimeType: source.declaredMimeType,
+    );
+  }
+
+  /// A source that stands for [bytes] rather than for a file on disk.
+  AttachmentSource _sourceOf(
+    Uint8List bytes, {
+    required String filename,
+    required String? mimeType,
+  }) {
+    final source = AttachmentSource(
+      filename: filename,
+      sizeBytes: bytes.length,
+      header: Uint8List.sublistView(
+        bytes,
+        0,
+        math.min(bytes.length, 64 * 1024),
+      ),
+      declaredMimeType: mimeType,
+    );
+    _shrunkBytes[source] = bytes;
+    return source;
+  }
+
+  /// How to make the video [source] smaller, or null when it goes as it is.
+  Future<VideoShrinkPlan?> _planVideo(
+    AttachmentSource source,
+    _MediaRoute route,
+  ) async {
+    if (!shrinksVideos || route.quality == MediaQuality.original) return null;
+    final info = await _shrinker.videoInfo(source.filename);
+    if (info == null) return null;
+    return planVideoShrink(
+      info,
+      sizeBytes: source.sizeBytes,
+      quality: route.quality,
+      maxBytes: route.limitBytes,
+    );
+  }
+
+  /// Smaller videos on disk, by the upload they were made for.
+  final Map<String, String> _smallerVideos = {};
+
+  Future<AttachmentSource> _shrinkVideo(
+    AttachmentSource source,
+    _MediaRoute route,
+    String taskId,
+  ) async {
+    final limit = route.limitBytes;
+    final wasTooLarge = limit != null && source.sizeBytes > limit;
+    var plan = await _planVideo(source, route);
+    if (plan == null) return source;
+    // An hour does not fit, and finding that out by encoding it takes one.
+    if (limit != null && plan.estimatedBytes > limit) return source;
+    // Shown from the first moment, before the encoder has said anything.
+    _uploads.reportShrinking(taskId, 0);
+    var smaller = await _encodeVideo(source, plan, taskId);
+    if (limit != null && smaller.sizeBytes > limit) {
+      // The encoder overshot. Once more, by as much lower.
+      unawaited(_shrinker.release(smaller.filename));
+      plan = plan.scaled(limit / smaller.sizeBytes * 0.9);
+      smaller = await _encodeVideo(source, plan, taskId);
+    }
+    if (smaller.sizeBytes >= source.sizeBytes && !wasTooLarge) {
+      unawaited(_shrinker.release(smaller.filename));
       return source;
+    }
+    _smallerVideos[taskId] = smaller.filename;
+    return smaller;
+  }
+
+  Future<AttachmentSource> _encodeVideo(
+    AttachmentSource source,
+    VideoShrinkPlan plan,
+    String taskId,
+  ) async {
+    final String path;
+    try {
+      path = await _shrinker.video(
+        source,
+        plan,
+        id: taskId,
+        onProgress: (fraction) => _uploads.reportShrinking(taskId, fraction),
+      );
+    } on MediaShrinkException catch (error) {
+      debugPrint(
+        'weft: ${describeFileForLog(source.basename)} could not be made '
+        'smaller: $error',
+      );
+      rethrow;
+    }
+    if (_uploads.task(taskId)?.isTerminal ?? true) {
+      // Cancelled as it finished.
+      unawaited(_shrinker.release(path));
+      throw const MediaShrinkException('cancelled');
+    }
+    return attachmentSourceForFile(XFile(path));
+  }
+
+  /// Deletes the smaller video made for an upload that is over.
+  void _releaseSmaller(String taskId) {
+    _readying.remove(taskId);
+    final video = _smallerVideos.remove(taskId);
+    if (video != null) unawaited(_shrinker.release(video));
+  }
+
+  /// The file each upload was asked to send, by task id.
+  final Map<String, String> _pickedPaths = {};
+
+  /// Sennit's own copies of picked files, to delete once nothing sends them.
+  final Set<String> _releasable = {};
+
+  /// Forgets everything kept for an upload nobody can ask for again.
+  void _releaseUpload(String taskId) {
+    _releaseSmaller(taskId);
+    _resendSmaller.remove(taskId);
+    final path = _pickedPaths.remove(taskId);
+    if (path != null &&
+        !_pickedPaths.containsValue(path) &&
+        _releasable.remove(path)) {
+      unawaited(_shrinker.release(path));
     }
   }
 
@@ -3116,6 +4674,10 @@ class MatrixChatRepository
   /// wire. Runs per attempt, inside [UploadState.hashing].
   Future<UploadPayload> _loadPayload(UploadPlan plan, String taskId) async {
     final bytes = _shrunkBytes[plan.source] ?? await _readBytes(plan.source);
+    if (plan.kind == MessageKind.video && !_keepsMetadata(plan.source)) {
+      // Where it was filmed. The length stays, so the plan still holds.
+      blankVideoMetadata(bytes);
+    }
 
     if (plan.kind == MessageKind.video && !_measured.containsKey(taskId)) {
       _measured[taskId] = (
@@ -3172,6 +4734,9 @@ class MatrixChatRepository
     if (!_dispatching.add(roomId)) return;
     try {
       while (true) {
+        // Kept as they are; [_onSyncStatus] looks again.
+        final room = _client.getRoomById(roomId);
+        if (room != null && holdsSends(room)) return;
         final next = dispatchableUploads(
           _uploads.tasksFor(roomId),
           blocked: _undispatchable,
@@ -3197,16 +4762,20 @@ class MatrixChatRepository
     final thumbnail = _thumbnails[task.id];
     final measured = _measured[task.id];
     try {
-      await room.sendEvent(
-        task.plan.toEventContent(
-          uri: uri,
-          file: task.file,
-          thumbnailUri: thumbnail?.uri,
-          thumbnailFile: thumbnail?.file,
-          thumbnailSizeBytes: thumbnail?.sizeBytes,
-          thumbnailDimensions: thumbnail?.dimensions,
-          measuredDimensions: measured?.dimensions,
-          measuredDurationMs: measured?.durationMs,
+      await _queueIfHeld(
+        room,
+        (txid) => room.sendEvent(
+          task.plan.toEventContent(
+            uri: uri,
+            file: task.file,
+            thumbnailUri: thumbnail?.uri,
+            thumbnailFile: thumbnail?.file,
+            thumbnailSizeBytes: thumbnail?.sizeBytes,
+            thumbnailDimensions: thumbnail?.dimensions,
+            measuredDimensions: measured?.dimensions,
+            measuredDurationMs: measured?.durationMs,
+          ),
+          txid: txid,
         ),
       );
       // The SDK's own local echo takes over from here — the event is in the
@@ -3263,6 +4832,7 @@ class MatrixChatRepository
 
   void _forgetUpload(String taskId) {
     _uploads.remove(taskId);
+    _releaseUpload(taskId);
     _thumbnails.remove(taskId);
     _measured.remove(taskId);
     _undispatchable.remove(taskId);
@@ -3303,7 +4873,11 @@ class MatrixChatRepository
   @override
   Future<void> cancelUpload(String taskId) async {
     // One that has already failed or been cancelled is cleared off the chat.
-    if (!_uploads.cancel(taskId)) _uploads.remove(taskId);
+    if (_uploads.cancel(taskId)) {
+      _releaseSmaller(taskId);
+    } else if (_uploads.remove(taskId)) {
+      _releaseUpload(taskId);
+    }
     _thumbnails.remove(taskId);
     _measured.remove(taskId);
     _undispatchable.remove(taskId);
@@ -3362,7 +4936,7 @@ class MatrixChatRepository
   Future<void> retryFailedSend(String roomId, String eventId) async {
     final event = await _client.getRoomById(roomId)?.getEventById(eventId);
     if (event == null) return;
-    await _trackSend(roomId, (_) => event.sendAgain(), txid: eventId);
+    await _trackSend(roomId, (_) => _sendAgain(event), txid: eventId);
     _scheduleRebuild();
   }
 
@@ -3402,6 +4976,13 @@ class MatrixChatRepository
       case sdk.SyncStatus.finished:
         _reachable = true;
         if (!_sendQueue.isEmpty) unawaited(_resendQueued());
+        for (final roomId in {
+          for (final task in _queue?.tasks ?? const <UploadTask>[]) task.roomId,
+        }) {
+          unawaited(_dispatchRoom(roomId));
+        }
+        // Merging on its own waited for the first sync.
+        if (_handlesDirty) _scheduleRebuild();
       default:
         break;
     }
@@ -3423,15 +5004,18 @@ class MatrixChatRepository
   }) async {
     final id = txid ?? _client.generateUniqueTransactionId();
     _recordSend(id, roomId, SendFailure.offline);
+    _goingOut.add(id);
     try {
       final eventId = await send(id);
       if (eventId != null) {
         _forgetSend(id);
       } else {
+        final room = _client.getRoomById(roomId);
+        final waits = !_reachable || (room != null && holdsSends(room));
         _recordSend(
           id,
           roomId,
-          _reachable ? SendFailure.rejected : SendFailure.offline,
+          waits ? SendFailure.offline : SendFailure.rejected,
         );
       }
       return eventId;
@@ -3447,7 +5031,44 @@ class MatrixChatRepository
             : SendFailure.rejected,
       );
       rethrow;
+    } finally {
+      _goingOut.remove(id);
     }
+  }
+
+  /// The sends [_trackSend] is busy with.
+  final _goingOut = <String>{};
+
+  /// Sends through [send], and puts it in the queue if [room] held it back.
+  Future<String?> _queueIfHeld(
+    sdk.Room room,
+    Future<String?> Function(String txid) send,
+  ) async {
+    final id = _client.generateUniqueTransactionId();
+    String? eventId;
+    try {
+      return eventId = await send(id);
+    } finally {
+      if (eventId == null && holdsSends(room)) {
+        _recordSend(id, room.id, SendFailure.offline);
+      }
+    }
+  }
+
+  /// [sdk.Event.sendAgain], which makes a message of whatever it is given and
+  /// wants the file of an attachment that is already uploaded.
+  static Future<String?> _sendAgain(sdk.Event event) {
+    final content = event.content;
+    if (event.type == sdk.EventTypes.Message &&
+        content['url'] == null &&
+        content['file'] == null) {
+      return event.sendAgain();
+    }
+    return event.room.sendEvent(
+      {...content},
+      type: event.type,
+      txid: event.transactionId ?? event.eventId,
+    );
   }
 
   void _recordSend(String eventId, String roomId, SendFailure failure) {
@@ -3496,6 +5117,7 @@ class MatrixChatRepository
       _forgetSend(eventId);
       return;
     }
+    if (holdsSends(room)) return;
     sdk.Event? event;
     try {
       event = await room.getEventById(eventId);
@@ -3506,15 +5128,19 @@ class MatrixChatRepository
       _forgetSend(eventId);
       return;
     }
-    // Still going out from this launch's own attempt, which clears it or
-    // records the new reason when it settles.
-    if (event.status.isSending) return;
+    if (event.status.isSending) {
+      // Still going out from this launch's own attempt, which clears it or
+      // records the new reason when it settles.
+      if (_goingOut.contains(eventId)) return;
+      // Left by a client that was closed: nobody is sending it.
+      event.status = sdk.EventStatus.error;
+    }
     if (!event.status.isError) {
       _forgetSend(eventId);
       return;
     }
     try {
-      await _trackSend(roomId, (_) => event!.sendAgain(), txid: eventId);
+      await _trackSend(roomId, (_) => _sendAgain(event!), txid: eventId);
     } on Object catch (error) {
       debugPrint('weft: queued send $eventId failed again: $error');
     }
@@ -3578,8 +5204,10 @@ class MatrixChatRepository
   Future<void> markRead(String chatId) => _markRead(chatId, mainOnly: false);
 
   @override
-  Future<void> markMainTimelineRead(String chatId) =>
-      _markRead(chatId, mainOnly: true);
+  Future<void> markMainTimelineRead(
+    String chatId, {
+    bool keepFlagged = false,
+  }) => _markRead(chatId, mainOnly: true, keepFlagged: keepFlagged);
 
   /// Marks [chatId] read: all of it, or with [mainOnly] the room's own
   /// timeline and not the threads under it.
@@ -3588,7 +5216,14 @@ class MatrixChatRepository
   /// than on the newest event of all. An unthreaded receipt covers everything
   /// before it, thread replies included, so one on a reply that came in a
   /// second ago would mark every topic read that the user has not opened.
-  Future<void> _markRead(String chatId, {required bool mainOnly}) async {
+  ///
+  /// With [keepFlagged], a leg marked unread by hand stays as it is, receipt
+  /// and all.
+  Future<void> _markRead(
+    String chatId, {
+    required bool mainOnly,
+    bool keepFlagged = false,
+  }) async {
     final chat = _chatById[chatId];
     if (chat == null) return;
 
@@ -3632,6 +5267,7 @@ class MatrixChatRepository
       final room = _client.getRoomById(source.roomId);
       final newest = room?.lastEvent;
       if (room == null || newest == null) continue;
+      if (keepFlagged && room.markedUnread) continue;
       final target = mainOnly
           ? _mainReceiptTarget(room, newest)
           : newest.eventId;
@@ -3751,13 +5387,27 @@ class MatrixChatRepository
       final chat = _chatByRoomId[roomId];
       final room = _client.getRoomById(roomId);
       if (chat == null || room == null || chat.isPendingRequest) continue;
-      for (final summary in _unreadThreadsIn(room)) {
+      final unread = _unreadThreadsIn(room);
+      if (unread.isEmpty) continue;
+      final mainUnread =
+          room.markedUnread || !_isMainReadLocally(room, room.lastEvent);
+      final replies = _threads.threadsIn(roomId);
+      for (final summary in unread) {
+        final readUpTo = _threadReadPoint(room, summary.rootEventId);
         out.add(
           UnreadThread(
             chatId: chat.id,
             chatTitle: chat.title,
             summary: summary,
             root: _threads.rootOf(roomId, summary.rootEventId),
+            mentioned: (replies[summary.rootEventId] ?? const []).any(
+              (reply) =>
+                  !reply.isOwn &&
+                  readUpTo != null &&
+                  reply.timestamp.isAfter(readUpTo) &&
+                  _namesUser(room, reply),
+            ),
+            mainUnread: mainUnread,
           ),
         );
       }
@@ -3832,6 +5482,7 @@ class MatrixChatRepository
       event,
       network: _networkOf(room),
       ownUserId: _client.userID,
+      people: personFor,
     );
     if (reply == null) {
       _threads.noteEvent(room.id, event.eventId, at);
@@ -3856,6 +5507,7 @@ class MatrixChatRepository
           event,
           network: _networkOf(room),
           ownUserId: _client.userID,
+          people: personFor,
         );
         if (root != null && _threads.noteRoot(root)) _scheduleRebuild();
       } on Object catch (error) {
@@ -3940,10 +5592,11 @@ class MatrixChatRepository
     final out = <ThreadSummary>[];
     for (final MapEntry(key: rootId, value: replies) in threads.entries) {
       final summary = summariseThread(
-        root:
-            _threads.rootOf(room.id, rootId) ??
-            _rootStandIn(room, rootId, replies.first),
-        replies: replies,
+        root: _called(
+          _threads.rootOf(room.id, rootId) ??
+              _rootStandIn(room, rootId, replies.first),
+        ),
+        replies: [for (final reply in replies) _called(reply)],
         readUpTo: _threadReadPoint(room, rootId),
       );
       if (summary.hasUnread) out.add(summary);
@@ -3967,13 +5620,14 @@ class MatrixChatRepository
       );
 
   Future<void> dispose() async {
+    _movedTimer?.cancel();
     await _syncSub?.cancel();
     await _ownReactionSub?.cancel();
     await _syncStatusSub?.cancel();
     for (final sub in _activitySubs) {
       await sub.cancel();
     }
-    _activity.flush();
+    _activity.close();
     await _sendFailureChanges.close();
     await _smsSub?.cancel();
     await _uploadSub?.cancel();
@@ -3982,6 +5636,7 @@ class MatrixChatRepository
     // Cancels everything outstanding: an upload with no repository left to send
     // its event would push bytes nobody will ever reference.
     await _queue?.dispose();
+    _smallerVideos.keys.toList().forEach(_releaseSmaller);
     _transportOverride?.dispose();
     for (final chatId in _sources.keys.toList()) {
       closeTimeline(chatId);
@@ -4044,17 +5699,46 @@ class MatrixChatRepository
     _mutedRoomIds = null;
     _refreshIdentityGraph();
     _applyAutoMerges();
-    _mergedContactIds = null;
+    final merged = [
+      for (final contact in _graph.contacts())
+        if (contact.isMerged) contact,
+    ];
+    _mergedContactIds = {
+      for (final contact in merged)
+        if (contact.roomIds.length > 1) contact.id,
+    };
+    _refreshPeople(merged);
 
     final service = <String>{};
+    final notes = <String>[];
     final byRoom = <String, Chat>{};
+    final pending = <String>{};
+    final replied = <String>[];
     final ignored = _ignoredUsers();
     for (final room in _client.rooms) {
       if (room.isSpace) continue;
       if (ignored.isNotEmpty && _isWithBlocked(room, ignored)) continue;
-      byRoom[room.id] = _chatFromRoom(room);
+      final chat = byRoom[room.id] = _chatFromRoom(room);
+      if (chat.isGroup) _lookIntoNewAccounts(room);
+      if (chat.isNoteToSelf) notes.add(room.id);
       if (_isServiceChat(room)) service.add(room.id);
+      if (chat.isPendingRequest) {
+        pending.add(room.id);
+      } else if (_wasPending.contains(room.id) &&
+          room.membership == sdk.Membership.join &&
+          room.lastEvent?.senderId == _client.userID) {
+        replied.add(room.id);
+      }
     }
+    _wasPending = pending;
+    // A reply accepts a request, and lastingly: once they write again, nothing
+    // in the room tells another device that it was answered.
+    if (replied.isNotEmpty) {
+      _rememberAccepted(replied);
+      unawaited(_publishAccepted());
+    }
+    // The answer has landed: were they to ask again, it is a new request.
+    _answeredRequests.removeWhere((id, _) => _hasLeft(id));
     _serviceChatIds = service;
     // Into the *same* map, not appended to the result: this is what makes an
     // SMS thread a candidate for [_applyMerges] rather than a row that is only
@@ -4073,7 +5757,7 @@ class MatrixChatRepository
     final chats = <Chat>[];
     final byId = <String, Chat>{};
     final byRoomId = <String, Chat>{};
-    for (final built in _applyMerges(byRoom)) {
+    for (final built in _applyMerges(byRoom, merged)) {
       final before = previous[built.id];
       final chat = before != null && before.sameContentAs(built)
           ? before
@@ -4084,11 +5768,18 @@ class MatrixChatRepository
         byRoomId.putIfAbsent(source.roomId, () => chat);
       }
     }
+    for (final before in previous.values) {
+      if (before.isMerged && !byId.containsKey(before.id)) {
+        _formerRooms[before.id] = before.roomIds;
+      }
+    }
     _chats = chats;
     _chatById = byId;
     _chatByRoomId = byRoomId;
+    _followRooms();
     if (!_chatsController.isClosed) _chatsController.add(_chats);
     _refreshBlocked(ignored);
+    if (notes.length > 1) unawaited(_notes.tidy(notes));
   }
 
   /// Runs one rebuild now, for a benchmark or a test that cannot wait out the
@@ -4169,6 +5860,9 @@ class MatrixChatRepository
   /// and [IdentityGraph.suggestions] never re-offers a ruled pair.
   void _applyAutoMerges() {
     if (!_handlesDirty) return;
+    // With only some of the rooms here, two people who share a name can look
+    // like one, and device sync would hand that merge to the other devices.
+    if (receivingFirstSync) return;
     _handlesDirty = false;
     final applied = _graph.applyAutoMerges();
     if (applied.isEmpty) return;
@@ -4217,12 +5911,7 @@ class MatrixChatRepository
             // profile landed — two SQLite writes and two merge passes per
             // contact, per launch, for a row that ended where it began.
             _remembered(room, peerId).avatarUrl,
-        // The localpart of a bridged ghost is often the phone number. Storing
-        // the normalised form means the strongest merge signal is actually
-        // persisted, rather than left for the scorer to re-derive each pass —
-        // and `normalizePhone` returns null for anything implausible, so a
-        // Signal account id or a Discord snowflake simply doesn't set it.
-        phoneE164: _phoneOf(peerId, network),
+        phoneE164: _phoneOf(peerId, network, room: room),
       );
       handles[peerId] = handle;
     }
@@ -4291,17 +5980,68 @@ class MatrixChatRepository
       a.avatarDHash == b.avatarDHash &&
       a.unifiedContactId == b.unifiedContactId;
 
-  /// The phone number a ghost's localpart carries, if it carries one.
+  /// The phone number of [peerId], or null when nobody says.
   ///
-  /// A pure function of the user id and the network, so it is worked out once
-  /// per peer rather than once per peer per sync.
-  String? _phoneOf(String peerId, ChatNetwork network) {
-    final key = (peerId, network);
-    if (_phones.containsKey(key)) return _phones[key];
-    return _phones[key] = normalizePhone(_remoteIdFor(peerId, network));
+  /// On most networks the account id is no number, however it looks; see
+  /// [phoneFromRemoteId]. For somebody whose number WhatsApp hides, it is what
+  /// the bridge says it is: in the chat's own id, in their profile or in the
+  /// history of [room], and until that is read, what was stored before.
+  String? _phoneOf(String peerId, ChatNetwork network, {sdk.Room? room}) {
+    final remoteId = _remoteIdFor(peerId, network);
+    if (!isHiddenPhoneId(network, remoteId)) {
+      return phoneFromRemoteId(network, remoteId);
+    }
+    if (room != null) {
+      if (phoneOfPortal(room) case final phone?) return phone;
+      _askForPhone(peerId, room);
+    }
+    return _statedPhones[peerId] ?? _graph.handleFor(peerId)?.phoneE164;
   }
 
-  final Map<(String, ChatNetwork), String?> _phones = {};
+  /// The numbers bridges gave for hidden ids on this run.
+  final Map<String, String> _statedPhones = {};
+  final Set<String> _phonesAsked = {};
+
+  /// Asks once per run whose number the hidden id [peerId] stands for, while
+  /// there is an address book to find it in.
+  void _askForPhone(String peerId, sdk.Room room) {
+    if (_contacts.isEmpty || !_phonesAsked.add(peerId)) return;
+    _profileLane.add(() async {
+      final known = _graph.handleFor(peerId)?.phoneE164;
+      var failed = false;
+      try {
+        final profile = await _client.getUserProfile(peerId);
+        final stated = profile.additionalProperties[bridgeIdentifiersKey];
+        if (stated is List) {
+          final phones = {for (final id in stated) ?phoneFromIdentifier(id)};
+          // Several numbers do not say which one is WhatsApp's.
+          if (phones.length == 1) _statedPhones[peerId] = phones.single;
+        }
+      } on Object catch (error) {
+        failed = error is! sdk.MatrixException;
+        debugPrint('weft: profile fetch failed: ${error.runtimeType}');
+      }
+      if (!_statedPhones.containsKey(peerId) && known == null) {
+        try {
+          final left = await _client.getMembersByRoom(
+            room.id,
+            membership: sdk.Membership.leave,
+          );
+          final phone = phoneBeforeHiding(room, peerId, left ?? const []);
+          if (phone != null) _statedPhones[peerId] = phone;
+        } on Object catch (error) {
+          failed |= error is! sdk.MatrixException;
+          debugPrint('weft: member history failed: ${error.runtimeType}');
+        }
+      }
+      if (_statedPhones[peerId] case final phone?) {
+        if (phone != known) _scheduleRebuild();
+      } else if (failed) {
+        // Without a connection nobody has answered yet.
+        Timer(const Duration(seconds: 45), () => _phonesAsked.remove(peerId));
+      }
+    });
+  }
 
   /// Bridge ghosts encode the remote identifier in their localpart.
   static String _remoteIdFor(String matrixUserId, ChatNetwork network) =>
@@ -4402,6 +6142,8 @@ class MatrixChatRepository
   final Map<String, String?> _peerCache = {};
 
   String? _peerOf(sdk.Room room) {
+    // Somebody who was once in it may still be named by its summary.
+    if (_notes.isNote(room)) return null;
     if (_peerCache.containsKey(room.id)) return _peerCache[room.id];
     return _peerCache[room.id] = _computePeerOf(room);
   }
@@ -4416,11 +6158,13 @@ class MatrixChatRepository
   void _forgetStalePeers(sdk.SyncUpdate update) {
     final stale = roomsWithStalePeers(update);
     if (stale == null) {
+      _doubles.clear();
       _peerCache.clear();
       _botCache.clear();
       return;
     }
     for (final id in stale) {
+      _doubles.remove(id);
       _peerCache.remove(id);
       _botCache.remove(id);
     }
@@ -4471,7 +6215,6 @@ class MatrixChatRepository
     if (peerId != null) {
       final fromContacts = _contactNameForPhones([
         _graph.handleFor(peerId)?.phoneE164,
-        _remoteIdFor(peerId, _networkOf(room)),
       ]);
       if (fromContacts != null) return fromContacts;
     }
@@ -4500,6 +6243,7 @@ class MatrixChatRepository
   /// URL helps when the source mxc is simply absent.
   @override
   String? avatarUrlFor(String userId, {String? roomId}) {
+    if (personFor(userId)?.avatarUrl case final picture?) return picture;
     final room = roomId == null ? null : _client.getRoomById(roomId);
     if (room != null) {
       final fromMember = _thumbnail(
@@ -4590,7 +6334,9 @@ class MatrixChatRepository
     // Whose it is belongs in the key: merging the user's own bridge handle
     // into their contact turns a message from it into their answer.
     final own = isOwnSender(message.senderId);
-    final key = '${message.eventId}|${edit?.eventId}|${message.redacted}|$own';
+    final named = _namesIn(message);
+    final key =
+        '${message.eventId}|${edit?.eventId}|${message.redacted}|$own|$named';
     final cached = _previewCache[room.id];
     if (cached != null && cached.$1 == key) return cached.$2;
     final mapped = mapPreview(
@@ -4599,10 +6345,19 @@ class MatrixChatRepository
       ownUserId: _client.userID,
       edit: edit,
       isOwnSender: (_) => own,
+      people: personFor,
     );
     final safe = mapped == null ? null : spoilerSafePreview(mapped);
     _previewCache[room.id] = (key, safe);
     return safe;
+  }
+
+  /// What the preview of [message] owes to [personFor], for its cache key.
+  String _namesIn(sdk.Event message) {
+    final text = message.content['formatted_body'] ?? message.content['body'];
+    final mentions = text is String && text.contains('matrix');
+    return '${personFor(message.senderId)?.name}'
+        '${mentions ? '|$_peopleRevision' : ''}';
   }
 
   /// The reaction preview, cached the same way and for the same reason.
@@ -4620,7 +6375,9 @@ class MatrixChatRepository
     }
     if (mark.target == null) _loadReactionTarget(room, mark);
     final target = mark.target;
-    final key = '${reaction.eventId}|${target?.eventId}|${target?.redacted}';
+    final key =
+        '${reaction.eventId}|${target?.eventId}|${target?.redacted}|'
+        '${_namesIn(reaction)}|${target == null ? '' : _namesIn(target)}';
     final cached = _reactionPreviewCache[room.id];
     if (cached != null && cached.$1 == key) return cached.$2;
     final mapped = mapReactionPreview(
@@ -4628,6 +6385,7 @@ class MatrixChatRepository
       target: target,
       network: network,
       ownUserId: _client.userID,
+      people: personFor,
     );
     _reactionPreviewCache[room.id] = (key, mapped);
     return mapped;
@@ -4823,6 +6581,14 @@ class MatrixChatRepository
   /// — and then reported whatever `notificationCount` still held as the count
   /// of messages they had not seen, which was their own.
   bool _isReadLocally(sdk.Room room, sdk.Event? lastEvent) {
+    // Its own timeline is read, and every thread in it is.
+    return _isMainReadLocally(room, lastEvent) &&
+        (lastEvent == null || _unreadThreadsIn(room).isEmpty);
+  }
+
+  /// [_isReadLocally] for [room]'s own timeline, whatever waits in its
+  /// threads.
+  bool _isMainReadLocally(sdk.Room room, sdk.Event? lastEvent) {
     if (lastEvent == null) return true;
     final own = room.receiptState.global.latestOwnReceipt;
     if (_keepsThreads(room)) {
@@ -4846,8 +6612,7 @@ class MatrixChatRepository
         }
         main = _threads.newestMain(room.id);
       }
-      final mainRead =
-          main == null ||
+      return main == null ||
           isReadLocally(
             lastEventId: main.eventId,
             lastEventSenderId: main.senderId,
@@ -4857,7 +6622,6 @@ class MatrixChatRepository
             receiptEventId: own?.eventId,
             receiptTs: own?.ts,
           );
-      return mainRead && _unreadThreadsIn(room).isEmpty;
     }
     return isReadLocally(
       lastEventId: lastEvent.eventId,
@@ -4888,7 +6652,8 @@ class MatrixChatRepository
                 : null,
           );
     final unread = _unreadCountFor(room, lastEvent);
-    final isGroup = _peerOf(room) == null;
+    final isNote = _notes.isNote(room);
+    final isGroup = !isNote && _peerOf(room) == null;
     final pin = _pinOf(room);
 
     return Chat(
@@ -4915,7 +6680,7 @@ class MatrixChatRepository
           muted: _isMuted(room),
         ),
       ],
-      avatarUrl: _avatarFor(room),
+      avatarUrl: isNote ? kNoteToSelfPicture : _avatarFor(room),
       lastMessage: _uploadPreviewFor(room, network) ?? preview,
       lastReaction: reaction == null
           ? null
@@ -4932,9 +6697,10 @@ class MatrixChatRepository
       // is usually missing from m.direct, and calling it a group is what put
       // group styling on half the inbox.
       isGroup: isGroup,
+      isNoteToSelf: isNote,
       pinned: pin.$1,
       pinOrder: pin.$1 ? pin.$2 : null,
-      archived: room.membership == sdk.Membership.leave,
+      archived: _isArchived(room),
       muted: _isMuted(room),
       request: _requestStateOf(room),
       participantCount: _peerCountOf(room),
@@ -4961,6 +6727,12 @@ class MatrixChatRepository
   bool _mentionsUser(sdk.Room room, WeftMessage? preview) {
     if (room.highlightCount > 0) return true;
     if (preview == null || preview.isOwn) return false;
+    return _namesUser(room, preview);
+  }
+
+  /// Whether [message] in [room] names the user, by id, by the name they have
+  /// there, or with `@room`.
+  bool _namesUser(sdk.Room room, WeftMessage message) {
     final ownId = _client.userID;
     final ownName = ownId == null
         ? null
@@ -4969,7 +6741,7 @@ class MatrixChatRepository
               ?.content
               .tryGet<String>('displayname');
     return mentionsUser(
-      preview,
+      message,
       ownUserIds: {?ownId},
       ownDisplayNames: {?ownName},
     );
@@ -4991,7 +6763,11 @@ class MatrixChatRepository
   int? _peerCountOf(sdk.Room room) {
     final joined = room.summary.mJoinedMemberCount;
     if (joined == null) return null;
-    final peers = joined - 1 - (_bridgeBotOf(room) == null ? 0 : 1);
+    final peers =
+        joined -
+        1 -
+        (_bridgeBotOf(room) == null ? 0 : 1) -
+        _doublesIn(room).length;
     return peers > 0 ? peers : null;
   }
 
@@ -5011,6 +6787,8 @@ class MatrixChatRepository
     final answered = _answeredRequests[room.id];
     if (answered != null) return answered;
     if (room.membership == sdk.Membership.leave) return null;
+    // Nobody is asking for anything in it.
+    if (_notes.isNote(room)) return null;
     // Accepted on an earlier run, or on another device. An invitation that
     // was accepted is a joined room and needs no record; a bridged stranger's
     // conversation was joined all along, so nothing about the room changes
@@ -5018,9 +6796,7 @@ class MatrixChatRepository
     // witness [_hasOwnMessage] has says they never have. Without this the
     // request came back after every restart.
     if (room.membership != sdk.Membership.invite &&
-        (_acceptedRequests.contains(room.id) ||
-            room.roomAccountData[kRequestAcceptedType]?.content['accepted'] ==
-                true)) {
+        (_acceptedRequests.contains(room.id) || _saysAccepted(room))) {
       return null;
     }
 
@@ -5076,52 +6852,129 @@ class MatrixChatRepository
     if (handle == null) return false;
 
     final contactId = _graph.contactIdOf(handle.id);
-    if (contactId != null &&
-        (_mergedContactIds ??= _graph.mergedContactIds()).contains(contactId)) {
+    if (contactId != null && _mergedContactIds.contains(contactId)) {
       return true;
     }
     return _contacts.lookup(handle.phoneE164) != null;
   }
 
-  /// Which contacts hold more than one handle, as of the current rebuild.
+  /// The contacts with more than one conversation, as of the current rebuild:
+  /// asked once per conversation, so worked out once for all of them.
   ///
-  /// [_isKnownContact] is asked once per conversation per rebuild, and asking
-  /// the graph for a contact's handles walks every handle there is — so the
-  /// question cost the square of the inbox, on the UI thread, on every sync.
-  /// One pass answers it for all of them; [_rebuild] drops it.
-  Set<String>? _mergedContactIds;
+  /// An account known only from a group does not count. Finding out whose it is
+  /// says nothing about whether the user wants to hear from them.
+  Set<String> _mergedContactIds = const {};
 
   /// Requests answered this session, held until the membership change lands.
   final Map<String, ChatRequestState> _answeredRequests = {};
+
+  /// The rooms that were requests at the last rebuild.
+  Set<String> _wasPending = const {};
 
   /// Rooms whose request was accepted, on this run or any before it; see
   /// [WeftSettings.acceptedRequests].
   final Set<String> _acceptedRequests = {};
 
+  /// Accepted rooms whose account data does not say so yet: accepted without
+  /// a connection, or by a build that did not write it.
+  final Set<String> _unpublishedAccepts = {};
+  bool _publishingAccepts = false;
+  bool _acceptsChecked = false;
+
+  Set<String> _storedAccepted() => readAcceptedRequests(
+    _settings?.getString(WeftSettings.acceptedRequests) ?? '',
+  );
+
   void _rememberAccepted(Iterable<String> roomIds) {
-    final before = _acceptedRequests.length;
-    _acceptedRequests.addAll(roomIds);
-    if (_acceptedRequests.length == before) return;
-    _settings?.setJson(WeftSettings.acceptedRequests, {
-      'rooms': _acceptedRequests.toList()..sort(),
-    });
+    final added = {...roomIds}..removeAll(_acceptedRequests);
+    _unpublishedAccepts.addAll(roomIds);
+    if (added.isEmpty) return;
+    _acceptedRequests.addAll(added);
+    _storeAccepted();
   }
+
+  /// Whether [roomId] is a room this account is no longer in, so that what
+  /// was said about it need not be kept.
+  bool _isGone(String roomId) =>
+      _acceptsChecked && roomId.startsWith('!') && _hasLeft(roomId);
+
+  /// The client goes on answering for a room that was left, out of its
+  /// archive.
+  bool _hasLeft(String roomId) =>
+      (_client.getRoomById(roomId)?.membership ?? sdk.Membership.leave) ==
+      sdk.Membership.leave;
+
+  void _storeAccepted() => _settings?.setString(
+    WeftSettings.acceptedRequests,
+    encodeAcceptedRequests({
+      for (final id in _acceptedRequests)
+        if (!_isGone(id)) id,
+    }),
+  );
 
   /// Takes in requests accepted on another device. Accepting is never
   /// undone, so the two lists are joined; when another device's list
   /// replaced one holding requests accepted here, the joined one is written
-  /// back and travels again.
+  /// back and travels again. A list that only has more is left as it is, rooms
+  /// long left among them, so no two devices keep correcting each other.
   void _reloadAccepted() {
-    final stored = _settings?.getJson(WeftSettings.acceptedRequests)?['rooms'];
-    final rooms = stored is List
-        ? stored.whereType<String>().toSet()
-        : <String>{};
-    _acceptedRequests.addAll(rooms);
-    if (_acceptedRequests.length != rooms.length) {
-      _settings?.setJson(WeftSettings.acceptedRequests, {
-        'rooms': _acceptedRequests.toList()..sort(),
-      });
+    final stored = _storedAccepted();
+    final missing = _acceptedRequests.difference(stored);
+    _acceptedRequests.addAll(stored);
+    if (!missing.every(_isGone)) _storeAccepted();
+  }
+
+  /// Writes each acceptance into its room's account data, where the user's
+  /// other devices see it at once and without device sync. What could not be
+  /// written, for want of a connection, is tried again after the next sync.
+  Future<void> _publishAccepted({bool synced = false}) async {
+    final userId = _client.userID;
+    if (userId == null || _publishingAccepts) return;
+    if (synced && !_acceptsChecked) {
+      _acceptsChecked = true;
+      _unpublishedAccepts.addAll(_acceptedRequests);
     }
+    _publishingAccepts = true;
+    try {
+      for (final id in [..._unpublishedAccepts]) {
+        final room = _client.getRoomById(id);
+        // What is written about an invitation is taken by the homeserver and
+        // told to no other device, so it waits for the sync with the join.
+        if (room?.membership != sdk.Membership.join) continue;
+        if (!_saysAccepted(room!)) {
+          try {
+            await _client.setAccountDataPerRoom(
+              userId,
+              id,
+              kRequestAcceptedType,
+              {'accepted': true},
+            );
+          } on sdk.MatrixException catch (error) {
+            // A homeserver that refuses it will refuse it again. This device
+            // has its own record.
+            debugPrint('weft: could not record $id accepted: $error');
+          }
+        }
+        _unpublishedAccepts.remove(id);
+      }
+    } on Object catch (error) {
+      debugPrint('weft: accepted requests wait for a connection: $error');
+    } finally {
+      _publishingAccepts = false;
+    }
+  }
+
+  static bool _saysAccepted(sdk.Room room) =>
+      room.roomAccountData[kRequestAcceptedType]?.content['accepted'] == true;
+
+  /// Whether a person merged from [legs] is archived: only when every leg is,
+  /// so one that comes back brings the row with it. SMS threads have no
+  /// archive and do not count.
+  bool _legsArchived(List<Chat> legs) {
+    final able = legs.where(
+      (leg) => leg.sources.single.network != ChatNetwork.sms,
+    );
+    return able.isNotEmpty && able.every((leg) => leg.archived);
   }
 
   bool _isStatusRoom(String roomId) {
@@ -5130,13 +6983,14 @@ class MatrixChatRepository
   }
 
   /// Folds each merged contact's DM rooms into a single [Chat].
-  List<Chat> _applyMerges(Map<String, Chat> byRoom) {
+  List<Chat> _applyMerges(
+    Map<String, Chat> byRoom,
+    List<UnifiedContact> merged,
+  ) {
     final out = <Chat>[];
     final consumed = <String>{};
 
-    for (final contact in _graph.contacts()) {
-      if (!contact.isMerged) continue;
-
+    for (final contact in merged) {
       // Not the status broadcast, even when a stored handle still names it:
       // one written while the room passed for a DM outlives the mistake.
       final legs = contact.roomIds
@@ -5173,16 +7027,11 @@ class MatrixChatRepository
         }
       }
 
-      final mergedId = 'merged:${contact.id}';
+      final mergedId = _mergedChatId(contact);
       out.add(
         Chat(
           id: mergedId,
-          title:
-              _contactNameForPhones([
-                for (final handle in _graph.handlesInContact(contact.id))
-                  handle.phoneE164,
-              ]) ??
-              contact.displayName,
+          title: _nameOf(contact),
           contactId: contact.id,
           sources: [for (final leg in legs) leg.sources.single],
           avatarUrl: contact.avatarUrl ?? legs.first.avatarUrl,
@@ -5203,6 +7052,7 @@ class MatrixChatRepository
                 (low, order) => low == null || order < low ? order : low,
               ),
           muted: legs.every((leg) => leg.muted),
+          archived: _legsArchived(legs),
           // A reaction on any leg answers the person.
           reactedUpTo: legs
               .map((leg) => leg.reactedUpTo)
@@ -5356,15 +7206,38 @@ class _PreparedPlan {
   const _PreparedPlan({
     required this.source,
     required this.plan,
-    required this.maxUploadBytes,
+    required this.route,
   });
 
   /// The file as it goes out: scaled down, when it was a large photo.
   final AttachmentSource source;
   final UploadPlan plan;
+  final _MediaRoute route;
+}
+
+/// What an attachment meets on its way: the quality it was to go at, and what
+/// the messenger and the server take.
+class _MediaRoute {
+  const _MediaRoute({
+    required this.network,
+    required this.quality,
+    required this.limit,
+    required this.maxUploadBytes,
+  });
+
+  final ChatNetwork network;
+  final MediaQuality quality;
+  final MediaLimit limit;
+
+  /// The server's own limit, 0 when it did not say.
   final int maxUploadBytes;
 
-  bool get encrypted => plan.encrypted;
+  /// The lower of the two limits, or null when neither is known.
+  int? get limitBytes => lowerLimit(limit.maxBytes, maxUploadBytes);
+
+  /// The messenger, when [limitBytes] is its limit and not the server's.
+  ChatNetwork? get limitingNetwork =>
+      limitBytes != null && limitBytes == limit.maxBytes ? network : null;
 }
 
 class _PreparedResult {
@@ -5398,7 +7271,14 @@ class _ReadyUpload {
 }
 
 class _PreUploadedTransport implements AttachmentTransport {
-  _PreUploadedTransport(this._inner, this._preUploaded);
+  _PreUploadedTransport(
+    this._inner,
+    this._preUploaded, {
+    required this.onCancel,
+  });
+
+  /// Told first: a video may still be on its way to being smaller.
+  final void Function(String uploadId) onCancel;
 
   final MatrixAttachmentTransport _inner;
   final Map<String, String> _preUploaded;
@@ -5431,6 +7311,7 @@ class _PreUploadedTransport implements AttachmentTransport {
 
   @override
   void cancel(String uploadId) {
+    onCancel(uploadId);
     _preUploaded.remove(uploadId);
     _inner.cancel(uploadId);
   }

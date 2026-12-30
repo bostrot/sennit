@@ -10,7 +10,9 @@ import 'package:weft_richtext/weft_richtext.dart' show FormattedText;
 
 import '../services/remote/remote_protocol.dart';
 import 'chat_repository.dart';
+import 'counted_unread.dart';
 import 'formatted_text_sender.dart';
+import 'note_to_self.dart';
 import 'person_blocker.dart';
 import 'send_queue_source.dart';
 
@@ -25,7 +27,9 @@ class RemoteChatRepository
         ChatRepository,
         SendQueueSource,
         PersonBlocker,
-        FormattedTextSender {
+        CountedUnread,
+        FormattedTextSender,
+        NoteToSelfOpener {
   RemoteChatRepository(RemoteLink link) {
     _peer = RpcPeer(link, onEvent: _onEvent);
   }
@@ -125,9 +129,23 @@ class RemoteChatRepository
     }
   }
 
+  /// Keeps what was answered on the start tab on the phone, which shares it
+  /// with the user's other devices. As with [setPhoneSetting], a phone on an
+  /// older Sennit does not take it.
+  Future<void> saveNowAnswers(Map<String, String?> rows) async {
+    try {
+      await _call(RemoteMethods.nowSave, {'rows': rows});
+    } on Object {
+      // Kept in this tab only.
+    }
+  }
+
   void _onEvent(String name, Object? data) {
     if (name != RemoteMethods.stateEvent || data is! Map) return;
     final frame = data.cast<String, Object?>();
+    if (frame.containsKey('chats') || frame.containsKey('identity')) {
+      _pictures.clear();
+    }
 
     if (frame['chats'] case final Map<Object?, Object?> chats) {
       final set = (chats['set'] as Map?)?.cast<String, Object?>() ?? const {};
@@ -139,6 +157,12 @@ class RemoteChatRepository
       _order = [for (final id in chats['order']! as List) id! as String];
       _chatById.removeWhere((id, _) => !_order.contains(id));
       _chats = [for (final id in _order) ?_chatById[id]];
+    }
+    if (frame['counted'] case final Map<Object?, Object?> counted) {
+      _countedUnread = {
+        for (final MapEntry(:key, :value) in counted.entries)
+          key! as String: value! as int,
+      };
     }
     if (frame['networks'] case final List<Object?> networks) {
       _networks = [for (final n in networks) ChatNetwork.fromId(n! as String)];
@@ -246,6 +270,11 @@ class RemoteChatRepository
   @override
   int get timelineEpoch => _epoch;
 
+  /// As the phone counts; none from a phone on an older Sennit.
+  @override
+  Map<String, int> get countedUnread => _countedUnread;
+  Map<String, int> _countedUnread = const {};
+
   /// The phone's send queue, as it pushes it.
   @override
   Map<String, SendFailure> get sendFailures => _failures;
@@ -261,7 +290,24 @@ class RemoteChatRepository
   IdentityGraph get identityGraph => _graph;
 
   @override
-  String? avatarUrlFor(String userId, {String? roomId}) => null;
+  String? avatarUrlFor(String userId, {String? roomId}) {
+    // Only a merged contact's, from their own chat: the phone sends the
+    // pictures of chats, not of everybody in them.
+    final contactId = _graph.contactIdForUser(userId);
+    if (contactId == null) return null;
+    return _pictures.putIfAbsent(
+      contactId,
+      () => _graph.handlesInContact(contactId).length < 2
+          ? null
+          : _chats
+                .where((c) => !c.isGroup && c.contactId == contactId)
+                .firstOrNull
+                ?.avatarUrl,
+    );
+  }
+
+  /// [avatarUrlFor]'s answers by contact, for the chats and merges at hand.
+  final Map<String, String?> _pictures = {};
 
   @override
   Future<List<ChatMember>> membersOf(
@@ -644,6 +690,16 @@ class RemoteChatRepository
           as String?;
 
   @override
+  Future<String> openNoteToSelf({required String name}) async =>
+      await _call(RemoteMethods.openNoteToSelf, {'name': name}) as String;
+
+  @override
+  Future<List<String>> ownNames() async => [
+    for (final name in await _call(RemoteMethods.ownNames, const {}) as List)
+      name as String,
+  ];
+
+  @override
   Future<bool> startBridgeChat(ChatNetwork network, String identifier) async =>
       await _call(RemoteMethods.startBridgeChat, {
         'network': network.id,
@@ -770,6 +826,10 @@ class _RemoteTimeline {
       );
       source
         .._hasMore = j['more'] == true
+        .._reached = switch (j['reached']) {
+          final int at => DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
+          _ => null,
+        }
         .._loaded = [
           for (final m in j['loaded']! as List)
             DomainCodec.messageFrom((m! as Map).cast<String, Object?>()),
@@ -780,6 +840,12 @@ class _RemoteTimeline {
   Future<int> loadMore(String room, int count) async {
     final result = (await _repo._more(id, room, count))! as Map;
     apply((result['timeline']! as Map).cast<String, Object?>());
+    if (result['refused'] case final String reason) {
+      throw switch (result['failed']) {
+        final bool everyRoom => HistoryFailed(reason, everyRoom: everyRoom),
+        _ => HistoryRefused(reason),
+      };
+    }
     return result['added']! as int;
   }
 }
@@ -804,6 +870,12 @@ class _RemoteSource extends TimelineSource {
 
   List<WeftMessage> _loaded = const [];
   bool _hasMore = false;
+  DateTime? _reached;
+
+  /// As the phone has it; an older one does not say.
+  @override
+  DateTime? get oldestLoadedTimestamp =>
+      _reached ?? super.oldestLoadedTimestamp;
 
   @override
   Duration get clockOffset => _clockOffset;

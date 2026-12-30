@@ -44,4 +44,13 @@
     <string name="update_channel_description">Sennit के नए वर्शन</string>
     <string name="update_available_title">Sennit %1$s उपलब्ध है</string>
     <string name="update_available_body">नया क्या है देखने और अपडेट करने के लिए टैप करें।</string>
+    <string name="sms_channel_name">SMS</string>
+    <string name="sms_channel_group">मैसेज</string>
+    <string name="sms_channel_description">SMS से आने वाले मैसेज।</string>
+    <string name="sms_reply">जवाब दें</string>
+    <string name="sms_mark_read">पढ़ा हुआ करें</string>
+    <string name="sms_hidden_preview">नया मैसेज</string>
+    <string name="sms_you">आप</string>
+    <string name="sms_not_sent">मैसेज नहीं भेजा गया।</string>
+    <string name="sms_mms_not_loaded">तस्वीर या ग्रुप वाला मैसेज (MMS)। Sennit इन्हें अभी लोड नहीं कर सकता।</string>
 </resources>

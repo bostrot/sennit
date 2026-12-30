@@ -10,6 +10,8 @@ import 'package:weft_store/weft_store.dart';
 import '../data/chat_repository.dart';
 import '../services/billing/entitlements.dart';
 import 'billing_providers.dart';
+import 'outgoing_requests.dart';
+import 'outgoing_tools_providers.dart';
 import 'providers.dart';
 import 'search_providers.dart';
 import 'stores.dart';
@@ -59,8 +61,9 @@ class AppMcpDataSource implements WeftMcpDataSource {
     var view = timeline.view();
     // Pull enough history to honour the requested window.
     while (view.messages.length < limit && timeline.hasMoreHistory) {
+      final before = view.messages.length;
       view = await timeline.loadMoreUntilVisibleGrowth();
-      if (view.messages.isEmpty) break;
+      if (view.messages.length <= before) break;
     }
     return [for (final m in view.messages.take(limit)) _toMcp(m, chatId)];
   }
@@ -169,12 +172,21 @@ class AppMcpDataSource implements WeftMcpDataSource {
 
 const String _mcpKeysSetting = 'mcp.api_keys';
 
+/// The tools over the live app, without asking: for the app itself, once the
+/// user said yes. What a caller gets is a view of it.
+final mcpRegistryProvider = Provider<WeftToolRegistry>(
+  (ref) => WeftToolRegistry(dataSource: AppMcpDataSource(ref)),
+);
+
 /// Owns the MCP server lifecycle and its key ring.
 class McpService {
   McpService(this._ref) {
-    final registry = WeftToolRegistry(dataSource: AppMcpDataSource(_ref));
-    _registry = registry;
-    _server = WeftMcpHttpServer(registry: registry, loadKeys: loadKeys);
+    // Whatever a program writes to people goes through the same tools as the
+    // companion's: the user is asked in Sennit, never by the program.
+    _registry = _ref
+        .read(mcpRegistryProvider)
+        .withOutgoing(_ref.read(programToolsProvider));
+    _server = WeftMcpHttpServer(registry: _registry, loadKeys: loadKeys);
     _tunnel = CloudflaredSupervisor();
   }
 
@@ -182,6 +194,9 @@ class McpService {
   late final WeftToolRegistry _registry;
   late final WeftMcpHttpServer _server;
   late final CloudflaredSupervisor _tunnel;
+
+  /// The tools as a program gets them. There whether or not the server runs.
+  WeftToolRegistry get registry => _registry;
 
   int? get boundPort => _server.boundPort;
   CloudflaredSupervisor get tunnel => _tunnel;
@@ -223,6 +238,8 @@ class McpService {
       for (final key in loadKeys())
         if (key.id == keyId) key.copyWith(revoked: true) else key,
     ]);
+    // Nobody is left to have wanted it.
+    _ref.read(outgoingRequestsProvider.notifier).refuseAll(keyId);
   }
 
   Future<int> start() async {

@@ -61,8 +61,9 @@ Future<RemoteChatRepository> connectToPhone() async {
   socket.add(await initiator.start());
   final SecureSession session;
   try {
-    if (!await frames.moveNext().timeout(const Duration(seconds: 15))) {
-      throw const PhoneConnectionException(PhoneConnectionProblem.notPaired);
+    if (!await frames.moveNext().timeout(const Duration(seconds: 15)) ||
+        frames.current is! String) {
+      throw const PhoneConnectionException(PhoneConnectionProblem.unreachable);
     }
     session = await initiator.finish(frames.current! as String);
   } on HandshakeException {
@@ -84,10 +85,18 @@ Future<RemoteChatRepository> connectToPhone() async {
     SecureLink(socket, session, incoming: rest.stream),
   );
   try {
-    await repository.connect();
-  } on RemoteException {
-    throw const PhoneConnectionException(
-      PhoneConnectionProblem.versionMismatch,
+    // The phone can also hang up halfway: Sennit Web was switched off there.
+    await Future.any([
+      repository.connect(),
+      repository.done.then<void>(
+        (_) => throw const RemoteException(RemoteException.disconnected),
+      ),
+    ]);
+  } on RemoteException catch (e) {
+    throw PhoneConnectionException(
+      e.code == RemoteException.disconnected
+          ? PhoneConnectionProblem.unreachable
+          : PhoneConnectionProblem.versionMismatch,
     );
   }
   return repository;

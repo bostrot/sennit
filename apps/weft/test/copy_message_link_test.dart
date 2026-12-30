@@ -91,7 +91,7 @@ void main() {
   group('in a chat', () {
     Finder bubbleOf(String eventId) => find.byWidgetPredicate(
       (w) =>
-          w.runtimeType.toString() == '_MessageBubble' &&
+          w.runtimeType.toString() == 'MessageBubble' &&
           ((w as dynamic).message as WeftMessage).eventId == eventId,
     );
 

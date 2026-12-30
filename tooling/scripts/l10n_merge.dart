@@ -1,9 +1,9 @@
 // Appends a batch of new strings to every ARB file at once.
 //
-// Extraction adds one key to six files: the `app_en.arb` template with its
-// `@key` description block, and five translations. By hand that is six edits
-// per string which must not drift apart, and a key that lands in five files
-// out of six fails `l10n_test.dart` rather than the build — a slower way to
+// Extraction adds one key to eight files: the `app_en.arb` template with its
+// `@key` description block, and seven translations. By hand that is eight edits
+// per string which must not drift apart, and a key that lands in seven files
+// out of eight fails `l10n_test.dart` rather than the build — a slower way to
 // find out.
 //
 // A batch is a JSON list, one object per string:
@@ -15,6 +15,7 @@
 //         "en": "New chat",
 //         "es": "Chat nuevo", "de": "Neuer Chat",
 //         "fr": "Nouvelle discussion", "pt": "Nova conversa", "zh": "新聊天",
+//         "hi": "नई चैट", "ar": "محادثة جديدة",
 //         "ph": {"name": {"type": "String", "description": "...", "example": "Anna"}}
 //       }
 //     ]
@@ -33,7 +34,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-const _locales = ['en', 'es', 'zh', 'pt', 'de', 'fr'];
+const _locales = ['en', 'es', 'zh', 'pt', 'de', 'fr', 'hi', 'ar'];
 const _arbDir = 'apps/weft/lib/l10n';
 
 void main(List<String> args) {

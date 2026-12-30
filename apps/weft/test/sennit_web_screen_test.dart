@@ -69,6 +69,16 @@ void main() {
     expect(find.text('1 browser connected'), findsOneWidget);
   });
 
+  testWidgets('says when many requests make browsers wait', (tester) async {
+    await pump(tester);
+    final line = find.textContaining('The QR code still works');
+    expect(line, findsNothing);
+
+    serving.holdUp();
+    await tester.pumpAndSettle();
+    expect(line, findsOneWidget);
+  });
+
   testWidgets('pairing shows the one-time link as a QR code', (tester) async {
     await pump(tester);
 
@@ -132,6 +142,8 @@ class _FakeServing extends SennitWebController {
   _FakeServing({required this.running});
 
   final bool running;
+
+  void holdUp() => state = state.copyWith(heldUp: true);
 
   @override
   SennitWebServing build() => running

@@ -164,16 +164,16 @@ void main() {
     await shot(tester, '00-messengers');
 
     Future<void> back() async {
-      final cancel = find.widgetWithText(TextButton, 'Cancel');
-      if (cancel.evaluate().isNotEmpty) {
-        await tester.tap(cancel.first);
-      } else {
-        await tester.tap(find.byType(BackButton).first);
-      }
+      await tester.tap(find.byType(BackButton).first);
       await wait(tester, const Duration(seconds: 3));
     }
 
     Future<void> connect(String network) async {
+      final all = find.text('Show all');
+      if (find.text(network).evaluate().isEmpty && all.evaluate().isNotEmpty) {
+        await tester.tap(all);
+        await wait(tester, const Duration(seconds: 1));
+      }
       final button = rowButton(network, 'Connect');
       if (button.evaluate().isEmpty) {
         await tester.tap(rowButton(network, 'Reconnect'));
@@ -196,10 +196,10 @@ void main() {
       await tester.tap(find.text('Try another way'));
       await until(tester, find.text('Use a code instead of scanning'));
       await tester.tap(find.text('Use a code instead of scanning'));
-      await until(tester, find.text('What’s your phone number?'));
+      await until(tester, find.text('Your WhatsApp number'));
       await shot(tester, 'whatsapp-3-phone');
       await tester.enterText(find.byType(TextField).first, '0151');
-      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Get the code'));
       await wait(tester, const Duration(seconds: 1));
       await shot(tester, 'whatsapp-4-phone-invalid');
       await back();
@@ -223,7 +223,7 @@ void main() {
       await tester.tap(find.text('Try another way'));
       await until(tester, find.text('Sign in with your phone number'));
       await tester.tap(find.text('Sign in with your phone number'));
-      await until(tester, find.text('What’s your phone number?'));
+      await until(tester, find.text('Your Telegram number'));
       await shot(tester, 'telegram-3-phone');
       await back();
     }
@@ -671,6 +671,7 @@ class _Scripted implements BridgeLoginBackend {
     required String loginId,
     required String stepId,
     required String stepType,
+    String? txnId,
     Map<String, Object?>? body,
   }) => _take();
 
@@ -678,6 +679,7 @@ class _Scripted implements BridgeLoginBackend {
   Future<LoginStep> waitForStep({
     required String loginId,
     required String stepId,
+    String? txnId,
   }) => _take();
 
   @override
@@ -691,6 +693,9 @@ class _Scripted implements BridgeLoginBackend {
 
   @override
   bool get acceptsUnlistedFlows => true;
+
+  @override
+  bool get waitsOverRequest => false;
 
   @override
   void dispose() {}

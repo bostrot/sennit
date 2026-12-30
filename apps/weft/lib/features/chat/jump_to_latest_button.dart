@@ -131,7 +131,7 @@ class JumpToLatestButton extends StatelessWidget {
                     child: WeftUnreadBadge(
                       count: count,
                       color: context.palette.unreadDot,
-                      ink: context.colors.onPrimary,
+                      ink: context.palette.onUnreadDot,
                     ),
                   ),
                 ),

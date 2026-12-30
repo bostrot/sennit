@@ -23,13 +23,13 @@ import 'package:weft_store/weft_store.dart';
 
 import 'package:weft/app/auto_reply_providers.dart';
 import 'package:weft/app/billing_providers.dart';
+import 'package:weft/app/home_assistant_providers.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/mcp_service.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/search_providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/data/demo_repository.dart';
-import 'package:weft/features/settings/integrations_screen.dart';
 import 'package:weft/features/settings/pro_screen.dart';
 import 'package:weft/features/settings/settings_screen.dart';
 import 'package:weft/services/billing/billing_store.dart';

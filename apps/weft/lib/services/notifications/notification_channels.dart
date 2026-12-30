@@ -4,6 +4,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/localisation.dart';
+import '../bridges/sign_in_notices.dart' show kSignInChannelId;
 import 'notification_sounds.dart';
 
 /// The Android channel group every conversation channel sits under.
@@ -343,6 +344,11 @@ List<AndroidNotificationChannel> weftNotificationChannels() {
       kReplyRemindersChannelId,
       l10n.notificationChannelReplyReminders,
       description: l10n.notificationChannelReplyRemindersDescription,
+    ),
+    AndroidNotificationChannel(
+      kSignInChannelId,
+      l10n.notificationChannelSignIn,
+      description: l10n.notificationChannelSignInDescription,
     ),
   ];
 }

@@ -24,28 +24,6 @@ void main() {
       expect(contacts.single.handles, hasLength(1));
     });
 
-    test('only contacts holding more than one handle count as merged', () {
-      final graph = IdentityGraph(
-        handles: [
-          handle('a', ChatNetwork.whatsapp, displayName: 'Anna Maven'),
-          handle('b', ChatNetwork.signal, displayName: 'Anna'),
-          handle('c', ChatNetwork.telegram, displayName: 'Ben'),
-        ],
-        idFactory: counterIds(),
-      );
-
-      expect(graph.mergedContactIds(), isEmpty);
-
-      graph.merge('a', 'b');
-
-      expect(graph.mergedContactIds(), {graph.contactIdOf('a')});
-      expect(graph.mergedContactIds(), isNot(contains(graph.contactIdOf('c'))));
-
-      graph.unmerge('b');
-
-      expect(graph.mergedContactIds(), isEmpty);
-    });
-
     test('merging two handles yields one contact spanning both networks', () {
       final graph = IdentityGraph(
         handles: [
@@ -597,6 +575,38 @@ void main() {
       expect(rebuilt.contactIdOf('a'), isNot(rebuilt.contactIdOf('b')));
     });
 
+    test('a merge made elsewhere waits for handles that are not here yet', () {
+      final early = IdentityGraph(
+        handles: [handle('a', ChatNetwork.whatsapp, displayName: 'Anna')],
+        decisions: [
+          for (final pair in [pairKey('a', 'b'), pairKey('b', 'c')])
+            MergeDecision(
+              pair: pair,
+              verdict: MergeVerdict.merged,
+              source: MergeDecisionSource.user,
+              decidedAt: DateTime.utc(2026),
+            ),
+          MergeDecision(
+            pair: pairKey('a', 'd'),
+            verdict: MergeVerdict.rejected,
+            source: MergeDecisionSource.user,
+            decidedAt: DateTime.utc(2026),
+          ),
+        ],
+        idFactory: counterIds(),
+      );
+      final anna = early.contactIdOf('a');
+      // `c` before the handle that links it to `a`.
+      early
+        ..upsertHandle(handle('c', ChatNetwork.telegram, displayName: 'A.'))
+        ..upsertHandle(handle('d', ChatNetwork.discord, displayName: 'Dan'))
+        ..upsertHandle(handle('b', ChatNetwork.signal, displayName: 'Ann'));
+
+      expect(early.contactIdOf('b'), early.contactIdOf('a'));
+      expect(early.contactIdOf('c'), early.contactIdOf('a'));
+      expect(early.contactIdOf('d'), isNot(anna));
+    });
+
     test('a merge made elsewhere joins two stored contacts', () {
       final rebuilt = IdentityGraph(
         handles: [
@@ -615,5 +625,27 @@ void main() {
       );
       expect(rebuilt.contactIdOf('a'), rebuilt.contactIdOf('b'));
     });
+  });
+
+  test('an account name does not beat a name for being longer', () {
+    NetworkHandle account(String userId, ChatNetwork network, String name) =>
+        NetworkHandle(
+          id: userId,
+          network: network,
+          remoteId: userId,
+          matrixUserId: userId,
+          displayName: name,
+        );
+    final graph = IdentityGraph(
+      handles: [
+        account('@marasample:hs', ChatNetwork.matrix, 'marasample'),
+        account('@signal_1:hs', ChatNetwork.signal, 'Mara'),
+        account('@whatsapp_1:hs', ChatNetwork.whatsapp, 'Mara S.'),
+      ],
+    )..merge('@marasample:hs', '@signal_1:hs');
+    expect(graph.contacts().firstWhere((c) => c.isMerged).displayName, 'Mara');
+
+    graph.merge('@signal_1:hs', '@whatsapp_1:hs');
+    expect(graph.contacts().single.displayName, 'Mara S.');
   });
 }

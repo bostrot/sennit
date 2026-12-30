@@ -149,7 +149,8 @@ Future<void> verifyThisDeviceAgainst(
   // rather than pumped for: verifying a device moves it below every unverified
   // session on the account, and the list only builds the rows in view. See
   // `pumpUntilDeviceVerified`.
-  await $.tap(find.text('Continue'));
+  // The page also leaves by itself after a moment.
+  if (showing(find.text('Continue'))) await $.tap(find.text('Continue'));
   await pumpUntilDeviceVerified(
     $,
     kControlDeviceName,
@@ -170,8 +171,12 @@ Future<List<String>> compareEmojiOnScreen(
   PatrolIntegrationTester $, {
   Duration? within,
 }) async {
-  const success = 'This device is verified. Your history is unlocking now.';
-  const failure = 'Verification failed or was cancelled.';
+  // The second while the other device has still to hand over the keys.
+  const successes = [
+    'Your two devices trust each other now.',
+    'Waiting for your other device',
+  ];
+  const failures = ['Not confirmed yet', 'No answer', 'No match'];
 
   final limit = within ?? kSyncDeadline;
   final deadline = DateTime.now().add(limit);
@@ -180,8 +185,10 @@ Future<List<String>> compareEmojiOnScreen(
   var accepted = false;
 
   while (DateTime.now().isBefore(deadline)) {
-    if (showing(find.text(success))) return names;
-    if (showing(find.text(failure))) fail('The app reported: $failure');
+    if (successes.any((text) => showing(find.text(text)))) return names;
+    for (final failure in failures) {
+      if (showing(find.text(failure))) fail('The app reported: $failure');
+    }
 
     if (!accepted && showing(find.text('They match'))) {
       // Read before tapping: the cells are gone the moment the state moves on,

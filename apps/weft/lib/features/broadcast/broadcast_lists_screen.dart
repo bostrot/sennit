@@ -126,7 +126,7 @@ String broadcastRecordSubtitle(BuildContext context, BroadcastRecord record) {
     l10n.broadcastRecordDelivered(
       record.delivered,
       record.deliveries.length,
-      DateFormat.yMMMd().add_Hm().format(record.sentAt),
+      DateFormat.yMMMd().addClock().format(record.sentAt),
     ),
   ].join(' · ');
 }

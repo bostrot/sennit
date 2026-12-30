@@ -148,15 +148,19 @@ class IdentityStore {
   }
 
   static NetworkHandle _handleFromRow(Row row) {
+    final network = ChatNetwork.fromId(row['network'] as String);
+    final remoteId = row['remote_id'] as String;
     return NetworkHandle(
       id: row['id'] as String,
-      network: ChatNetwork.fromId(row['network'] as String),
-      remoteId: row['remote_id'] as String,
+      network: network,
+      remoteId: remoteId,
       matrixUserId: row['matrix_user_id'] as String,
       roomId: row['room_id'] as String?,
       displayName: row['display_name'] as String?,
       avatarUrl: row['avatar_url'] as String?,
-      phoneE164: row['phone_e164'] as String?,
+      // Rows of older versions, also out of a backup, hold numbers made from
+      // account ids.
+      phoneE164: checkedPhone(network, remoteId, row['phone_e164'] as String?),
       email: row['email'] as String?,
       avatarDHash: row['avatar_dhash'] as int?,
       unifiedContactId: row['unified_contact_id'] as String?,

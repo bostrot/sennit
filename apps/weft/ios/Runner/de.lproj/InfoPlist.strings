@@ -10,12 +10,15 @@
    cannot get past. `l10n_test.dart` checks both directions. */
 
 "NSPhotoLibraryUsageDescription" = "Sennit braucht deine Fotomediathek, damit du Fotos und Videos in einer Unterhaltung senden kannst.";
+"NSPhotoLibraryAddUsageDescription" = "Sennit legt Fotos, die du in Sennit aufnimmst, in deiner Fotomediathek ab, wenn du das einschaltest. Deine anderen Fotos sieht Sennit dabei nicht.";
 "NSCameraUsageDescription" = "Sennit braucht die Kamera, damit du ein Foto aufnehmen und senden oder beim Verifizieren den Code eines anderen Geräts scannen kannst.";
 "NSLocationWhenInUseUsageDescription" = "Sennit teilt deinen Standort nur, wenn du in einem Chat auf „Standort teilen“ tippst.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Sennit teilt deinen Standort nur, wenn du in einem Chat auf „Standort teilen“ tippst. Im Hintergrund verfolgt Sennit ihn nie.";
 "NSCalendarsUsageDescription" = "Sennit zeigt deinen Kalender neben deinen Chats, trägt angenommene Einladungen als Termine ein und hält sie aktuell. Termine bleiben auf diesem Gerät; deine KI erfährt nur, wann du belegt bist, und nur, wenn du das einschaltest.";
 "NSCalendarsFullAccessUsageDescription" = "Sennit zeigt deinen Kalender neben deinen Chats, trägt angenommene Einladungen als Termine ein und hält sie aktuell. Termine bleiben auf diesem Gerät; deine KI erfährt nur, wann du belegt bist, und nur, wenn du das einschaltest.";
 "NSCalendarsWriteOnlyAccessUsageDescription" = "Sennit trägt einen Termin in deinen Kalender ein, wenn du eine Einladung annimmst oder es für ein Datum aus einem Chat verlangst.";
+"NSRemindersFullAccessUsageDescription" = "Sennit führt deine To-dos in einer Liste der App Erinnerungen und übernimmt, was du dort abhakst, änderst oder hinzufügst. Deine anderen Listen liest und ändert Sennit nie.";
+"NSRemindersUsageDescription" = "Sennit führt deine To-dos in einer Liste der App Erinnerungen und übernimmt, was du dort abhakst, änderst oder hinzufügst. Deine anderen Listen liest und ändert Sennit nie.";
 "NSFaceIDUsageDescription" = "Sennit entsperrt die App mit Face ID, wenn du die App-Sperre einschaltest.";
 "NSContactsUsageDescription" = "Sennit zeigt die Namen aus deinem Adressbuch statt der Namen, die Messaging-Netzwerke vergeben. Der Abgleich passiert auf diesem Gerät und wird nie hochgeladen.";
 "NSMicrophoneUsageDescription" = "Sennit braucht das Mikrofon, damit du in einem Sprach- oder Videoanruf sprechen kannst.";
@@ -23,6 +26,8 @@
 "SennitPushNewMessage" = "Neue Nachricht";
 "SennitPushIncomingCall" = "Eingehender Anruf";
 "SennitPushIncomingVideoCall" = "Eingehender Videoanruf";
+"SennitReplyNotSentTitle" = "Antwort noch nicht gesendet";
+"SennitReplyNotSentBody" = "Öffne Sennit, um sie zu senden.";
 "SennitCarPlayChats" = "Chats";
 "SennitCarPlayCalls" = "Anrufe";
 "SennitCarPlayLoading" = "Unterhaltungen werden geladen …";

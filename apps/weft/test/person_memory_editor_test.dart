@@ -91,6 +91,56 @@ void main() {
     );
   });
 
+  /// Another device's memory, as device sync files it here.
+  void arrives(WidgetTester tester, WeftStores stores, MemoryBook book) {
+    stores.personMemory = book.encode();
+    ProviderScope.containerOf(
+      tester.element(find.byType(MemoryEditor)),
+    ).read(settingsRevisionProvider.notifier).bump();
+  }
+
+  testWidgets('a note from another device is shown, and kept on leaving', (
+    tester,
+  ) async {
+    final stores = await pumpEditor(
+      tester,
+      book: MemoryBook.empty.withNote(_person.keys, 'From here'),
+    );
+    arrives(
+      tester,
+      stores,
+      MemoryBook.empty.withNote(_person.keys, 'From there'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('From there'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    expect(
+      MemoryBook.decode(stores.personMemory).noteFor(_person.keys),
+      'From there',
+    );
+  });
+
+  testWidgets('what is being typed outlives a sync, and is saved', (
+    tester,
+  ) async {
+    final stores = await pumpEditor(tester);
+    await tester.enterText(noteField(), 'Half a sent');
+    arrives(
+      tester,
+      stores,
+      MemoryBook.empty.withNote(_person.keys, 'From there').withNote(const [
+        'dm:!other:example.org',
+      ], 'Someone else'),
+    );
+    await tester.pump();
+    expect(find.text('Half a sent'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    final saved = MemoryBook.decode(stores.personMemory);
+    expect(saved.noteFor(_person.keys), 'Half a sent');
+    expect(saved.noteFor(const ['dm:!other:example.org']), 'Someone else');
+  });
+
   testWidgets('a direct chat shows one memory: the chat\'s and the person\'s', (
     tester,
   ) async {

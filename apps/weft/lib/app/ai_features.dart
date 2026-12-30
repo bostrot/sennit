@@ -171,10 +171,9 @@ enum AiFeatureSwitch {
     prompt: AiPrompt.greeting,
   ),
 
-  /// The AI companion: a chat with an AI that writes first now and then.
-  /// The one feature that stays off until the user turns it on, whatever is
-  /// set up: it starts conversations by itself, which nobody should get
-  /// without asking for it.
+  /// The AI companion: a chat with an AI that writes first now and then. Off
+  /// until the user turns it on, whatever is set up: it starts conversations
+  /// by itself, which nobody should get without asking for it.
   companion(
     AiNeed.chat,
     setting: kCompanionEnabledKey,
@@ -200,6 +199,10 @@ enum AiFeatureSwitch {
     setting: WeftSettings.notifyReplyReminders,
     prompt: AiPrompt.replyCheck,
   ),
+
+  /// One line about each busy group on the Now start tab. Off until the user
+  /// turns it on: it reads groups nobody opened, by itself.
+  goodToKnow(AiNeed.chat, setting: 'ai.feature.good_to_know', defaultOn: false),
 
   /// Naming a calendar entry from the chat around the date.
   calendarEvents(
@@ -260,8 +263,9 @@ enum AiFeatureSwitch {
   /// The prompt it runs, when the user may edit one.
   final AiPrompt? prompt;
 
-  /// Whether it starts on once what it needs is set up. Only the companion
-  /// does not.
+  /// Whether the feature is on as soon as the AI it needs is set up, without
+  /// the user choosing. False for [companion] and [goodToKnow], which stay
+  /// off until the user turns them on.
   final bool defaultOn;
 
   /// What the user chose, or null when they never did.
@@ -293,13 +297,13 @@ enum AiFeatureSwitch {
 const Set<AiFeatureSwitch> kSennitAiFreeOff = {
   AiFeatureSwitch.memoryLearning,
   AiFeatureSwitch.replyCheck,
+  AiFeatureSwitch.goodToKnow,
 };
 
-/// Whether [feature] is on: what the user chose, or — until they choose —
-/// whether what it needs is set up, so every feature but the companion
-/// ([AiFeatureSwitch.defaultOn]) starts on the moment an
-/// AI is connected, and one that needs pictures or a long read only when the
-/// model can.
+/// Whether [feature] is on: what the user chose, or, until they choose,
+/// whether what it needs is set up. So connecting an AI turns features on,
+/// except those with [AiFeatureSwitch.defaultOn] false; one that needs
+/// pictures or a long read comes on only when the model can.
 ///
 /// A choice to turn it on stands even while nothing is set up: the feature
 /// simply has no model to ask until there is one.

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,8 +8,12 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_mcp/weft_mcp.dart';
 
 import '../../app/a11y.dart';
+import '../../app/companion_mode_picker.dart';
+import '../../app/companion_tool_texts.dart';
 import '../../app/localisation.dart';
 import '../../app/mcp_service.dart';
+import '../../app/outgoing_tools_providers.dart'
+    show companionToolSettingsProvider;
 
 /// The MCP server: on/off, API keys, tunnel, audit log.
 class McpScreen extends ConsumerStatefulWidget {
@@ -194,6 +199,7 @@ class _McpScreenState extends ConsumerState<McpScreen> {
   @override
   Widget build(BuildContext context) {
     final service = ref.watch(mcpServiceProvider);
+    final mode = ref.watch(companionToolSettingsProvider.select((s) => s.mode));
     final running = service.boundPort != null;
     final keys = service.loadKeys().where((k) => !k.revoked).toList();
 
@@ -226,6 +232,21 @@ class _McpScreenState extends ConsumerState<McpScreen> {
                 tunnel: service.tunnel,
                 localPort: service.boundPort ?? 0,
               ),
+            // The one place that says when a program needs a yes, and where to
+            // change it: the companion, which has it too, may be off.
+            ListTile(
+              key: const ValueKey('mcp-ask-mode'),
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(companionModeIcon(mode)),
+              title: Text(context.l10n.companionModeTitle),
+              subtitle: Text(
+                context.l10n.mcpAskSubtitle(
+                  companionModeLabel(context.l10n, mode),
+                ),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => unawaited(showCompanionModeSheet(context)),
+            ),
             const Divider(height: WeftSpace.xl),
 
             Row(

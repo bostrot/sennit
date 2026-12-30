@@ -9,6 +9,7 @@ import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
+import '../../app/own_picture.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
 import '../bridges/bridges_screen.dart';
@@ -19,12 +20,6 @@ import '../contact/nickname_dialog.dart'
 /// Edge the profile picture is uploaded at: big enough for every network's
 /// largest profile view, small enough that WhatsApp and Signal take it as is.
 const int kProfilePictureSize = 640;
-
-const String _choiceKey = 'profile.picture';
-
-/// Small copies of the chosen pictures, by `mxc://` uri, so the screen can
-/// show them without fetching authenticated media.
-const String _previewsKey = 'profile.picture.previews';
 
 /// The account side of the profile picture: storing a picture on the
 /// homeserver, and putting one on the Matrix profile.
@@ -106,10 +101,12 @@ class _ProfilePictureScreenState extends ConsumerState<ProfilePictureScreen> {
   void initState() {
     super.initState();
     final settings = ref.read(storesProvider).settings;
-    _choice = ProfilePictureChoice.fromJson(settings.getJson(_choiceKey));
+    _choice = ProfilePictureChoice.fromJson(
+      settings.getJson(kProfilePictureKey),
+    );
     _previews = {
       for (final MapEntry(:key, :value)
-          in (settings.getJson(_previewsKey) ?? const {}).entries)
+          in (settings.getJson(kProfilePicturePreviewsKey) ?? const {}).entries)
         if (value is String) key: value,
     };
     if (_choice.avatar != null) {
@@ -176,14 +173,14 @@ class _ProfilePictureScreenState extends ConsumerState<ProfilePictureScreen> {
 
   void _save() {
     final settings = ref.read(storesProvider).settings;
-    settings.setJson(_choiceKey, _choice.toJson());
+    settings.setJson(kProfilePictureKey, _choice.toJson());
     // Keep the previews of pictures still in use, and nothing else.
     final used = {?_choice.avatar, ?_staged, ..._choice.overrides.values};
     _previews = {
       for (final MapEntry(:key, :value) in _previews.entries)
         if (used.contains(key)) key: value,
     };
-    settings.setJson(_previewsKey, _previews);
+    settings.setJson(kProfilePicturePreviewsKey, _previews);
   }
 
   /// Picks, crops and uploads a picture; its `mxc://` uri, or null.

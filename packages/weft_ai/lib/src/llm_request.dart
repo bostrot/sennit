@@ -212,10 +212,66 @@ Future<http.Response> postLlm(
   }
 }
 
+/// One tool the model asks to have called, from `message.tool_calls`.
+class LlmToolCall {
+  const LlmToolCall({
+    required this.id,
+    required this.name,
+    required this.arguments,
+  });
+
+  /// The id the tool's result is answered under.
+  final String id;
+
+  final String name;
+
+  /// The arguments as the model wrote them: JSON text, or whatever it made
+  /// of it.
+  final String arguments;
+
+  /// The calls in an answer's `message`, skipping what is not one.
+  static List<LlmToolCall> listFrom(Object? message) {
+    final calls = message is Map ? message['tool_calls'] : null;
+    if (calls is! List) return const [];
+    return [
+      for (final (index, call) in calls.indexed)
+        if (call is Map && call['function'] is Map)
+          if ((call['function'] as Map)['name'] case final String name
+              when name.isNotEmpty)
+            LlmToolCall(
+              id: switch (call['id']) {
+                final String id when id.isNotEmpty => id,
+                _ => 'call_$index',
+              },
+              name: name,
+              // A string as OpenAI sends it; an object as some servers do.
+              arguments: switch ((call['function'] as Map)['arguments']) {
+                final String text => text,
+                null => '{}',
+                final Object other => jsonEncode(other),
+              },
+            ),
+    ];
+  }
+
+  /// This call as the assistant's turn repeats it.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'type': 'function',
+    'function': {'name': name, 'arguments': arguments},
+  };
+}
+
 /// One chat completion's answer: the HTTP status, the text, and why the model
 /// stopped.
 class LlmAnswer {
-  const LlmAnswer({required this.status, this.content, this.finishReason});
+  const LlmAnswer({
+    required this.status,
+    this.content,
+    this.finishReason,
+    this.toolCalls = const [],
+    this.toolsRefused = false,
+  });
 
   final int status;
 
@@ -226,6 +282,13 @@ class LlmAnswer {
 
   /// `stop`, `length`, or whatever the server said; null when it said nothing.
   final String? finishReason;
+
+  /// The tools the model asks to have called, when the request offered any.
+  final List<LlmToolCall> toolCalls;
+
+  /// The server refused the request and its error names tools: the model, or
+  /// the server as it runs, cannot use them.
+  final bool toolsRefused;
 
   bool get ok => status == 200;
 
@@ -305,7 +368,13 @@ Future<LlmAnswer> requestCompletion(
       if (response.statusCode == 200) _plainEndpoints.add(_endpointKey(url));
     }
     if (response.statusCode != 200) {
-      return LlmAnswer(status: response.statusCode);
+      return LlmAnswer(
+        status: response.statusCode,
+        toolsRefused:
+            body.containsKey('tools') &&
+            response.statusCode != 429 &&
+            response.body.toLowerCase().contains('tool'),
+      );
     }
     final decoded = jsonDecode(utf8.decode(response.bodyBytes));
     final choice = (decoded is Map ? decoded['choices'] as List? : null)
@@ -316,6 +385,7 @@ Future<LlmAnswer> requestCompletion(
       status: 200,
       content: message is Map ? message['content'] as String? : null,
       finishReason: choice?['finish_reason'] as String?,
+      toolCalls: LlmToolCall.listFrom(message),
     );
   }
 
