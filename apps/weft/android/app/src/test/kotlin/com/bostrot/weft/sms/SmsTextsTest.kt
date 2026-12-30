@@ -54,8 +54,25 @@ class SmsTextsTest {
             return true
         }
 
-        override fun copies(text: IncomingSms) = stored.count { it == text }
-        override fun find(text: IncomingSms) = stored.lastIndexOf(text).takeIf { it >= 0 }
+        /// The card a text without one is stored under: none, or from Android 14
+        /// on the phone's own choice.
+        var ownChoice = -1
+
+        private fun isFound(row: IncomingSms, text: IncomingSms): Boolean {
+            val columns = mapOf(
+                "address" to row.address,
+                "date_sent" to row.sentAtMs.toString(),
+                "body" to row.body,
+                "sub_id" to (row.subscriptionId ?: ownChoice).toString(),
+            )
+            val (where, values) = inboxSearch(text)
+            return where.split(" AND ").zip(values).all { (column, value) ->
+                columns.getValue(column.removeSuffix(" = ?")) == value
+            }
+        }
+
+        override fun copies(text: IncomingSms) = stored.count { isFound(it, text) }
+        override fun find(text: IncomingSms) = stored.indexOfLast { isFound(it, text) }.takeIf { it >= 0 }
         override fun store(text: IncomingSms): Int? {
             step()
             if (!takesTexts) return null
@@ -154,6 +171,40 @@ class SmsTextsTest {
             phone.deliver(ok)
             assertEquals("ended after $steps", setOf(ok, other), phone.stored.toSet())
             assertEquals("ended after $steps", 2, phone.stored.size)
+        }
+    }
+
+    @Test
+    fun `a text without a SIM card is there once wherever Sennit was ended`() {
+        val bare = ok.copy(subscriptionId = null)
+        for (ownChoice in listOf(-1, 1)) for (repeat in listOf(false, true)) {
+            var steps = 0
+            while (true) {
+                val phone = Phone().also { it.ownChoice = ownChoice }
+                if (phone.deliver(bare, steps)) break
+                if (repeat) phone.deliver(bare) else phone.startAgain()
+                val lost = !repeat && steps < 2
+                assertEquals(
+                    "ended after $steps, stored under $ownChoice",
+                    if (lost) emptyList() else listOf(bare),
+                    phone.stored,
+                )
+                steps++
+            }
+        }
+    }
+
+    @Test
+    fun `texts with and without a SIM card do not count as each other while they wait`() {
+        val bare = ok.copy(subscriptionId = null)
+        for (ownChoice in listOf(-1, 1)) for (texts in listOf(listOf(bare, ok), listOf(ok, bare))) {
+            val phone = Phone().also { it.ownChoice = ownChoice }
+            phone.takesTexts = false
+            texts.forEach { phone.deliver(it) }
+            phone.takesTexts = true
+            phone.startAgain()
+            assertEquals("stored under $ownChoice", texts, phone.stored)
+            assertTrue(phone.isTidy)
         }
     }
 

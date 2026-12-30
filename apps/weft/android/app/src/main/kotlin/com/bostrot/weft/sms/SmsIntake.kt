@@ -1,5 +1,7 @@
 package com.bostrot.weft.sms
 
+import android.provider.Telephony
+
 /// A received text on its way into the system provider.
 data class WaitingSms(
     val text: IncomingSms,
@@ -8,6 +10,22 @@ data class WaitingSms(
     /// nobody counted: kept by an older version.
     val before: Int?,
 )
+
+/// Where the provider has [text], as a selection and its values: sender, words,
+/// time and SIM card. The card too, because the same alert may come in on both,
+/// and one must not count as the other.
+///
+/// Not the card of a text that names none: Android 14 and later store such a
+/// text under the phone's own choice, and it would not be found again.
+fun inboxSearch(text: IncomingSms): Pair<String, List<String>> {
+    val search = listOfNotNull(
+        Telephony.Sms.ADDRESS to text.address,
+        Telephony.Sms.DATE_SENT to text.sentAtMs.toString(),
+        Telephony.Sms.BODY to text.body,
+        text.subscriptionId?.let { Telephony.Sms.SUBSCRIPTION_ID to it.toString() },
+    )
+    return search.joinToString(" AND ") { "${it.first} = ?" } to search.map { it.second }
+}
 
 /// Takes received texts in, so that Sennit being ended at any point neither
 /// loses one nor stores it twice.
@@ -29,7 +47,7 @@ class SmsIntake<Row : Any>(private val phone: Phone<Row>) {
         /// until the app is ended.
         fun save(waiting: List<WaitingSms>): Boolean
 
-        /// How many texts equal to [text] the provider has.
+        /// How many texts the provider has for [inboxSearch].
         fun copies(text: IncomingSms): Int
 
         /// The newest of those.
@@ -47,7 +65,7 @@ class SmsIntake<Row : Any>(private val phone: Phone<Row>) {
         SmsArrivals.take(
             phone.notes,
             text,
-            copies = { phone.copies(text) + phone.waiting().count { it.text == text } },
+            copies = { phone.copies(text) + phone.waiting().count { mayCountAs(it.text, text) } },
         ) { repeated, before ->
             val written = repeated || phone.save(phone.waiting() + WaitingSms(text, before))
             // Older ones go in first, but not before this one is written down.
@@ -61,6 +79,12 @@ class SmsIntake<Row : Any>(private val phone: Phone<Row>) {
         }
     }
 
+    /// Whether [one], once stored, may be among the copies of [other]. Without a
+    /// card it may be stored under any, and is searched for under any.
+    private fun mayCountAs(one: IncomingSms, other: IncomingSms) =
+        one == other || (one.subscriptionId == null || other.subscriptionId == null) &&
+            one.copy(subscriptionId = null) == other.copy(subscriptionId = null)
+
     /// Puts what is waiting into the provider, in the order it came.
     fun retry() {
         var left = phone.waiting()
@@ -68,7 +92,7 @@ class SmsIntake<Row : Any>(private val phone: Phone<Row>) {
         for (entry in left) {
             // One like it was refused and has to go in first, or this one would
             // be counted as that one.
-            if (entry.text in refused) continue
+            if (refused.any { mayCountAs(it, entry.text) }) continue
             val isIn = entry.before != null && phone.copies(entry.text) > entry.before
             val row = if (isIn) phone.find(entry.text) else phone.store(entry.text)
             if (row == null) {

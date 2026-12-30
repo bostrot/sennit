@@ -7,7 +7,6 @@ import android.database.Cursor
 import android.net.Uri
 import android.provider.Telephony
 import android.telephony.PhoneNumberUtils
-import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.util.Log
 import java.util.Locale
@@ -150,9 +149,7 @@ object SmsProvider {
         return messageAt(context, uri)
     }
 
-    /// How many texts with the sender, the words, the time and the SIM card of
-    /// [message] are stored. The card too: the same alert may come in on both,
-    /// and one must not count as the other.
+    /// How many texts like [message] are stored; see [inboxSearch].
     fun inboxCopies(context: Context, message: IncomingSms): Int =
         inboxCopies(context, message) { it.count } ?: 0
 
@@ -164,20 +161,17 @@ object SmsProvider {
         context: Context,
         message: IncomingSms,
         read: (Cursor) -> T?,
-    ): T? = query(
-        context,
-        Telephony.Sms.Inbox.CONTENT_URI,
-        null,
-        "${Telephony.Sms.ADDRESS} = ? AND ${Telephony.Sms.DATE_SENT} = ? AND ${Telephony.Sms.BODY} = ?" +
-            " AND ${Telephony.Sms.SUBSCRIPTION_ID} = ?",
-        arrayOf(
-            message.address,
-            message.sentAtMs.toString(),
-            message.body,
-            (message.subscriptionId ?: SubscriptionManager.INVALID_SUBSCRIPTION_ID).toString(),
-        ),
-        "${Telephony.Sms._ID} DESC",
-    )?.use(read)
+    ): T? {
+        val (where, values) = inboxSearch(message)
+        return query(
+            context,
+            Telephony.Sms.Inbox.CONTENT_URI,
+            null,
+            where,
+            values.toTypedArray(),
+            "${Telephony.Sms._ID} DESC",
+        )?.use(read)
+    }
 
     /// The received messages of [threadId] nobody has read or put away, oldest
     /// first: what its notification shows. At most the newest [limit].
