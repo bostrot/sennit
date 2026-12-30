@@ -549,7 +549,7 @@ void main() {
       // than behind a link — the same shape as the endpoints screen's notices.
       expect(find.byType(PrivacyNotice), findsOneWidget);
       expect(
-        find.textContaining('it learns a link it could otherwise never read'),
+        find.textContaining('your homeserver learns the links it previews'),
         findsOneWidget,
       );
       final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
@@ -561,10 +561,7 @@ void main() {
       );
       // And once more as the line under the switch itself.
       expect(
-        find.textContaining(
-          'Turning this on tells your homeserver the links you are sent in '
-          'end-to-end encrypted chats.',
-        ),
+        find.textContaining('Your homeserver learns the links in these chats.'),
         findsOneWidget,
       );
     });

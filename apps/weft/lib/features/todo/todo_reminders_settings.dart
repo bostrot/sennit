@@ -117,11 +117,12 @@ class _TodoRemindersSettingsState extends ConsumerState<TodoRemindersSettings> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(height: WeftSpace.xl),
-        SwitchListTile(
+        MoreTile(
           key: const ValueKey('todo-reminders'),
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.todoRemindersTitle),
-          subtitle: Text(l10n.todoRemindersSubtitle),
+          text: l10n.todoRemindersSubtitle,
+          more: l10n.todoRemindersMore,
           value: status.enabled,
           onChanged: _busy ? null : (on) => _toggle(status, on: on),
         ),

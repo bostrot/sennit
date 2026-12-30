@@ -288,7 +288,7 @@ void main() {
     // the "Reactions" channel instead of offering a switch Android ignores.
     await pump(tester);
     await tester.ensureVisible(find.text('Sound for reactions'));
-    expect(find.textContaining('Reactions channel'), findsOneWidget);
+    expect(find.textContaining('Android’s settings'), findsOneWidget);
     expect(
       find.widgetWithText(SwitchListTile, 'Sound for reactions'),
       findsNothing,

@@ -1,7 +1,8 @@
 /// Settings say what they do in one short line.
 ///
 /// Every line under a setting's name has to fit two rows on a 360 px phone at
-/// normal text size, in English and in German. Longer explanations go behind
+/// normal text size, in English and in German, and three in Spanish, French
+/// and Portuguese. Longer explanations go behind
 /// "More" at the end of the line (`lib/app/show_more.dart`), where settings
 /// search still finds them.
 library;
@@ -22,30 +23,8 @@ import 'support/golden_harness.dart';
 /// what an unavailable setting is missing. Anything else gets a shorter line
 /// and, if it is worth a tap, a `more`.
 const _mayBeLonger = <String, String>{
-  // What leaves the device, and to whom.
-  'companionToolsEncryptedBody': 'encrypted chats go to the AI',
-  'deviceSyncSharedBody': 'what a yes to sync shares',
-  'integrationsCalendarForAiSubtitle': 'what the AI hears of the calendar',
-  'linkPreviewsEncryptedWarning': 'what the homeserver learns',
-  'notificationsPushModeSennitDetail': 'what the push gateway sees',
-  'notificationsSmartRepliesSubtitle': 'message text goes to the AI',
-  'replyRemindersAskAiSubtitle': 'messages go to the AI',
-  'todoHaSubtitle': 'what Home Assistant gets, and who sees it',
-  'todoRemindersSubtitle': 'what goes through iCloud',
-  // What is done in your name, or cannot be undone.
-  'companionToolsWriteBody': 'writes to people in your name',
-  'backupNewIphoneBody': 'what a new phone would lose',
-  'backupRestoreModeReplaceSubtitle': 'deletes what is here',
-  'securityCheckSubtitle': 'losing the recovery key',
-  'securityKeptBody': 'losing the recovery key',
-  'securityYourKeySubtitle': 'losing the recovery key',
-  'settingsEncryptionKeyUnsaved': 'losing the recovery key',
-  // What is missing, and what to do about it.
+  // No button beside it where this shows, so it has the room.
   'mcpTunnelUnsupported': 'what to do instead',
-  'notificationsPushModeOffDetail': 'how messages arrive without push',
-  'notificationsReactionsSoundAndroid': 'where to find it',
-  'notificationsSmartRepliesDisabled': 'what is missing',
-  'todoHaNeedsSetup': 'what is missing',
   // Being rewritten on other branches; shorten them once those are in.
   'settingsUsageStatsSubtitle': 'bostrot/sennit-basic-numbers',
   'sennitWebRelayExplainer': 'bostrot/sennit-web-new-address',
@@ -134,7 +113,8 @@ List<_Line> _lines() {
   final files = Directory('lib/features')
       .listSync(recursive: true)
       .whereType<File>()
-      .where((f) => f.path.endsWith('.dart'));
+      .where((f) => f.path.endsWith('.dart'))
+      .toList();
   final tile = RegExp(
     r'\b(SwitchListTile|ListTile|MoreTile|RadioListTile<\w+>|tile|'
     r'SettingsSectionHeader|_Header)\(',
@@ -185,6 +165,45 @@ List<_Line> _lines() {
       }
     }
   }
+  // Paragraphs and notices that fold: whoever folds shows little.
+  final paragraph = RegExp(r'\b(ShortText|PrivacyNotice)\(');
+  for (final file in files) {
+    final source = file.readAsStringSync();
+    for (final m in paragraph.allMatches(source)) {
+      final open = m.end - 1;
+      final call = source.substring(open, _close(source, open) + 1);
+      if (_argument(call, 'more') == null) continue;
+      final key = _key.firstMatch(call.split('more:').first);
+      if (key == null) continue;
+      out.add((
+        key: key[1]!,
+        width: switch (file.path.split('/').last) {
+          _ when m[1] == 'PrivacyNotice' => 274,
+          // In a dialog.
+          'bridges_screen.dart' => 232,
+          'matrix_server_sheet.dart' => 312,
+          _ => 360 - 2 * 16,
+        },
+        header: !RegExp(r'bodyMedium|style: body,').hasMatch(call),
+        folds: true,
+        file: file.path,
+      ));
+    }
+  }
+  // Put together in the companion's settings, beside a lock.
+  for (final key in const [
+    'companionPrivacySennitAi',
+    'companionPrivacyServer',
+    'companionPrivacyOnDevice',
+  ]) {
+    out.add((
+      key: key,
+      width: 360 - 2 * 16 - 26,
+      header: true,
+      folds: true,
+      file: 'lib/features/settings/companion_screen.dart',
+    ));
+  }
   return out;
 }
 
@@ -222,7 +241,14 @@ void main() {
     expect(lines.length, greaterThan(100), reason: 'the scan found nothing');
     final tooLong = <String>{};
     final used = <String>{};
-    for (final code in const ['en', 'de']) {
+    // The longer languages get a third row where two are not enough.
+    for (final (code, most) in const [
+      ('en', 2),
+      ('de', 2),
+      ('es', 3),
+      ('fr', 3),
+      ('pt', 3),
+    ]) {
       final words = _catalogue(code);
       for (final line in lines) {
         final message = words[line.key];
@@ -240,7 +266,7 @@ void main() {
         )..layout(maxWidth: line.width);
         final rows = painter.computeLineMetrics().length;
         painter.dispose();
-        if (rows <= 2) continue;
+        if (rows <= most) continue;
         if (_mayBeLonger.containsKey(line.key)) {
           used.add(line.key);
           continue;

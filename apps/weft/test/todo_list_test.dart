@@ -17,6 +17,7 @@ import 'package:weft/app/auto_reply_providers.dart'
     show autoReplyEndpointProvider;
 import 'package:weft/app/home_assistant_providers.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/show_more.dart';
 import 'package:weft/app/providers.dart' show chatsProvider;
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_providers.dart';
@@ -339,11 +340,14 @@ void main() {
       expect(find.text(en.todoAiNeedsEndpoint), findsOneWidget);
       expect(find.text(en.todoHaNeedsSetup), findsOneWidget);
       // The assistant and Home Assistant; points need nothing set up.
-      final switches = tester
+      final assistant = tester
           .widgetList<SwitchListTile>(find.byType(SwitchListTile))
-          .where((s) => s.key == null || s.key == const ValueKey('todo-ha'));
-      expect(switches, hasLength(2));
-      expect(switches.every((s) => s.onChanged == null), isTrue);
+          .where((s) => s.key == null);
+      expect(assistant.single.onChanged, isNull);
+      final homeAssistant = tester.widget<MoreTile>(
+        find.byKey(const ValueKey('todo-ha')),
+      );
+      expect(homeAssistant.onChanged, isNull);
     });
 
     testWidgets('a chat can be left out of the assistant and let back in', (

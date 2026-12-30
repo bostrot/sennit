@@ -99,7 +99,8 @@ class CompanionScreen extends ConsumerWidget {
         : aiFeatureHint(l10n, AiNeed.chat, chat: false);
 
     // Who gets the messages always stands here; where they are kept unfolds.
-    final (privacy, privacyMore) = switch ((
+    final uses = tools ? ref.watch(companionToolSettingsProvider) : null;
+    final (goesTo, kept) = switch ((
       ref.watch(companionBackendProvider),
       tools,
     )) {
@@ -108,7 +109,7 @@ class CompanionScreen extends ConsumerWidget {
         l10n.companionPrivacySennitAiMore(name),
       ),
       (CompanionBackend.sennitAi, true) => (
-        l10n.companionPrivacySennitAiTools(name),
+        l10n.companionPrivacySennitAi(name),
         l10n.companionPrivacySennitAiToolsMore(name),
       ),
       (CompanionBackend.onDevice, _) => (
@@ -120,10 +121,20 @@ class CompanionScreen extends ConsumerWidget {
         l10n.companionPrivacyServerMore(name),
       ),
       (CompanionBackend.server, true) => (
-        l10n.companionPrivacyServerTools(name),
+        l10n.companionPrivacyServer(name),
         l10n.companionPrivacyServerToolsMore(name),
       ),
     };
+    final privacy = [
+      goesTo,
+      if (uses != null && uses.read) l10n.companionPrivacyReadShort(name),
+      if (uses != null && uses.usesServers)
+        l10n.companionPrivacyServersShort(name),
+    ].join(' ');
+    final privacyMore = [
+      if (uses != null) ...companionToolsPrivacy(l10n, name, uses),
+      kept,
+    ].join(' ');
 
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.companionTitle)),
@@ -187,15 +198,7 @@ class CompanionScreen extends ConsumerWidget {
                   const SizedBox(width: WeftSpace.sm),
                   Expanded(
                     child: ShortText(
-                      [
-                        privacy,
-                        if (tools)
-                          ...companionToolsPrivacy(
-                            l10n,
-                            name,
-                            ref.watch(companionToolSettingsProvider),
-                          ),
-                      ].join(' '),
+                      privacy,
                       more: privacyMore,
                       style: introStyle,
                     ),

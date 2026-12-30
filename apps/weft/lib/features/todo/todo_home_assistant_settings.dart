@@ -146,13 +146,12 @@ class _TodoHomeAssistantSettingsState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(height: WeftSpace.xl),
-        SwitchListTile(
+        MoreTile(
           key: const ValueKey('todo-ha'),
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.todoHaTitle),
-          subtitle: Text(
-            status == null ? l10n.todoHaNeedsSetup : l10n.todoHaSubtitle,
-          ),
+          text: status == null ? l10n.todoHaNeedsSetup : l10n.todoHaSubtitle,
+          more: status == null ? null : l10n.todoHaMore,
           value: on,
           onChanged: status == null || _busy
               ? null

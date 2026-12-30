@@ -95,7 +95,8 @@ class DeviceSyncScreen extends ConsumerWidget {
             SettingsSectionHeader(
               title: l10n.deviceSyncSharedTitle,
               subtitle: l10n.deviceSyncSharedBody,
-              more: l10n.deviceSyncLocalBody,
+              more:
+                  '${l10n.deviceSyncSharedMore}\n\n${l10n.deviceSyncLocalBody}',
             ),
           ],
         ),
