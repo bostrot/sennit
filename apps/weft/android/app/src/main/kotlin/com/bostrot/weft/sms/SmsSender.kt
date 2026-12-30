@@ -50,11 +50,14 @@ object SmsSender {
         NOT_FAILED("not_failed"),
     }
 
-    /// What became of a text: its row in the store, or the reason there is none.
+    /// What became of a text: its row in the store, and the reason if Android
+    /// was not even given it. With such a reason there is only a row when the
+    /// text was to be kept; see [send].
     class Outcome(val row: Map<String, Any?>?, val refusal: Refusal? = null) {
         /// Handed to Android. Whether it arrives is later news, on a broadcast.
         val isOnItsWay: Boolean
-            get() = row != null && row["type"] != Telephony.Sms.MESSAGE_TYPE_FAILED
+            get() = refusal == null && row != null &&
+                row["type"] != Telephony.Sms.MESSAGE_TYPE_FAILED
     }
 
     /// Sends [body] to [address]. Without a [Refusal] there is a row for it,
@@ -68,14 +71,18 @@ object SmsSender {
     /// others, and `divideMessage` splits on the same septet boundaries
     /// `segmentMessage` counts in `weft_sms` — so what the composer warned
     /// about and what the radio does are the same split.
+    ///
+    /// [keep] is for a reply from a notification or the call screen, which has
+    /// no text field its words could go back to: refused, it is stored as
+    /// failed, and the chat offers to try it again.
     fun send(
         context: Context,
         address: String,
         body: String,
         subscriptionId: Int? = null,
         timestampMs: Long = System.currentTimeMillis(),
+        keep: Boolean = false,
     ): Outcome {
-        if (SmsRole.needsPhoneState(context)) return Outcome(null, Refusal.NEEDS_PHONE_STATE)
         var gone: Int? = null
         val card = replyCard(
             asked = subscriptionId,
@@ -83,14 +90,13 @@ object SmsSender {
             isInPhone = { isInPhone(slotOf(it)) },
             onGone = { gone = it },
         )
-        val manager = smsManager(context, card) ?: run {
-            Log.w(TAG, "no SmsManager; device has no telephony")
-            return Outcome(null, Refusal.NO_TELEPHONY)
-        }
+        val manager = smsManager(context, card)
         return deliver(
-            store = { SmsProvider.writeOutbox(context, address, body, timestampMs, card) },
+            refusal = refusal(SmsRole.needsPhoneState(context), hasTelephony = manager != null),
+            keep = keep,
+            store = { type -> SmsProvider.writeOwn(context, address, body, timestampMs, type, card) },
             handOver = { row ->
-                val parts = manager.divideMessage(body)
+                val parts = manager!!.divideMessage(body)
                 manager.sendMultipartTextMessage(
                     address,
                     null,
@@ -146,17 +152,34 @@ object SmsSender {
         return send(address, body).also { if (it.row != null) drop() }
     }
 
+    /// Why a text cannot be handed to Android at all, or null.
+    fun refusal(needsPhoneState: Boolean, hasTelephony: Boolean): Refusal? = when {
+        needsPhoneState -> Refusal.NEEDS_PHONE_STATE
+        !hasTelephony -> Refusal.NO_TELEPHONY
+        else -> null
+    }
+
     /// The order a text is sent in: stored first, and without a row not at all.
     /// Sent without one it could only be reported as not sent, and be sent
     /// again by hand.
+    ///
+    /// With a [refusal] it is not sent, and only stored when it is to be kept:
+    /// as failed from the start, so that Sennit being ended leaves nothing that
+    /// claims to be on its way.
     fun <T : Any> deliver(
-        store: () -> T?,
+        refusal: Refusal?,
+        keep: Boolean,
+        store: (type: Int) -> T?,
         handOver: (T) -> Unit,
         accepted: () -> Unit,
         fail: (T, Exception) -> Unit,
         read: (row: T, failed: Boolean) -> Map<String, Any?>,
     ): Outcome {
-        val row = store() ?: return Outcome(null, Refusal.NOT_STORED)
+        if (refusal != null) {
+            val kept = if (keep) store(Telephony.Sms.MESSAGE_TYPE_FAILED) else null
+            return Outcome(kept?.let { read(it, true) }, refusal)
+        }
+        val row = store(Telephony.Sms.MESSAGE_TYPE_OUTBOX) ?: return Outcome(null, Refusal.NOT_STORED)
         val failed = try {
             handOver(row)
             false

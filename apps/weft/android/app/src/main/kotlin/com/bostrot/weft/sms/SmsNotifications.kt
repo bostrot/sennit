@@ -421,7 +421,7 @@ class SmsNotificationReceiver : BroadcastReceiver() {
     }
 
     private fun reply(context: Context, threadId: String, address: String, reply: String, subscription: Int?) {
-        val outcome = SmsSender.send(context, address, reply, subscription)
+        val outcome = SmsSender.send(context, address, reply, subscription, keep = true)
         if (!outcome.isOnItsWay) {
             // Drawn again as it was, unread, which also ends the spinner.
             SmsNotifications.showThread(context, threadId)

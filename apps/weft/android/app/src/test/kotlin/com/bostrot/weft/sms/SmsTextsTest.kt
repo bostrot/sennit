@@ -225,15 +225,22 @@ class SmsTextsTest {
         assertFalse(SmsRole.needsPhoneState(sdk = 27, granted = false))
     }
 
+    private var storedAs: Int? = null
+
     /// Sends one text, counting how often Android gets it.
     private fun deliver(
         row: String?,
         refused: Boolean = false,
+        refusal: SmsSender.Refusal? = null,
+        keep: Boolean = false,
         accepted: () -> Unit = {},
     ): Pair<SmsSender.Outcome, Int> {
         var handedOver = 0
+        storedAs = null
         val outcome = SmsSender.deliver(
-            store = { row },
+            refusal = refusal,
+            keep = keep,
+            store = { type -> row.also { storedAs = type } },
             handOver = {
                 handedOver++
                 if (refused) throw SecurityException()
@@ -264,6 +271,34 @@ class SmsTextsTest {
         assertNull(failed.refusal)
         assertEquals("8", failed.row?.get("id"))
         assertFalse(failed.isOnItsWay)
+    }
+
+    @Test
+    fun `a refused reply is kept as failed, a refused text from the app is not`() {
+        val why = SmsSender.Refusal.NEEDS_PHONE_STATE
+        val (reply, sent) = deliver(row = "7", refusal = why, keep = true)
+        assertEquals(0, sent)
+        // Failed from the start, never on its way.
+        assertEquals(5, storedAs)
+        assertEquals(5, reply.row?.get("type"))
+        assertEquals(why, reply.refusal)
+        assertFalse(reply.isOnItsWay)
+
+        // Its words go back into the text field.
+        val (text, _) = deliver(row = "8", refusal = why)
+        assertNull(storedAs)
+        assertNull(text.row)
+        assertEquals(why, text.refusal)
+
+        deliver(row = "9")
+        assertEquals(4, storedAs)
+    }
+
+    @Test
+    fun `without the permission or a phone Android is not even asked to send`() {
+        assertEquals(SmsSender.Refusal.NEEDS_PHONE_STATE, SmsSender.refusal(true, hasTelephony = true))
+        assertEquals(SmsSender.Refusal.NO_TELEPHONY, SmsSender.refusal(false, hasTelephony = false))
+        assertNull(SmsSender.refusal(false, hasTelephony = true))
     }
 
     @Test

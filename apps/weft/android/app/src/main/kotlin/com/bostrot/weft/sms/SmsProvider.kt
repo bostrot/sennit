@@ -258,7 +258,8 @@ object SmsProvider {
         }
     }
 
-    /// Stores a message on its way out, returning the row's URI.
+    /// Stores a message of the user's, returning the row's URI. [type] is the
+    /// outbox, or failed for one that is not sent at all.
     ///
     /// The outbox, not the sent folder, and the difference is visible to the
     /// user: `MESSAGE_TYPE_OUTBOX` is what `smsDeliveryState` reads as
@@ -268,11 +269,12 @@ object SmsProvider {
     /// off the device cannot sit in the thread wearing a tick.
     ///
     /// A URI rather than a row because the caller's next move is to update it.
-    fun writeOutbox(
+    fun writeOwn(
         context: Context,
         address: String,
         body: String,
         timestampMs: Long,
+        type: Int,
         subscriptionId: Int? = null,
     ): Uri? = insert(
         context,
@@ -280,7 +282,7 @@ object SmsProvider {
         address,
         body,
         timestampMs,
-        Telephony.Sms.MESSAGE_TYPE_OUTBOX,
+        type,
         read = true,
         subscriptionId = subscriptionId,
     )
