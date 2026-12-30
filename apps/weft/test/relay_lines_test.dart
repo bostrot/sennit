@@ -338,6 +338,20 @@ void main() {
     expect(relay.paths, {second, third});
   });
 
+  test('a second one at once ends all the others', () async {
+    await connect();
+    final page = await open(here());
+    await lines.newAddress(atOnce: false);
+    await until(() => page.told.length > 1, 'word to the page');
+    await lines.newAddress(atOnce: true);
+    await until(() => page.isOver, 'end of the old line');
+    expect(lines.move.oldUntil, isNull);
+    now = now.add(const Duration(days: 1));
+    await restart();
+    await wait();
+    expect(relay.paths, {here()});
+  });
+
   test('a restart in the middle keeps both addresses, until the end', () async {
     await connect();
     final before = here();
