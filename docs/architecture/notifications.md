@@ -449,6 +449,34 @@ which would make the open app quieter than the woken one; the raw stream plus
 lost — `Chat.muted` and `ChatSource.muted` are derived from `room.pushRuleState`,
 so a server-muted room suppresses locally too.
 
+## One window
+
+Sennit keeps one connection when several windows are opened. On Android a
+window has an engine and a Matrix client of its own, and there may be only one
+client on the account's database (`client_lease.dart`). Android opens a second
+window in more ways than one would think:
+
+| How | Without the rule |
+| --- | --- |
+| Something is shared, or a link opened, from another app | a window in that app's task |
+| A tap on a notification while a file picker or a sign-in page is open | a second window on top of it |
+| An app or a launcher asks for a new task | a second task |
+
+So `MainActivity` stays only at the bottom of a task of Sennit's own, and only
+while no other window is open. Any other closes before its engine runs and hands
+what it was opened with to the one that stays, which takes a share or a link
+like any other. The rule is in `OneWindow.kt`.
+
+`singleTask` in the manifest would do most of this without code, but it also
+closes whatever is over the window each time Sennit is opened by its icon: a
+sign-in page would be gone when the user comes back from their mail with the
+code.
+
+One case is left: Sennit is closed and opened again before Android has ended
+the old window. The new one shows, and opens its client when the old engine is
+gone (`waitUntilOnlyWindow`). The sync service counts windows in the same way,
+and starts its own client only when none is left.
+
 ## Coming back after a reboot
 
 A messenger that stops delivering when the phone restarts, and does not start

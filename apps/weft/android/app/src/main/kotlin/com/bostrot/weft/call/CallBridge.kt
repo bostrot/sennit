@@ -61,6 +61,9 @@ object CallBridge {
     private val main = Handler(Looper.getMainLooper())
 
     private var channel: MethodChannel? = null
+
+    /// The window the channel belongs to.
+    private var host: Context? = null
     private var appContext: Context? = null
 
     /// The connection Telecom is holding, and the call it belongs to.
@@ -78,6 +81,7 @@ object CallBridge {
 
     /// Wires the channel to [engine]. Called from `MainActivity`.
     fun attach(context: Context, engine: FlutterEngine) {
+        host = context
         appContext = context.applicationContext
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL).also {
             it.setMethodCallHandler { call, result -> handle(call, result) }
@@ -91,8 +95,11 @@ object CallBridge {
     }
 
     /// Drops the engine reference. The connection survives: an activity going
-    /// away does not end a call, and Telecom still holds it.
-    fun detach() {
+    /// away does not end a call, and Telecom still holds it. A newer window
+    /// may have attached before [from] was destroyed; then nothing is dropped.
+    fun detach(from: Context) {
+        if (host !== from) return
+        host = null
         channel?.setMethodCallHandler(null)
         channel = null
     }

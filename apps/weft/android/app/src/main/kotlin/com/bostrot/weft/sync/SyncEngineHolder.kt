@@ -16,14 +16,15 @@ import io.flutter.plugins.GeneratedPluginRegistrant
 /// and two sync loops advancing the same token would tear each other's state
 /// apart. So the rule is absolute and lives in one place: the headless daemon
 /// runs exactly when no UI engine is alive. The activity announces itself on
-/// creation (daemon stops, gracefully) and the service announces the task's
-/// removal (daemon starts, if the toggle says so).
+/// creation (daemon stops, gracefully) and when it is destroyed (daemon
+/// starts, if the toggle says so and no other window is open).
 object SyncEngineHolder {
     private const val DAEMON_CHANNEL = "com.bostrot.weft/daemon"
     private const val STOP_GRACE_MS = 2500L
 
     private var daemon: FlutterEngine? = null
-    private var uiAlive = false
+    private val windows = mutableSetOf<Any>()
+    private val uiAlive: Boolean get() = windows.isNotEmpty()
 
     /// Whether an engine with the app's stores open is running: the UI or
     /// the daemon. Background jobs that would open them too stand aside.
@@ -32,14 +33,21 @@ object SyncEngineHolder {
 
     /// Called from `MainActivity.configureFlutterEngine`: a UI engine — and
     /// with it the real Matrix client — is coming up.
-    fun onUiVisible() {
-        uiAlive = true
+    /// [window] says when it is gone, with [onUiGone].
+    fun onUiVisible(window: Any) {
+        windows += window
         stopDaemon()
     }
 
-    /// Called when the task is swiped away or the activity dies for good.
-    fun onUiGone(context: Context) {
-        uiAlive = false
+    /// Called when [window]'s activity dies for good.
+    fun onUiGone(context: Context, window: Any) {
+        windows -= window
+        takeOver(context)
+    }
+
+    /// Starts the daemon in a moment, unless a window is open by then: another
+    /// one, or one that is not destroyed yet and calls this again when it is.
+    fun takeOver(context: Context) {
         if (WeftSyncService.isEnabled(context)) {
             main.postDelayed({ if (!uiAlive) startDaemon(context) }, 500)
         }

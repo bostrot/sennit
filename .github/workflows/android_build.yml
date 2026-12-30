@@ -108,4 +108,4 @@ jobs:
       # Gradle needs.
       - name: Test the native code
         working-directory: apps/weft/android
-        run: ./gradlew :app:testDebugUnitTest --tests 'com.bostrot.weft.sms.*' --tests 'com.bostrot.weft.work.*'
+        run: ./gradlew :app:testDebugUnitTest --tests 'com.bostrot.weft.sms.*' --tests 'com.bostrot.weft.work.*' --tests 'com.bostrot.weft.OneWindowTest'

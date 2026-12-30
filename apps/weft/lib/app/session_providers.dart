@@ -138,6 +138,11 @@ final ownPresenceProvider = Provider<OwnPresence>((ref) {
   return presence;
 });
 
+/// Completes once no other window of Sennit is open; replaced in tests.
+final onlyWindowProvider = Provider<Future<void> Function()>(
+  (_) => waitUntilOnlyWindow,
+);
+
 /// Creates the client and restores a stored session. The app waits on this once
 /// at startup; everything downstream reads [sessionStateProvider].
 final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
@@ -167,6 +172,11 @@ final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
     final session = ref.watch(matrixSessionProvider);
     // Before the first sync, which would otherwise mark the user online.
     ref.read(ownPresenceProvider).start();
+    // Never beside another window's: see [waitUntilOnlyWindow]. That one keeps
+    // the claim below until it is gone.
+    await ref.read(onlyWindowProvider)();
+    // This window was closed meanwhile. Nobody reads the answer.
+    if (!ref.mounted) return WeftSessionState.loggedOut;
     // Claimed first, so a poke arriving now does not boot a client of its
     // own; then any headless one already open closes before this one opens.
     // See [kAppClientPortName].

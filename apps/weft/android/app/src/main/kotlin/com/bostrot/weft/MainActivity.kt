@@ -1,6 +1,8 @@
 package com.bostrot.weft
 
+import android.app.ActivityManager
 import android.content.ContentResolver
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -53,11 +55,97 @@ class MainActivity : FlutterFragmentActivity() {
     /// This window's place among those with long tasks.
     private var longTasks: LongTasks.Owner? = null
 
+    /// Set when another window stays instead of this one. Its engine then
+    /// never runs, and nothing below may be wired to it.
+    private var leaving = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        val others = windows.all.filter { !it.isFinishing }
+        // A call's notification opens Sennit the same way, with extras.
+        val plain = intent?.extras?.isEmpty != false &&
+            (intent?.action == null || intent.action == Intent.ACTION_MAIN)
+        val place = windows.placeFor(
+            isRoot = isTaskRoot,
+            other = others.isNotEmpty(),
+            sameTask = others.any { it.taskId == taskId },
+            plain = plain,
+        )
+        leaving = place != OneWindow.Place.STAY
+        if (leaving) {
+            super.onCreate(null)
+            if (place == OneWindow.Place.HAND_ON) {
+                // One brought back by the system has been through its intent.
+                handOn(
+                    if (plain || savedInstanceState != null) null else intent,
+                    others.firstOrNull(),
+                )
+            } else {
+                finish()
+            }
+            return
+        }
+        windows.opened(this)
         super.onCreate(savedInstanceState)
         CallLockScreen.onIntent(this, intent)
         CallBridge.openIfRequested(intent)
     }
+
+    /// Closes this window and gives [opened] to the one that stays, [other], or
+    /// to a new one in a task of Sennit's own. Null only brings it to the front.
+    private fun handOn(opened: Intent?, other: MainActivity?) {
+        val next = opened?.let {
+            // The permission to read a shared file travels with the intent, but
+            // none may be passed on that did not come with it.
+            val grants = it.flags and (
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            Intent(it).setClass(this, MainActivity::class.java).setFlags(
+                grants or Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP,
+            )
+        }
+        if (other == null) {
+            finish()
+            (next ?: packageManager.getLaunchIntentForPackage(packageName))?.let(::startActivity)
+            return
+        }
+        // By its number. Left to find the task itself, Android does not take
+        // one that began with a share for the one the icon opens, and makes
+        // another, whose window would come here again.
+        val task = (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).appTasks
+            .firstOrNull { taskIdOf(it) == other.taskId }
+        if (next == null) {
+            task?.moveToFront()
+        } else if (task != null) {
+            task.startActivity(this, next, null)
+        } else {
+            other.onNewIntent(next)
+        }
+        if (isTaskRoot) finishAndRemoveTask() else finish()
+    }
+
+    private fun taskIdOf(task: ActivityManager.AppTask): Int? = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            task.taskInfo?.taskId
+        } else {
+            @Suppress("DEPRECATION")
+            task.taskInfo?.id
+        }
+    } catch (e: IllegalArgumentException) {
+        // Gone since it was listed.
+        null
+    }
+
+    /// An engine with no plugins for a window that closes again: Dart starts
+    /// with the first frame, which it never gets to. Flutter destroys it with
+    /// the window.
+    override fun provideFlutterEngine(context: Context): FlutterEngine? =
+        if (leaving) {
+            FlutterEngine(context, null, false)
+        } else {
+            super.provideFlutterEngine(context)
+        }
 
     /// A call's lock-screen pass lasts as long as the call: once nothing is
     /// ringing or connected, leaving the app puts the keyguard back in front.
@@ -67,6 +155,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        if (leaving) return
         super.configureFlutterEngine(flutterEngine)
         // This engine runs calls, so flutter_webrtc's audio session is the
         // one its plugins just created. See `WebRtcAudioOwner`.
@@ -74,11 +163,18 @@ class MainActivity : FlutterFragmentActivity() {
         // The UI engine owns the Matrix client from here on; the background
         // daemon, if one is listening, hands over before this engine's client
         // opens the same database.
-        SyncEngineHolder.onUiVisible()
+        SyncEngineHolder.onUiVisible(this)
         // A download that went on without the app is the app's again.
         LongTaskEngine.stop()
         longTasks = LongTasks.register(this, flutterEngine, window = true)
         SyncControlChannel.register(this, flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.bostrot.weft/window")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "whenAlone" -> windows.whenAlone(this) { result.success(null) }
+                    else -> result.notImplemented()
+                }
+            }
         CalendarChannel.register(this, flutterEngine)
         BrowserAuth.register(this, flutterEngine)
         PrivacyChannel.register(this, flutterEngine)
@@ -245,16 +341,23 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        if (leaving) {
+            super.onDestroy()
+            return
+        }
         CallLockScreen.forget(this)
-        SmsBridge.detach()
-        CallBridge.detach()
+        SmsBridge.detach(this)
+        CallBridge.detach(this)
         WebRtcAudioOwner.release(callAudio)
         VoiceEarpiece.detach(this)
         // This engine — and its Matrix client — dies with the activity. When
         // the built-in connection is on, the daemon takes the session back.
-        SyncEngineHolder.onUiGone(applicationContext)
+        SyncEngineHolder.onUiGone(applicationContext, this)
         longTasks?.let { LongTasks.onUiGone(applicationContext, it) }
         super.onDestroy()
+        // After `super`, which destroys the engine: only now may another
+        // window open its client.
+        windows.closed(this)
     }
 
     /// The default-SMS-app dialog's answer.
@@ -547,6 +650,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private companion object {
+        val windows = OneWindow<MainActivity>()
         const val SHARE_CACHE_DIR = "weft-share"
         const val COPY_BUFFER_BYTES = 64 * 1024
         const val STAGED_SHARE_TTL_MS = 24L * 60 * 60 * 1000

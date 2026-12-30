@@ -51,9 +51,10 @@ moment ago. `startForegroundService` would let Android crash the app when a
 task ends before the service is up. Android 15 allows this kind of service six
 hours a day; `onTimeout` stops it in time and the worker takes over.
 
-There can be two windows: a share from another app may open a second one. The
-notification is about the first that has a task, and the service stays until
-none has any.
+There is one window at a time (`OneWindow.kt`, see "One window" in
+[notifications.md](notifications.md)). When one closes while the next is
+opening, the notification is about the first that has a task, and the service
+stays until none has any.
 
 Known limit: the worker has two jobs, one that comes with the period and one
 planned for as soon as there is a network. When both run at once, the first to

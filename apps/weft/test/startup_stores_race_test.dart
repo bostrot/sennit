@@ -36,6 +36,7 @@ void main() {
         overrides: [
           storesBootstrapProvider.overrideWith((ref) => stores.future),
           matrixSessionProvider.overrideWithValue(session),
+          onlyWindowProvider.overrideWithValue(() async {}),
         ],
       );
       addTearDown(container.dispose);
@@ -85,6 +86,7 @@ void main() {
         overrides: [
           storesBootstrapProvider.overrideWith((ref) => open()),
           matrixSessionProvider.overrideWithValue(session),
+          onlyWindowProvider.overrideWithValue(() async {}),
         ],
       );
       addTearDown(container.dispose);
