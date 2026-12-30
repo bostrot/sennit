@@ -241,8 +241,8 @@ class Tab {
   }
 
   // Puts the caret into the field of the open chat.
-  composer() {
-    return until('the composer', async () => {
+  async composer() {
+    await until('the composer', async () => {
       const at = await this.evaluate(`(() => {
         const n = [...document.querySelectorAll('textarea, input')].pop();
         if (!n) return null;
@@ -253,6 +253,8 @@ class Tab {
       await this.mouse(at);
       return this.evaluate(`['TEXTAREA', 'INPUT'].includes(document.activeElement?.tagName)`);
     });
+    // The first key would be lost before the page listens to the field.
+    await sleep(500);
   }
 
   async inbox(what) {
