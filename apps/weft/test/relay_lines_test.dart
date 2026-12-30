@@ -369,7 +369,7 @@ void main() {
     now = now.add(const Duration(days: 4));
     await until(() => relay.paths.length == 1, 'end of the old address');
     expect(relay.paths, {after});
-    expect(page.isOver, isTrue);
+    await until(() => page.isOver, 'end of the old line');
     expect(lines.move.oldUntil, isNull);
     await until(
       () => !keychain.values.containsKey(SecretStore.sennitWebRelayOldSecret),

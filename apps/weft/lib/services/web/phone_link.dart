@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'page_addresses.dart';
 import 'phone_connection_errors.dart';
 
@@ -23,12 +25,14 @@ class PhoneLinks<T> {
   final PageAddresses _addresses;
   final ConnectAt<T> connectAt;
 
-  ({String phone, String? token})? _link;
+  _Link? _link;
 
   /// A link was opened. It is tried with the next [connect], and again after
-  /// that while the phone does not answer.
-  void open(String phone, String? token) =>
-      _link = (phone: phone, token: token);
+  /// that while the phone does not answer. One without a key leads nowhere.
+  void open(String phone, String? token) {
+    final key = _keyText(phone);
+    _link = key == null ? null : _Link(key, token);
+  }
 
   /// Whether a link still waits for the phone.
   bool get isOpen => _link != null;
@@ -36,12 +40,31 @@ class PhoneLinks<T> {
   /// This browser was paired in another way.
   void close() => _link = null;
 
+  /// [link] is done with. One that was opened meanwhile still waits.
+  void _finish(_Link? link) {
+    if (identical(_link, link)) _link = null;
+  }
+
+  /// The key in [text] the way a phone writes it, as kept keys are compared by
+  /// their text. Null when it is not a key.
+  static String? _keyText(String text) {
+    try {
+      final key = base64Url.decode(base64Url.normalize(text));
+      return key.length == 32
+          ? base64Url.encode(key).replaceAll('=', '')
+          : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
   /// Connects a page at [here]: with the link first, then at the addresses the
   /// phone moved to, the newest first. [token] is for the pairing kept for
   /// [here]. Gives the address that worked as well.
   Future<({String path, T line})> connect(String here, {String? token}) async {
     PhoneConnectionException? later;
-    if (_link case final link?) {
+    final link = _link;
+    if (link != null) {
       var isProved = false;
       try {
         final line = await connectAt(
@@ -51,7 +74,7 @@ class PhoneLinks<T> {
           onProved: () {
             isProved = true;
             _addresses.pair(here, link.phone);
-            _link = null;
+            _finish(link);
           },
         );
         return (path: here, line: line);
@@ -59,7 +82,7 @@ class PhoneLinks<T> {
         // Paired with it now, whatever came after that.
         if (isProved) rethrow;
         if (e.problem == PhoneConnectionProblem.notPaired) {
-          _link = null;
+          _finish(link);
         } else {
           later = e;
         }
@@ -78,7 +101,7 @@ class PhoneLinks<T> {
           token: path == here ? token : null,
           onProved: () {},
         );
-        _link = null;
+        _finish(link);
         return (path: path, line: line);
       } on PhoneConnectionException catch (e) {
         problem = e;
@@ -97,4 +120,12 @@ class PhoneLinks<T> {
       _addresses.drop(path);
     }
   }
+}
+
+/// What a phone's QR code says. Each one that is opened is another.
+class _Link {
+  _Link(this.phone, this.token);
+
+  final String phone;
+  final String? token;
 }

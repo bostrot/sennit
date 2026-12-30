@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -171,6 +172,29 @@ void main() {
           expect(tab.links.isOpen, isFalse);
         });
 
+        test('the key written in another way is kept as usual', () async {
+          final before = await pair();
+          for (final text in ['${phone.publicId}=', '${phone.publicId}%3D']) {
+            tab.links.open(text, phone.newToken());
+            expect(tab.links.isOpen, isTrue);
+            expect(await tab.connect(here), here);
+            expect(storage.values, before);
+          }
+        });
+
+        test('a link without a key is not tried', () async {
+          final before = await pair();
+          final key = phone.publicId;
+          for (final text in ['', 'ä', '$key#x', '$key,x', 'A' * 42]) {
+            tab.links.open(text, 'token');
+            expect(tab.links.isOpen, isFalse);
+          }
+          phone.hellos = 0;
+          expect(await tab.connect(here), here);
+          expect(phone.hellos, 1);
+          expect(storage.values, before);
+        });
+
         test('paired by number while a link waits', () async {
           phone.isAway = true;
           tab.links.open((await StaticKey.generate()).publicId, 'token');
@@ -210,6 +234,13 @@ void main() {
       );
     });
 
+    test('unpaired there too after a link with the key as usual', () async {
+      tab.links.open('${phone.publicId}=', phone.newToken());
+      await tab.connect(relayed);
+      addresses.forget(relayed, phone: phone.publicId);
+      expect(storage.values, isEmpty);
+    });
+
     test('a page opened at the old one goes there', () async {
       expect(await (await tab.reload()).connect(relayed), next);
     });
@@ -238,6 +269,116 @@ void main() {
       );
       expect(await tab.connect(relayed), relayed);
       expect(addresses.phoneAt(next), isNull);
+    });
+  });
+
+  group('what is asked', () {
+    const refused = PhoneConnectionException(PhoneConnectionProblem.notPaired);
+    const away = PhoneConnectionException(PhoneConnectionProblem.unreachable);
+    late PageAddresses addresses;
+    late String kept;
+    late String other;
+
+    /// Every try, and how each of them ends.
+    late List<(String path, String phone, String? token)> asked;
+    late Future<bool> Function(String phone, void Function() onProved) answer;
+    late PhoneLinks<bool> links;
+
+    setUp(() async {
+      kept = (await StaticKey.generate()).publicId;
+      other = (await StaticKey.generate()).publicId;
+      addresses = PageAddresses(_Storage())..pair(relayed, kept);
+      asked = [];
+      links = PhoneLinks<bool>(
+        addresses,
+        connectAt: (path, {required phone, token, required onProved}) {
+          asked.add((path, phone, token));
+          return answer(phone, onProved);
+        },
+      );
+    });
+
+    test('each key with its own token', () async {
+      for (final problem in PhoneConnectionProblem.values) {
+        answer = (_, _) async => throw PhoneConnectionException(problem);
+        for (final matched in ['matched', null]) {
+          asked.clear();
+          links.open(other, 'from the link');
+          await expectLater(
+            links.connect(relayed, token: matched),
+            throwsA(isA<PhoneConnectionException>()),
+          );
+          expect(asked, [
+            (relayed, other, 'from the link'),
+            (relayed, kept, matched),
+          ]);
+        }
+      }
+    });
+
+    test('nothing more once the key was proved', () async {
+      addresses
+        ..pair(next, kept)
+        ..keepBrowser(next, 'seed');
+      answer = (_, onProved) async {
+        onProved();
+        throw away;
+      };
+      links.open(other, 'token');
+      await expectLater(links.connect(relayed), throwsUnreachable);
+      expect(asked, [(relayed, other, 'token')]);
+      expect(addresses.phoneAt(relayed), other);
+    });
+
+    // The same link again is another one as well.
+    for (final isSame in [false, true]) {
+      for (final (how, end) in <(String, bool Function(void Function()))>[
+        ('refused', (_) => throw refused),
+        (
+          'proved',
+          (onProved) {
+            onProved();
+            return true;
+          },
+        ),
+      ]) {
+        test('a link that is $how late leaves '
+            '${isSame ? 'the same one' : 'a newer one'} open', () async {
+          final gate = Completer<void>();
+          answer = (_, onProved) async {
+            await gate.future;
+            return end(onProved);
+          };
+          links.open(other, 'token');
+          final late = links
+              .connect(relayed)
+              .then((_) {}, onError: (Object _) {});
+          final newer = isSame ? other : (await StaticKey.generate()).publicId;
+          links.open(newer, 'token');
+          gate.complete();
+          await late;
+          expect(links.isOpen, isTrue);
+
+          asked.clear();
+          answer = (_, onProved) async {
+            onProved();
+            return true;
+          };
+          await links.connect(relayed);
+          expect(asked, [(relayed, newer, 'token')]);
+          expect(links.isOpen, isFalse);
+        });
+      }
+    }
+
+    test('a kept pairing that works leaves a newer link open', () async {
+      final gate = Completer<void>();
+      answer = (_, _) => gate.future.then((_) => true);
+      final first = links.connect(relayed);
+      links.open(other, 'token');
+      gate.complete();
+      await first;
+      expect(links.isOpen, isTrue);
     });
   });
 }
