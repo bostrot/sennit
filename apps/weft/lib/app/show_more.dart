@@ -117,6 +117,7 @@ class _ShortTextState extends State<ShortText>
     final words = Text.rich(
       TextSpan(
         children: [
+          // l10n-ignore: the text shown, translated already, and a space.
           TextSpan(text: '$shown '),
           // One piece, so that the arrow never wraps away from its word.
           WidgetSpan(
@@ -153,6 +154,7 @@ class _ShortTextState extends State<ShortText>
     );
 
     final button = WeftFocusable(
+      // l10n-ignore: two translated texts, one after the other.
       label: '${label?.call(shown) ?? shown} $action',
       header: widget.header,
       expanded: _open,
