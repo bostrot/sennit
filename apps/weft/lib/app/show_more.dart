@@ -152,24 +152,62 @@ class _ShortTextState extends State<ShortText>
       style: widget.style,
     );
 
-    return AnimatedSize(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : WeftMotion.fast,
-      alignment: AlignmentDirectional.topStart,
-      child: WeftFocusable(
-        label: '${label?.call(shown) ?? shown} $action',
-        header: widget.header,
-        expanded: _open,
-        onTap: _toggle,
-        borderRadius: WeftRadius.allSm,
-        child: WeftTapTarget(
-          alignment: AlignmentDirectional.topStart,
-          child: _framed(words),
-        ),
+    final button = WeftFocusable(
+      label: '${label?.call(shown) ?? shown} $action',
+      header: widget.header,
+      expanded: _open,
+      onTap: _toggle,
+      borderRadius: WeftRadius.allSm,
+      child: WeftTapTarget(
+        alignment: AlignmentDirectional.topStart,
+        child: _framed(words),
       ),
     );
+    // Left out rather than given no time: `AnimatedSize` throws while laying
+    // out when its duration is zero.
+    if (MediaQuery.disableAnimationsOf(context)) return button;
+    return AnimatedSize(
+      duration: WeftMotion.fast,
+      alignment: AlignmentDirectional.topStart,
+      child: button,
+    );
   }
+}
+
+/// A switch's title, with the cost of turning it on attached to it.
+///
+/// A `PrivacyNotice` and the control it gates are unrelated siblings in a
+/// `ListView`: the warning is read first only by someone who arrives at the top
+/// and walks down. A reader who lands on the switch directly — by a heading
+/// jump, by touch exploration, by returning to a screen they have used before —
+/// is offered a toggle that undoes end-to-end encryption and told nothing at
+/// all.
+///
+/// Given as the tile's `title` rather than wrapped *around* the tile, and that
+/// is the whole reason this is a widget rather than a line at each call site: a
+/// `SwitchListTile` forms its own semantics node, so an annotation above it
+/// becomes a second node a reader meets separately from the switch it
+/// qualifies. Inside the tile it merges, and the warning arrives with the
+/// control it is about.
+///
+/// A hint rather than a longer label because that is what a hint is for: a
+/// screen reader says the name and the state first, then what acting on it
+/// means. Keep [warning] to the one sentence that would stop someone — the
+/// full text is still above, and a hint read on every focus change has to be
+/// short enough that it is not skipped by the third visit.
+class PrivacyGatedTitle extends StatelessWidget {
+  const PrivacyGatedTitle({
+    super.key,
+    required this.title,
+    required this.warning,
+  });
+
+  final String title;
+  final String warning;
+
+  @override
+  Widget build(BuildContext context) =>
+      Semantics(hint: warning, child: Text(title));
 }
 
 /// A settings row whose line goes on behind "More".
@@ -177,6 +215,11 @@ class _ShortTextState extends State<ShortText>
 /// Looks like a `SwitchListTile`, or a `ListTile` without [value]. The line is
 /// a button of its own beside the row's: tapping it unfolds, tapping anywhere
 /// else flips the switch, and keyboard and screen reader reach both.
+///
+/// Being a button of its own, the line is no part of what a reader hears on
+/// the row, so the row gives it as its hint: whoever lands on the switch hears
+/// what it does, or what it costs, before turning it on. A [PrivacyGatedTitle]
+/// has such a hint already.
 class MoreTile extends StatelessWidget {
   const MoreTile({
     super.key,
@@ -212,8 +255,11 @@ class MoreTile extends StatelessWidget {
     final onChanged = this.onChanged;
     final tile = ListTile(
       leading: leading,
-      title: title,
-      subtitle: ShortText(text, more: more),
+      // Without "More" the line is plain text and part of the row as it is.
+      title: more == null || title is PrivacyGatedTitle
+          ? title
+          : Semantics(hint: text, child: title),
+      subtitle: ShortText(key: ValueKey(more ?? text), text, more: more),
       dense: dense,
       contentPadding: contentPadding,
       enabled: value == null || onChanged != null,

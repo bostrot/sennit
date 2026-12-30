@@ -139,6 +139,8 @@ void main() {
       row.evaluate().single,
       isSemantics(
         label: 'Quiet hours',
+        // Whoever lands on the switch hears what it does.
+        hint: _line,
         hasToggledState: true,
         isToggled: false,
         hasEnabledState: true,
@@ -162,6 +164,81 @@ void main() {
     await tester.pumpAndSettle();
     expect(row.evaluate().single, isSemantics(isToggled: true));
     handle.dispose();
+  });
+
+  testWidgets('a warning of its own takes the place of the line', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pumpWeft(
+      tester,
+      Scaffold(
+        body: MoreTile(
+          title: const PrivacyGatedTitle(title: 'Row', warning: 'Costs you.'),
+          text: _line,
+          more: _more,
+          value: false,
+          onChanged: (_) {},
+        ),
+      ),
+      size: phone,
+    );
+    expect(
+      find.semantics.byLabel('Row').evaluate().single,
+      isSemantics(hint: 'Costs you.', hasToggledState: true),
+    );
+    handle.dispose();
+  });
+
+  testWidgets('unfolds with animations switched off', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pumpWeft(
+      tester,
+      Scaffold(
+        body: Column(children: [ShortText(_line, more: _more * 4)]),
+      ),
+      size: phone,
+    );
+    final folded = tester.getSize(find.byType(ShortText)).height;
+    await tester.tap(_button(en.showMore));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(ShortText)).height, greaterThan(folded));
+    await tester.tap(_button(en.showLess));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(ShortText)).height, folded);
+  });
+
+  testWidgets('a section does not take over what the one above unfolded', (
+    tester,
+  ) async {
+    Widget page({required bool first}) => Scaffold(
+      body: Column(
+        children: [
+          if (first)
+            const SettingsSectionHeader(
+              title: 'First',
+              subtitle: _line,
+              more: _more,
+            ),
+          const SettingsSectionHeader(
+            title: 'Second',
+            subtitle: 'Never previewed.',
+            more: 'Folded away.',
+          ),
+        ],
+      ),
+    );
+    await pumpWeft(tester, page(first: true), size: phone);
+    await tester.tap(_button(en.showMore).first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining(_more), findsOneWidget);
+    await pumpWeft(tester, page(first: false), size: phone);
+    expect(find.text('First'), findsNothing);
+    expect(find.textContaining('Folded away.'), findsNothing);
   });
 
   testWidgets('stays unfolded while the list scrolls past it', (tester) async {

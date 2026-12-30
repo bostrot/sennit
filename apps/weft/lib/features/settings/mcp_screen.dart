@@ -383,7 +383,7 @@ class McpTunnelTile extends StatelessWidget {
         final state = snapshot.data ?? TunnelState.stopped;
         final url = tunnel.publicUrl;
 
-        final tile = ListTile(
+        return ListTile(
           contentPadding: EdgeInsets.zero,
           // Dimmed on a platform that cannot run one, the same way a disabled
           // control reads everywhere else: the row is information, not an
@@ -427,7 +427,6 @@ class McpTunnelTile extends StatelessWidget {
                   ),
                 },
         );
-        return tile;
       },
     );
   }

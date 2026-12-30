@@ -50,7 +50,10 @@ class LinkPreviewsScreen extends ConsumerWidget {
 
             if (settings.enabled) ...[
               MoreTile(
-                title: Text(context.l10n.linkPreviewsEncryptedTitle),
+                title: PrivacyGatedTitle(
+                  title: context.l10n.linkPreviewsEncryptedTitle,
+                  warning: context.l10n.linkPreviewsEncryptedWarning,
+                ),
                 // What it costs is the line itself, so nothing folds it away.
                 text: context.l10n.linkPreviewsEncryptedWarning,
                 more: context.l10n.linkPreviewsEncryptedMore,

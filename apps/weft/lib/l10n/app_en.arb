@@ -946,7 +946,7 @@
   "@todoAiTitle": {
     "description": "Switch title: lets the AI assistant read chats and keep the to-do list. Keep under ~30 chars."
   },
-  "todoAiMore": "The list is updated when someone asks, you promise, or a to-do gets done. Other messages are not sent.",
+  "todoAiMore": "The list is updated when someone asks, you promise, or a to-do gets done. Apart from that context, other messages are not sent.",
   "@todoAiMore": {
     "description": "AI to-do switch, after More: when the list is updated, and that only such messages are sent."
   },
@@ -5958,11 +5958,11 @@
   "@securityYourKeyTitle": {
     "description": "Heading of the step showing the newly generated recovery key. Keep under ~28 chars."
   },
-  "securityYourKeySubtitle": "Write it down or put it in a password manager. Nobody can make a new copy.",
+  "securityYourKeySubtitle": "Save it now: Sennit then removes it from this device. Nobody can make a new copy.",
   "@securityYourKeySubtitle": {
     "description": "Subtitle under 'Your recovery key'. 'Sennit' is the app's name and is never translated. There is genuinely no reissue, which is why the sentence is blunt."
   },
-  "securityYourKeyMore": "Neither your homeserver nor we can. Once you have confirmed that you saved it, Sennit removes it from this device.",
+  "securityYourKeyMore": "Write it down or put it in a password manager. Neither your homeserver nor we can make a new one. It is removed once you confirm that you saved it.",
   "@securityYourKeyMore": {
     "description": "Unfolds under securityYourKeySubtitle when “More” is tapped: the sentences that go on after it."
   },
@@ -6211,9 +6211,9 @@
   "@surfacesNamesWarning": {
     "description": "The red warning attached to the names-and-faces toggle."
   },
-  "surfacesNamesSubtitle": "Who each conversation is with, and who wrote last.",
+  "surfacesNamesSubtitle": "Who each conversation is with, their picture, and who wrote last.",
   "@surfacesNamesSubtitle": {
-    "description": "Subtitle under the names-and-faces toggle, ending with what a row is called instead when it is off: its network's name. The quotation marks are part of the string — use the language's own."
+    "description": "Subtitle under the names-and-faces toggle: what it puts on the widget, the profile picture included."
   },
   "surfacesNetworksSubtitle": "An excluded network never reaches a widget or a watch.",
   "@surfacesNetworksSubtitle": {
@@ -6228,7 +6228,7 @@
     "description": "Section heading above the live preview of a widget row on the widgets screen. Keep under ~40 chars.",
     "maxLength": 64
   },
-  "surfacesLeavesStoreSubtitle": "Your own top conversation, as a widget shows it. Nothing else is given out.",
+  "surfacesLeavesStoreSubtitle": "Only this much of each conversation is given out. Your top one as an example.",
   "@surfacesLeavesStoreSubtitle": {
     "description": "Subtitle under 'What leaves the encrypted store'. The preview is built from the reader's own data through the same function the writer uses."
   },
@@ -14242,9 +14242,9 @@
     "description": "Title of a switch in Settings → Privacy & security. On keeps Sennit's window out of screenshots, screen recording, screen sharing and OS assistants that read the screen. 'System AI' means AI built into the operating system (phone or computer assistants). Keep under ~44 chars.",
     "maxLength": 48
   },
-  "settingsScreenShieldSubtitle": "Hides Sennit from assistants that read the screen. Your own screenshots stop working too.",
+  "settingsScreenShieldSubtitle": "Stops your screenshots and screen sharing too.",
   "@settingsScreenShieldSubtitle": {
-    "description": "Subtitle under the screen-shield switch on Android, Windows and macOS: what it blocks, then the trade-off. 'Windows Recall' is a Microsoft product name and stays."
+    "description": "Subtitle under the screen-shield switch on Android, Windows and macOS: what stops working besides the assistants its title names."
   },
   "settingsScreenShieldSubtitleIos": "Covers your chats in the app switcher and in recordings. iOS still allows screenshots.",
   "@settingsScreenShieldSubtitleIos": {
@@ -14939,11 +14939,11 @@
     "description": "Switch title on the device calendar settings screen: adds a calendar named \"Sennit\" to the phone's calendar so other apps (launchers, widgets, calendar apps) show Sennit's events. Keep under ~32 chars.",
     "maxLength": 32
   },
-  "deviceCalendarMirrorSubtitle": "Adds your open invitations as a calendar called Sennit.",
+  "deviceCalendarMirrorSubtitle": "Open invitations, as a calendar. Off removes it.",
   "@deviceCalendarMirrorSubtitle": {
     "description": "Explains the \"Show in phone calendar\" switch: what goes into the Sennit calendar, that it asks for calendar access, and that turning it off removes the calendar."
   },
-  "deviceCalendarMirrorMore": "Accepted ones are already in your own calendar. Needs calendar access; turning this off removes the Sennit calendar.",
+  "deviceCalendarMirrorMore": "The calendar is called Sennit. Accepted invitations are already in your own one. It needs calendar access.",
   "@deviceCalendarMirrorMore": {
     "description": "Unfolds under deviceCalendarMirrorSubtitle when “More” is tapped: the sentences that go on after it."
   },
@@ -15551,7 +15551,7 @@
   "@aiFeaturesSubtitle": {
     "description": "Subtitle of the 'AI features' row. Keep under ~60 chars."
   },
-  "aiFeaturesIntro": "Everything here is on once an AI is connected; switch off what you don’t want.",
+  "aiFeaturesIntro": "Most of this is on once an AI is connected; switch off what you don’t want.",
   "@aiFeaturesIntro": {
     "description": "Intro at the top of the AI features screen: every feature is on once an AI is connected, and can be switched off."
   },
@@ -16807,7 +16807,7 @@
   "@aiFeatureGreetingsBody": {
     "description": "What the greetings AI feature does, under its switch in AI features."
   },
-  "occasionsIntro": "Sennit prepares a greeting for birthdays and holidays. You check it and send it, unless you let Sennit send it for you.",
+  "occasionsIntro": "Sennit prepares birthday and holiday greetings. You send them, or let Sennit do it.",
   "@occasionsIntro": {
     "description": "Introduction at the top of the occasions and greetings screen."
   },

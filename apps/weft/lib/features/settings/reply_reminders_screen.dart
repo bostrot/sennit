@@ -63,7 +63,7 @@ class ReplyRemindersScreen extends ConsumerWidget {
             if (settings.enabled) ...[
               // Only with a model to ask: without one the switch would do
               // nothing, and every reminder comes as before.
-              if (aiAvailable) ...[
+              if (aiAvailable)
                 MoreTile(
                   title: Text(context.l10n.replyRemindersAskAiTitle),
                   text: context.l10n.replyRemindersAskAiSubtitle,
@@ -72,7 +72,6 @@ class ReplyRemindersScreen extends ConsumerWidget {
                   onChanged: (v) => update((s) => s.copyWith(askAi: v)),
                   contentPadding: EdgeInsets.zero,
                 ),
-              ],
               const Divider(height: WeftSpace.xl),
               SettingsSectionHeader(
                 title: context.l10n.replyRemindersIntervalTitle,

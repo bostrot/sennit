@@ -182,7 +182,7 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
                         _selectedVoiceModel == spec.id ? null : spec.id,
                       ),
                     ),
-                  if (spec.capability == ModelCapability.embedding) ...[
+                  if (spec.capability == ModelCapability.embedding)
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
@@ -193,7 +193,6 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
                         _selectedSearchModel == spec.id ? null : spec.id,
                       ),
                     ),
-                  ],
                 ],
               ),
           ],

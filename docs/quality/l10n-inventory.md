@@ -30,7 +30,7 @@ Column three is the rule that matched: `Text(...)` is a first positional argumen
 | Line | Literal | Matched |
 | ---: | --- | --- |
 | 120 | `'$shown '` | `text:` |
-| 161 | `'${label?.call(shown) ?? shown} $action'` | `label:` |
+| 156 | `'${label?.call(shown) ?? shown} $action'` | `label:` |
 
 
 ## Deliberately untranslated

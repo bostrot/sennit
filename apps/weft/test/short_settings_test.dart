@@ -1,6 +1,7 @@
 /// Settings say what they do in one short line.
 ///
-/// Every line under a setting's name has to fit two rows on a 360 px phone at
+/// Every line under a setting's name, and every paragraph and notice on a
+/// settings page, has to fit two rows on a 360 px phone at
 /// normal text size, in English and in German, and three in Spanish, French
 /// and Portuguese. Longer explanations go behind
 /// "More" at the end of the line (`lib/app/show_more.dart`), where settings
@@ -25,12 +26,40 @@ import 'support/golden_harness.dart';
 const _mayBeLonger = <String, String>{
   // No button beside it where this shows, so it has the room.
   'mcpTunnelUnsupported': 'what to do instead',
+  // Notices and paragraphs that stay in full: what leaves the device or the
+  // encryption, what a yes covers, what is lost and what it costs.
+  'autoReplyExplainer': 'sends by itself, and to whom the chat goes',
+  'backupExcludedBody': 'what the file does not hold',
+  'backupNoRecoveryWarning': 'what is lost with the passphrase',
+  'companionServerHttpWarning': 'others can read along',
+  'deviceSyncNotice': 'what leaves the device',
+  'endpointsNotice': 'what leaves the encryption',
+  'mcpCopyKeyBody': 'the text of a dialog, shown once',
+  'personMemoryDetails': 'opens only after a tap',
+  'proLicenseDeviceNote': 'what leaves the device',
+  'proLicenseNote': 'what it costs',
+  'proLicensePausedOffline': 'why it is paused and what to do',
+  'quickMessagesExplainer': 'what leaves the device',
+  'sennitAiFreeSheetBody': 'what a yes covers',
+  'sennitAiFreeSheetLimits': 'what a yes covers',
+  'sennitAiRenewalNote': 'what it costs',
+  'surfacesNotice': 'what leaves the encryption',
   // Being rewritten on other branches; shorten them once those are in.
   'settingsUsageStatsSubtitle': 'bostrot/sennit-basic-numbers',
+  'usageStatsConsentBody': 'bostrot/sennit-basic-numbers',
+  'usageStatsConsentNever': 'bostrot/sennit-basic-numbers',
+  'sennitWebHeldUp': 'bostrot/sennit-web-new-address',
+  'sennitWebNotice': 'bostrot/sennit-web-new-address',
+  'sennitWebPairBody': 'bostrot/sennit-web-new-address',
+  'sennitWebPairPromptBody': 'bostrot/sennit-web-new-address',
   'sennitWebRelayExplainer': 'bostrot/sennit-web-new-address',
   'sennitWebServeFailed': 'bostrot/sennit-web-new-address',
   'sennitWebServeSubtitle': 'bostrot/sennit-web-new-address',
+  'sennitWebTwoPlaces': 'bostrot/sennit-web-new-address',
   'sennitWebUnpairSubtitle': 'bostrot/sennit-web-new-address',
+  'smsMissingPermissions': 'bostrot/sennit-sms-next',
+  'smsPrivacyNotice': 'bostrot/sennit-sms-next',
+  'smsRcsBothViaBridge': 'bostrot/sennit-sms-next',
   'smsRcsOffForOther': 'bostrot/sennit-sms-next',
   'smsRcsOffForSennit': 'bostrot/sennit-sms-next',
   'smsRcsOnIphone': 'bostrot/sennit-sms-next',
@@ -170,14 +199,18 @@ List<_Line> _lines() {
       }
     }
   }
-  // Paragraphs and notices that fold: whoever folds shows little.
-  final paragraph = RegExp(r'\b(ShortText|PrivacyNotice)\(');
+  // Paragraphs and notices, folding or not: plain ones on the settings pages,
+  // the others everywhere. Not the text of a dialog, which asks something.
+  final paragraph = RegExp(
+    r'(?<!content: (?:const )?)\b(ShortText|PrivacyNotice|Text)\(',
+  );
   for (final file in files) {
     final source = file.readAsStringSync();
     for (final m in paragraph.allMatches(source)) {
       final open = m.end - 1;
       final call = source.substring(open, _close(source, open) + 1);
-      if (_argument(call, 'more') == null) continue;
+      final folds = _argument(call, 'more') != null;
+      if (m[1] == 'Text' && !file.path.contains('/settings/')) continue;
       final key = _key.firstMatch(call.split('more:').first);
       if (key == null) continue;
       out.add((
@@ -190,7 +223,7 @@ List<_Line> _lines() {
           _ => 360 - 2 * 16,
         },
         header: !RegExp(r'bodyMedium|style: body,').hasMatch(call),
-        folds: true,
+        folds: folds,
         file: file.path,
       ));
     }
