@@ -184,7 +184,8 @@ asks whether the phone still answers on the new line (`mayLeave`,
 `page_move.dart`). The old pairing goes once the page has taken the new line.
 When the new address does not answer, or no longer, the page stays, and the
 phone tells it again. "Unpair this browser" removes the pairing at every address
-of the phone, and a tab that is still open does not write it again. The other
+of the phone, whichever of them the tab is at. The other tabs see that in the
+storage and go to the connect screen; none writes the pairing again. The other
 tabs, and a page opened at the old address later, find the note and try the new
 address first. For one key in two places, the tabs of a browser find each other
 at all addresses of the phone.

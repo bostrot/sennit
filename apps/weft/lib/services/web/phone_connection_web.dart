@@ -181,6 +181,29 @@ void _watchInput() {
   }
 }
 
+/// The key of the phone this page is connected with. Another tab can take the
+/// pairing at this page's address away.
+String? _phone;
+bool _isWatchingPairing = false;
+
+/// Starts this page over when the browser is unpaired in another tab,
+/// whichever of the phone's addresses the two are at.
+void _watchPairing() {
+  if (_isWatchingPairing) return;
+  _isWatchingPairing = true;
+  void look() {
+    if (_phone case final phone? when !_addresses.isPairedWith(phone)) {
+      _phone = null;
+      web.window.location.reload();
+    }
+  }
+
+  // Only what other tabs change is told here.
+  web.window.addEventListener('storage', ((web.Event _) => look()).toJS);
+  // A page that slept is not told.
+  pageWakes.listen((_) => look());
+}
+
 /// Connects at [path], one of this phone's addresses on this website.
 Future<RemoteChatRepository> _connectAt(String path, {String? token}) async {
   final phone = _addresses.phoneAt(path);
@@ -264,6 +287,8 @@ Future<RemoteChatRepository> _connectAt(String path, {String? token}) async {
     );
   }
   _watchInput();
+  _phone = phone;
+  _watchPairing();
   ready.complete();
   return repository;
 }
@@ -433,7 +458,7 @@ Future<void> pairWithPhone({required void Function(String code) onCode}) async {
 /// Drops this browser's pairing, at every address of the phone, and reloads to the connect screen; the next
 /// connection needs a fresh QR code from the phone.
 void forgetPhone() {
-  _addresses.forget(_here);
+  _addresses.forget(_here, phone: _phone);
   web.window.location.reload();
 }
 

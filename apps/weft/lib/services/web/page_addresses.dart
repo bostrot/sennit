@@ -48,20 +48,39 @@ class PageAddresses {
       ..write('$_phone${_scope(path)}', phone);
   }
 
-  /// Unpairs this browser from the phone at [path], at every address the phone
-  /// had or has: a move that has begun left a pairing at the next one too, and
-  /// an address that ended at once may have left one that leads nowhere.
-  void forget(String path) {
-    final phone = phoneAt(path);
-    final paired = [
-      for (final key in _storage.keys)
-        if (key.startsWith('$_phone/')) key.substring(_phone.length),
-    ];
-    for (final address in {...all(path), ...paired}) {
+  /// The addresses with a pairing.
+  List<String> get _paired => [
+    for (final key in _storage.keys)
+      if (key == _phone)
+        '/'
+      else if (key.startsWith('$_phone/'))
+        key.substring(_phone.length),
+  ];
+
+  /// Whether this browser has a pairing with [phone] at any address. Not once
+  /// it was unpaired in one of its tabs.
+  bool isPairedWith(String phone) =>
+      _paired.any((address) => phoneAt(address) == phone);
+
+  /// Unpairs this browser from the phone of the page at [path], at every
+  /// address the phone had or has: a move that has begun left a pairing at the
+  /// next one too, and an address that ended at once may have left one that
+  /// leads nowhere.
+  ///
+  /// [phone] is the one the page is connected with. Another tab that moved took
+  /// the pairing at [path] away, so without it the phone is looked up where it
+  /// went. Other phones keep their pairings.
+  void forget(String path, {String? phone}) {
+    final known = all(path);
+    final forgotten =
+        phone ??
+        [
+          path,
+          ...known,
+        ].map(phoneAt).firstWhere((there) => there != null, orElse: () => null);
+    for (final address in {...known, ..._paired}) {
       final there = phoneAt(address);
-      if (there == null || there == phone) {
-        drop(address);
-      }
+      if (there == null || there == forgotten) drop(address);
     }
   }
 

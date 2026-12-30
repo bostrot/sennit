@@ -154,6 +154,81 @@ void main() {
     expect(storage.values, isEmpty);
   });
 
+  group('unpaired in a tab still at the old address, after another moved', () {
+    setUp(() {
+      expect(move(tab, a, b), isTrue);
+      tab.settle(b);
+    });
+
+    test('told of the new address', () {
+      expect(move(other, a, b), isTrue);
+      other.forget(a);
+      expect(storage.values, isEmpty);
+    });
+
+    test('not told yet', () {
+      other.forget(a);
+      expect(storage.values, isEmpty);
+    });
+
+    test('nothing says where the phone went', () {
+      storage.values.remove('sennit.web.moved$a');
+      other.forget(a, phone: 'phone');
+      expect(storage.values, isEmpty);
+    });
+
+    test('the tab at the new address sees it, and the other way round', () {
+      expect(tab.isPairedWith('phone'), isTrue);
+      other.forget(a, phone: 'phone');
+      expect(tab.isPairedWith('phone'), isFalse);
+
+      tab
+        ..pair(a, 'phone')
+        ..keepBrowser(a, 'seed');
+      expect(move(tab, a, b), isTrue);
+      tab.settle(b);
+      expect(other.isPairedWith('phone'), isTrue);
+      tab.forget(b, phone: 'phone');
+      expect(other.isPairedWith('phone'), isFalse);
+      expect(storage.values, isEmpty);
+    });
+
+    test('another phone keeps its pairing', () {
+      tab
+        ..pair(c, 'another phone')
+        ..keepBrowser(c, 'another seed');
+      final another = {
+        for (final MapEntry(:key, :value) in storage.values.entries)
+          if (key.endsWith(c)) key: value,
+      };
+      other.forget(a);
+      expect(storage.values, another);
+      // Nor when nothing is known of the phone at all.
+      other
+        ..forget(a)
+        ..forget(a, phone: 'phone');
+      expect(storage.values, another);
+      expect(tab.isPairedWith('another phone'), isTrue);
+    });
+  });
+
+  test('on the home network', () {
+    storage.values.clear();
+    tab
+      ..pair('/', 'phone')
+      ..keepBrowser('/', 'seed');
+    expect(other.isPairedWith('phone'), isTrue);
+    tab.forget('/', phone: 'phone');
+    expect(other.isPairedWith('phone'), isFalse);
+    expect(storage.values, isEmpty);
+  });
+
+  test('another key is not taken for this one', () {
+    expect(tab.move(from: a, to: b, phone: 'phone', seed: 'seeD'), isFalse);
+    expect(tab.move(from: a, to: b, phone: 'other', seed: 'seed'), isFalse);
+    expect(storage.pairings, [a]);
+  });
+
   test('unpairing leaves another phone alone', () {
     tab
       ..pair(c, 'another phone')

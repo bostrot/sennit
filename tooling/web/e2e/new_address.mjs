@@ -27,7 +27,10 @@
 //  11. unpaired: "Unpair this browser" while the move waits leaves no pairing at
 //      either address.
 //
-// --only runs one of the last three by its name.
+//  12. twotabs: the same with two windows, one moved and one still at the old
+//      address. Unpaired in either, the other one notices.
+//
+// --only runs one of the last four by its name.
 //
 // Prints no address and no key. No dependencies beyond Node 22+ and Chrome.
 import { spawn } from 'node:child_process';
@@ -127,6 +130,18 @@ class Tab {
         return null;
       }
     });
+    return Tab.attach(target);
+  }
+
+  // A window of its own, so that both pages are in view.
+  static async window(opener, url) {
+    const { result } = await opener.cdp('Target.createTarget', { url, newWindow: true });
+    return Tab.attach(await until('the window', async () =>
+      (await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json())
+        .find((t) => t.id === result.targetId)));
+  }
+
+  static async attach(target) {
     const tab = new Tab();
     tab.id = target.id;
     tab.ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -255,6 +270,13 @@ class Tab {
     });
     // The first key would be lost before the page listens to the field.
     await sleep(500);
+  }
+
+  async unpair() {
+    await this.click('More');
+    await this.click('Settings');
+    await this.scrollTo('Unpair this browser');
+    await this.click('Unpair this browser');
   }
 
   async inbox(what) {
@@ -390,10 +412,7 @@ async function unpaired(tab) {
     const now = await pairings(tab);
     return now.includes(before) && now.includes(here);
   }, 8000);
-  await tab.click('More');
-  await tab.click('Settings');
-  await tab.scrollTo('Unpair this browser');
-  await tab.click('Unpair this browser');
+  await tab.unpair();
   await until('no pairing', async () => (await tab.evaluate('document.readyState')) === 'complete'
     && (await pairedAt(tab, [])), 10000);
   // The phone names the address again every 2 s here.
@@ -412,6 +431,56 @@ async function unpaired(tab) {
   console.log('ok  unpaired while the move waits: no pairing is left at either address');
 }
 
+// 12. Unpaired in one of two windows, of which only one has moved.
+async function twotabs(tab) {
+  for (const isAtOld of [true, false]) {
+    await control('/end');
+    await tab.cdp('Page.navigate', { url: 'about:blank' });
+    await tab.cdp('Page.navigate', { url: await control('/pair') });
+    await tab.inbox('the chats, paired again');
+    const before = (await state()).path;
+    const moves = await Tab.window(tab, relay + before);
+    await moves.inbox('the chats in the other window');
+    await until('both windows', () => pagesAt(before, 2));
+    // Somebody is busy in the first one all the time.
+    const busy = setInterval(() => tab.press('Shift', ''), 1000);
+    await tab.press('Shift', '');
+    const here = await newAddress();
+    await until('one window at each address', async () => {
+      const { pages } = await state();
+      return pages[before] === 1 && pages[here] === 2
+        && (await moves.path()) === here && !(await pairings(tab)).includes(before);
+    }, 30000);
+    if ((await tab.path()) !== before) await fail('the busy window moved');
+    if (!(await pairings(tab)).includes(here)) await fail('no pairing at the new address');
+    await (isAtOld ? tab : moves).unpair();
+    for (const window of [tab, moves]) {
+      await until('a window that notices', async () => {
+        const text = (await window.text()) ?? '';
+        return text.includes('Connect to your phone') && !text.includes('Anna Maven');
+      }, 15000);
+    }
+    clearInterval(busy);
+    await sleep(5000);
+    const left = await tab.evaluate(
+      `Object.keys(localStorage).filter((k) => /^sennit\\.web\\.(phone|browser)/.test(k)).length`);
+    if (left !== 0) await fail('a pairing is left');
+    if (Object.keys((await state()).pages).length > 0) await fail('a page is still connected');
+    for (const path of [before, here]) {
+      await moves.cdp('Page.navigate', { url: 'about:blank' });
+      await moves.cdp('Page.navigate', { url: relay + path });
+      const shown = await until('the page', async () => {
+        const text = (await moves.text()) ?? '';
+        return text.includes('Anna Maven') ? 'chats' : text.includes('Connect') ? 'connect' : null;
+      });
+      if (shown === 'chats') await fail('an unpaired browser shows the chats');
+    }
+    await tab.shot(isAtOld ? '12-at-old.png' : '12-at-new.png');
+    await moves.close();
+    console.log(`ok  two windows, unpaired in the one at the ${isAtOld ? 'old' : 'new'} address: both notice, and nothing is left`);
+  }
+}
+
 async function done() {
   // It ends before it answers.
   await control('/quit').catch(() => {});
@@ -427,7 +496,7 @@ onFail = async () => {
 };
 await tab.inbox('the chats over the relay');
 if (only) {
-  await { dropped, quoted, unpaired }[only](tab);
+  await { dropped, quoted, unpaired, twotabs }[only](tab);
   await done();
 }
 const others = [];
@@ -586,4 +655,5 @@ console.log('ok  at once: the page says what to do, and a new QR code lets it in
 await dropped(tab);
 await quoted(tab);
 await unpaired(tab);
+await twotabs(tab);
 await done();
