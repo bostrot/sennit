@@ -354,6 +354,18 @@ void main() {
       expect(provider.embedded, 100, reason: 'nothing twice');
     });
 
+    test('the battery is asked again on the way, not only once', () async {
+      provider.onEmbed = () {
+        if (provider.calls == 1) foreground.value = false;
+        if (provider.calls == 2) batteryLow = true;
+      };
+      kept.start();
+      await until(() => provider.calls == 2 && !kept.running);
+      await work.settled;
+      expect(kept.pending, 36, reason: 'fine when the app was left, low since');
+      expect(host.stops, 1);
+    });
+
     test('Pause holds it until the user goes on', () async {
       provider.onEmbed = () => kept.hold();
       kept.start();
