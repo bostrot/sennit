@@ -121,11 +121,14 @@ class AiReplyButton extends StatelessWidget {
 
         // The tooltip shows on hover only: a `Tooltip` claims long presses
         // by default, and the long press here is the menu's.
+        final name = switch (state) {
+          AiComposerState.noProvider => l10n.aiReplySetUpTooltip,
+          _ => l10n.aiReplyTooltip,
+        };
         return Tooltip(
-          message: switch (state) {
-            AiComposerState.noProvider => l10n.aiReplySetUpTooltip,
-            _ => l10n.aiReplyTooltip,
-          },
+          message: name,
+          // It would name whatever is around the button, not the button.
+          excludeFromSemantics: true,
           triggerMode: TooltipTriggerMode.manual,
           child: GestureDetector(
             onLongPress: openMenu,
@@ -139,7 +142,7 @@ class AiReplyButton extends StatelessWidget {
                   : null,
               padding: compact ? EdgeInsets.zero : null,
               onPressed: () => onWrite(ReplyDraftMode.reply),
-              icon: icon,
+              icon: Semantics(label: name, child: icon),
             ),
           ),
         );

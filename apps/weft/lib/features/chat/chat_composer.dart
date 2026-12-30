@@ -442,8 +442,13 @@ class ChatComposer extends StatelessWidget {
       // machine all landed in a calendar with the message
       // unsent. Scheduling is "Send later" in the attach
       // menu, where it has a name.
+      final name = _editing
+          ? context.l10n.chatSaveEdit
+          : context.l10n.commonSend;
       return Tooltip(
-        message: _editing ? context.l10n.chatSaveEdit : context.l10n.commonSend,
+        message: name,
+        // It would name whatever is around the button, not the button.
+        excludeFromSemantics: true,
         // Hover shows it; a hold does not. A `Tooltip` claims
         // long presses by default and would win the press
         // from the button under it — the label would appear
@@ -452,6 +457,7 @@ class ChatComposer extends StatelessWidget {
         child: ComposerSendButton(
           onPressed: onSend,
           icon: _editing ? Icons.check_rounded : Icons.send_rounded,
+          name: name,
         ),
       );
     },
