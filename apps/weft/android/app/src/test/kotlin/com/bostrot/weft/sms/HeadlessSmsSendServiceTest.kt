@@ -30,4 +30,16 @@ class HeadlessSmsSendServiceTest {
         serve(promise = { throw IllegalStateException() })
         assertEquals(listOf("promise", "startForeground failed", "work", "end"), steps)
     }
+
+    @Test
+    fun `one number that fails does not keep the text from the others`() {
+        HeadlessSmsSendService.each(
+            listOf("one", "two", "three"),
+            failed = { step, _ -> steps += "$step failed" },
+        ) {
+            steps += it
+            if (it == "two") throw IllegalStateException()
+        }
+        assertEquals(listOf("one", "two", "sending failed", "three"), steps)
+    }
 }

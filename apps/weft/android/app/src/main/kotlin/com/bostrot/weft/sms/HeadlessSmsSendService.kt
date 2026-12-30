@@ -42,11 +42,13 @@ class HeadlessSmsSendService : Service() {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
             },
-            failed = { step, why ->
-                Log.w(TAG, "respond-via-message: $step failed: ${why.javaClass.simpleName}")
-            },
+            failed = ::say,
         )
         return START_NOT_STICKY
+    }
+
+    private fun say(step: String, why: Exception) {
+        Log.w(TAG, "respond-via-message: $step failed: ${why.javaClass.simpleName}")
     }
 
     private fun handle(intent: Intent?) {
@@ -55,7 +57,7 @@ class HeadlessSmsSendService : Service() {
         val body = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
         if (body.isNullOrEmpty()) return
 
-        for (address in recipients(intent.data)) {
+        each(recipients(intent.data), failed = ::say) { address ->
             SmsSender.send(this, address, body, keep = true).report(
                 // An open chat shows it at once, also one that is there to be
                 // tried again.
@@ -106,6 +108,22 @@ class HeadlessSmsSendService : Service() {
                     act()
                 } catch (e: Exception) {
                     failed(step, e)
+                }
+            }
+        }
+
+        /// Runs [send] for every one of [recipients], also after one it failed
+        /// for.
+        fun <T> each(
+            recipients: List<T>,
+            failed: (step: String, why: Exception) -> Unit,
+            send: (T) -> Unit,
+        ) {
+            for (one in recipients) {
+                try {
+                    send(one)
+                } catch (e: Exception) {
+                    failed("sending", e)
                 }
             }
         }
