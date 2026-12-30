@@ -729,6 +729,17 @@ void main() {
       expect(kept.of(reply.sendId!)!.state, KeptReplyState.unsent);
     });
 
+    test('that is long has an id for each part', () async {
+      final (_, chats) = await open(protocol: 'instagram');
+      final reply = keep('${'a' * 900} ${'b' * 900}');
+      expect(
+        await handler(chats, kept: kept).handle(reply),
+        NotificationActionResult.replied,
+      );
+      expect(server.sent.map((s) => s.$2), [reply.sendId, '${reply.sendId}.1']);
+      expect(kept.all, isEmpty);
+    });
+
     test('that is long keeps what is not written down yet', () async {
       server.online = false;
       final (background, chats) = await open(protocol: 'instagram');
