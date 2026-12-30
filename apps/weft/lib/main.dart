@@ -1004,7 +1004,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     final siri = NotificationPlatform.isIOS
         ? SiriMessaging(
             repository: ref.read(chatRepositoryProvider),
-            chats: () => ref.read(attentionChatsProvider) ?? const [],
+            chats: () => ref.read(attentionChatsProvider),
             policy: () => ref.read(notificationPolicyProvider),
             words: () => weftNotifyStringsFrom(weftPlatformL10n()),
             callTarget: (chatId) =>

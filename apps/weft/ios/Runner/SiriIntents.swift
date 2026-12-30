@@ -23,7 +23,7 @@ final class WeftSiriChannel {
   private var channel: FlutterMethodChannel?
   /// Set when Dart has signed in and is listening. An intent that cold-started
   /// the app arrives long before that; its call waits here.
-  private var ready = false
+  private(set) var ready = false
   private var waiting: [() -> Void] = []
 
   static func register(with registrar: FlutterPluginRegistrar) {
@@ -81,6 +81,9 @@ final class WeftSiriChannel {
         completion(value)
       }
       let invoke = { [weak self] in
+        // Given up on: a reply or a call must not go out long after the car
+        // or Siri said it failed.
+        guard !answered else { return }
         guard let channel = self?.channel else { return finish(nil) }
         channel.invokeMethod(method, arguments: arguments) { value in
           if value is FlutterError { return finish(nil) }

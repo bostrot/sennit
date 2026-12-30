@@ -539,6 +539,23 @@ void main() {
       });
     });
 
+    test('CarPlay gets no answer, not an empty list, while loading', () async {
+      List<Chat>? chats;
+      final siri = SiriMessaging(
+        repository: _Repository(),
+        chats: () => chats,
+        policy: () => policy,
+        words: () => WeftNotifyStrings.english,
+      );
+      const ask = MethodCall('carPlayChats');
+
+      expect(await siri.handle(ask), isNull);
+      chats = [];
+      expect(await siri.handle(ask), isEmpty);
+      chats = [_chat('a', 'Anna')];
+      expect(await siri.handle(ask), hasLength(1));
+    });
+
     test('a call from Recents finds the conversation by Matrix id', () async {
       const anna = CallTarget(
         roomId: '!a:example.org',

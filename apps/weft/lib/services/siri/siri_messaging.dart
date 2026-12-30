@@ -29,14 +29,14 @@ import '../../data/chat_repository.dart';
 class SiriMessaging {
   SiriMessaging({
     required ChatRepository repository,
-    required List<Chat> Function() chats,
+    required List<Chat>? Function() chats,
     required NotificationPolicy Function() policy,
     required WeftNotifyStrings Function() words,
     CallTarget? Function(String chatId)? callTarget,
     Future<bool> Function(CallTarget target, {required bool video})? placeCall,
     MethodChannel channel = const MethodChannel(kSiriChannelName),
   }) : _repository = repository,
-       _chats = chats,
+       _loadedChats = chats,
        _policy = policy,
        _words = words,
        _callTarget = callTarget,
@@ -44,7 +44,10 @@ class SiriMessaging {
        _channel = channel;
 
   final ChatRepository _repository;
-  final List<Chat> Function() _chats;
+
+  /// The inbox, or null while it is still loading after a start.
+  final List<Chat>? Function() _loadedChats;
+  List<Chat> _chats() => _loadedChats() ?? const [];
   final NotificationPolicy Function() _policy;
   final WeftNotifyStrings Function() _words;
 
@@ -93,8 +96,11 @@ class SiriMessaging {
             ? siriUnreadMessages(_chats(), _policy(), _words())
             : siriConversationMessages(_chats(), chatIds, _policy(), _words());
       case 'carPlayChats':
+        // Null while the inbox loads: "no conversations" would be wrong.
+        final chats = _loadedChats();
+        if (chats == null) return null;
         return carPlayChatRows(
-          _chats(),
+          chats,
           _policy(),
           _words(),
           callable: (chat) => _callTarget?.call(chat.id) != null,

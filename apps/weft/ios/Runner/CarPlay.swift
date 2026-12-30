@@ -29,6 +29,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
   /// One question at a time: while Dart is not up, a question waits for it,
   /// and a tick every ten seconds would otherwise queue one after another.
   private var asking = false
+  /// Questions in a row that Dart was not up to answer.
+  private var unanswered = 0
 
   func templateApplicationScene(
     _ templateApplicationScene: CPTemplateApplicationScene,
@@ -72,6 +74,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     callsTemplate = nil
     lastRows = nil
     asking = false
+    unanswered = 0
   }
 
   /// A call from Recents or Siri while the car is the only scene.
@@ -89,14 +92,17 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
       self.asking = false
       guard self.interfaceController != nil else { return }
       guard let rows = value as? [[String: Any]] else {
-        // No answer: signed out, or Dart is still starting.
-        if self.lastRows == nil {
+        // Dart up without rows is an inbox still loading. Dart not up is
+        // signed out, or a start slower than the first question waits.
+        self.unanswered = WeftSiriChannel.shared.ready ? 0 : self.unanswered + 1
+        if self.lastRows == nil, self.unanswered > 1 {
           let hint = [Self.text("SennitCarPlaySignIn", "Open Sennit on your iPhone to sign in.")]
           self.chatsTemplate?.emptyViewTitleVariants = hint
           self.callsTemplate?.emptyViewTitleVariants = hint
         }
         return
       }
+      self.unanswered = 0
       guard !Self.same(rows, self.lastRows) else { return }
       self.lastRows = rows
       self.show(rows)
