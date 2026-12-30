@@ -47,10 +47,17 @@ class SmsTextsTest {
             override fun remove(key: String) = step().also { marks.remove(key) }
         }
 
+        /// Writes that fail from now on, and what is there after a restart.
+        var failedWrites = 0
+        var onDisk = emptyList<WaitingSms>()
+        var refuseNext = 0
+
         override fun waiting() = waiting
         override fun save(waiting: List<WaitingSms>): Boolean {
             step()
             this.waiting = waiting
+            if (failedWrites-- > 0) return false
+            onDisk = waiting
             return true
         }
 
@@ -75,7 +82,7 @@ class SmsTextsTest {
         override fun find(text: IncomingSms) = stored.indexOfLast { isFound(it, text) }.takeIf { it >= 0 }
         override fun store(text: IncomingSms): Int? {
             step()
-            if (!takesTexts) return null
+            if (!takesTexts || refuseNext-- > 0) return null
             stored += text
             return stored.lastIndex
         }
@@ -250,6 +257,31 @@ class SmsTextsTest {
         phone.startAgain()
         assertEquals(listOf(ok, ok, other), phone.stored)
         assertTrue(phone.isTidy)
+    }
+
+    @Test
+    fun `a text is not taken for the refused one like it in front`() {
+        val phone = Phone()
+        phone.takesTexts = false
+        phone.deliver(ok)
+        phone.deliver(ok)
+        // The first is refused once more, the second would be taken.
+        phone.refuseNext = 1
+        phone.takesTexts = true
+        phone.startAgain()
+        phone.startAgain()
+        assertEquals(listOf(ok, ok), phone.stored)
+        assertTrue(phone.isTidy)
+    }
+
+    @Test
+    fun `a text that could not be written down is tried once more`() {
+        val phone = Phone()
+        phone.takesTexts = false
+        phone.failedWrites = 1
+        phone.deliver(ok)
+        assertEquals(listOf(ok), phone.unstored)
+        assertEquals("on disk", listOf(ok), phone.onDisk.map { it.text })
     }
 
     @Test
@@ -495,6 +527,45 @@ class SmsTextsTest {
     }
 
     @Test
+    fun `every part of a text reports for itself`() {
+        val reports = SmsReport.each(rowId = 7, writtenAtMs = 1000, parts = 3)
+        assertEquals(listOf("7/1000/0/3", "7/1000/1/3", "7/1000/2/3"), reports.map { it.encode() })
+    }
+
+    @Test
+    fun `a text is what its own reports say, once all are there`() {
+        val notes = PartNotes()
+        val row = mapOf("id" to "7", "timestamp" to 1000L)
+        val (one, two) = SmsReport.each(rowId = 7, writtenAtMs = 1000, parts = 2)
+        fun verdict(report: SmsReport, failed: Boolean = false, of: Map<String, Any?>? = row) =
+            SmsParts.verdict(notes, "sent", report, of, failed)
+
+        // Deleted, or another text that has its number now.
+        assertNull(verdict(one, failed = true, of = null))
+        assertNull(verdict(one, failed = true, of = row + ("timestamp" to 2000L)))
+        assertNull(verdict(one, of = row + ("timestamp" to 2000L)))
+        assertTrue(notes.kept.isEmpty())
+
+        assertNull(verdict(one))
+        assertEquals(SmsParts.Verdict.THROUGH, verdict(two))
+        assertEquals(SmsParts.Verdict.FAILED, verdict(one, failed = true))
+        assertEquals(2 to 0, SmsParts.Verdict.THROUGH.run { type to status })
+        assertEquals(5 to 64, SmsParts.Verdict.FAILED.run { type to status })
+    }
+
+    @Test
+    fun `a reply is reported either way, and shown when there is a row`() {
+        fun said(outcome: SmsSender.Outcome) = mutableListOf<String>().also { said ->
+            outcome.report({ said += "row" }, { said += "sent" }, { said += "not sent: $it" })
+        }
+        val why = SmsSender.Refusal.NEEDS_PHONE_STATE
+        assertEquals(listOf("row", "sent"), said(SmsSender.Outcome(mapOf("type" to 4))))
+        assertEquals(listOf("row", "not sent: null"), said(SmsSender.Outcome(mapOf("type" to 5))))
+        assertEquals(listOf("row", "not sent: $why"), said(SmsSender.Outcome(mapOf("type" to 5), why)))
+        assertEquals(listOf("not sent: $why"), said(SmsSender.Outcome(null, why)))
+    }
+
+    @Test
     fun `a short text needs no notes`() {
         val notes = PartNotes()
         val text = SmsReport(rowId = 7, writtenAtMs = 1000, part = 0, parts = 1)
@@ -505,8 +576,9 @@ class SmsTextsTest {
     @Test
     fun `a text sent again takes the place of the failed one`() {
         var dropped = 0
+        val cards = mutableListOf<Int?>()
         fun again(outcome: SmsSender.Outcome, address: String? = "+15550100001") =
-            SmsSender.replace(address, "hello", { _, _ -> outcome }, { dropped++ })
+            SmsSender.replace(address, "hello", { _, _, card -> outcome.also { cards += card } }, { dropped++ })
 
         // Refused without a row: the failed one is all there is of it.
         again(SmsSender.Outcome(null, SmsSender.Refusal.NOT_STORED))
@@ -519,6 +591,8 @@ class SmsTextsTest {
 
         assertEquals(SmsSender.Refusal.NOT_FAILED, again(SmsSender.Outcome(emptyMap()), null).refusal)
         assertEquals(2, dropped)
+        // The card is chosen anew each time, as for any text.
+        assertEquals(listOf(null, null, null), cards)
     }
 
     @Test

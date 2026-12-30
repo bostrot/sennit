@@ -46,12 +46,17 @@ class HeadlessSmsSendService : Service() {
         if (body.isNullOrEmpty()) return
 
         for (address in recipients(intent.data)) {
-            val outcome = SmsSender.send(this, address, body, keep = true)
-            // An open chat shows it at once, also one that is there to be tried again.
-            outcome.row?.let(SmsBridge::deliverSent)
-            if (outcome.isOnItsWay) continue
-            val threadId = SmsProvider.threadFor(this, address) ?: continue
-            SmsNotifications.showNotSent(this, threadId, address, outcome.refusal)
+            SmsSender.send(this, address, body, keep = true).report(
+                // An open chat shows it at once, also one that is there to be
+                // tried again.
+                show = SmsBridge::deliverSent,
+                sent = {},
+                notSent = { why ->
+                    SmsProvider.threadFor(this, address)?.let {
+                        SmsNotifications.showNotSent(this, it, address, why)
+                    }
+                },
+            )
         }
     }
 

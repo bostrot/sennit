@@ -1,6 +1,7 @@
 package com.bostrot.weft.sms
 
 import android.content.Context
+import android.provider.Telephony
 
 /// Whether a long text is through as a whole.
 ///
@@ -13,6 +14,29 @@ object SmsParts {
         operator fun get(key: String): Set<Int>
         operator fun set(key: String, parts: Set<Int>)
         fun remove(key: String)
+    }
+
+    /// What the reports so far say about a text, and where it goes for it.
+    enum class Verdict(val type: Int, val status: Int) {
+        THROUGH(Telephony.Sms.MESSAGE_TYPE_SENT, Telephony.Sms.STATUS_COMPLETE),
+        FAILED(Telephony.Sms.MESSAGE_TYPE_FAILED, Telephony.Sms.STATUS_FAILED),
+    }
+
+    /// What [report] decides about [row], the text that has its number now. Null
+    /// when that is nothing: deleted since, another text in its place, or not
+    /// every part is through yet. [failed] is what the report says of its part;
+    /// one missing is a text nobody can read, so it decides at once.
+    fun verdict(
+        notes: Notes,
+        step: String,
+        report: SmsReport,
+        row: Map<String, Any?>?,
+        failed: Boolean,
+    ): Verdict? = when {
+        row == null || !report.isAbout(row) -> null
+        failed -> Verdict.FAILED
+        isWhole(notes, step, report) -> Verdict.THROUGH
+        else -> null
     }
 
     /// Notes that the part [report] is about went through [step], and answers

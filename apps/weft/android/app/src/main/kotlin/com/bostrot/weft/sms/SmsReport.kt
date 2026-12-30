@@ -21,6 +21,10 @@ data class SmsReport(
     companion object {
         const val SCHEME = "sms-report"
 
+        /// One for each part of a text, in their order.
+        fun each(rowId: Long, writtenAtMs: Long, parts: Int): List<SmsReport> =
+            (0 until parts).map { SmsReport(rowId, writtenAtMs, it, parts) }
+
         fun decode(data: String?): SmsReport? {
             val numbers = data?.split('/')?.map { it.toLongOrNull() ?: return null }
             if (numbers?.size != 4) return null

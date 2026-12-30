@@ -58,6 +58,18 @@ object SmsSender {
         val isOnItsWay: Boolean
             get() = refusal == null && row != null &&
                 row["type"] != Telephony.Sms.MESSAGE_TYPE_FAILED
+
+        /// Says what became of a reply: [show] its row, if there is one, and
+        /// either that it is [sent] or that it is [notSent] and why. Never
+        /// neither: nobody is looking at the chat.
+        fun report(
+            show: (Map<String, Any?>) -> Unit,
+            sent: () -> Unit,
+            notSent: (Refusal?) -> Unit,
+        ) {
+            row?.let(show)
+            if (isOnItsWay) sent() else notSent(refusal)
+        }
     }
 
     /// Sends [body] to [address]. Without a [Refusal] there is a row for it,
@@ -125,7 +137,7 @@ object SmsSender {
         return replace(
             address = failed?.get("address") as? String,
             body = failed?.get("body") as? String,
-            send = { address, body -> send(context, address, body) },
+            send = { address, body, card -> send(context, address, body, card) },
             drop = { SmsProvider.delete(context, id) },
         )
     }
@@ -145,11 +157,12 @@ object SmsSender {
     fun replace(
         address: String?,
         body: String?,
-        send: (address: String, body: String) -> Outcome,
+        send: (address: String, body: String, card: Int?) -> Outcome,
         drop: () -> Unit,
     ): Outcome {
         if (address.isNullOrEmpty() || body == null) return Outcome(null, Refusal.NOT_FAILED)
-        return send(address, body).also { if (it.row != null) drop() }
+        // No card named: the one of the first try may be gone, or back.
+        return send(address, body, null).also { if (it.row != null) drop() }
     }
 
     /// Why a text cannot be handed to Android at all, or null.
@@ -300,8 +313,7 @@ object SmsSender {
         timestampMs: Long,
         parts: Int,
     ): ArrayList<PendingIntent> = ArrayList(
-        (0 until parts).map { part ->
-            val report = SmsReport(ContentUris.parseId(row), timestampMs, part, parts)
+        SmsReport.each(ContentUris.parseId(row), timestampMs, parts).map { report ->
             PendingIntent.getBroadcast(
                 context,
                 0,
@@ -333,8 +345,7 @@ class SmsStatusReceiver : BroadcastReceiver() {
 
     private fun update(context: Context, intent: Intent, report: SmsReport, sent: Boolean) {
         val uri = SmsProvider.messageUri(report.rowId)
-        // Deleted since, or another text in its place.
-        val before = SmsProvider.messageAt(context, uri)?.takeIf(report::isAbout) ?: return
+        val before = SmsProvider.messageAt(context, uri)
         val step = intent.action ?: return
         val failed = when (step) {
             ACTION_SENT -> !sent
@@ -347,25 +358,14 @@ class SmsStatusReceiver : BroadcastReceiver() {
             ACTION_DELIVERED -> deliveryFailed(intent)
             else -> return
         }
-        // One part missing is a text nobody can read, so a failed part fails
-        // the text at once; well is only said when every part is through.
-        if (!failed && !SmsParts.isWhole(SmsParts.notes(context), step, report)) return
+        val verdict = SmsParts.verdict(SmsParts.notes(context), step, report, before, failed) ?: return
         if (step == ACTION_SENT) {
-            SmsProvider.updateType(
-                context,
-                uri,
-                if (failed) Telephony.Sms.MESSAGE_TYPE_FAILED else Telephony.Sms.MESSAGE_TYPE_SENT,
-            )
+            SmsProvider.updateType(context, uri, verdict.type)
         } else {
-            SmsProvider.updateStatus(
-                context,
-                uri,
-                if (failed) Telephony.Sms.STATUS_FAILED else Telephony.Sms.STATUS_COMPLETE,
-                failed = failed,
-            )
+            SmsProvider.updateStatus(context, uri, verdict.status, failed = failed)
         }
         // Said once, however many parts fail.
-        val notSent = failed && before["type"] != Telephony.Sms.MESSAGE_TYPE_FAILED
+        val notSent = failed && before?.get("type") != Telephony.Sms.MESSAGE_TYPE_FAILED
 
         val row = SmsProvider.messageAt(context, uri) ?: return
         SmsBridge.deliverStatus(row)

@@ -421,16 +421,18 @@ class SmsNotificationReceiver : BroadcastReceiver() {
     }
 
     private fun reply(context: Context, threadId: String, address: String, reply: String, subscription: Int?) {
-        val outcome = SmsSender.send(context, address, reply, subscription, keep = true)
-        if (!outcome.isOnItsWay) {
-            // Drawn again as it was, unread, which also ends the spinner.
-            SmsNotifications.showThread(context, threadId)
-            SmsNotifications.showNotSent(context, threadId, address, outcome.refusal)
-        } else {
-            markRead(context, threadId)
-            SmsNotifications.showReply(context, threadId, reply)
-        }
-        outcome.row?.let(SmsBridge::deliverSent)
+        SmsSender.send(context, address, reply, subscription, keep = true).report(
+            show = SmsBridge::deliverSent,
+            sent = {
+                markRead(context, threadId)
+                SmsNotifications.showReply(context, threadId, reply)
+            },
+            notSent = { why ->
+                // Drawn again as it was, unread, which also ends the spinner.
+                SmsNotifications.showThread(context, threadId)
+                SmsNotifications.showNotSent(context, threadId, address, why)
+            },
+        )
     }
 
     private fun markRead(context: Context, threadId: String) {
