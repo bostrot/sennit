@@ -32,8 +32,8 @@ class LabelsScreen extends ConsumerWidget {
               style: context.text.bodyMedium?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
+              below: WeftSpace.md,
             ),
-            const ShowMoreGap(WeftSpace.md),
             if (labels.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: WeftSpace.lg),

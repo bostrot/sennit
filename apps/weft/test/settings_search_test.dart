@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/show_more.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/settings/notifications_screen.dart';
 import 'package:weft/features/settings/settings_screen.dart';
@@ -44,7 +45,7 @@ void main() {
       expect(quiet.matches('notifications quiet'), isTrue);
     });
 
-    test('a word folded under Show more counts', () {
+    test('a word folded behind More counts', () {
       const receipts = SettingsSearchEntry(
         title: 'Read receipts',
         subtitle: 'Off, nobody sees that you read a message.',
@@ -85,10 +86,10 @@ void main() {
       // On the settings screen itself: the switch, still foldable there.
       await type(tester, 'own devices still sync');
       expect(find.text(en.settingsReadReceiptsTitle), findsOneWidget);
-      expect(find.text(en.showMore), findsOneWidget);
+      expect(find.textContaining(en.showMore), findsOneWidget);
       // And on a screen further down.
-      await type(tester, 'send nothing anywhere');
-      expect(find.text(en.replyRemindersEnableTitle), findsOneWidget);
+      await type(tester, 'already attached to a message');
+      expect(find.text(en.linkPreviewsEncryptedTitle), findsOneWidget);
     });
 
     // A tablet is often typed on with a keyboard case, and the composer's
@@ -154,14 +155,14 @@ void main() {
       await type(tester, en.settingsReadReceiptsTitle);
 
       final toggle = find.widgetWithText(
-        SwitchListTile,
+        MoreTile,
         en.settingsReadReceiptsTitle,
       );
       expect(toggle, findsOneWidget);
-      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
-      await tester.tap(toggle);
+      expect(tester.widget<MoreTile>(toggle).value, isTrue);
+      await tester.tap(find.text(en.settingsReadReceiptsTitle).last);
       await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      expect(tester.widget<MoreTile>(toggle).value, isFalse);
     });
 
     testWidgets('the online-status switch is on until turned off', (

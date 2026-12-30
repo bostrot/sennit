@@ -1,19 +1,26 @@
-/// "Show more": the one way a long explanation is folded.
+/// "More": the one way a long explanation is folded.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:weft/app/companion_mode_picker.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/features/settings/settings_section.dart';
 import 'package:weft_design/weft_design.dart';
 
 import 'support/golden_harness.dart';
 
+const _line = 'Every day at the same time';
 const _more = 'It also holds for every other device of yours.';
 
-/// A switch with a folded text under it, and how often either was touched.
+/// The word at the end of a line, with its arrow.
+Finder _button(String word) => find.text('$word\uFFFC');
+
+/// The line itself, without the word behind it.
+Finder _words(String text) => find.text('$text \uFFFC');
+
+/// A switch with a folded text in its line, and how often it was flipped.
 class _Scene extends StatefulWidget {
   const _Scene({this.onChanged, this.below = 0});
 
@@ -34,20 +41,16 @@ class _SceneState extends State<_Scene> {
     body: SettingsList(
       children: [
         const SettingsGroupTitle('Group'),
-        SwitchListTile(
-          secondary: const Icon(Icons.nightlight_outlined),
+        MoreTile(
+          leading: const Icon(Icons.nightlight_outlined),
           title: const Text('Quiet hours'),
-          subtitle: const Text('Every day at the same time.'),
+          text: _line,
+          more: _more,
           value: _on,
           onChanged: (v) {
             widget.onChanged?.call();
             setState(() => _on = v);
           },
-        ),
-        ShowMore(
-          _more,
-          about: 'Quiet hours',
-          start: ShowMore.besideIcon(context),
         ),
         for (var i = 0; i < widget.below; i++) ...[
           SettingsGroupTitle('Group $i'),
@@ -64,45 +67,38 @@ void main() {
   final en = lookupAppL10n(const Locale('en'));
   const phone = Size(360, 780);
 
-  testWidgets('unfolds in place and folds again, and leaves the switch alone', (
-    tester,
-  ) async {
+  testWidgets('goes on after the line and folds again, and leaves the switch '
+      'alone', (tester) async {
     var flipped = 0;
     await pumpWeft(tester, _Scene(onChanged: () => flipped++), size: phone);
-    expect(find.text(_more), findsNothing);
+    expect(_words(_line), findsOneWidget);
+    expect(find.textContaining(_more), findsNothing);
 
-    await tester.tap(find.text(en.showMore));
+    await tester.tap(_button(en.showMore));
     await tester.pumpAndSettle();
-    expect(find.text(_more), findsOneWidget);
-    expect(find.text(en.showMore), findsNothing);
-    // Between the row and what folds it again.
-    expect(
-      tester.getRect(find.text(_more)).top,
-      greaterThan(
-        tester.getRect(find.text('Every day at the same time.')).bottom,
-      ),
-    );
-    expect(
-      tester.getRect(find.text(en.showLess)).top,
-      greaterThanOrEqualTo(tester.getRect(find.text(_more)).bottom),
-    );
+    // One paragraph, so one size; the full stop comes with it.
+    expect(_words('$_line. $_more'), findsOneWidget);
+    expect(_button(en.showMore), findsNothing);
 
-    await tester.tap(find.text(en.showLess));
+    // The words are the button too, not only the one at their end.
+    final words = tester.getRect(_words('$_line. $_more'));
+    await tester.tapAt(words.topLeft + const Offset(8, 8));
     await tester.pumpAndSettle();
-    expect(find.text(_more), findsNothing);
+    expect(find.textContaining(_more), findsNothing);
     expect(flipped, 0);
     expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
 
-    // And the row itself still works.
+    // And the row and its switch still work.
     await tester.tap(find.text('Quiet hours'));
     await tester.pumpAndSettle();
     expect(flipped, 1);
-    expect(find.text(_more), findsNothing);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(flipped, 2);
+    expect(find.textContaining(_more), findsNothing);
   });
 
-  testWidgets('the keyboard reaches it and does not flip the switch', (
-    tester,
-  ) async {
+  testWidgets('the keyboard reaches both, one after the other', (tester) async {
     var flipped = 0;
     await pumpWeft(tester, _Scene(onChanged: () => flipped++), size: phone);
     Future<void> press(LogicalKeyboardKey key) async {
@@ -111,24 +107,25 @@ void main() {
     }
 
     await press(LogicalKeyboardKey.tab);
+    await press(LogicalKeyboardKey.enter);
+    expect(flipped, 1);
     await press(LogicalKeyboardKey.tab);
     await press(LogicalKeyboardKey.enter);
-    expect(find.text(_more), findsOneWidget);
+    expect(find.textContaining(_more), findsOneWidget);
     // The focus stays on the button, so the same key folds it again.
     await press(LogicalKeyboardKey.space);
-    expect(find.text(_more), findsNothing);
-    expect(flipped, 0);
+    expect(find.textContaining(_more), findsNothing);
+    expect(flipped, 1);
   });
 
-  testWidgets('a screen reader hears what it is about, and folded or not', (
+  testWidgets('a screen reader hears a switch, and a line folded or not', (
     tester,
   ) async {
     final handle = tester.ensureSemantics();
     await pumpWeft(tester, const _Scene(), size: phone);
 
-    final button = find.bySemanticsLabel(en.showMoreAbout('Quiet hours'));
     expect(
-      tester.getSemantics(button),
+      tester.getSemantics(find.bySemanticsLabel('$_line ${en.showMore}')),
       isSemantics(
         isButton: true,
         hasTapAction: true,
@@ -137,93 +134,121 @@ void main() {
         isExpanded: false,
       ),
     );
-    // A node of its own beside the switch, not a part of it.
+    final row = find.semantics.byLabel('Quiet hours');
     expect(
-      tester.getSemantics(find.byType(SwitchListTile)).label,
-      isNot(contains(en.showMore)),
+      row.evaluate().single,
+      isSemantics(
+        label: 'Quiet hours',
+        hasToggledState: true,
+        isToggled: false,
+        hasEnabledState: true,
+        isEnabled: true,
+        hasTapAction: true,
+      ),
     );
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
 
-    tester.semantics.tap(
-      find.semantics.byLabel(en.showMoreAbout('Quiet hours')),
-    );
+    tester.semantics.tap(find.semantics.byLabel('$_line ${en.showMore}'));
     await tester.pumpAndSettle();
     expect(
       tester.getSemantics(
-        find.bySemanticsLabel(en.showLessAbout('Quiet hours')),
+        find.bySemanticsLabel('$_line. $_more ${en.showLess}'),
       ),
       isSemantics(hasExpandedState: true, isExpanded: true),
     );
-    expect(find.bySemanticsLabel(_more), findsOneWidget);
+    tester.semantics.tap(row);
+    await tester.pumpAndSettle();
+    expect(row.evaluate().single, isSemantics(isToggled: true));
     handle.dispose();
   });
 
   testWidgets('stays unfolded while the list scrolls past it', (tester) async {
     await pumpWeft(tester, const _Scene(below: 60), size: phone);
-    await tester.tap(find.text(en.showMore));
+    await tester.tap(_button(en.showMore));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
     await tester.pumpAndSettle();
-    expect(find.text(_more).hitTestable(), findsNothing);
+    expect(find.textContaining(_more).hitTestable(), findsNothing);
     await tester.drag(find.byType(Scrollable).first, const Offset(0, 3000));
     await tester.pumpAndSettle();
-    expect(find.text(_more), findsOneWidget);
+    expect(find.textContaining(_more), findsOneWidget);
   });
 
-  testWidgets('lines up with the words of the row, from right to left too', (
+  testWidgets('stands at the end of the line, from right to left too', (
     tester,
   ) async {
     for (final locale in const [Locale('en'), Locale('ar')]) {
       await pumpWeft(
         tester,
-        const _Scene(),
+        const Scaffold(body: ShortText('Short', more: _more)),
         size: phone,
         variant: WeftGoldenVariant(name: 'direction', locale: locale),
       );
       final l10n = lookupAppL10n(locale);
-      final title = tester.getRect(find.text('Quiet hours'));
-      final button = tester.getRect(find.text(l10n.showMore));
+      final line = tester.getRect(_words('Short'));
+      final button = tester.getRect(_button(l10n.showMore));
+      expect(button.center.dy, closeTo(line.center.dy, 3));
       if (locale.languageCode == 'ar') {
-        expect(button.right, moreOrLessEquals(title.right, epsilon: 1));
+        expect(button.left, closeTo(line.left, 1));
       } else {
-        expect(button.left, moreOrLessEquals(title.left, epsilon: 1));
+        expect(button.right, closeTo(line.right, 1));
       }
     }
   });
 
   for (final surface in WeftSurface.values) {
-    testWidgets('starts where the words behind an icon do, ${surface.name}', (
-      tester,
-    ) async {
-      await pumpWeft(tester, const _Scene(), size: phone, surface: surface);
-      expect(
-        tester.getRect(find.text(en.showMore)).left,
-        moreOrLessEquals(
-          tester.getRect(find.text('Quiet hours')).left,
-          epsilon: 1,
-        ),
-      );
-    });
-  }
-
-  for (final surface in WeftSurface.values) {
-    testWidgets('starts where the words behind a radio do, ${surface.name}', (
+    testWidgets('looks like a switch row without it, ${surface.name}', (
       tester,
     ) async {
       await pumpWeft(
         tester,
-        const Scaffold(body: CompanionModePicker()),
+        Scaffold(
+          body: SettingsList(
+            children: [
+              SwitchListTile(
+                secondary: const Icon(Icons.nightlight_outlined),
+                title: const Text('Plain'),
+                subtitle: const Text(_line),
+                value: true,
+                onChanged: (_) {},
+              ),
+              MoreTile(
+                leading: const Icon(Icons.nightlight_outlined),
+                title: const Text('Folded'),
+                text: _line,
+                more: _more,
+                value: true,
+                onChanged: (_) {},
+              ),
+            ],
+          ),
+        ),
         size: phone,
         surface: surface,
       );
       expect(
-        tester.getRect(find.text(en.showMore)).left,
-        moreOrLessEquals(
-          tester.getRect(find.text(en.companionModeAsk)).left,
-          epsilon: 1,
-        ),
+        tester.getRect(find.text('Folded')).left,
+        closeTo(tester.getRect(find.text('Plain')).left, 1),
       );
+      final switches = find.byType(Switch);
+      expect(
+        tester.getRect(switches.last).center.dx,
+        closeTo(tester.getRect(switches.first).center.dx, 1),
+      );
+      TextStyle style(Finder text) =>
+          tester.renderObject<RenderParagraph>(text).text.style!;
+      final plain = style(
+        find.descendant(of: find.text(_line), matching: find.byType(RichText)),
+      );
+      final folded = style(
+        find
+            .descendant(of: _words(_line), matching: find.byType(RichText))
+            .first,
+      );
+      expect(folded.fontSize, plain.fontSize);
+      expect(folded.color, plain.color);
     });
   }
 
@@ -237,29 +262,38 @@ void main() {
           Scaffold(
             body: SettingsList(
               padding: const EdgeInsets.all(WeftSpace.lg),
-              children: const [
-                PrivacyNotice(message: 'Goes to your server.', more: _more),
-                SettingsSectionHeader(
+              children: [
+                const PrivacyNotice(
+                  message: 'Goes to your server.',
+                  more: _more,
+                ),
+                const SettingsSectionHeader(
                   title: 'Networks',
                   subtitle: 'Never previewed.',
                   more: _more,
                 ),
-                ListTile(title: Text('Row')),
-                ShowMore(_more, about: 'Row', start: ShowMore.inRow),
+                MoreTile(
+                  title: const Text('Row'),
+                  text: _line,
+                  more: _more,
+                  value: true,
+                  onChanged: (_) {},
+                ),
               ],
             ),
           ),
-          size: const Size(360, 1800),
+          size: const Size(360, 2400),
           design: design,
           mode: mode,
           variant: const WeftGoldenVariant(name: 'large', textScale: 2),
         );
-        expect(find.text('Goes to your server.'), findsOneWidget);
+        expect(_words('Goes to your server.'), findsOneWidget);
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
         for (var i = 0; i < 3; i++) {
-          await tester.tap(find.text(en.showMore).first);
+          await tester.tap(_button(en.showMore).first);
           await tester.pumpAndSettle();
         }
-        expect(find.text(_more), findsNWidgets(3));
+        expect(find.textContaining(_more), findsNWidgets(3));
         expect(tester.takeException(), isNull);
         await expectLater(tester, meetsGuideline(textContrastGuideline));
       });

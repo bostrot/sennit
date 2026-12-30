@@ -47,16 +47,13 @@ class LinkPreviewsScreen extends ConsumerWidget {
                   _write(ref, settings.copyWith(enabled: v), clearCache: !v),
               contentPadding: EdgeInsets.zero,
             ),
-            ShowMore(
-              context.l10n.linkPreviewsShowMore,
-              about: context.l10n.linkPreviewsShowTitle,
-            ),
 
             if (settings.enabled) ...[
-              SwitchListTile(
+              MoreTile(
                 title: Text(context.l10n.linkPreviewsEncryptedTitle),
                 // What it costs is the line itself, so nothing folds it away.
-                subtitle: Text(context.l10n.linkPreviewsEncryptedWarning),
+                text: context.l10n.linkPreviewsEncryptedWarning,
+                more: context.l10n.linkPreviewsEncryptedMore,
                 value: settings.encryptedRooms,
                 // Switching it off empties the cache for the same reason the
                 // master switch does: rows left behind would keep drawing
@@ -69,16 +66,11 @@ class LinkPreviewsScreen extends ConsumerWidget {
                 ),
                 contentPadding: EdgeInsets.zero,
               ),
-              ShowMore(
-                context.l10n.linkPreviewsEncryptedMore,
-                about: context.l10n.linkPreviewsEncryptedTitle,
-              ),
 
               const Divider(height: WeftSpace.xl),
               SettingsSectionHeader(
                 title: context.l10n.settingsNetworksSectionTitle,
                 subtitle: context.l10n.linkPreviewsNetworksSubtitle,
-                more: context.l10n.linkPreviewsNetworksMore,
               ),
               for (final network in networks)
                 NetworkToggleRow(
@@ -108,7 +100,6 @@ class LinkPreviewsScreen extends ConsumerWidget {
               SettingsSectionHeader(
                 title: context.l10n.linkPreviewsCacheTitle,
                 subtitle: context.l10n.linkPreviewsCacheSubtitle,
-                more: context.l10n.linkPreviewsCacheMore,
               ),
               Align(
                 alignment: AlignmentDirectional.centerStart,

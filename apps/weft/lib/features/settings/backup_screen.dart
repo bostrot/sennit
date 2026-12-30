@@ -127,14 +127,13 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            ShortText(
+            Text(
               l10n.backupIntro,
-              more: l10n.backupMore,
               style: context.text.bodyMedium?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
             ),
-            const ShowMoreGap(WeftSpace.lg),
+            const SizedBox(height: WeftSpace.lg),
 
             SettingsSectionHeader(
               title: l10n.backupExportSectionTitle,
@@ -214,9 +213,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
               title: l10n.backupExcludedTitle,
               subtitle: l10n.backupExcludedSubtitle,
             ),
-            ShortText(
+            Text(
               l10n.backupExcludedBody,
-              more: l10n.backupExcludedMore,
               style: context.text.bodySmall?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),

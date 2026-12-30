@@ -298,7 +298,7 @@ class FirstStartNote extends StatelessWidget {
   final IconData icon;
   final String text;
 
-  /// What [text] leaves out, folded under "Show more".
+  /// What [text] leaves out, folded behind "More".
   final String? more;
 
   /// Null for a note with nothing more to say.

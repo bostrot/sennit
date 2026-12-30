@@ -61,7 +61,7 @@ class ChatListPage extends StatefulWidget {
   final String title;
   final String explanation;
 
-  /// What [explanation] leaves out, folded under "Show more".
+  /// What [explanation] leaves out, folded behind "More".
   final String? more;
   final String empty;
   final List<String> ids;
@@ -105,12 +105,9 @@ class _ChatListPageState extends State<ChatListPage> {
             ShortText(
               widget.explanation,
               more: widget.more,
-              about: widget.title,
               style: muted,
+              below: WeftSpace.md,
             ),
-            widget.more == null
-                ? const SizedBox(height: WeftSpace.md)
-                : const ShowMoreGap(WeftSpace.md),
             if (searchable) ...[
               TextField(
                 controller: _query,

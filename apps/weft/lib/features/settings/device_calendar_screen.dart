@@ -374,26 +374,24 @@ class _PhoneCalendarState extends ConsumerState<_PhoneCalendar> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(height: WeftSpace.xl),
-        SwitchListTile(
+        MoreTile(
           key: const ValueKey('phone-calendar'),
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.deviceCalendarMirrorTitle),
-          subtitle: Text(l10n.deviceCalendarMirrorSubtitle),
+          text: l10n.deviceCalendarMirrorSubtitle,
+          more: l10n.deviceCalendarMirrorMore,
           value: on,
           onChanged: _busy
               ? null
               : (value) => unawaited(_run(value ? _turnOn : _turnOff)),
         ),
-        ShowMore(
-          l10n.deviceCalendarMirrorMore,
-          about: l10n.deviceCalendarMirrorTitle,
-        ),
         if (on && shared) ...[
-          SwitchListTile(
+          MoreTile(
             key: const ValueKey('phone-calendar-subscribed'),
             contentPadding: EdgeInsets.zero,
             title: Text(l10n.deviceCalendarMirrorSubscribedTitle),
-            subtitle: Text(l10n.deviceCalendarMirrorSubscribedSubtitle),
+            text: l10n.deviceCalendarMirrorSubscribedSubtitle,
+            more: l10n.deviceCalendarMirrorSubscribedMore,
             value: mirror.includesSubscribed,
             onChanged: _busy
                 ? null
@@ -410,10 +408,6 @@ class _PhoneCalendarState extends ConsumerState<_PhoneCalendar> {
                       await mirror.sync();
                     }),
                   ),
-          ),
-          ShowMore(
-            l10n.deviceCalendarMirrorSubscribedMore,
-            about: l10n.deviceCalendarMirrorSubscribedTitle,
           ),
         ],
       ],

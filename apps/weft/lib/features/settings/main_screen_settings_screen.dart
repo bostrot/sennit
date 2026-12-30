@@ -165,7 +165,6 @@ class _MainScreenSettingsState extends ConsumerState<MainScreenSettings> {
           l10n.mainScreenBarSubtitle,
           if (bar.features.contains('now')) l10n.mainScreenBarStart,
         ].join(' '),
-        more: l10n.mainScreenBarMore,
       ),
       chosen: [for (final id in chosen) ?entry(id)],
       others: [

@@ -30,7 +30,7 @@ void main() {
       nativeCalendar: calendar,
     );
 
-    expect(find.text(en.deviceCalendarIntro), findsOneWidget);
+    expect(find.textContaining(en.deviceCalendarIntro), findsOneWidget);
     expect(calendar.requests, 0, reason: 'no prompt before the tap');
 
     await tester.tap(find.text(en.deviceCalendarAllow));
@@ -67,7 +67,7 @@ void main() {
       hasLength(1),
     );
 
-    await tester.tap(find.byKey(const ValueKey('phone-calendar')));
+    await tester.tap(find.text(en.deviceCalendarMirrorTitle));
     await tester.pumpAndSettle();
     expect(stores.settings.getBool(WeftSettings.calendarMirror), isFalse);
     expect(

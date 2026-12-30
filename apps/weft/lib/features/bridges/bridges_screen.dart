@@ -544,8 +544,8 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
             ShortText(
               context.l10n.bridgesAddBody,
               more: context.l10n.bridgesAddMore,
+              below: WeftSpace.md,
             ),
-            const ShowMoreGap(WeftSpace.md),
             WeftLabelledField(
               label: context.l10n.bridgesProvisioningUrlField,
               child: TextField(

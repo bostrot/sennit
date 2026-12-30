@@ -50,10 +50,6 @@ class ReplyRemindersScreen extends ConsumerWidget {
               onChanged: (v) => update((s) => s.copyWith(enabled: v)),
               contentPadding: EdgeInsets.zero,
             ),
-            ShowMore(
-              context.l10n.replyRemindersEnableMore,
-              about: context.l10n.replyRemindersEnableTitle,
-            ),
             // Shown with reminders off too: the inbox's "needs reply" filter
             // goes by the same rule.
             SwitchListTile(
@@ -68,16 +64,13 @@ class ReplyRemindersScreen extends ConsumerWidget {
               // Only with a model to ask: without one the switch would do
               // nothing, and every reminder comes as before.
               if (aiAvailable) ...[
-                SwitchListTile(
+                MoreTile(
                   title: Text(context.l10n.replyRemindersAskAiTitle),
-                  subtitle: Text(context.l10n.replyRemindersAskAiSubtitle),
+                  text: context.l10n.replyRemindersAskAiSubtitle,
+                  more: context.l10n.replyRemindersAskAiMore,
                   value: settings.askAi,
                   onChanged: (v) => update((s) => s.copyWith(askAi: v)),
                   contentPadding: EdgeInsets.zero,
-                ),
-                ShowMore(
-                  context.l10n.replyRemindersAskAiMore,
-                  about: context.l10n.replyRemindersAskAiTitle,
                 ),
               ],
               const Divider(height: WeftSpace.xl),

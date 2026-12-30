@@ -106,12 +106,11 @@ void main() {
   SnapshotSettings persisted(WeftStores stores) =>
       SnapshotSettings.fromStore(stores.settings);
 
-  /// The switch tile carrying [title], which is a [PrivacyGatedTitle] rather
-  /// than a `Text` and so is not found by `widgetWithText`.
-  Finder switchFor(String title) => find.ancestor(
-    of: find.widgetWithText(PrivacyGatedTitle, title),
-    matching: find.byType(SwitchListTile),
-  );
+  /// The name of the switch row called [title], a [PrivacyGatedTitle]. Tapping
+  /// it flips the switch, and its semantics are the row's; the line below can
+  /// be a button of its own.
+  Finder switchFor(String title) =>
+      find.widgetWithText(PrivacyGatedTitle, title);
 
   group('the defaults', () {
     testWidgets('both surfaces are off, and nothing is written', (
@@ -133,9 +132,7 @@ void main() {
         expect(settings.policy.enabled, isFalse);
       }
       expect(gateway.writes, isEmpty);
-      for (final tile in tester.widgetList<SwitchListTile>(
-        find.byType(SwitchListTile),
-      )) {
+      for (final tile in tester.widgetList<Switch>(find.byType(Switch))) {
         expect(tile.value, isFalse);
       }
     });
@@ -151,7 +148,7 @@ void main() {
       expect(find.text('What a row shows'), findsNothing);
       expect(find.text('Networks'), findsNothing);
       expect(find.text('What leaves the encrypted store'), findsNothing);
-      expect(find.byType(SwitchListTile), findsNWidgets(2));
+      expect(find.byType(Switch), findsNWidgets(2));
     });
 
     testWidgets('opens and closes without throwing', (tester) async {

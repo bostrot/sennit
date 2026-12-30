@@ -2,8 +2,8 @@
 ///
 /// Every line under a setting's name has to fit two rows on a 360 px phone at
 /// normal text size, in English and in German. Longer explanations go behind
-/// "Show more" (`ShowMore` in `lib/app/show_more.dart`), where settings search
-/// still finds them.
+/// "More" at the end of the line (`lib/app/show_more.dart`), where settings
+/// search still finds them.
 library;
 
 import 'dart:convert';
@@ -20,7 +20,7 @@ import 'support/golden_harness.dart';
 ///
 /// Only for what has to be read before somebody says yes, what is broken and
 /// what an unavailable setting is missing. Anything else gets a shorter line
-/// and a `ShowMore`.
+/// and, if it is worth a tap, a `more`.
 const _mayBeLonger = <String, String>{
   // What leaves the device, and to whom.
   'companionToolsEncryptedBody': 'encrypted chats go to the AI',
@@ -62,7 +62,13 @@ const _mayBeLonger = <String, String>{
 };
 
 /// One line under a name: its key, and the width it has on a 360 px phone.
-typedef _Line = ({String key, double width, bool header, String file});
+typedef _Line = ({
+  String key,
+  double width,
+  bool header,
+  bool folds,
+  String file,
+});
 
 /// 360 less the card's margin on both sides.
 const _card = 360.0 - 2 * 12;
@@ -130,7 +136,7 @@ List<_Line> _lines() {
       .whereType<File>()
       .where((f) => f.path.endsWith('.dart'));
   final tile = RegExp(
-    r'\b(SwitchListTile|ListTile|RadioListTile<\w+>|tile|'
+    r'\b(SwitchListTile|ListTile|MoreTile|RadioListTile<\w+>|tile|'
     r'SettingsSectionHeader|_Header)\(',
   );
   for (final file in files) {
@@ -140,9 +146,12 @@ List<_Line> _lines() {
     for (final m in tile.allMatches(source)) {
       final open = m.end - 1;
       final call = source.substring(open, _close(source, open) + 1);
-      final subtitle = _argument(call, 'subtitle');
-      if (subtitle == null) continue;
       final kind = m[1]!;
+      final subtitle = _argument(
+        call,
+        kind == 'MoreTile' ? 'text' : 'subtitle',
+      );
+      if (subtitle == null) continue;
       final header = kind.endsWith('Header');
       final flush =
           _argument(call, 'contentPadding')?.contains('zero') ?? false;
@@ -158,13 +167,21 @@ List<_Line> _lines() {
                 (icon ? 40 : 0) -
                 switch (kind) {
                   'SwitchListTile' => 60 + 16,
+                  'MoreTile' when _argument(call, 'value') != null => 60 + 16,
+                  'MoreTile' => 24 + 16,
                   'tile' => 24 + 16,
                   'ListTile' =>
                     _argument(call, 'trailing') == null ? 0 : 24 + 16,
                   _ => 48,
                 };
       for (final key in _key.allMatches(subtitle)) {
-        out.add((key: key[1]!, width: width, header: header, file: file.path));
+        out.add((
+          key: key[1]!,
+          width: width,
+          header: header,
+          folds: _argument(call, 'more') != null,
+          file: file.path,
+        ));
       }
     }
   }
@@ -213,7 +230,10 @@ void main() {
         if (message == null || message.contains(', plural,')) continue;
         final painter = TextPainter(
           text: TextSpan(
-            text: _shown(message),
+            // The arrow is as wide as two letters.
+            text: line.folds
+                ? '${_shown(message)} ${words['showMore']} mm'
+                : _shown(message),
             style: line.header ? text.bodySmall : text.bodyMedium,
           ),
           textDirection: TextDirection.ltr,
@@ -232,7 +252,7 @@ void main() {
       tooLong,
       isEmpty,
       reason:
-          'Shorten the line and put the rest under a ShowMore:\n'
+          'Shorten the line and put the rest behind its `more`:\n'
           '${tooLong.join('\n')}\n',
     );
     expect(

@@ -177,9 +177,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     }
 
-    // A row with state of its own, found by its fixed title and description.
-    // What the description leaves out stands folded under the row, and search
-    // finds it too.
+    // A row with state of its own, found by its fixed title and description,
+    // and by what the row itself folds behind "More".
     SettingsSearchEntry row(
       Widget child,
       String title, [
@@ -189,20 +188,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       title: title,
       subtitle: subtitle,
       more: more,
-      child: more == null
-          ? child
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                child,
-                ShowMore(
-                  more,
-                  about: title,
-                  start: ShowMore.besideIcon(context),
-                ),
-              ],
-            ),
+      child: child,
     );
 
     // Sennit Web only: forget the phone and start over at the connect screen.
@@ -433,9 +419,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const _ScreenShieldToggle(),
                 l10n.settingsScreenShieldTitle,
                 _screenShieldSubtitle(l10n),
-                defaultTargetPlatform == TargetPlatform.iOS
-                    ? null
-                    : l10n.settingsScreenShieldMore,
               ),
               // System AI reads notifications as well as the screen; the
               // switch for that lives with the other notification settings.
@@ -743,10 +726,11 @@ class _ReadReceiptsToggle extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    return SwitchListTile(
-      secondary: const Icon(Icons.done_all_rounded),
+    return MoreTile(
+      leading: const Icon(Icons.done_all_rounded),
       title: Text(context.l10n.settingsReadReceiptsTitle),
-      subtitle: Text(context.l10n.settingsReadReceiptsSubtitle),
+      text: context.l10n.settingsReadReceiptsSubtitle,
+      more: context.l10n.settingsReadReceiptsMore,
       value: stores.settings.getBool(
         WeftSettings.sendReadReceipts,
         fallback: true,

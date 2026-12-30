@@ -23,7 +23,7 @@ export '../../app/text_prompt_dialog.dart';
 /// Deliberately not a tooltip, an info icon or an expandable: the whole point
 /// is that the reader cannot switch the feature on without having been shown
 /// what it costs. [message] is that, always in full; only detail beyond it
-/// may go into [more], which stands folded under "Show more".
+/// may go into [more], which stands folded behind "More".
 class PrivacyNotice extends StatelessWidget {
   const PrivacyNotice({super.key, required this.message, this.more});
 
@@ -34,58 +34,33 @@ class PrivacyNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = context.colors.onErrorContainer;
     return Container(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        WeftSpace.md,
-        WeftSpace.md,
-        WeftSpace.md,
-        0,
-      ),
+      padding: const EdgeInsets.all(WeftSpace.md),
       decoration: BoxDecoration(
         color: context.colors.errorContainer.withValues(alpha: 0.5),
         borderRadius: WeftRadius.allMd,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            container: true,
-            // Named as a warning rather than left as a paragraph. The red box
-            // and the shield glyph are the entire signal that this is not more
-            // explanatory copy, and both are invisible to a reader — who
-            // otherwise hears sentences of prose indistinguishable from the
-            // section blurbs below it.
-            label: context.l10n.settingsPrivacyWarningSemantics(message),
-            excludeSemantics: true,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.privacy_tip_outlined, size: 20, color: color),
-                const SizedBox(width: _textStart - 20),
-                Expanded(
-                  child: Text(
-                    message,
-                    style: context.text.bodySmall?.copyWith(color: color),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (more case final more?)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(start: _textStart),
-              child: ShowMore(more, color: color),
-            ),
-          if (more == null)
-            const SizedBox(height: WeftSpace.md)
-          else
-            const ShowMoreGap(WeftSpace.md),
-        ],
+      child: ShortText(
+        message,
+        more: more,
+        style: context.text.bodySmall?.copyWith(color: color),
+        actionColor: color,
+        // Named as a warning rather than left as a paragraph. The red box
+        // and the shield glyph are the entire signal that this is not more
+        // explanatory copy, and both are invisible to a reader — who
+        // otherwise hears sentences of prose indistinguishable from the
+        // section blurbs below it.
+        label: context.l10n.settingsPrivacyWarningSemantics,
+        frame: (words) => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.privacy_tip_outlined, size: 20, color: color),
+            const SizedBox(width: WeftSpace.md),
+            Expanded(child: words),
+          ],
+        ),
       ),
     );
   }
-
-  /// Where the words start behind the shield.
-  static const double _textStart = 20 + WeftSpace.md;
 }
 
 /// A switch's title, with the cost of turning it on attached to it.
@@ -137,7 +112,7 @@ class SettingsSectionHeader extends StatelessWidget {
   final String title;
   final String subtitle;
 
-  /// What [subtitle] leaves out, folded under "Show more".
+  /// What [subtitle] leaves out, folded behind "More".
   final String? more;
 
   /// Keeps it off the edges, in a list whose rows have a padding of their
@@ -145,56 +120,38 @@ class SettingsSectionHeader extends StatelessWidget {
   final bool inset;
 
   @override
-  Widget build(BuildContext context) {
-    final header = _header(context);
-    final more = this.more;
-    if (more == null) return header;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        header,
-        ShowMore(more, about: title, start: inset ? ShowMore.inRow : 0),
-      ],
-    );
-  }
-
-  Widget _header(BuildContext context) {
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsetsDirectional.symmetric(
+      horizontal: inset ? WeftSpace.lg : 0,
+    ),
     // One header node carrying both lines. A settings screen is a list of
     // sections, and heading navigation is how a reader skips the six they did
     // not come for — which needs the title to *be* a heading, not a bold run.
-    return Semantics(
-      header: true,
-      container: true,
-      label: context.l10n.settingsSectionHeaderSemantics(title, subtitle),
-      excludeSemantics: true,
-      child: Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(
-          inset ? WeftSpace.lg : 0,
-          0,
-          inset ? WeftSpace.lg : 0,
-          more == null ? WeftSpace.sm : 0,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: context.text.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              style: context.text.bodySmall?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
+    child: ShortText(
+      subtitle,
+      more: more,
+      style: context.text.bodySmall?.copyWith(
+        color: context.colors.onSurfaceVariant,
       ),
-    );
-  }
+      below: WeftSpace.sm,
+      header: true,
+      label: (shown) =>
+          context.l10n.settingsSectionHeaderSemantics(title, shown),
+      frame: (words) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: context.text.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 2),
+          words,
+        ],
+      ),
+    ),
+  );
 }
 
 /// The plain heading over a group of rows.

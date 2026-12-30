@@ -141,15 +141,14 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
               style: context.text.bodySmall?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
+              below: WeftSpace.lg,
             ),
-            const ShowMoreGap(WeftSpace.lg),
             // Windows, Linux and the web cannot run a chat model: no section
             // offering one they could download and never use.
             if (onDeviceLlmSupported) ...[
               SettingsSectionHeader(
                 title: context.l10n.modelsChatSection,
                 subtitle: context.l10n.endpointsOnDeviceIntro,
-                more: context.l10n.endpointsOnDeviceMore,
               ),
               const OnDeviceModelPanel(),
               const SizedBox(height: WeftSpace.xl),
@@ -193,10 +192,6 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
                       onChanged: (_) => _useForSearch(
                         _selectedSearchModel == spec.id ? null : spec.id,
                       ),
-                    ),
-                    ShowMore(
-                      context.l10n.modelsUseForSearchMore,
-                      about: context.l10n.modelsUseForSearchTitle,
                     ),
                   ],
                 ],
@@ -351,7 +346,6 @@ class ModelCard extends StatelessWidget {
             ShortText(
               description,
               more: modelDescriptionMore(context, spec),
-              about: name,
               style: context.text.bodySmall,
             ),
             const SizedBox(height: WeftSpace.xs),

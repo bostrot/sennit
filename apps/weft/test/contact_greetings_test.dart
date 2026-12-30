@@ -1139,7 +1139,7 @@ void main() {
       contacts(everyone);
       await pump(tester, const OccasionsScreen());
       expect(question, findsNothing);
-      await tester.tap(find.byKey(const ValueKey('occasions-auto-send')));
+      await tester.tap(find.text('Send automatically'));
       await tester.pumpAndSettle();
       expect(find.text('3 birthdays found in your contacts'), findsOneWidget);
       expect(

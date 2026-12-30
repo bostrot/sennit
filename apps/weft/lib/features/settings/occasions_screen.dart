@@ -95,13 +95,9 @@ class OccasionsScreen extends ConsumerWidget {
                 WeftSpace.lg,
                 0,
               ),
-              child: ShortText(
-                l10n.occasionsIntro,
-                more: l10n.occasionsMore,
-                style: introStyle,
-              ),
+              child: Text(l10n.occasionsIntro, style: introStyle),
             ),
-            const ShowMoreGap(WeftSpace.lg),
+            const SizedBox(height: WeftSpace.lg),
             SwitchListTile(
               key: const ValueKey('occasions-enabled'),
               secondary: const Icon(Icons.cake_outlined),
@@ -155,9 +151,9 @@ class OccasionsScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-              SwitchListTile(
+              MoreTile(
                 key: const ValueKey('occasions-auto-send'),
-                secondary: const Icon(Icons.send_rounded),
+                leading: const Icon(Icons.send_rounded),
                 title: Row(
                   children: [
                     Flexible(child: Text(l10n.occasionsAutoSendTitle)),
@@ -167,7 +163,8 @@ class OccasionsScreen extends ConsumerWidget {
                     ],
                   ],
                 ),
-                subtitle: Text(l10n.occasionsAutoSendSubtitle),
+                text: l10n.occasionsAutoSendSubtitle,
+                more: l10n.occasionsAutoSendMore,
                 value: unlocked && settings.autoSend,
                 onChanged: (on) {
                   if (!unlocked) {
@@ -183,11 +180,6 @@ class OccasionsScreen extends ConsumerWidget {
                     ),
                   );
                 },
-              ),
-              ShowMore(
-                l10n.occasionsAutoSendMore,
-                about: l10n.occasionsAutoSendTitle,
-                start: ShowMore.besideIcon(context),
               ),
               const ContactGreetingsQuestion(),
               const Divider(height: WeftSpace.xl),

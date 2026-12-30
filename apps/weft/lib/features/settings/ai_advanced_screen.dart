@@ -148,14 +148,13 @@ class AiAdvancedScreen extends ConsumerWidget {
         child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            ShortText(
+            Text(
               l10n.aiAdvancedIntro,
-              more: l10n.aiAdvancedMore,
               style: context.text.bodySmall?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
             ),
-            const ShowMoreGap(WeftSpace.lg),
+            const SizedBox(height: WeftSpace.lg),
             ...section(AiCapability.chat),
             ...section(AiCapability.search),
             ...section(AiCapability.voice),

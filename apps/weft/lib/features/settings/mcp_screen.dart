@@ -216,8 +216,8 @@ class _McpScreenState extends ConsumerState<McpScreen> {
               style: context.text.bodySmall?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
+              below: WeftSpace.lg,
             ),
-            const ShowMoreGap(WeftSpace.lg),
             SwitchListTile(
               title: Text(context.l10n.mcpRunServerTitle),
               subtitle: Text(
@@ -236,19 +236,15 @@ class _McpScreenState extends ConsumerState<McpScreen> {
               ),
             // The one place that says when a program needs a yes, and where to
             // change it: the companion, which has it too, may be off.
-            ListTile(
+            MoreTile(
               key: const ValueKey('mcp-ask-mode'),
               contentPadding: EdgeInsets.zero,
               leading: Icon(companionModeIcon(mode)),
               title: Text(context.l10n.companionModeTitle),
-              subtitle: Text(companionModeLabel(context.l10n, mode)),
+              text: companionModeLabel(context.l10n, mode),
+              more: context.l10n.mcpAskMore,
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => unawaited(showCompanionModeSheet(context)),
-            ),
-            ShowMore(
-              context.l10n.mcpAskMore,
-              about: context.l10n.companionModeTitle,
-              start: ShowMore.besideIconFlush(context),
             ),
             const Divider(height: WeftSpace.xl),
 
@@ -429,18 +425,7 @@ class McpTunnelTile extends StatelessWidget {
                   ),
                 },
         );
-        if (supported) return tile;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            tile,
-            ShowMore(
-              context.l10n.mcpTunnelUnsupportedMore,
-              about: context.l10n.mcpTunnelTitle,
-              start: ShowMore.besideIconFlush(context),
-            ),
-          ],
-        );
+        return tile;
       },
     );
   }

@@ -44,10 +44,7 @@ class SurfacesScreen extends ConsumerWidget {
         child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            PrivacyNotice(
-              message: context.l10n.surfacesNotice,
-              more: context.l10n.surfacesNoticeMore,
-            ),
+            PrivacyNotice(message: context.l10n.surfacesNotice),
             const SizedBox(height: WeftSpace.lg),
 
             SwitchListTile(
@@ -60,19 +57,16 @@ class SurfacesScreen extends ConsumerWidget {
               onChanged: (v) => _write(ref, settings.copyWith(widgets: v)),
               contentPadding: EdgeInsets.zero,
             ),
-            SwitchListTile(
+            MoreTile(
               title: PrivacyGatedTitle(
                 title: context.l10n.surfacesWatchTitle,
                 warning: context.l10n.surfacesWriteWarning,
               ),
-              subtitle: Text(context.l10n.surfacesWatchSubtitle),
+              text: context.l10n.surfacesWatchSubtitle,
+              more: context.l10n.surfacesWatchMore,
               value: settings.watch,
               onChanged: (v) => _write(ref, settings.copyWith(watch: v)),
               contentPadding: EdgeInsets.zero,
-            ),
-            ShowMore(
-              context.l10n.surfacesWatchMore,
-              about: context.l10n.surfacesWatchTitle,
             ),
 
             if (settings.anySurface) ...[
@@ -102,11 +96,6 @@ class SurfacesScreen extends ConsumerWidget {
                 onChanged: (v) =>
                     _write(ref, settings.copyWith(includeSenderNames: v)),
                 contentPadding: EdgeInsets.zero,
-              ),
-              ShowMore(
-                // A row's networks are what it is called instead.
-                context.l10n.surfacesNamesMore(ChatNetwork.whatsapp.label),
-                about: context.l10n.surfacesNamesTitle,
               ),
 
               const Divider(height: WeftSpace.xl),

@@ -1121,22 +1121,18 @@ class _BuiltInConnectionSectionState
       margin: const EdgeInsets.only(bottom: WeftSpace.lg),
       child: Column(
         children: [
-          SwitchListTile(
-            secondary: Icon(
+          MoreTile(
+            leading: Icon(
               _enabled ? Icons.sync_rounded : Icons.sync_disabled_rounded,
               color: _enabled
                   ? context.palette.online
                   : context.colors.onSurfaceVariant,
             ),
             title: Text(context.l10n.notificationsStayConnectedTitle),
-            subtitle: Text(context.l10n.notificationsStayConnectedSubtitle),
+            text: context.l10n.notificationsStayConnectedSubtitle,
+            more: context.l10n.notificationsStayConnectedMore,
             value: _enabled,
             onChanged: (v) => unawaited(_setEnabled(v)),
-          ),
-          ShowMore(
-            context.l10n.notificationsStayConnectedMore,
-            about: context.l10n.notificationsStayConnectedTitle,
-            start: ShowMore.besideIcon(context),
           ),
           if (_enabled && !_batteryExempt)
             ListTile(
@@ -1207,22 +1203,15 @@ class _UnifiedPushSectionState extends ConsumerState<_UnifiedPushSection> {
               ],
             ),
             const SizedBox(height: WeftSpace.xs),
-            ShortText(
+            Text(
               configured
                   ? context.l10n.notificationsUnifiedPushOn
                   : context.l10n.notificationsUnifiedPushOff,
-              more: configured
-                  ? null
-                  : context.l10n.notificationsUnifiedPushOffMore,
-              about: context.l10n.notificationsUnifiedPushTitle,
               style: context.text.bodySmall?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
             ),
-            if (configured)
-              const SizedBox(height: WeftSpace.md)
-            else
-              const ShowMoreGap(WeftSpace.md),
+            const SizedBox(height: WeftSpace.md),
             Align(
               alignment: AlignmentDirectional.centerEnd,
               child: _busy

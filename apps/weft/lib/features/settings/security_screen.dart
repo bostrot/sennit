@@ -559,7 +559,6 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
         SettingsSectionHeader(
           title: context.l10n.securityRestoreTitle,
           subtitle: context.l10n.securityRestoreSubtitle,
-          more: context.l10n.securityRestoreMore,
         ),
         const SizedBox(height: WeftSpace.lg),
         TextField(

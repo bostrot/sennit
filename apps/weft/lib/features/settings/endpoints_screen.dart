@@ -538,10 +538,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
               ),
             ),
             const SizedBox(height: WeftSpace.md),
-            PrivacyNotice(
-              message: context.l10n.endpointsNotice,
-              more: context.l10n.endpointsNoticeMore,
-            ),
+            PrivacyNotice(message: context.l10n.endpointsNotice),
             const SizedBox(height: WeftSpace.xl),
 
             SettingsSectionHeader(
@@ -573,7 +570,6 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
             SettingsSectionHeader(
               title: context.l10n.endpointsEmbeddingsTitle,
               subtitle: context.l10n.endpointsEmbeddingsSubtitle,
-              more: context.l10n.endpointsEmbeddingsMore,
             ),
             SwitchListTile(
               title: PrivacyGatedTitle(
@@ -677,7 +673,6 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
       SettingsSectionHeader(
         title: l10n.endpointsLimitsTitle,
         subtitle: l10n.endpointsLimitsSubtitle,
-        more: l10n.endpointsLimitsMore,
       ),
       Padding(
         padding: const EdgeInsets.only(bottom: WeftSpace.md),
@@ -731,7 +726,6 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
         onChanged: (v) => setState(() => _llmVision = v),
         contentPadding: EdgeInsets.zero,
       ),
-      ShowMore(l10n.endpointsVisionMore, about: l10n.endpointsVisionTitle),
       Padding(
         padding: const EdgeInsets.only(bottom: WeftSpace.md),
         child: TextField(

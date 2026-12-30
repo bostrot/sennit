@@ -6,6 +6,7 @@ import 'package:weft_design/weft_design.dart';
 import '../../app/a11y.dart' show showWeftMessage;
 import '../../app/ai_features.dart';
 import '../../app/localisation.dart';
+import '../../app/show_more.dart';
 import '../../app/stores.dart';
 import '../../services/ai/ai_binding.dart';
 import 'ai_features_screen.dart' show aiFeatureTitle;
@@ -136,7 +137,11 @@ class _AiPromptScreenState extends ConsumerState<AiPromptScreen> {
               style: context.text.titleMedium,
             ),
             const SizedBox(height: WeftSpace.xs),
-            Text(l10n.aiPromptEditorIntro, style: muted),
+            ShortText(
+              l10n.aiPromptEditorIntro,
+              more: l10n.aiPromptEditorMore,
+              style: muted,
+            ),
             if (storedProblem != null) ...[
               const SizedBox(height: WeftSpace.md),
               Card(

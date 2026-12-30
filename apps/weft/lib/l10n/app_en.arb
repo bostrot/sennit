@@ -1,30 +1,12 @@
 {
   "@@locale": "en",
-  "showMore": "Show more",
+  "showMore": "More",
   "@showMore": {
-    "description": "Button under a short line: unfolds the longer explanation in the same place."
+    "description": "One short word at the end of a settings line, a button with an arrow: the explanation goes on."
   },
-  "showLess": "Show less",
+  "showLess": "Less",
   "@showLess": {
-    "description": "Button: folds the longer explanation again."
-  },
-  "showMoreAbout": "Show more about {topic}",
-  "@showMoreAbout": {
-    "description": "Screen reader name of the “Show more” button. {topic} is the setting’s name.",
-    "placeholders": {
-      "topic": {
-        "type": "String"
-      }
-    }
-  },
-  "showLessAbout": "Show less about {topic}",
-  "@showLessAbout": {
-    "description": "Screen reader name of the “Show less” button. {topic} is the setting’s name.",
-    "placeholders": {
-      "topic": {
-        "type": "String"
-      }
-    }
+    "description": "One short word at the end of the unfolded explanation, a button with an arrow: folds it again."
   },
   "settingsTitle": "Settings",
   "@settingsTitle": {
@@ -369,9 +351,9 @@
   "@settingsReadReceiptsSubtitle": {
     "description": "Two-to-three-line subtitle under the 'Send read receipts' switch. 'Off, ...' means 'when this is off'. 'WhatsApp and friends' means WhatsApp and similar messengers. The last sentence reassures that the reader's own phones and laptops still agree on what is unread. 'WhatsApp' is a product name and stays."
   },
-  "settingsReadReceiptsMore": "Off, senders are not told you read their messages — on WhatsApp and friends too, via the bridge. Your own devices still sync.",
+  "settingsReadReceiptsMore": "This also holds for WhatsApp and friends, via the bridge. Your own devices still sync.",
   "@settingsReadReceiptsMore": {
-    "description": "Unfolds under settingsReadReceiptsSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under settingsReadReceiptsSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "settingsKeepArchivedTitle": "Keep chats archived",
   "@settingsKeepArchivedTitle": {
@@ -1014,7 +996,7 @@
   },
   "todoExcludedMore": "Their open entries stay on the list. The Now tab’s AI leaves them out too.",
   "@todoExcludedMore": {
-    "description": "Unfolds under todoExcludedSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under todoExcludedSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "todoIncludeAgain": "Read for to-dos again",
   "@todoIncludeAgain": {
@@ -1042,7 +1024,7 @@
   },
   "todoHaListHintMore": "Entries in your other lists are never read or changed. Times and notes stay in Home Assistant.",
   "@todoHaListHintMore": {
-    "description": "Unfolds under todoHaListHint when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under todoHaListHint when “More” is tapped: the sentences that go on after it."
   },
   "todoHaNoDates": "This list has no due dates, so dates stay in Sennit.",
   "@todoHaNoDates": {
@@ -1138,7 +1120,7 @@
   },
   "todoRemindersListHintMore": "Your other lists are never read or changed.",
   "@todoRemindersListHintMore": {
-    "description": "Unfolds under todoRemindersListHint when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under todoRemindersListHint when “More” is tapped: the sentences that go on after it."
   },
   "todoRemindersNewList": "New list “{name}”",
   "@todoRemindersNewList": {
@@ -4722,9 +4704,9 @@
   "@linkPreviewsNotice": {
     "description": "The privacy notice at the top of the link previews screen. It explains the trade: the site learns nothing, the homeserver learns links it could not otherwise read only in encrypted chats, which is why those have their own switch. Long — it is a paragraph in a box."
   },
-  "linkPreviewsNoticeMore": "A preview is fetched by your homeserver, not by this device, so the site is never told your IP address or when you read the message. In a chat that is not end-to-end encrypted your homeserver already holds every message, links included, so asking it tells it nothing new.",
+  "linkPreviewsNoticeMore": "The site never learns your IP address or when you read the message. In other chats your homeserver already has every message, so a preview tells it nothing new.",
   "@linkPreviewsNoticeMore": {
-    "description": "Unfolds under linkPreviewsNotice when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under linkPreviewsNotice when “More” is tapped: the sentences that go on after it."
   },
   "linkPreviewsShowTitle": "Show link previews",
   "@linkPreviewsShowTitle": {
@@ -4733,10 +4715,6 @@
   "linkPreviewsShowSubtitle": "A card under a message with a link: title, description and picture.",
   "@linkPreviewsShowSubtitle": {
     "description": "Subtitle under the main link previews toggle (on by default): what a preview card is, and that off means nothing is looked up or shown."
-  },
-  "linkPreviewsShowMore": "Off means no link is ever looked up and no card is drawn, including ones a bridge attached.",
-  "@linkPreviewsShowMore": {
-    "description": "Unfolds under linkPreviewsShowSubtitle when “Show more” is tapped: the rest of that explanation."
   },
   "linkPreviewsEncryptedTitle": "Show previews in encrypted chats",
   "@linkPreviewsEncryptedTitle": {
@@ -4748,7 +4726,7 @@
   },
   "linkPreviewsEncryptedMore": "Previews a bridge already attached to a message are shown either way. This switch is only about asking your homeserver.",
   "@linkPreviewsEncryptedMore": {
-    "description": "Unfolds under linkPreviewsEncryptedSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under linkPreviewsEncryptedSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "settingsNetworksSectionTitle": "Networks",
   "@settingsNetworksSectionTitle": {
@@ -4758,10 +4736,6 @@
   "linkPreviewsNetworksSubtitle": "Excluded networks are never previewed, whatever the switch above says.",
   "@linkPreviewsNetworksSubtitle": {
     "description": "Subtitle under the 'Networks' heading on the link previews screen: an excluded network is never previewed regardless of the main switch."
-  },
-  "linkPreviewsNetworksMore": "Use this for the conversations that must leave nothing on the homeserver beyond their ciphertext.",
-  "@linkPreviewsNetworksMore": {
-    "description": "Unfolds under linkPreviewsNetworksSubtitle when “Show more” is tapped: the rest of that explanation."
   },
   "settingsNoBridgesToExclude": "No bridges are configured yet, so there is nothing to exclude.",
   "@settingsNoBridgesToExclude": {
@@ -4775,10 +4749,6 @@
   "linkPreviewsCacheSubtitle": "Answers already given are kept so the same link is not asked about twice.",
   "@linkPreviewsCacheSubtitle": {
     "description": "Subtitle under 'Cached previews', saying what clearing them costs."
-  },
-  "linkPreviewsCacheMore": "Clearing them costs a fresh request the next time one of those links is on screen.",
-  "@linkPreviewsCacheMore": {
-    "description": "Unfolds under linkPreviewsCacheSubtitle when “Show more” is tapped: the rest of that explanation."
   },
   "linkPreviewsClearCache": "Clear cached previews",
   "@linkPreviewsClearCache": {
@@ -5162,10 +5132,6 @@
   "@devicesSectionSubtitle": {
     "description": "Subtitle under 'Where you are signed in', saying what to do with the list."
   },
-  "devicesSectionMore": "Each of these holds a key to your account.",
-  "@devicesSectionMore": {
-    "description": "Unfolds under devicesSectionSubtitle when “Show more” is tapped: the rest of that explanation."
-  },
   "devicesSignOutOthersButton": "Sign out other devices",
   "@devicesSignOutOthersButton": {
     "description": "Button under the device list that signs out everything except this one. Keep under ~30 chars.",
@@ -5273,7 +5239,7 @@
   },
   "modelsMore": "Downloads are large; they continue in the background with a notification, resume if interrupted, and it is safe to leave the app.",
   "@modelsMore": {
-    "description": "Unfolds under modelsIntro when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under modelsIntro when “More” is tapped: the sentences that go on after it."
   },
   "modelsSearchModel": "Search model",
   "@modelsSearchModel": {
@@ -5362,7 +5328,7 @@
   },
   "modelsCohereNanoMore": "More accurate than Whisper in 14 languages; for others, an installed Whisper model takes over.",
   "@modelsCohereNanoMore": {
-    "description": "Unfolds under modelsCohereNanoDescription when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under modelsCohereNanoDescription when “More” is tapped: the sentences that go on after it."
   },
   "modelsWhisperSmallDescription": "Transcribes voice messages on this device in nearly every language.",
   "@modelsWhisperSmallDescription": {
@@ -5379,10 +5345,6 @@
   "modelsUseForSearchSubtitle": "Embeds on this device instead of your endpoint.",
   "@modelsUseForSearchSubtitle": {
     "description": "Subtitle under the search toggle on a model card. The second sentence is the cost: switching re-indexes everything."
-  },
-  "modelsUseForSearchMore": "Switching re-indexes every message for this model.",
-  "@modelsUseForSearchMore": {
-    "description": "Unfolds under modelsUseForSearchSubtitle when “Show more” is tapped: the rest of that explanation."
   },
   "modelsFailedLive": "{model} failed to download. {error}",
   "@modelsFailedLive": {
@@ -5452,7 +5414,7 @@
   },
   "mcpMore": "Every call needs one of the API keys below, is scope-checked, rate-limited and logged.",
   "@mcpMore": {
-    "description": "Unfolds under mcpIntro when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under mcpIntro when “More” is tapped: the sentences that go on after it."
   },
   "mcpStartFailed": "Could not start the MCP server: {reason}",
   "@mcpStartFailed": {
@@ -5662,10 +5624,6 @@
   "@mcpTunnelUnsupported": {
     "description": "Subtitle of the tunnel row on Android and iOS, where no cloudflared process can exist. Replaces an error that told the user to install a binary and put it on PATH — advice a phone cannot follow. Says what to do instead. 'cloudflared' is not mentioned because there is nothing to install."
   },
-  "mcpTunnelUnsupportedMore": "A tunnel is a program that has to keep running, and Android and iOS do not let an app run one.",
-  "@mcpTunnelUnsupportedMore": {
-    "description": "Unfolds under mcpTunnelUnsupported when “Show more” is tapped: the rest of that explanation."
-  },
   "mcpTunnelNotInstalled": "cloudflared is not on this machine. Install it, then try again.",
   "@mcpTunnelNotInstalled": {
     "description": "Subtitle of the tunnel row when the cloudflared binary could not be found on a desktop. 'cloudflared' is the binary's name and is never translated."
@@ -5730,10 +5688,6 @@
   "@endpointsNotice": {
     "description": "The privacy notice at the top of the endpoints screen. The point: sending plaintext to a remote endpoint undoes end-to-end encryption for whatever is sent."
   },
-  "endpointsNoticeMore": "Point them at software you run yourself to keep everything local.",
-  "@endpointsNoticeMore": {
-    "description": "Unfolds under endpointsNotice when “Show more” is tapped: the rest of that explanation."
-  },
   "endpointsKeychainRefused": "Saved — but the system keychain refused the {keys} API key. Everything else is stored.",
   "@endpointsKeychainRefused": {
     "description": "Toast when the system keychain refused to store one or more API keys, naming which. Everything not secret was still written, which is the second half of the sentence.",
@@ -5753,10 +5707,6 @@
   "@endpointsEmbeddingsSubtitle": {
     "description": "Subtitle under the embeddings heading. The capitalised NOT is deliberate emphasis; keep whatever emphasis the language uses."
   },
-  "endpointsEmbeddingsMore": "With a local model installed and switched on, leave this off — the device does the work and nothing is sent anywhere.",
-  "@endpointsEmbeddingsMore": {
-    "description": "Unfolds under endpointsEmbeddingsSubtitle when “Show more” is tapped: the rest of that explanation."
-  },
   "endpointsEnableEmbeddings": "Enable embeddings",
   "@endpointsEnableEmbeddings": {
     "description": "The toggle that turns the remote embedding endpoint on. Keep under ~26 chars."
@@ -5775,7 +5725,7 @@
   },
   "endpointsTranscriptionMore": "A local Whisper model switched on for voice always takes precedence over anything configured here.",
   "@endpointsTranscriptionMore": {
-    "description": "Unfolds under endpointsTranscriptionSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under endpointsTranscriptionSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "endpointsEnableTranscription": "Enable transcription",
   "@endpointsEnableTranscription": {
@@ -5836,9 +5786,9 @@
   "@endpointsLlmSubtitle": {
     "description": "Subtitle under the LLM heading. 'OpenAI', 'Ollama' and 'llama.cpp' are product names and are never translated. About 150 chars."
   },
-  "endpointsLlmMore": "Run Ollama or llama.cpp on your own machine and message text never leaves your network. Powers every AI feature.",
+  "endpointsLlmMore": "Run Ollama or llama.cpp on your own machine and message text never leaves your network.",
   "@endpointsLlmMore": {
-    "description": "Unfolds under endpointsLlmSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under endpointsLlmSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "endpointsTestConnection": "Test connection",
   "@endpointsTestConnection": {
@@ -5878,7 +5828,7 @@
   },
   "integrationsHomeAssistantMore": "Every message action \"Send to Home Assistant\" fires a weft_message event on your instance — automate anything against it. For the other direction, point a rest_command at Sennit''s MCP server and call its send_message tool.",
   "@integrationsHomeAssistantMore": {
-    "description": "Unfolds under integrationsHomeAssistantSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under integrationsHomeAssistantSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "integrationsTokenField": "Long-lived access token (stored in the keychain)",
   "@integrationsTokenField": {
@@ -5975,7 +5925,7 @@
   },
   "securityRecoveryMore": "The keys that can are on your devices — and, if you set one up, in a backup only your recovery key opens.",
   "@securityRecoveryMore": {
-    "description": "Unfolds under securityRecoverySubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under securityRecoverySubtitle when “More” is tapped: the sentences that go on after it."
   },
   "securitySetUpKey": "Set up a recovery key",
   "@securitySetUpKey": {
@@ -6056,10 +6006,6 @@
   "securityRestoreSubtitle": "Enter the recovery key you saved, or the passphrase you set with it.",
   "@securityRestoreSubtitle": {
     "description": "Subtitle of the restore step, naming both accepted inputs."
-  },
-  "securityRestoreMore": "This device then decrypts the history it has been missing.",
-  "@securityRestoreMore": {
-    "description": "Unfolds under securityRestoreSubtitle when “Show more” is tapped: the rest of that explanation."
   },
   "securityKeyOrPassphraseField": "Recovery key or passphrase",
   "@securityKeyOrPassphraseField": {
@@ -6192,10 +6138,6 @@
   "@surfacesNotice": {
     "description": "The privacy notice at the top of the widgets screen. The trade it describes is why the screen exists: a widget cannot decrypt, so something has to be written in the clear for it. Long — it is a paragraph in a red box. 'Sennit' is the app's name."
   },
-  "surfacesNoticeMore": "Nothing is written until you switch a surface on below, and you choose how much of a conversation goes into it.",
-  "@surfacesNoticeMore": {
-    "description": "Unfolds under surfacesNotice when “Show more” is tapped: the rest of that explanation."
-  },
   "surfacesWriteWarning": "Turning this on writes your recent conversations to a file outside the encrypted store, which backups can read.",
   "@surfacesWriteWarning": {
     "description": "The red warning attached to both surface toggles: switching one on is what starts writing outside the encrypted store."
@@ -6220,7 +6162,7 @@
   },
   "surfacesWatchMore": "Replies you dictate are handed back to this phone to send — the watch never holds your account.",
   "@surfacesWatchMore": {
-    "description": "Unfolds under surfacesWatchSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under surfacesWatchSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "surfacesRowShowsTitle": "What a row shows",
   "@surfacesRowShowsTitle": {
@@ -6257,24 +6199,13 @@
   "@surfacesNamesSubtitle": {
     "description": "Subtitle under the names-and-faces toggle, ending with what a row is called instead when it is off: its network's name. The quotation marks are part of the string — use the language's own."
   },
-  "surfacesNamesMore": "Off, a row shows only its network, like “{redacted}”.",
-  "@surfacesNamesMore": {
-    "description": "Unfolds under surfacesNamesSubtitle when “Show more” is tapped: the rest of that explanation.",
-    "placeholders": {
-      "redacted": {
-        "type": "String",
-        "description": "A network's name, as an example of a row's title with names off. Not translated.",
-        "example": "WhatsApp"
-      }
-    }
-  },
   "surfacesNetworksSubtitle": "An excluded network never reaches a widget or a watch.",
   "@surfacesNetworksSubtitle": {
     "description": "Subtitle under the 'Networks' heading on the widgets screen. The last clause matters: a merged conversation is excluded whole rather than partly."
   },
   "surfacesNetworksMore": "A conversation that carries an excluded network is left out whole — there is no half of a merged row to show.",
   "@surfacesNetworksMore": {
-    "description": "Unfolds under surfacesNetworksSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under surfacesNetworksSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "surfacesLeavesStoreTitle": "What leaves the encrypted store",
   "@surfacesLeavesStoreTitle": {
@@ -6738,9 +6669,9 @@
   "@notificationsStayConnectedSubtitle": {
     "description": "Subtitle under the background-connection toggle. The permanent notification is Android's requirement, not a choice. 'Sennit' is the app's name."
   },
-  "notificationsStayConnectedMore": "Sennit keeps its own connection open behind a small permanent notification, so messages arrive while the app is closed — nothing else to install. Survives reboots.",
+  "notificationsStayConnectedMore": "Sennit keeps its own connection open, with a small permanent notification. Nothing else to install, and it survives reboots.",
   "@notificationsStayConnectedMore": {
-    "description": "Unfolds under notificationsStayConnectedSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under notificationsStayConnectedSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "notificationsBatteryToggleTitle": "Allow unrestricted battery use",
   "@notificationsBatteryToggleTitle": {
@@ -6761,10 +6692,6 @@
   "notificationsUnifiedPushOff": "Another way: a UnifiedPush app such as ntfy wakes this phone through your own push server.",
   "@notificationsUnifiedPushOff": {
     "description": "Subtitle under 'Background push' before setup. 'UnifiedPush', 'ntfy' and 'Sennit' are product names and are never translated."
-  },
-  "notificationsUnifiedPushOffMore": "Lightest on battery when several apps share the distributor.",
-  "@notificationsUnifiedPushOffMore": {
-    "description": "Unfolds under notificationsUnifiedPushOff when “Show more” is tapped: the rest of that explanation."
   },
   "notificationsTurnOff": "Turn off",
   "@notificationsTurnOff": {
@@ -6834,7 +6761,7 @@
   },
   "matrixInfoMore": "No single company runs it: independent servers talk to each other, the way email providers do. Your account lives on one of them, your homeserver, and from there you can reach people on any other.",
   "@matrixInfoMore": {
-    "description": "Unfolds under matrixInfoBody when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under matrixInfoBody when “More” is tapped: the sentences that go on after it."
   },
   "matrixInfoPublicTitle": "Use our public server",
   "@matrixInfoPublicTitle": {
@@ -6880,7 +6807,7 @@
   },
   "communityMediaNoteMore": "To keep the server fast and free, we no longer keep copies of photos, videos and files forever. Bridged chats (WhatsApp, Telegram, Signal …) now load media straight from the original network when you open it, like WhatsApp does. Messages themselves stay.",
   "@communityMediaNoteMore": {
-    "description": "Unfolds under communityMediaNote when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under communityMediaNote when “More” is tapped: the sentences that go on after it."
   },
   "bridgePrivacyOwn": "To reach you, chats from WhatsApp, Telegram and other networks are decrypted on the bridge, so whoever runs your server could technically read them. Run it yourself and that’s only you.",
   "@bridgePrivacyOwn": {
@@ -7269,7 +7196,7 @@
   },
   "bridgesAddMore": "It enables the guided sign-in flow here. No URL handy? Opening the bridge''s chat from the list works without one: send \"login\" to the bot there.",
   "@bridgesAddMore": {
-    "description": "Unfolds under bridgesAddBody when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under bridgesAddBody when “More” is tapped: the sentences that go on after it."
   },
   "bridgesProvisioningUrlField": "Provisioning URL",
   "@bridgesProvisioningUrlField": {
@@ -9295,10 +9222,6 @@
   "@notificationRationaleBody": {
     "description": "The main paragraph of the notification rationale sheet. 'Sennit' is the app's name; 'merged' means one person reached on several networks shown as one thread."
   },
-  "notificationRationaleMore": "A merged contact is one notification, not one per network, and anything you have already read elsewhere stays quiet.",
-  "@notificationRationaleMore": {
-    "description": "Unfolds under notificationRationaleBody when “Show more” is tapped: the rest of that explanation."
-  },
   "notificationRationaleMechanism": "Message text is never sent to a push service — Sennit is told only that something happened, then fetches and decrypts it on this device.",
   "@notificationRationaleMechanism": {
     "description": "The smaller paragraph of the notification rationale sheet: the one thing about the mechanism a self-hoster wants to know before granting. 'Sennit' is the app's name."
@@ -10219,10 +10142,6 @@
   "@backupIntro": {
     "description": "Opening paragraph of the backup screen, explaining what a backup is, that it stays local and that the conversation with the AI companion (see companionTitle) is in it."
   },
-  "backupMore": "Your conversation with the AI companion is included.",
-  "@backupMore": {
-    "description": "Unfolds under backupIntro when “Show more” is tapped: the rest of that explanation."
-  },
   "backupExportSectionTitle": "Create a backup",
   "@backupExportSectionTitle": {
     "description": "Section heading above the export controls.",
@@ -10304,10 +10223,6 @@
   "backupExcludedBody": "Your encryption keys, your sign-in token and your bridge logins are never written to a backup. Use Matrix key backup for those, under Encryption.",
   "@backupExcludedBody": {
     "description": "Paragraph explaining that device keys, access tokens and bridge credentials are deliberately excluded from an archive, and pointing at Matrix key backup instead."
-  },
-  "backupExcludedMore": "A file that carried them would let anyone who opened it into your account.",
-  "@backupExcludedMore": {
-    "description": "Unfolds under backupExcludedBody when “Show more” is tapped: the rest of that explanation."
   },
   "backupPassphraseTitle": "Choose a passphrase",
   "@backupPassphraseTitle": {
@@ -10774,7 +10689,7 @@
   },
   "autoReplyCooldownMore": "Whatever you choose, no conversation gets more than {count} automatic replies an hour.",
   "@autoReplyCooldownMore": {
-    "description": "Unfolds under autoReplyCooldownSubtitle when “Show more” is tapped: the rest of that explanation.",
+    "description": "Unfolds under autoReplyCooldownSubtitle when “More” is tapped: the sentences that go on after it.",
     "placeholders": {
       "count": {
         "type": "int",
@@ -10961,9 +10876,9 @@
   "@integrationsCalendarSubtitle": {
     "description": "Subtitle under the shared-calendar heading. 'iCal' and 'webcal://' are technical names and stay as they are; the quoted phrase is Google Calendar's own label for the private address, so use Google's wording in the language if known."
   },
-  "integrationsCalendarMore": "Paste a calendar''s ICS address — the \"secret address in iCal format\" or any webcal:// link. Sennit only reads it: invitations you send show when you''re busy, and AI replies can say whether you''re free.",
+  "integrationsCalendarMore": "Some calendars call it the \"secret address in iCal format\". Invitations you send show when you''re busy, and AI replies can say whether you''re free.",
   "@integrationsCalendarMore": {
-    "description": "Unfolds under integrationsCalendarSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under integrationsCalendarSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "integrationsCalendarUrlField": "ICS address",
   "@integrationsCalendarUrlField": {
@@ -11925,10 +11840,6 @@
   "@replyRemindersEnableSubtitle": {
     "description": "Explains reply reminders under their switch. 'Stop reminding' is the notification action notificationActionStopReminding and should match it."
   },
-  "replyRemindersEnableMore": "When you read a message and don’t answer, Sennit reminds you until you reply or tap Stop reminding. Reminders are made on this device and send nothing anywhere.",
-  "@replyRemindersEnableMore": {
-    "description": "Unfolds under replyRemindersEnableSubtitle when “Show more” is tapped: the rest of that explanation."
-  },
   "replyRemindersIntervalTitle": "How often",
   "@replyRemindersIntervalTitle": {
     "description": "Section header above the reminder interval choices."
@@ -11947,7 +11858,7 @@
   },
   "replyRemindersWhichChatsMore": "Archived chats, chat requests, bridge bots and messages older than a week never are.",
   "@replyRemindersWhichChatsMore": {
-    "description": "Unfolds under replyRemindersWhichChatsSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under replyRemindersWhichChatsSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "replyRemindersIncludeGroupsTitle": "Small groups",
   "@replyRemindersIncludeGroupsTitle": {
@@ -12923,10 +12834,6 @@
   "@endpointsLimitsSubtitle": {
     "description": "Explains the two fields under endpointsLimitsTitle. About 160 chars."
   },
-  "endpointsLimitsMore": "A bigger window lets \"Learn from chat\" read hundreds of messages.",
-  "@endpointsLimitsMore": {
-    "description": "Unfolds under endpointsLimitsSubtitle when “Show more” is tapped: the rest of that explanation."
-  },
   "endpointsContextField": "Context window (tokens)",
   "@endpointsContextField": {
     "description": "Label of the number field for the AI model's context window, in tokens. Keep under ~32 chars."
@@ -12981,10 +12888,6 @@
   "endpointsVisionSubtitle": "Sends chat pictures, scaled down, to your AI server.",
   "@endpointsVisionSubtitle": {
     "description": "Subtitle of the model-can-see-pictures switch on the own-server settings."
-  },
-  "endpointsVisionMore": "Sends chat pictures, scaled down, so replies and calendar suggestions know what is in them. On when the server says the model can.",
-  "@endpointsVisionMore": {
-    "description": "Unfolds under endpointsVisionSubtitle when “Show more” is tapped: the rest of that explanation."
   },
   "endpointsSuggestionModelField": "Model for reply suggestions",
   "@endpointsSuggestionModelField": {
@@ -13964,10 +13867,6 @@
   "@endpointsOnDeviceIntro": {
     "description": "Explains the on-device AI provider under the server/device switch. About 200 chars."
   },
-  "endpointsOnDeviceMore": "Answers take longer than a server’s and use battery while they are written.",
-  "@endpointsOnDeviceMore": {
-    "description": "Unfolds under endpointsOnDeviceIntro when “Show more” is tapped: the rest of that explanation."
-  },
   "endpointsOnDeviceMemory": "This device has {gb} GB of memory.",
   "@endpointsOnDeviceMemory": {
     "description": "The device's total memory, under the intro. {gb} is a decimal number such as 7.6.",
@@ -14327,10 +14226,6 @@
   "@settingsScreenShieldSubtitle": {
     "description": "Subtitle under the screen-shield switch on Android, Windows and macOS: what it blocks, then the trade-off. 'Windows Recall' is a Microsoft product name and stays."
   },
-  "settingsScreenShieldMore": "Assistants that read the screen, Windows Recall and screen capture see a blank window.",
-  "@settingsScreenShieldMore": {
-    "description": "Unfolds under settingsScreenShieldSubtitle when “Show more” is tapped: the rest of that explanation."
-  },
   "settingsScreenShieldSubtitleIos": "Covers your chats in the app switcher and in recordings. iOS still allows screenshots.",
   "@settingsScreenShieldSubtitleIos": {
     "description": "Subtitle under the screen-shield switch on iPhone and iPad, where screenshots cannot be blocked: the app is covered in the app switcher and during screen recording or mirroring."
@@ -14516,10 +14411,6 @@
   "updatesNotifySubtitle": "A notification when a new version is out.",
   "@updatesNotifySubtitle": {
     "description": "Subtitle under the update notification switch. About 90 chars."
-  },
-  "updatesNotifyMore": "Sennit checks at most every 12 hours.",
-  "@updatesNotifyMore": {
-    "description": "Unfolds under updatesNotifySubtitle when “Show more” is tapped: the rest of that explanation."
   },
   "updatesBetaTitle": "Include beta versions",
   "@updatesBetaTitle": {
@@ -14993,9 +14884,9 @@
   "@deviceCalendarIntro": {
     "description": "Explanation at the top of the device calendar screen, shown before the system permission prompt. DAVx5, Google, iCloud and Exchange are product names."
   },
-  "deviceCalendarMore": "Sennit uses the calendar on this phone, with every account it syncs: Google, iCloud, Exchange, or your own server through DAVx5. Invitations you accept are saved there and stay up to date when someone moves them.",
+  "deviceCalendarMore": "That covers every account it syncs: Google, iCloud, Exchange, or your own server through DAVx5. Invitations you accept are saved there and stay up to date when someone moves them.",
   "@deviceCalendarMore": {
-    "description": "Unfolds under deviceCalendarIntro when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under deviceCalendarIntro when “More” is tapped: the sentences that go on after it."
   },
   "deviceCalendarAllow": "Allow calendar access",
   "@deviceCalendarAllow": {
@@ -15034,7 +14925,7 @@
   },
   "deviceCalendarMirrorMore": "Accepted ones are already in your own calendar. Needs calendar access; turning this off removes the Sennit calendar.",
   "@deviceCalendarMirrorMore": {
-    "description": "Unfolds under deviceCalendarMirrorSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under deviceCalendarMirrorSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "deviceCalendarMirrorSubscribedTitle": "Include subscribed calendars",
   "@deviceCalendarMirrorSubscribedTitle": {
@@ -15047,7 +14938,7 @@
   },
   "deviceCalendarMirrorSubscribedMore": "Changes made in other apps are not sent back.",
   "@deviceCalendarMirrorSubscribedMore": {
-    "description": "Unfolds under deviceCalendarMirrorSubscribedSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under deviceCalendarMirrorSubscribedSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "deviceCalendarMirrorNoAccess": "Sennit needs full calendar access to add its calendar.",
   "@deviceCalendarMirrorNoAccess": {
@@ -15417,7 +15308,7 @@
   },
   "replyRemindersAskAiMore": "If it can’t tell, you’re reminded anyway. Encrypted chats are only sent if “Learn from encrypted chats” is on.",
   "@replyRemindersAskAiMore": {
-    "description": "Unfolds under replyRemindersAskAiSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under replyRemindersAskAiSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "aiWhereTitle": "Where should Sennit’s AI run?",
   "@aiWhereTitle": {
@@ -15572,10 +15463,6 @@
   "@aiAdvancedIntro": {
     "description": "Intro at the top of AI → Advanced: why someone would mix sources. 'Sennit AI' is a product name."
   },
-  "aiAdvancedMore": "Mixing helps when one source suits a feature better: for example Sennit AI for replies while search stays private on this device.",
-  "@aiAdvancedMore": {
-    "description": "Unfolds under aiAdvancedIntro when “Show more” is tapped: the rest of that explanation."
-  },
   "aiCapabilityChat": "Replies and writing",
   "@aiCapabilityChat": {
     "description": "Section title under AI → Advanced and row label in AI → Privacy: the features that write text (reply suggestions, drafts, auto-replies, memory). Keep under ~28 chars."
@@ -15686,7 +15573,7 @@
   },
   "aiPrivacyEncryptedMore": "A model on this device keeps it here. Automatic memory learning skips encrypted chats unless you allow it.",
   "@aiPrivacyEncryptedMore": {
-    "description": "Unfolds under aiPrivacyEncrypted when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under aiPrivacyEncrypted when “More” is tapped: the sentences that go on after it."
   },
   "aiPrivacyImagesTitle": "Pictures",
   "@aiPrivacyImagesTitle": {
@@ -15698,7 +15585,7 @@
   },
   "aiPrivacyImagesMore": "Otherwise it reads the text on it on this device where it can, or leaves the picture out.",
   "@aiPrivacyImagesMore": {
-    "description": "Unfolds under aiPrivacyImages when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under aiPrivacyImages when “More” is tapped: the sentences that go on after it."
   },
   "aiReadImagesTitle": "Read pictures",
   "@aiReadImagesTitle": {
@@ -16002,9 +15889,13 @@
   "@aiPromptEditorTitle": {
     "description": "Title of the prompt editor screen."
   },
-  "aiPromptEditorIntro": "Sennit fills in the parts in double braces each time the feature runs. Keep the required ones and the words the answer format needs.",
+  "aiPromptEditorIntro": "Sennit fills in the parts in double braces each time the feature runs.",
   "@aiPromptEditorIntro": {
     "description": "Explainer at the top of the prompt editor. 'Double braces' are the {{name}} placeholders."
+  },
+  "aiPromptEditorMore": "Keep the required ones and the words the answer format needs.",
+  "@aiPromptEditorMore": {
+    "description": "Unfolds under aiPromptEditorIntro when “More” is tapped: the sentences that go on after it."
   },
   "aiPromptPlaceholdersTitle": "Filled in by Sennit",
   "@aiPromptPlaceholdersTitle": {
@@ -16432,9 +16323,9 @@
   "@debugLogExplanation": {
     "description": "Paragraph at the top of the debug log screen: what the log contains, what is removed from it, and that nothing is sent automatically."
   },
-  "debugLogMore": "The log lists recent errors and what the app was doing, with the app version, your device model and system version. Messages, names, numbers, chat IDs, tokens and keys are removed before anything is written.",
+  "debugLogMore": "The log also holds what the app was doing, the app version, your device model and system version. Chat IDs, tokens and keys are removed before anything is written.",
   "@debugLogMore": {
-    "description": "Unfolds under debugLogExplanation when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under debugLogExplanation when “More” is tapped: the sentences that go on after it."
   },
   "debugLogShare": "Share log",
   "@debugLogShare": {
@@ -16450,7 +16341,7 @@
   },
   "tourCallsMore": "Turn off their message notifications and leave calls on: Sennit brings every message, with no double alerts.",
   "@tourCallsMore": {
-    "description": "Unfolds under tourCallsBody when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under tourCallsBody when “More” is tapped: the sentences that go on after it."
   },
   "tourCallsAction": "Show me how",
   "@tourCallsAction": {
@@ -16467,10 +16358,6 @@
   "callAppsIntro": "Keep WhatsApp, Signal and your other messengers installed. In each one, turn off notifications for messages and groups, but leave calls on.",
   "@callAppsIntro": {
     "description": "Explanation at the top of the 'Calls in other apps' page."
-  },
-  "callAppsMore": "Calls still ring there, and Sennit brings every message once.",
-  "@callAppsMore": {
-    "description": "Unfolds under callAppsIntro when “Show more” is tapped: the rest of that explanation."
   },
   "callAppsOpenSettings": "Settings",
   "@callAppsOpenSettings": {
@@ -16684,7 +16571,7 @@
   },
   "labelsMore": "A chat with several labels is only affected when all of them are outside their hours.",
   "@labelsMore": {
-    "description": "Unfolds under labelsExplanation when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under labelsExplanation when “More” is tapped: the sentences that go on after it."
   },
   "labelsEmpty": "No labels yet. Select chats in the inbox and tap Label to add one.",
   "@labelsEmpty": {
@@ -16740,7 +16627,7 @@
   },
   "labelScheduleDaysMore": "The same start and end time means all day.",
   "@labelScheduleDaysMore": {
-    "description": "Unfolds under labelScheduleDaysSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under labelScheduleDaysSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "labelScheduleStartLabel": "Active hours start",
   "@labelScheduleStartLabel": {
@@ -16904,10 +16791,6 @@
   "@occasionsIntro": {
     "description": "Introduction at the top of the occasions and greetings screen."
   },
-  "occasionsMore": "With AI it is written from your chat in your own words; without, it comes from the templates below.",
-  "@occasionsMore": {
-    "description": "Unfolds under occasionsIntro when “Show more” is tapped: the rest of that explanation."
-  },
   "occasionsEnableTitle": "Birthday and holiday greetings",
   "@occasionsEnableTitle": {
     "description": "Master switch on the occasions screen. Keep under ~40 chars."
@@ -16942,7 +16825,7 @@
   },
   "occasionsAutoSendMore": "Only within an hour of the set time, never later; set it per person on their page.",
   "@occasionsAutoSendMore": {
-    "description": "Unfolds under occasionsAutoSendSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under occasionsAutoSendSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "occasionsHolidaysTitle": "Holidays",
   "@occasionsHolidaysTitle": {
@@ -17004,7 +16887,7 @@
   },
   "occasionsUpcomingMore": "Add a birthday on a person’s page, or turn on names from your contacts to use theirs.",
   "@occasionsUpcomingMore": {
-    "description": "Unfolds under occasionsUpcomingSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under occasionsUpcomingSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "occasionsUpcomingEmpty": "No birthdays in the next two months.",
   "@occasionsUpcomingEmpty": {
@@ -17929,10 +17812,6 @@
   "@companionSettingsIntro": {
     "description": "Short explanation at the top of the AI companion's settings."
   },
-  "companionSettingsMore": "If you want, it writes to you now and then. It always says it is an AI and encourages you to stay in touch with the people in your life.",
-  "@companionSettingsMore": {
-    "description": "Unfolds under companionSettingsIntro when “Show more” is tapped: the rest of that explanation."
-  },
   "companionEnableTitle": "Chat with an AI companion",
   "@companionEnableTitle": {
     "description": "Switch that turns the AI companion on."
@@ -17953,7 +17832,7 @@
   },
   "companionPrivacySennitAiMore": "The conversation and what {name} remembers stay on this device and in your encrypted backups, and are used for nothing else.",
   "@companionPrivacySennitAiMore": {
-    "description": "Unfolds under companionPrivacySennitAi when “Show more” is tapped: the rest of that explanation.",
+    "description": "Unfolds under companionPrivacySennitAi when “More” is tapped: the sentences that go on after it.",
     "placeholders": {
       "name": {
         "type": "String",
@@ -17973,7 +17852,7 @@
   },
   "companionPrivacyOnDeviceMore": "The conversation and what {name} remembers stay on this device and in your encrypted backups, and are used for nothing else.",
   "@companionPrivacyOnDeviceMore": {
-    "description": "Unfolds under companionPrivacyOnDevice when “Show more” is tapped: the rest of that explanation.",
+    "description": "Unfolds under companionPrivacyOnDevice when “More” is tapped: the sentences that go on after it.",
     "placeholders": {
       "name": {
         "type": "String",
@@ -17993,7 +17872,7 @@
   },
   "companionPrivacyServerMore": "The conversation and what {name} remembers stay on this device and in your encrypted backups, and are used for nothing else.",
   "@companionPrivacyServerMore": {
-    "description": "Unfolds under companionPrivacyServer when “Show more” is tapped: the rest of that explanation.",
+    "description": "Unfolds under companionPrivacyServer when “More” is tapped: the sentences that go on after it.",
     "placeholders": {
       "name": {
         "type": "String",
@@ -18162,7 +18041,7 @@
   },
   "companionMemoryMore": "They stay on this device and in your encrypted backups, and you can make {name} forget any of them here.",
   "@companionMemoryMore": {
-    "description": "Unfolds under companionMemoryIntro when “Show more” is tapped: the rest of that explanation.",
+    "description": "Unfolds under companionMemoryIntro when “More” is tapped: the sentences that go on after it.",
     "placeholders": {
       "name": {
         "type": "String",
@@ -18322,10 +18201,6 @@
   "mainScreenBarSubtitle": "Drag to sort. Chats and the plus button always stay.",
   "@mainScreenBarSubtitle": {
     "description": "Under the heading of the bottom bar's list. The plus button starts a new chat."
-  },
-  "mainScreenBarMore": "If the names don’t all fit, the bar shows icons.",
-  "@mainScreenBarMore": {
-    "description": "Unfolds under mainScreenBarSubtitle when “Show more” is tapped: the rest of that explanation."
   },
   "mainScreenBarStart": "Sennit opens with Now while it stands before Chats.",
   "@mainScreenBarStart": {
@@ -18956,7 +18831,7 @@
   },
   "companionPrivacySennitAiToolsMore": "The conversation and what {name} remembers are saved only on this device and in your encrypted backups.",
   "@companionPrivacySennitAiToolsMore": {
-    "description": "Unfolds under companionPrivacySennitAiTools when “Show more” is tapped: the rest of that explanation.",
+    "description": "Unfolds under companionPrivacySennitAiTools when “More” is tapped: the sentences that go on after it.",
     "placeholders": {
       "name": {
         "type": "String",
@@ -18976,7 +18851,7 @@
   },
   "companionPrivacyServerToolsMore": "The conversation and what {name} remembers are saved only on this device and in your encrypted backups.",
   "@companionPrivacyServerToolsMore": {
-    "description": "Unfolds under companionPrivacyServerTools when “Show more” is tapped: the rest of that explanation.",
+    "description": "Unfolds under companionPrivacyServerTools when “More” is tapped: the sentences that go on after it.",
     "placeholders": {
       "name": {
         "type": "String",
@@ -19068,7 +18943,7 @@
   },
   "companionToolsExcludedMore": "Archived, snoozed and hidden chats, requests, and chats you left out of the to-do assistant are left out as well.",
   "@companionToolsExcludedMore": {
-    "description": "Unfolds under companionToolsExcludedBody when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under companionToolsExcludedBody when “More” is tapped: the sentences that go on after it."
   },
   "companionToolsIncludeAgain": "Include again",
   "@companionToolsIncludeAgain": {
@@ -19133,7 +19008,7 @@
   },
   "companionServerMore": "Servers that need a browser sign-in are not supported yet; an access token works.",
   "@companionServerMore": {
-    "description": "Unfolds under companionServerIntro when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under companionServerIntro when “More” is tapped: the sentences that go on after it."
   },
   "companionServerUrl": "Address",
   "@companionServerUrl": {
@@ -19264,13 +19139,9 @@
     "description": "Mode name: reading runs without asking, everything else asks.",
     "maxLength": 36
   },
-  "companionModeAskBody": "Reads in Sennit without asking. Asks before it sends a message or uses another server’s tool you have not allowed.",
+  "companionModeAskBody": "Reads in Sennit without asking. Asks before it sends a message or uses another server’s tool you have not allowed. Once it has read your data, it asks before every use of such a tool.",
   "@companionModeAskBody": {
     "description": "What the mode 'Ask before acting' does."
-  },
-  "companionModeAskMore": "Once it has read your data, it asks before every use of such a tool.",
-  "@companionModeAskMore": {
-    "description": "Unfolds under companionModeAskBody when “Show more” is tapped: the rest of that explanation."
   },
   "companionModeTrusted": "Trusted chats",
   "@companionModeTrusted": {
@@ -19781,7 +19652,7 @@
   },
   "mcpAskMore": "Holds for every program that wants to send, schedule or change a message, and for the AI companion. The question comes in Sennit; a program can’t answer it.",
   "@mcpAskMore": {
-    "description": "Unfolds under mcpAskSubtitle when “Show more” is tapped: the rest of that explanation."
+    "description": "Unfolds under mcpAskSubtitle when “More” is tapped: the sentences that go on after it."
   },
   "keyProblemUnavailable": "This sign-in cannot encrypt messages, so there is nothing to set up.",
   "@keyProblemUnavailable": {

@@ -62,7 +62,7 @@ class SettingsSearchEntry {
   final String title;
   final String? subtitle;
 
-  /// What [subtitle] leaves out, folded under "Show more". Searched, and not
+  /// What [subtitle] leaves out, folded behind "More". Searched, and not
   /// shown in the result.
   final String? more;
   final List<String> trail;

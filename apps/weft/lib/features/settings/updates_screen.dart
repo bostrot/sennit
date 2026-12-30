@@ -137,7 +137,6 @@ class UpdatesScreen extends ConsumerWidget {
                     ? null
                     : (value) => unawaited(controller.setNotify(value: value)),
               ),
-              ShowMore(l10n.updatesNotifyMore, about: l10n.updatesNotifyTitle),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(l10n.updatesBetaTitle),

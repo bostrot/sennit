@@ -552,9 +552,7 @@ void main() {
         find.textContaining('it learns a link it could otherwise never read'),
         findsOneWidget,
       );
-      final switches = tester
-          .widgetList<SwitchListTile>(find.byType(SwitchListTile))
-          .toList();
+      final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
       expect(switches.first.value, isTrue, reason: 'on for plain rooms');
       expect(
         switches[1].value,
@@ -563,7 +561,7 @@ void main() {
       );
       // And once more as the line under the switch itself.
       expect(
-        find.text(
+        find.textContaining(
           'Turning this on tells your homeserver the links you are sent in '
           'end-to-end encrypted chats.',
         ),
