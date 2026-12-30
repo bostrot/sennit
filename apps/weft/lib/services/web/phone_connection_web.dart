@@ -191,17 +191,20 @@ bool _isWatchingPairing = false;
 void _watchPairing() {
   if (_isWatchingPairing) return;
   _isWatchingPairing = true;
-  void look() {
-    if (_phone case final phone? when !_addresses.isPairedWith(phone)) {
-      _phone = null;
-      web.window.location.reload();
-    }
-  }
-
   // Only what other tabs change is told here.
-  web.window.addEventListener('storage', ((web.Event _) => look()).toJS);
+  web.window.addEventListener(
+    'storage',
+    ((web.Event _) => _lookForPairing()).toJS,
+  );
   // A page that slept is not told.
-  pageWakes.listen((_) => look());
+  pageWakes.listen((_) => _lookForPairing());
+}
+
+void _lookForPairing() {
+  if (_phone case final phone? when !_addresses.isPairedWith(phone)) {
+    _phone = null;
+    web.window.location.reload();
+  }
 }
 
 /// Connects at [path], one of this phone's addresses on this website.
@@ -289,6 +292,8 @@ Future<RemoteChatRepository> _connectAt(String path, {String? token}) async {
   _watchInput();
   _phone = phone;
   _watchPairing();
+  // It may have been unpaired while this page was still connecting.
+  _lookForPairing();
   ready.complete();
   return repository;
 }

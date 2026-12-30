@@ -212,6 +212,15 @@ void main() {
     });
   });
 
+  test("another phone's pairing is not one with this phone", () {
+    tab
+      ..pair(c, 'another phone')
+      ..forget(a);
+    expect(storage.pairings, [c]);
+    expect(other.isPairedWith('phone'), isFalse);
+    expect(other.isPairedWith('another phone'), isTrue);
+  });
+
   test('on the home network', () {
     storage.values.clear();
     tab
