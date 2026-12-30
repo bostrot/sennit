@@ -431,10 +431,13 @@
         <!-- "Respond via message" from the incoming-call screen. The dialer
              starts this while Weft is not running and often while the screen is
              locked, so it sends in Kotlin and never wakes Flutter: an engine
-             start would take longer than the call rings. -->
+             start would take longer than the call rings. A phone app may start
+             it with startForegroundService, so it needs a type: `shortService`
+             is the one for a moment's work and wants no permission. -->
         <service
             android:name=".sms.HeadlessSmsSendService"
             android:exported="true"
+            android:foregroundServiceType="shortService"
             android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE">
             <intent-filter>
                 <action android:name="android.intent.action.RESPOND_VIA_MESSAGE"/>

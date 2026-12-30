@@ -51,6 +51,7 @@
     <string name="sms_mark_read">पढ़ा हुआ करें</string>
     <string name="sms_hidden_preview">नया मैसेज</string>
     <string name="sms_you">आप</string>
+    <string name="sms_sending">मैसेज भेजा जा रहा है…</string>
     <string name="sms_not_sent">मैसेज नहीं भेजा गया।</string>
     <string name="sms_open_to_send">मैसेज नहीं भेजा गया। Sennit खोलकर वहाँ से भेजें: Android को पहले आपकी अनुमति चाहिए।</string>
     <string name="sms_other_card">यह मौजूदा SIM से जा रहा है। इस चैट वाला SIM उपलब्ध नहीं है।</string>

@@ -52,6 +52,9 @@ object SmsNotifications {
     private const val ID_UNSTORED = 7423
     private const val ID_MMS = 7424
 
+    /// For the moment [HeadlessSmsSendService] sends; see [sending].
+    const val ID_SENDING = 7425
+
     // --- What Dart says ------------------------------------------------------
 
     /// The chats on screen, as Dart last named them.
@@ -164,6 +167,17 @@ object SmsNotifications {
                 .build(),
         )
     }
+
+    /// What Android shows while a service of ours sends a text from the call
+    /// screen. Silent: the person has just done it.
+    fun sending(context: Context): Notification =
+        base(context, channelFor(context, null), null)
+            .setContentTitle(context.getString(R.string.sms_sending))
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setAutoCancel(false)
+            .build()
 
     /// Says that a text did not go out, when the chat is not there to show it.
     fun showNotSent(

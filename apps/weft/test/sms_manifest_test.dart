@@ -112,6 +112,19 @@ void main() {
     );
   });
 
+  test('lets the respond-via-message service call startForeground', () {
+    // A phone app may start it with startForegroundService. From Android 14 a
+    // service without a type cannot answer that, and Android ends the app.
+    final service = manifest.substring(
+      manifest.indexOf('android:name=".sms.HeadlessSmsSendService"'),
+    );
+    expect(
+      service.substring(0, service.indexOf('>')),
+      contains('android:foregroundServiceType="shortService"'),
+    );
+    expect(manifest, contains('android.permission.FOREGROUND_SERVICE"'));
+  });
+
   test('accepts ACTION_SENDTO on all four telephony schemes', () {
     expect(manifest, contains('android.intent.action.SENDTO'));
     for (final scheme in const ['sms', 'smsto', 'mms', 'mmsto']) {

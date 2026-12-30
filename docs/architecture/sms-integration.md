@@ -138,6 +138,11 @@ a Flutter engine. Booting one to send eight words would take longer than the
 call rings. `MmsReceiver` exists mostly for eligibility — see
 [Incoming MMS are not retrieved](#incoming-mms-are-not-retrieved-and-say-so).
 
+Android's own phone app never starts that service: from Android 8 to 17 the
+answer goes to Telecom, which sends it with `SmsManager`. Another preinstalled
+phone app may, with `startService` or `startForegroundService`, so the service
+always calls `startForeground` first, whatever it was sent.
+
 ### The decline path is the design
 
 Weft is a Matrix client that can also carry SMS, not an SMS app that also does
