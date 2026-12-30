@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show SemanticsAction;
+import 'package:flutter/rendering.dart' show RenderParagraph, SemanticsAction;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1397,8 +1397,44 @@ void main() {
         );
         expect(find.text(line), findsOneWidget);
         expect(find.text('Retry'), retry);
+
+        // Both can be read on the bubble, which has the primary colour.
+        final bubble = WeftTheme.build().extension<WeftPalette>()!.ownBubble;
+        for (final text in [line, if (retry == findsOneWidget) 'Retry']) {
+          final ink = tester
+              .renderObject<RenderParagraph>(find.text(text))
+              .text
+              .style!
+              .color!;
+          expect(WeftContrast.meets(ink, bubble), isTrue, reason: text);
+        }
       });
     }
+
+    testWidgets('a file that was not sent has no delivered mark', (
+      tester,
+    ) async {
+      final repository = StubChatRepository(
+        history: const [],
+        uploads: [
+          UploadTask(
+            id: 'upload-0',
+            roomId: '!design_room:example.org',
+            plan: planFor(photo()),
+            state: UploadState.failed,
+          ),
+        ],
+      );
+      addTearDown(repository.dispose);
+      await pumpBubble(
+        tester,
+        const ChatView(chatId: '!design_room:example.org'),
+        repository: repository,
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(UploadProgressBubble), findsOneWidget);
+      expect(find.byIcon(Icons.done_all_rounded), findsNothing);
+    });
 
     testWidgets('an upload refused for a session that ended says sign in', (
       tester,
