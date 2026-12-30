@@ -1012,11 +1012,18 @@ class MatrixChatRepository
     String body, {
     String? id,
     String? after,
+    SendTaken? onTaken,
   }) async {
     if (after != null) await _waitForSend(after);
     var source = _sendSource(chatId);
     if (id != null) source = await _sourceKnowing(chatId, id) ?? source;
-    await _send(chatId, body, source, id: id, after: after);
+    await _send(chatId, body, source, id: id, after: after, onTaken: onTaken);
+  }
+
+  @override
+  Future<bool?> knowsSend(String chatId, String id) async {
+    if (_chatById[chatId] == null) return null;
+    return await _sourceKnowing(chatId, id) != null;
   }
 
   Future<void> _send(
@@ -1026,9 +1033,11 @@ class MatrixChatRepository
     OutgoingLinkPreview? linkPreview,
     String? id,
     String? after,
+    SendTaken? onTaken,
   }) async {
     if (source.network == ChatNetwork.sms) {
       await _requireSms().send(source.roomId, body);
+      onTaken?.call(rest: '');
       return;
     }
     final room = _roomFor(source);
@@ -1038,13 +1047,24 @@ class MatrixChatRepository
     var before = after;
     for (final (i, piece) in pieces.indexed) {
       // Nothing can be written down here any more, so the caller has to know.
-      final given = i == 0 ? id : null;
+      final given = i == 0 || id == null ? id : '$id.$i';
       ClientClosedException closed(String unsent, String? id) =>
           ClientClosedException(unsent: unsent, after: before, id: id);
       final unsent = body.substring(taken).trimLeft();
       if (_closes) throw closed(unsent, given);
       taken = body.indexOf(piece, taken) + piece.length;
       final txid = given ?? _client.generateUniqueTransactionId();
+      final rest = body.substring(taken).trimLeft();
+      var told = onTaken == null || given == null;
+      void tell() {
+        if (told) return;
+        told = true;
+        onTaken!(rest: rest, restId: rest.isEmpty ? null : '$id.${i + 1}');
+      }
+
+      final taking = told
+          ? null
+          : takenBy(_client).where((id) => id == txid).listen((_) => tell());
       bool written;
       try {
         written = given != null && await _takenOver(room, given);
@@ -1075,10 +1095,13 @@ class MatrixChatRepository
       } on Object {
         if (!_closes) rethrow;
         written = false;
+      } finally {
+        await taking?.cancel();
       }
       // What the database has is in the queue too, and the next client's to
       // send. The rest is not.
       if (!written && !hasTaken(_client, txid)) throw closed(unsent, txid);
+      tell();
       before = txid;
     }
   }

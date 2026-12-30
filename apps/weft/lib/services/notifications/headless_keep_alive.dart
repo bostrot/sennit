@@ -29,12 +29,12 @@ const Duration kHeadlessActionCap = Duration(minutes: 3);
 /// has no daily limit: long tasks may have used that up, and one of theirs may
 /// be gone before the reply is out.
 ///
-/// When Android refuses the start, the work runs anyway, inside [unprotected]:
-/// it may then end at any moment without a word.
+/// When Android refuses the start, [unprotected] does the work instead: it may
+/// then end at any moment without a word.
 Future<T> keepAliveWhile<T>(
   Future<T> Function() work, {
   required String title,
-  Future<T> Function(Future<T> Function() work)? unprotected,
+  Future<T> Function()? unprotected,
 }) async {
   if (defaultTargetPlatform != TargetPlatform.android) return work();
   DartPluginRegistrant.ensureInitialized();
@@ -43,7 +43,7 @@ Future<T> keepAliveWhile<T>(
   final held = await host.start(channelId: kBackgroundChannelId, title: title);
   final cap = Timer(kHeadlessActionCap, () => unawaited(host.stop()));
   try {
-    if (!held && unprotected != null) return await unprotected(work);
+    if (!held && unprotected != null) return await unprotected();
     return await work();
   } finally {
     cap.cancel();

@@ -486,6 +486,28 @@ the old window. The new one shows, and opens its client when the old engine is
 gone (`waitUntilOnlyWindow`). The sync service counts windows in the same way,
 and starts its own client only when none is left.
 
+## A reply Android does not wait for
+
+A reply from the shade, a watch or the car runs without a window, behind a
+short foreground service. Android can refuse that service, and then end the
+process at any moment. So the reply is written down first (`KeptReplies`), with
+an id of its own that is also its Matrix transaction id. Its words are in one
+place at any time:
+
+| State | Where the words are | Who moves them on |
+| --- | --- | --- |
+| going | the kept reply | the client, once the message is in its database |
+| queued | the send queue, as a message in the chat | the queue, when the connection is back |
+| unsent | the kept reply, until the chat is opened | the composer, into the draft |
+
+The app looks through what is kept when it starts, and so does a background
+start (`KeptReplySettler`): what a process left as "going" is in the queue if
+the database knows its id, and unsent if not. A composer that is open takes an
+unsent reply in when Sennit comes to the front, below what is being typed.
+
+After six seconds a notice says how the reply stands, and at once when it could
+not be sent. It never asks to send again what is in the queue.
+
 ## Coming back after a reboot
 
 A messenger that stops delivering when the phone restarts, and does not start

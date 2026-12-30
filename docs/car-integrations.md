@@ -45,8 +45,8 @@ returns at once, and a process with nothing on screen is cached, frozen and
 killed at will, so Reply and Mark read first start a foreground service
 (`packages/weft_keep_alive`, at most three minutes). It is a `shortService`,
 which has no daily limit; long tasks can use up the one of `dataSync`. Should
-Android refuse it, the reply waits as a draft in its chat until it is out, and
-a notice says so if that takes long. A notification
+Android refuse it, with an error or without, the reply is written down until it
+is out, and a notice says how it stands if that takes long. A notification
 action may start one from the background whoever sends it, Android Auto
 included, and its notification ("Sending reply…") is deferred ten seconds, so
 an ordinary reply shows nothing. That isolate has no Matrix client, and must

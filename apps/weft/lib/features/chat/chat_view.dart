@@ -560,7 +560,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     });
     composer.addListener(_onComposerChanged);
     awayFromLatest.addListener(_readArrivals);
-    _lifecycle = AppLifecycleListener(onResume: _readArrivalsAfterFrame);
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        _takeUnsentReply();
+        _readArrivalsAfterFrame();
+      },
+    );
     _open();
     _drafts = ref.read(draftsProvider.notifier);
     _restoreDraft();
@@ -603,6 +608,21 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     composer.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  /// Adds a reply typed into a notification of this chat that was not sent,
+  /// while the chat was open behind it.
+  void _takeUnsentReply() {
+    final chatId = _draftChatId;
+    if (chatId == null || composerContext?.mode == ComposerMode.edit) return;
+    final reply = _drafts.takeUnsentReplies({chatId, widget.chatId});
+    if (reply == null) return;
+    final current = composer.text;
+    final next = current.trim().isEmpty ? reply : '$current\n$reply';
+    composer.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
     );
   }
 

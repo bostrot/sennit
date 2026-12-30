@@ -2,9 +2,7 @@ import 'dart:ui' show DartPluginRegistrant;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:weft_store/weft_store.dart' show SettingsStore;
 
-import '../sync/store_sync_local.dart' show StoreSyncLocal;
 import 'notification_actions.dart' show notificationChatId;
 import 'notification_channels.dart';
 import 'notification_presentation.dart' show stableNotificationId;
@@ -37,31 +35,6 @@ String? replyTextOf(NotificationActivation activation) {
   return text == null || text.isEmpty ? null : text;
 }
 
-/// Puts the reply in [activation] into its chat's draft, below what is there,
-/// so that opening the chat has it ready. Never sent from there by itself,
-/// which could send it a second time.
-///
-/// Gives what takes it out again, once it did go; null when nothing was kept.
-void Function()? keepReplyAsDraft(
-  NotificationActivation activation,
-  SettingsStore settings,
-) {
-  final text = replyTextOf(activation);
-  final chatId = notificationChatId(activation.payload);
-  if (text == null || chatId.isEmpty) return null;
-  final key = '${StoreSyncLocal.draftPrefix}$chatId';
-  final before = settings.getString(key);
-  // Kept already, by an earlier try.
-  if (before == text || (before?.endsWith('\n$text') ?? false)) return () {};
-  final kept = before == null ? text : '$before\n$text';
-  settings.setString(key, kept);
-  return () {
-    // Written on meanwhile: the user has seen it, and decides.
-    if (settings.getString(key) != kept) return;
-    before == null ? settings.remove(key) : settings.setString(key, before);
-  };
-}
-
 int _noticeId(NotificationActivation activation) => stableNotificationId(
   'weft.reply-not-sent:${notificationChatId(activation.payload)}',
 );
@@ -80,10 +53,11 @@ Future<void> cancelReplyNotSent(
   }
 }
 
-/// Says that the reply in [activation] was not sent, when it is one.
+/// Says that the reply in [activation] was not sent, or not yet, when it is
+/// one.
 ///
 /// Neither what it said nor to whom: a notification is read by whoever picks
-/// up the phone. The text waits in the chat ([keepReplyAsDraft]).
+/// up the phone. The text is in the chat, see `KeptReplies`.
 Future<void> showReplyNotSent(
   NotificationActivation activation,
   ReplyNotSentWords words, {
@@ -106,6 +80,8 @@ Future<void> showReplyNotSent(
           channelDescription: words.channelDescription,
           importance: Importance.high,
           priority: Priority.high,
+          // Its words change when the reply gets further.
+          onlyAlertOnce: true,
         ),
         iOS: apple,
         macOS: apple,

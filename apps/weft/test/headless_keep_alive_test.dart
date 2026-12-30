@@ -35,10 +35,7 @@ void main() {
   Future<void> run() => keepAliveWhile(
     () async => calls.add('reply'),
     title: 'Replying',
-    unprotected: (work) async {
-      calls.add('kept');
-      await work();
-    },
+    unprotected: () async => calls.addAll(['kept', 'reply']),
   );
 
   test('a reply has a service of its own, never the notification plugin\'s, '

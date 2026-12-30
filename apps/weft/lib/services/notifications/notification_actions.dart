@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
+import 'package:weft_domain/weft_domain.dart' show SendFailure;
 import 'package:weft_matrix/weft_matrix.dart' show ClientClosedException;
 
 import '../../app/intents.dart';
 import '../../data/chat_repository.dart';
 import '../../data/send_order.dart';
+import '../../data/send_queue_source.dart';
+import 'kept_replies.dart';
 import 'notification_channels.dart';
 import 'notification_presentation.dart';
 import 'notification_service.dart';
@@ -51,9 +54,12 @@ typedef ChatReminderSetter =
       required DateTime at,
     });
 
-/// Gives an action to the client that takes over from one that closed.
+/// Gives an action to the client that takes over from one that closed, with
+/// what became of it there; null when none took it.
 typedef ActionHandOver =
-    Future<void> Function(NotificationActivation activation);
+    Future<NotificationActionResult?> Function(
+      NotificationActivation activation,
+    );
 
 /// Says that the reply in [activation] was not sent.
 typedef ReplyNotSentTeller =
@@ -87,7 +93,7 @@ enum NotificationActionResult {
   /// attempted and nothing is wrong.
   ignored,
 
-  /// This client closed before it had taken the reply, which was handed over.
+  /// This client closed before it had taken the reply, and the next one has.
   handedOver,
 
   /// The repository refused. The notification is deliberately left up.
@@ -134,6 +140,7 @@ class NotificationActionHandler {
     ChatReminderSetter? remindLater,
     ActionHandOver? handOver,
     ReplyNotSentTeller? notSent,
+    KeptReplies? kept,
     Duration muteDuration = kMuteForAnHour,
   }) : _repository = repository,
        _neverRemindChat = neverRemindChat,
@@ -144,6 +151,7 @@ class NotificationActionHandler {
        _remindLater = remindLater,
        _handOver = handOver,
        _notSent = notSent,
+       _kept = kept,
        _muteDuration = muteDuration;
 
   final ChatRepository _repository;
@@ -164,6 +172,9 @@ class NotificationActionHandler {
 
   /// Set where no other client takes over when this one closes.
   final ReplyNotSentTeller? _notSent;
+
+  /// Told how far a reply that is kept there has got.
+  final KeptReplies? _kept;
   final Duration _muteDuration;
 
   /// Handles one activation, or declines to.
@@ -258,6 +269,10 @@ class NotificationActionHandler {
           body,
           id: sendId,
           after: after,
+          onTaken: sendId == null
+              ? null
+              : ({required rest, restId}) =>
+                    _kept?.taken(sendId, rest: rest, restId: restId),
         );
       } else {
         await repository.send(chatId, body);
@@ -275,8 +290,12 @@ class NotificationActionHandler {
         await _notSent?.call(rest);
         return NotificationActionResult.failed;
       }
-      await handOver(rest);
-      return NotificationActionResult.handedOver;
+      return switch (await handOver(rest)) {
+        NotificationActionResult.replied ||
+        NotificationActionResult.handedOver =>
+          NotificationActionResult.handedOver,
+        _ => NotificationActionResult.failed,
+      };
     } on Object catch (error) {
       // Offline, a room that has gone away, a homeserver saying no. The
       // notification is left standing on purpose: it is the only remaining
@@ -285,8 +304,10 @@ class NotificationActionHandler {
         'weft: a notification reply to $chatId could not be sent: '
         '$error',
       );
+      _settleKept(sendId);
       return NotificationActionResult.failed;
     }
+    _settleKept(sendId);
 
     // The answer goes on the row before the receipt goes out: the receipt
     // makes the chat read, and a read chat's row is taken down unless it is
@@ -317,6 +338,23 @@ class NotificationActionHandler {
     await _markReadQuietly(chatId);
     if (show == null) await _dismissQuietly(chatId);
     return NotificationActionResult.replied;
+  }
+
+  /// A reply that is out, or that the server refused, is no longer kept. One
+  /// that waits for the connection is, so that it can be said.
+  void _settleKept(String? sendId) {
+    final kept = _kept;
+    final repository = _repository;
+    if (kept == null || sendId == null) return;
+    if (kept.of(sendId)?.state != KeptReplyState.queued) return;
+    if (repository is SendQueueSource &&
+        KeptReplySettler.failuresOf(
+          repository as SendQueueSource,
+          KeptReplies.idOf(sendId),
+        ).contains(SendFailure.offline)) {
+      return;
+    }
+    kept.forget(sendId);
   }
 
   /// Moves the read marker, which is what dismisses the notification

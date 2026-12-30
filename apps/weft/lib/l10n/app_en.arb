@@ -19482,6 +19482,18 @@
   "@replyNotSentNoticeBody": {
     "description": "Text of that notification. Part of a long reply may have gone out, hence the look into the chat."
   },
+  "replyNotYetNoticeTitle": "Reply not sent yet",
+  "@replyNotYetNoticeTitle": {
+    "description": "Title of a notification: a reply typed into a notification has not gone out yet, and still may."
+  },
+  "replyOpenNoticeBody": "Open the chat to finish sending it.",
+  "@replyOpenNoticeBody": {
+    "description": "Text of that notification while the reply is not in the chat yet: opening the chat sends it, or has it ready to send."
+  },
+  "replyWaitingNoticeBody": "Waiting for a connection. No need to send it again.",
+  "@replyWaitingNoticeBody": {
+    "description": "Text of that notification once the reply is in the chat, waiting for the connection. Sending it again would send it twice."
+  },
   "notificationChannelOutgoing": "Messages waiting for you",
   "@notificationChannelOutgoing": {
     "description": "Android notification channel name for messages that wait for the user's yes or were not sent."
