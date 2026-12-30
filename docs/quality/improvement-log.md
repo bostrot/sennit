@@ -61,7 +61,7 @@ and what was noticed but not done.
 - 2026-12-23 · Localization · Times in the inbox, chats, calendar, search and everywhere else follow the device's 12/24-hour setting ("3:30 PM" instead of always "15:30"), and change with it when you come back to the app · https://github.com/bostrot/sennit/pull/332
 - 2026-12-24 · Accessibility · On a Mac at the largest text size, a chat's second line (its networks, "typing…") and the search field's text are no longer cut by a toolbar of fixed height · https://github.com/bostrot/sennit/pull/346
 - 2026-12-25 · Bug fix · A message that lands in the chat you are reading is marked read, so the other side sees its ticks and the badge does not come back when you leave; it waits while the app is in the background, locked, behind another page, or you are scrolled up · https://github.com/bostrot/sennit/pull/352
-- 2026-12-30 · Feature · Searching in a chat marks the searched words inside the messages found, in captions and voice transcripts too, instead of only tinting the whole bubble · PR_LINK
+- 2026-12-30 · Feature · Searching in a chat marks the searched words inside the messages found, in captions and voice transcripts too, instead of only tinting the whole bubble · https://github.com/bostrot/sennit/pull/400
 
 ## Lessons from reviews
 
