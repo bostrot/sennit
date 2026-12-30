@@ -1,5 +1,7 @@
 ## Unreleased
 
+* `WeftPalette.searchMark` and `WeftPalette.onSearchMark`: the marker behind a
+  searched word, and the ink on it.
 * `WeftNoticeCard`: a notice under a conversation's bar, as a rounded card in
   line with the bar's pills. `WeftFloatingSurface` takes a `color`.
 * `MacToolbar` and `MacSearchField` grow when large text needs more than their

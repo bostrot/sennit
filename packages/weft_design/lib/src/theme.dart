@@ -201,6 +201,13 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
   /// The tick blue of every messenger, which is the point of it.
   static const Color readReceiptBlue = Color(0xFF34B7F1);
 
+  /// The marker pen over a searched word, and the ink on it.
+  ///
+  /// The same in every theme, as on paper: it lies on either bubble, light or
+  /// dark, and brings its own ink so that neither has to suit it.
+  static const Color searchMark = Color(0xFFFFD54F);
+  static const Color onSearchMark = Color(0xFF241A00);
+
   @override
   WeftPalette copyWith({
     Color? ownBubble,

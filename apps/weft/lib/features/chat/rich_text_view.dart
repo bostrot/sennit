@@ -31,6 +31,7 @@ import 'package:weft_richtext/weft_richtext.dart';
 import '../../app/hot_path.dart';
 import '../../app/localisation.dart';
 import 'link_actions_sheet.dart';
+import 'search_marks.dart';
 
 /// Monospace stack for code, inline and block.
 ///
@@ -198,6 +199,7 @@ class RichTextView extends StatefulWidget {
     required this.document,
     required this.baseStyle,
     required this.accent,
+    this.eventId,
     this.onTapLink,
     this.onTapMention,
   });
@@ -216,6 +218,7 @@ class RichTextView extends StatefulWidget {
       document: messageDocument(message),
       baseStyle: baseStyle,
       accent: accent,
+      eventId: message.eventId,
       onTapLink: onTapLink,
       onTapMention: onTapMention,
     );
@@ -231,6 +234,10 @@ class RichTextView extends StatefulWidget {
   /// its own — an own-bubble link on the primary colour needs a different
   /// answer from a peer-bubble one.
   final Color accent;
+
+  /// The message this is, for the conversation's search to mark the words it
+  /// found; see [SearchMarks]. Null draws no marks.
+  final String? eventId;
 
   /// A link the reader tapped, with the anchor text they saw. Null makes links
   /// inert but still styled, which is what a preview surface wants.
@@ -388,10 +395,13 @@ class _RichTextViewState extends State<RichTextView> {
   }
 
   Widget _paragraph(List<RichSpan> spans, TextStyle style) {
-    final children = _inline(spans, style);
+    final children = _marked(_inline(spans, style));
     if (children.isEmpty) return const SizedBox.shrink();
     return Text.rich(TextSpan(children: children), style: style);
   }
+
+  List<InlineSpan> _marked(List<InlineSpan> spans) =>
+      SearchMarks.of(context, widget.eventId)?.applyTo(spans) ?? spans;
 
   Widget _block(RichBlock block, TextStyle style) {
     switch (block.kind) {
@@ -541,8 +551,8 @@ class _RichTextViewState extends State<RichTextView> {
         child: WeftLtr(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: Text(
-              block.plainText,
+            child: Text.rich(
+              TextSpan(children: _marked([TextSpan(text: block.plainText)])),
               style: style.copyWith(
                 fontFamily: _monospace.first,
                 fontFamilyFallback: _monospace,

@@ -61,6 +61,7 @@ and what was noticed but not done.
 - 2026-12-23 · Localization · Times in the inbox, chats, calendar, search and everywhere else follow the device's 12/24-hour setting ("3:30 PM" instead of always "15:30"), and change with it when you come back to the app · https://github.com/bostrot/sennit/pull/332
 - 2026-12-24 · Accessibility · On a Mac at the largest text size, a chat's second line (its networks, "typing…") and the search field's text are no longer cut by a toolbar of fixed height · https://github.com/bostrot/sennit/pull/346
 - 2026-12-25 · Bug fix · A message that lands in the chat you are reading is marked read, so the other side sees its ticks and the badge does not come back when you leave; it waits while the app is in the background, locked, behind another page, or you are scrolled up · https://github.com/bostrot/sennit/pull/352
+- 2026-12-30 · Feature · Searching in a chat marks the searched words inside the messages found, in captions and voice transcripts too, instead of only tinting the whole bubble · PR_LINK
 
 ## Lessons from reviews
 
@@ -286,6 +287,16 @@ and what was noticed but not done.
   `$FILES` into words, so `flutter test $FILES` fails to load one long name;
   use braces. Two runs of the same tests need the SDK on `PATH` each time,
   since no shell call keeps the last one's environment.
+
+- 2026-12-30 · #398 is open as a draft without review comments; nothing
+  closed unmerged. Two recognisers in one paragraph are two nodes for a
+  screen reader, so a link must not be cut into styled pieces; plain text may
+  be. `find.bySemanticsLabel` does not see a link inside a paragraph, since
+  it has no widget of its own: use `find.semantics.byLabel`. A chat screen
+  has two text fields once its search is open, and `find.byType(TextField)`
+  finds the composer first. To hand something to every bubble, an inherited
+  widget around the list (`SearchMarksScope`) keeps the change out of the
+  screens that open pull requests are editing.
 
 ## Ideas backlog
 
@@ -548,3 +559,9 @@ and what was noticed but not done.
   2026-12-23. Somebody who wants "15:30" in Sennit on a 12-hour Mac has no
   way to say so; `applyClockFormat` is the one place a setting would go.
   Only worth it if people ask.
+- **Mark the words after a search over all chats too.** Since 2026-12-30 the
+  search inside a chat marks what it found (`SearchMarks`). A result opened
+  from the inbox search still lands on a tinted bubble with no word marked.
+  `chat_opener.dart` would have to carry the query along, and the marks need
+  an end: with the tint, after three seconds, or when the reader scrolls.
+  Also left out: a searched name inside a mention pill is not marked.
