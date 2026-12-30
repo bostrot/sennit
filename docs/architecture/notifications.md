@@ -470,7 +470,8 @@ window closes first: while it is on top of the task it hands over to, Android
 gives what was opened back to it. A file picker over Sennit closes with that
 and gives back nothing. In another app's task it closes last: once it is gone
 Sennit is in the background, and Android 15 drops what it starts without an
-error.
+error. Whose task it is counts, not whether a window is alive: when Android has
+ended Sennit behind a file picker, its task is still there.
 
 A window that Android makes anew, after it ended Sennit in the background or
 when the bold text setting changes, gets its first intent again. It leaves that

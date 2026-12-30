@@ -151,7 +151,13 @@ class MainActivity : FlutterFragmentActivity() {
                     Log.i("SennitWindow", "Not opened: ${e.javaClass.simpleName}")
                 }
             }
-        }, sameTask = other?.taskId == taskId)
+        }, sameTask = if (other != null) {
+            other.taskId == taskId
+        } else {
+            // Android ended the process: the window below is not made yet.
+            !isTaskRoot && (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
+                .appTasks.any { taskIdOf(it) == taskId }
+        })
     }
 
     private fun taskIdOf(task: ActivityManager.AppTask): Int? = try {

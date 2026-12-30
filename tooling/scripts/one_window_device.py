@@ -19,7 +19,7 @@ as seen from here, http://localhost:8008 without it.
 Use an emulator of your own with an image that allows `adb root`: the app's
 data is deleted, and lock screen, network and permissions are changed. Tried
 with Android 13 and 15. Writes screenshots to OUT, and ends with 1 when a case
-failed. Without CASE all run, which takes about twelve minutes.
+failed. Without CASE all run, which takes about fifteen minutes.
 """
 
 import json
@@ -351,6 +351,32 @@ def picker_call():
     ring()
     check("the call is in front", PACKAGE in front(), front())
     one_window()
+
+
+@case
+def killed_picker():
+    """Android ended Sennit behind a file picker; its task is still there."""
+    for name, start, what in (
+        ("share", lambda: share("killed"), "share killed"),
+        ("link", lambda: link("killed"), "link weft://nothing/killed"),
+        ("call", ring, None),
+        ("another task", lambda: share("beside", NEW_TASK | MULTIPLE_TASK), "share beside"),
+    ):
+        opened()
+        picker()
+        home()
+        time.sleep(3)
+        end()
+        gone = until(lambda: not shell(f"pidof {PACKAGE}").strip(), 10)
+        check("the process has ended", gone)
+        check("its task is still there", len(windows()) == 1, windows())
+        adb("logcat", "-c")
+        start()
+        check(f"{name}: opens", until(lambda: "client=true" in state()), said()[-3:])
+        if what:
+            once(what)
+        check(f"{name}: Sennit is in front", PACKAGE in front(), front())
+        check(f"{name}: one engine", engines() == 1, engines())
 
 
 def locked_call(with_picker):
