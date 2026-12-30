@@ -344,8 +344,8 @@ and [Accelerate your app with CarPlay (WWDC20)](https://developer.apple.com/vide
 
 ### Testing it
 
-In Xcode's simulator (DeviceHub in Xcode 27) use **I/O → External Displays →
-CarPlay**, or a car or CarPlay head unit with a TestFlight build: allow Siri
+Use a car or CarPlay head unit with a TestFlight build. Xcode 27's DeviceHub
+shows CarPlay only for a connected iPhone, not for a simulator. Allow Siri
 for Sennit when asked, then "Hey Siri, read my messages", "Reply …", "Send a
 message to <name> on Sennit" and "Mark them as read". A message notification
 should show in CarPlay with the sender, and Siri should offer to read it.
