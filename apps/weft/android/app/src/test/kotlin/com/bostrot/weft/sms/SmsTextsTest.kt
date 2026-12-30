@@ -335,6 +335,20 @@ class SmsTextsTest {
     }
 
     @Test
+    fun `an answer that comes while asking reaches the text that asked`() {
+        val sent = mutableListOf<String>()
+        var asked = 0
+        lateinit var question: SmsQuestion
+        question = SmsQuestion(isOpen = { true }, ask = { asked++; question.answered(); true })
+        question.before { sent += "one" }
+        assertEquals(listOf("one"), sent)
+        // Nothing is left behind for the next one to wait with.
+        question.before { sent += "two" }
+        assertEquals(listOf("one", "two"), sent)
+        assertEquals(2, asked)
+    }
+
+    @Test
     fun `the other SIM card is only mentioned for a text that goes out`() {
         var said = 0
         deliver(row = null) { said++ }

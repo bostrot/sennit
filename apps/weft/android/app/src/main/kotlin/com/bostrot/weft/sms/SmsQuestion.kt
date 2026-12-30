@@ -14,8 +14,11 @@ class SmsQuestion(
     /// Runs [send] now, or after the answer. After it means after a "no" too:
     /// saying why a text cannot go out is up to [send].
     fun before(send: () -> Unit) {
-        if (waiting.isEmpty() && (!isOpen() || !ask())) return send()
+        if (waiting.isEmpty() && !isOpen()) return send()
         waiting += send
+        // In line before asking: with another question still on the screen
+        // Android answers "no" at once, from within the asking.
+        if (waiting.size == 1 && !ask()) answered()
     }
 
     fun answered() {
