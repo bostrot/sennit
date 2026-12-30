@@ -752,8 +752,6 @@ by the widget test.
   the chat but no notification comes.
 - **Two texts with the same words and the same second count as one** if Sennit
   is ended during the first. Android gives nothing to tell them from a repeat.
-- **That `SmsBridge` asks before it sends on Android 8.0** has no test; it needs
-  one with Android parts.
 - **Incoming MMS are never downloaded.** Needs AOSP's PDU parser vendored in.
   The largest gap here, and the one most visible to a user.
 - **No new SMS conversation from `ACTION_SENDTO`.** A number without a thread
