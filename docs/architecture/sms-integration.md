@@ -213,7 +213,10 @@ may end Sennit at any moment. `SmsIntake` therefore keeps the text itself in the
 app's own preferences (`SmsUnstored`), with the number of texts just like it,
 puts it into the store and crosses it off. Cut off in between, or refused by the
 provider, it goes in with the next text or the next start; the count says
-whether it is in already. One the provider refuses is shown right away.
+whether it is in already. One the provider refuses is shown right away. Older
+ones that still wait go in first, but only once the new one is written down.
+A text that names no SIM card is counted under any card, because Android 14 and
+later store it under the phone's own choice.
 
 **Dart decides, Kotlin applies.** Mutes, quiet hours, labels, sounds, hidden
 previews and archived chats live in `NotificationPolicy`.
@@ -502,7 +505,8 @@ one `SmsSendRefused` carries the reason, and the words go back into the text
 field. Nothing is sent that could not be stored first: it could only be reported
 as not sent, and be sent again. On Android 8.0 the text waits while the phone
 permission is asked for; from a notification or the call screen nothing can be
-asked, so "not sent" there says to open Sennit.
+asked, so "not sent" there says to open Sennit, and the reply is kept in the chat
+as failed: there is no text field its words could go back to.
 
 Not refusals: `setArchived`, `setMuted` and `deleteChat` on an SMS chat are
 **silent no-ops**, because `_roomsOf` filters SMS ids out when `getRoomById`
@@ -728,6 +732,23 @@ by the widget test.
 
 ## Not yet handled
 
+- **A text can say "sending" for ever**, when Sennit is ended or the phone
+  switched off between handing it to Android and the answer, normally a few
+  seconds. It has no "Try again" and no "Discard" then. Do not mark it as
+  failed: most of these did go out, and people would send them twice. Proposal
+  from the review of 30 December 2026: at the start, texts still in the outbox
+  from before the phone was last switched on say "Not known if this was sent",
+  with "Try again" and "Discard". No report can come for those any more. Needs
+  that one text in all languages.
+- **The other SIM card is used with a notice, not a question.** And "Try again"
+  in a chat that never received a text does not look at the card of the first
+  try: it goes through the phone's default, like any new text there.
+- **Ended between crossing a received text off and showing it**, the text is in
+  the chat but no notification comes.
+- **Two texts with the same words and the same second count as one** if Sennit
+  is ended during the first. Android gives nothing to tell them from a repeat.
+- **That `SmsBridge` asks before it sends on Android 8.0** has no test; it needs
+  one with Android parts.
 - **Incoming MMS are never downloaded.** Needs AOSP's PDU parser vendored in.
   The largest gap here, and the one most visible to a user.
 - **No new SMS conversation from `ACTION_SENDTO`.** A number without a thread
