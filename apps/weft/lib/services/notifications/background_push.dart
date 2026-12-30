@@ -380,17 +380,65 @@ Future<void> runBackgroundNotificationAction(
   // Reply and Mark read are what the car and a watch send, with nothing of
   // Sennit on screen; they hold the process up until they are done.
   if (title != null) {
-    await keepAliveWhile(() => _performAction(activation), title: title);
+    await keepAliveWhile(
+      () => _performAction(activation),
+      title: title,
+      unprotected: (work) => _withReplyKept(activation, work),
+    );
   } else {
     await _performAction(activation);
   }
 }
 
-Future<void> _performAction(NotificationActivation activation) =>
-    _busyWith(() => _performActionHere(activation));
+/// Runs [work] in a process Android may end at any moment, which would lose
+/// the reply in [activation] without a word. So it waits in its chat until it
+/// is known to be out, and a notice says so if that takes long.
+Future<NotificationActionResult?> _withReplyKept(
+  NotificationActivation activation,
+  Future<NotificationActionResult?> Function() work,
+) async {
+  if (replyTextOf(activation) == null) return work();
+  final takeOut = await _keepAsDraft(activation);
+  final notice = Timer(
+    kUnprotectedReplyNotice,
+    () => unawaited(_sayReplyNotSent(activation)),
+  );
+  final result = await work();
+  notice.cancel();
+  if (result == NotificationActionResult.replied ||
+      result == NotificationActionResult.handedOver) {
+    takeOut?.call();
+    await cancelReplyNotSent(activation);
+  }
+  return result;
+}
 
-Future<void> _performActionHere(NotificationActivation activation) async {
-  if (await forwardNotificationAction(activation) != null) return;
+/// Before Android freezes a process nothing keeps running, which it does
+/// after about ten seconds.
+const Duration kUnprotectedReplyNotice = Duration(seconds: 6);
+
+Future<void Function()?> _keepAsDraft(NotificationActivation activation) async {
+  try {
+    // A key store that does not answer must not hold the reply up.
+    final stores = await _stores().timeout(const Duration(seconds: 3));
+    return keepReplyAsDraft(activation, stores.settings);
+  } on Object catch (error) {
+    debugPrint('weft: a reply was not kept: ${error.runtimeType}');
+    return null;
+  }
+}
+
+Future<NotificationActionResult?> _performAction(
+  NotificationActivation activation,
+) => _busyWith(() => _performActionHere(activation));
+
+/// Null when nobody took the action, so it is certain that nothing went.
+Future<NotificationActionResult?> _performActionHere(
+  NotificationActivation activation,
+) async {
+  if (await forwardNotificationAction(activation) case final result?) {
+    return result;
+  }
 
   // Stopping a reply reminder needs no session: the ledger and the queue are
   // in the settings store. Booting a Matrix client for it would make every
@@ -401,7 +449,7 @@ Future<void> _performActionHere(NotificationActivation activation) async {
       store: () async => (await _stores()).settings,
     );
     debugPrint('weft: background notification action: ${result.name}');
-    return;
+    return result;
   }
   if (activation.actionId == WeftNotificationActions.neverRemindChat) {
     final result = await neverRemindChatHeadless(
@@ -409,7 +457,7 @@ Future<void> _performActionHere(NotificationActivation activation) async {
       store: () async => (await _stores()).settings,
     );
     debugPrint('weft: background notification action: ${result.name}');
-    return;
+    return result;
   }
 
   await bootWhenKeyAnswers(
@@ -428,15 +476,28 @@ Future<void> _performActionHere(NotificationActivation activation) async {
     );
     debugPrint('weft: background notification action: ${result?.name}');
     // Nobody took it, so it is certain that it did not go.
-    if (result == null) await tellReplyNotSent(activation);
-    return;
+    if (result == null) {
+      await _keepAsDraft(activation);
+      await _sayReplyNotSent(activation);
+    }
+    return result;
   }
   final result = await actions.handle(activation);
   debugPrint('weft: background notification action: ${result.name}');
+  return result;
+}
+
+/// Puts the reply in [activation] into its chat and says that it was not sent.
+Future<void> tellReplyNotSent(
+  NotificationActivation activation,
+  SettingsStore settings,
+) {
+  keepReplyAsDraft(activation, settings);
+  return _sayReplyNotSent(activation);
 }
 
 /// [showReplyNotSent] in the app's language.
-Future<void> tellReplyNotSent(NotificationActivation activation) {
+Future<void> _sayReplyNotSent(NotificationActivation activation) {
   final l10n = weftPlatformL10n();
   return showReplyNotSent(activation, (
     title: l10n.replyNotSentNoticeTitle,
@@ -788,7 +849,7 @@ final _boot = SharedOpening<WeftNotificationService?>(
         );
         ReminderList.record(stores.settings, reminder);
       },
-      handOver: _performAction,
+      handOver: (rest) async => _performAction(rest),
     );
     _bootedActions = actions;
     _bootedActionServer = NotificationActionServer.serve(

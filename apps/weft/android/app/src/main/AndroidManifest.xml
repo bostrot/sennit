@@ -481,14 +481,6 @@
             android:name=".work.LongTaskService"
             android:exported="false"
             android:foregroundServiceType="dataSync"/>
-        <!-- flutter_local_notifications' own service, which
-             `headless_keep_alive.dart` starts while a button on a notification
-             does its work. -->
-        <service
-            android:name="com.dexterous.flutterlocalnotifications.ForegroundService"
-            android:exported="false"
-            android:stopWithTask="true"
-            android:foregroundServiceType="dataSync"/>
         <!-- The built-in background connection. Holds the process (and the
              headless engine with the Matrix sync loop) alive behind a
              minimum-importance notification. See WeftSyncService. -->

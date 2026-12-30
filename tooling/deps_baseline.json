@@ -3,7 +3,7 @@
   "counts": {
     "features → features": 136,
     "services → features": 2,
-    "services → app": 66,
+    "services → app": 65,
     "app → features": 17
   },
   "edges": {
@@ -194,7 +194,6 @@
       "services/notifications/background_push.dart → app/matrix_database_keys.dart",
       "services/notifications/background_push.dart → app/on_device_llm_providers.dart",
       "services/notifications/background_push.dart → app/stores.dart",
-      "services/notifications/headless_keep_alive.dart → app/localisation.dart",
       "services/notifications/notification_actions.dart → app/intents.dart",
       "services/notifications/notification_channels.dart → app/localisation.dart",
       "services/notifications/notification_presentation.dart → app/localisation.dart",

@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- `shortService` from Android 14: a few minutes at most, and none of
+             the six hours a day that Android 15 gives `dataSync`, which long
+             downloads can use up. Before 14 there is no such type and no such
+             limit. See KeepAliveService. -->
+        <service
+            android:name=".KeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|shortService"/>
+    </application>
+</manifest>

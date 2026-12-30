@@ -4,15 +4,9 @@ import 'dart:ui' show DartPluginRegistrant;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:weft_keep_alive/weft_keep_alive.dart';
 
-import '../../app/localisation.dart';
 import 'notification_channels.dart';
-import 'notification_presentation.dart';
-
-/// The id the keep-alive's own notification is posted under.
-final int kHeadlessActionNotificationId = stableNotificationId(
-  'weft.headless-action',
-);
 
 /// The longest a headless action holds the foreground service: the forwarded
 /// action's own minute, and a cold boot of the Matrix client before it.
@@ -25,97 +19,51 @@ const Duration kHeadlessActionCap = Duration(minutes: 3);
 /// engine in a process Android regards as cached. A cached process is frozen
 /// within seconds and killed when memory is short, and a reply sent from the
 /// car is then neither sent nor reported — the driver hears nothing either
-/// way. The plugin's foreground service is what holds it up meanwhile.
-/// Android lets a notification action start one from the background (the
-/// action's PendingIntent carries the exemption, whoever sends it), and
-/// defers its notification for ten seconds, so an ordinary reply finishes
-/// before anything is shown.
+/// way. A foreground service is what holds it up meanwhile. Android lets a
+/// notification action start one from the background (the action's
+/// PendingIntent carries the exemption, whoever sends it), and defers its
+/// notification for ten seconds, so an ordinary reply finishes before
+/// anything is shown.
 ///
-/// Best effort: when Android refuses the start, the work runs anyway. A long
-/// task's notification is no reason to do without: `LongTaskService` is a
-/// service of its own, and may be gone before the reply is out.
+/// It is a service of its own (`packages/weft_keep_alive`), of the kind that
+/// has no daily limit: long tasks may have used that up, and one of theirs may
+/// be gone before the reply is out.
+///
+/// When Android refuses the start, the work runs anyway, inside [unprotected]:
+/// it may then end at any moment without a word.
 Future<T> keepAliveWhile<T>(
   Future<T> Function() work, {
   required String title,
-  FlutterLocalNotificationsPlugin? plugin,
+  Future<T> Function(Future<T> Function() work)? unprotected,
 }) async {
-  final host = _KeepAlive(plugin ?? FlutterLocalNotificationsPlugin());
-  final started = await host.start(title);
-  final cap = started ? Timer(kHeadlessActionCap, host.stop) : null;
+  if (defaultTargetPlatform != TargetPlatform.android) return work();
+  DartPluginRegistrant.ensureInitialized();
+  await _createChannel();
+  final host = KeepAlive();
+  final held = await host.start(channelId: kBackgroundChannelId, title: title);
+  final cap = Timer(kHeadlessActionCap, () => unawaited(host.stop()));
   try {
+    if (!held && unprotected != null) return await unprotected(work);
     return await work();
   } finally {
-    cap?.cancel();
-    if (started) await host.stop();
+    cap.cancel();
+    await host.stop();
   }
 }
 
-class _KeepAlive {
-  _KeepAlive(this._plugin);
-
-  final FlutterLocalNotificationsPlugin _plugin;
-  bool _running = false;
-
-  AndroidFlutterLocalNotificationsPlugin? get _android {
-    if (defaultTargetPlatform != TargetPlatform.android) return null;
-    DartPluginRegistrant.ensureInitialized();
-    return _plugin
+/// A foreground service whose channel does not exist crashes on start.
+Future<void> _createChannel() async {
+  try {
+    await FlutterLocalNotificationsPlugin()
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
-        >();
-  }
-
-  Future<bool> start(String title) async {
-    final android = _android;
-    if (android == null) return false;
-    try {
-      final l10n = weftPlatformL10n();
-      // A foreground service whose channel does not exist crashes on start.
-      await android.createNotificationChannel(
-        weftNotificationChannels().firstWhere(
-          (channel) => channel.id == kBackgroundChannelId,
-        ),
-      );
-      await android.startForegroundService(
-        id: kHeadlessActionNotificationId,
-        title: title,
-        notificationDetails: AndroidNotificationDetails(
-          kBackgroundChannelId,
-          l10n.notificationChannelBackground,
-          channelDescription: l10n.notificationChannelBackgroundDescription,
-          importance: Importance.low,
-          priority: Priority.low,
-          category: AndroidNotificationCategory.progress,
-          ongoing: true,
-          autoCancel: false,
-          silent: true,
-          showProgress: true,
-          indeterminate: true,
-        ),
-        startType: AndroidServiceStartType.startNotSticky,
-        foregroundServiceTypes: {
-          AndroidServiceForegroundType.foregroundServiceTypeDataSync,
-        },
-      );
-      _running = true;
-      return true;
-    } on PlatformException catch (error) {
-      // ForegroundServiceStartNotAllowedException and its kin.
-      debugPrint('weft: no foreground service for a headless action: $error');
-      return false;
-    }
-  }
-
-  Future<void> stop() async {
-    if (!_running) return;
-    _running = false;
-    final android = _android;
-    if (android == null) return;
-    try {
-      await android.stopForegroundService();
-      await android.cancel(id: kHeadlessActionNotificationId);
-    } on PlatformException catch (error) {
-      debugPrint('weft: headless action service did not stop: $error');
-    }
+        >()
+        ?.createNotificationChannel(
+          weftNotificationChannels().firstWhere(
+            (channel) => channel.id == kBackgroundChannelId,
+          ),
+        );
+  } on PlatformException catch (error) {
+    debugPrint('weft: no channel for a headless action: ${error.code}');
   }
 }

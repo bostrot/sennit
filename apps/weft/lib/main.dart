@@ -972,7 +972,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
               ),
             );
       },
-      notSent: tellReplyNotSent,
+      notSent: (reply) =>
+          tellReplyNotSent(reply, ref.read(storesProvider).settings),
     );
     service.onAction = (activation) => unawaited(actions.handle(activation));
     // Reply and mark read from the car, a watch or the lock screen arrive in
