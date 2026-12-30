@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/show_more.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_gamification_providers.dart';
@@ -176,7 +177,7 @@ void main() {
         // The switch there is what decides, and it is in view.
         final share = find.byKey(const ValueKey('todo-share'));
         expect(share.hitTestable(), findsOneWidget);
-        expect(tester.widget<SwitchListTile>(share).value, isFalse);
+        expect(tester.widget<MoreTile>(share).value, isFalse);
         expect(
           stores.settings.getBool(TodoGamificationSettings.share),
           isFalse,

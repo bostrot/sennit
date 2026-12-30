@@ -178,14 +178,21 @@ class BridgePrivacyNote extends StatelessWidget {
           ),
         if (community) ...[
           const SizedBox(height: WeftSpace.sm),
-          Text(
-            l10n.communityMediaNoteTitle,
-            style: style?.copyWith(fontWeight: FontWeight.w600),
-          ),
           ShortText(
             l10n.communityMediaNote,
             more: l10n.communityMediaNoteMore,
             style: style,
+            label: (shown) => '${l10n.communityMediaNoteTitle}. $shown',
+            frame: (words) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.communityMediaNoteTitle,
+                  style: style?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                words,
+              ],
+            ),
           ),
         ],
       ],

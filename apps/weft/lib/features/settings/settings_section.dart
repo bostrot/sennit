@@ -34,7 +34,6 @@ class PrivacyNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = context.colors.onErrorContainer;
     return Container(
-      padding: const EdgeInsets.all(WeftSpace.md),
       decoration: BoxDecoration(
         color: context.colors.errorContainer.withValues(alpha: 0.5),
         borderRadius: WeftRadius.allMd,
@@ -50,13 +49,17 @@ class PrivacyNotice extends StatelessWidget {
         // otherwise hears sentences of prose indistinguishable from the
         // section blurbs below it.
         label: context.l10n.settingsPrivacyWarningSemantics,
-        frame: (words) => Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.privacy_tip_outlined, size: 20, color: color),
-            const SizedBox(width: WeftSpace.md),
-            Expanded(child: words),
-          ],
+        // The whole box is the button, not just the words in it.
+        frame: (words) => Padding(
+          padding: const EdgeInsets.all(WeftSpace.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.privacy_tip_outlined, size: 20, color: color),
+              const SizedBox(width: WeftSpace.md),
+              Expanded(child: words),
+            ],
+          ),
         ),
       ),
     );

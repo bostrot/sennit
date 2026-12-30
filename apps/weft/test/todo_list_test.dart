@@ -341,8 +341,8 @@ void main() {
       expect(find.text(en.todoHaNeedsSetup), findsOneWidget);
       // The assistant and Home Assistant; points need nothing set up.
       final assistant = tester
-          .widgetList<SwitchListTile>(find.byType(SwitchListTile))
-          .where((s) => s.key == null);
+          .widgetList<MoreTile>(find.byType(MoreTile))
+          .where((s) => s.text == en.todoAiNeedsEndpoint);
       expect(assistant.single.onChanged, isNull);
       final homeAssistant = tester.widget<MoreTile>(
         find.byKey(const ValueKey('todo-ha')),

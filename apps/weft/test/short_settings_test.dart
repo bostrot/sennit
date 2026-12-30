@@ -121,7 +121,11 @@ List<_Line> _lines() {
   );
   for (final file in files) {
     final settings = file.path.contains('/settings/');
-    if (!settings && !file.path.endsWith('_settings.dart')) continue;
+    if (!settings &&
+        !file.path.endsWith('_settings.dart') &&
+        !file.path.endsWith('todo_screen.dart')) {
+      continue;
+    }
     final source = file.readAsStringSync();
     for (final m in tile.allMatches(source)) {
       final open = m.end - 1;
@@ -142,8 +146,9 @@ List<_Line> _lines() {
       final width = header
           ? 360.0 - 2 * 16
           // A flush row stands in a list with 16 at its sides, on a card with
-          // 16 of its own; the others bring 16 and 24.
-          : (flush ? 360.0 - 4 * 16 : _card - 16 - 24) -
+          // 16 of its own, but not in the to-do list's sheet; the others
+          // bring 16 and 24.
+          : (flush ? 360.0 - (settings ? 4 : 2) * 16 : _card - 16 - 24) -
                 (icon ? 40 : 0) -
                 switch (kind) {
                   'SwitchListTile' => 60 + 16,

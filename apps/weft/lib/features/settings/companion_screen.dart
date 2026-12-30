@@ -8,7 +8,6 @@ import '../../app/ai_features.dart';
 import '../../app/companion_avatar.dart';
 import '../../app/companion_providers.dart';
 import '../../app/companion_row.dart';
-import '../../app/companion_tool_texts.dart';
 import '../../app/companion_tools_providers.dart';
 import '../../app/localisation.dart';
 import '../../app/session_providers.dart' show kRemoteClient;
@@ -127,12 +126,13 @@ class CompanionScreen extends ConsumerWidget {
     };
     final privacy = [
       goesTo,
-      if (uses != null && uses.read) l10n.companionPrivacyReadShort(name),
+      if (uses != null && uses.read) l10n.companionPrivacyReadShort,
       if (uses != null && uses.usesServers)
         l10n.companionPrivacyServersShort(name),
     ].join(' ');
     final privacyMore = [
-      if (uses != null) ...companionToolsPrivacy(l10n, name, uses),
+      if (uses != null && uses.write) l10n.companionPrivacyWrite(name),
+      if (uses != null && uses.usesServers) l10n.companionPrivacyServers(name),
       kept,
     ].join(' ');
 
@@ -180,30 +180,27 @@ class CompanionScreen extends ConsumerWidget {
                 setCompanionOn(ref, on: value);
               },
             ),
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                WeftSpace.lg,
-                WeftSpace.sm,
-                WeftSpace.lg,
-                WeftSpace.sm,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.lock_outline_rounded,
-                    size: 18,
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: WeftSpace.sm),
-                  Expanded(
-                    child: ShortText(
-                      privacy,
-                      more: privacyMore,
-                      style: introStyle,
+            ShortText(
+              privacy,
+              more: privacyMore,
+              style: introStyle,
+              frame: (words) => Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: WeftSpace.lg,
+                  vertical: WeftSpace.sm,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.lock_outline_rounded,
+                      size: 18,
+                      color: context.colors.onSurfaceVariant,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: WeftSpace.sm),
+                    Expanded(child: words),
+                  ],
+                ),
               ),
             ),
             if (on) ...[

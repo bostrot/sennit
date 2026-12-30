@@ -946,9 +946,13 @@
   "@todoAiTitle": {
     "description": "Switch title: lets the AI assistant read chats and keep the to-do list. Keep under ~30 chars."
   },
-  "todoAiSubtitle": "Updates the list when someone asks, you promise, or a to-do gets done. Only such messages go to your AI endpoint, with recent context.",
+  "todoAiMore": "The list is updated when someone asks, you promise, or a to-do gets done. Other messages are not sent.",
+  "@todoAiMore": {
+    "description": "AI to-do switch, after More: when the list is updated, and that only such messages are sent."
+  },
+  "todoAiSubtitle": "To-do messages, with some context, go to your AI endpoint.",
   "@todoAiSubtitle": {
-    "description": "Subtitle under the AI switch, saying what it does and what gets sent where."
+    "description": "Subtitle under the AI switch: what gets sent where, in two rows. todoAiMore follows it after More."
   },
   "todoAiWarning": "Sends chat messages to your AI endpoint",
   "@todoAiWarning": {
@@ -17364,9 +17368,13 @@
   "@todoShareTitle": {
     "description": "Setting that shares the user's to-do points with contacts for a leaderboard."
   },
-  "todoShareSubtitle": "Your points, level and streak — never your to-dos — go to Matrix contacts who share theirs too.",
+  "todoShareMore": "Only your Matrix contacts get them. Your to-dos are never shared.",
+  "@todoShareMore": {
+    "description": "Sharing points switch, after More: only Matrix contacts, never the to-dos."
+  },
+  "todoShareSubtitle": "Points, level and streak go to contacts who share too.",
   "@todoShareSubtitle": {
-    "description": "Subtitle of the share setting."
+    "description": "Subtitle of the share setting: what goes to whom, in two rows. todoShareMore follows it after More."
   },
   "todoShareWarning": "Sends your points to your Matrix contacts",
   "@todoShareWarning": {
@@ -18855,14 +18863,9 @@
       }
     }
   },
-  "companionPrivacyReadShort": "What {name} looks up goes there too.",
+  "companionPrivacyReadShort": "Also chats, to-dos and dates it looks up.",
   "@companionPrivacyReadShort": {
-    "description": "AI companion settings, right after who gets the messages, when it may read chats: what it looks up goes to the same AI. As short as possible.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
+    "description": "AI companion settings, right after who gets the messages, when it may read chats: the chats, to-dos and calendar entries it looks up go to the same AI. As short as possible."
   },
   "companionPrivacyServersShort": "MCP servers get what {name} passes on.",
   "@companionPrivacyServersShort": {

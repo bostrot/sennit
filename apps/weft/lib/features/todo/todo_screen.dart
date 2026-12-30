@@ -647,15 +647,16 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SwitchListTile(
+            MoreTile(
               contentPadding: EdgeInsets.zero,
               title: PrivacyGatedTitle(
                 title: l10n.todoAiTitle,
                 warning: l10n.todoAiWarning,
               ),
-              subtitle: Text(
-                hasEndpoint ? l10n.todoAiSubtitle : l10n.todoAiNeedsEndpoint,
-              ),
+              text: hasEndpoint
+                  ? l10n.todoAiSubtitle
+                  : l10n.todoAiNeedsEndpoint,
+              more: hasEndpoint ? l10n.todoAiMore : null,
               value: prefs.aiEnabled && hasEndpoint,
               onChanged: hasEndpoint
                   ? (v) => writeTodoPreference(ref, TodoSettings.aiEnabled, v)
@@ -723,18 +724,17 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
               ),
             KeyedSubtree(
               key: _sharing,
-              child: SwitchListTile(
+              child: MoreTile(
                 key: const ValueKey('todo-share'),
                 contentPadding: EdgeInsets.zero,
                 title: PrivacyGatedTitle(
                   title: l10n.todoShareTitle,
                   warning: l10n.todoShareWarning,
                 ),
-                subtitle: Text(
-                  game.enabled
-                      ? l10n.todoShareSubtitle
-                      : l10n.todoShareNeedsGamification,
-                ),
+                text: game.enabled
+                    ? l10n.todoShareSubtitle
+                    : l10n.todoShareNeedsGamification,
+                more: game.enabled ? l10n.todoShareMore : null,
                 value: game.share,
                 onChanged: game.enabled
                     ? (v) => writeTodoGamification(
