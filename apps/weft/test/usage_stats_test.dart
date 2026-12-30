@@ -131,6 +131,32 @@ void main() {
     });
   });
 
+  test('every language says that country and city are seen', () {
+    const words = {
+      'en': ('country', 'city'),
+      'de': ('Land', 'Stadt'),
+      'zh': ('国家或地区', '城市'),
+      'hi': ('देश', 'शहर'),
+      'es': ('país', 'ciudad'),
+      'ar': ('البلد', 'المدينة'),
+      'fr': ('pays', 'ville'),
+      'pt': ('país', 'cidade'),
+    };
+    expect(words.keys.toSet(), {
+      for (final locale in AppL10n.supportedLocales) locale.languageCode,
+    });
+    for (final MapEntry(key: language, value: (country, city))
+        in words.entries) {
+      final l10n = lookupAppL10n(Locale(language));
+      for (final text in [
+        l10n.usageStatsConsentBody,
+        l10n.settingsUsageStatsEarlierYes,
+      ]) {
+        expect(text, allOf(contains(country), contains(city)));
+      }
+    }
+  });
+
   group('consent', () {
     Future<void> pumpAsk(WidgetTester tester, List<bool> shown) async {
       await tester.pumpWidget(
@@ -164,9 +190,9 @@ void main() {
       expect(
         find.text(
           'We count app starts, pages opened, messengers connected and '
-          'features used, with app version, system and country. No lasting '
-          'ID, and never your chats or contacts. We use Plausible, a '
-          'privacy-friendly analytics tool.',
+          'features used, with app version, system, country and city. No '
+          'lasting ID, and never your chats or contacts. We use Plausible, '
+          'a privacy-friendly analytics tool.',
         ),
         findsOneWidget,
       );

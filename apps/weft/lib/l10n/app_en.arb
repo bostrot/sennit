@@ -13734,7 +13734,7 @@
     "description": "Title of a switch row in Settings → Privacy. Off by default; on sends anonymous usage statistics. Keep under ~40 chars.",
     "maxLength": 48
   },
-  "settingsUsageStatsEarlierYes": "Once a day that Sennit was opened, the screens opened and a few features used. With the app version, the system and the screen width. Via Plausible. No personal data, no message content. We also see which country it comes from.",
+  "settingsUsageStatsEarlierYes": "Once a day that Sennit was opened, the screens opened and a few features used. With the app version, the system and the screen width. Via Plausible. No personal data, no message content. We also see which country and city it comes from.",
   "@settingsUsageStatsEarlierYes": {
     "description": "Subtitle of the usage-statistics switch for somebody who said yes to an earlier, wider question: everything that is sent for them. 'Plausible' is the name of the analytics tool and stays."
   },
@@ -13747,7 +13747,7 @@
     "description": "Title of the one-time question whether Sennit may count app starts, pages and features. Neutral, not pushy. Keep under ~40 chars.",
     "maxLength": 48
   },
-  "usageStatsConsentBody": "We count app starts, pages opened, messengers connected and features used, with app version, system and country. No lasting ID, and never your chats or contacts. We use Plausible, a privacy-friendly analytics tool.",
+  "usageStatsConsentBody": "We count app starts, pages opened, messengers connected and features used, with app version, system, country and city. No lasting ID, and never your chats or contacts. We use Plausible, a privacy-friendly analytics tool.",
   "@usageStatsConsentBody": {
     "description": "The whole question under its title, and the subtitle of the switch in Settings: everything that is counted. Must stay true to the letter. Shown in the first start and over the chat list. 'Plausible' is the name of the analytics tool and stays."
   },

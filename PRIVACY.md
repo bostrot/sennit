@@ -63,7 +63,9 @@ What else there is to know:
   value is replaced every day and old ones are deleted, so the calculated value
   changes daily and is not a lasting ID. Plausible does not store the IP
   address.
-- **Country:** Plausible derives it from the IP address, and we see it.
+- **Country, region and city:** Plausible works them out from the IP address and
+  stores them with each event, and we see them. It does not store the IP
+  address itself. The place is approximate and can be wrong.
 - **What is never sent:** message content, search words, contacts, names,
   Matrix IDs, room IDs or anything you type. There are no cookies and no
   identifier that follows you across apps, sites or days.
@@ -108,9 +110,10 @@ What else there is to know:
   takes effect immediately. An earlier yes can also be switched off for one
   browser in Sennit Web. There, a browser set to send "Do Not Track" or Global
   Privacy Control sends nothing, whatever the setting says.
-- **Retention:** Plausible keeps each single event with its time, the country
-  and the value that changes daily, but not your IP address, for as long as the
-  statistics are useful to us. We look only at totals, not at single events.
+- **Retention:** Plausible keeps each single event with its time, the country,
+  region and city and the value that changes daily, but not your IP address,
+  for as long as the statistics are useful to us. We look only at totals, not
+  at single events.
 
 ## Sennit Pro
 

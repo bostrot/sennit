@@ -103,10 +103,10 @@ Sennit AI are optional.
 - 📊 **No analytics unless you opt in.** Each device asks once whether Sennit
   may count how it is used (not again if you said no to the earlier question;
   the switch is in Settings): app starts, kinds of pages opened, messengers
-  connected and features used, with app version, system and country, no lasting
-  ID, never your chats or contacts. It goes to our self-hosted Plausible, a
-  privacy-friendly analytics tool without cookies. No is the default and can be
-  changed any time. See [PRIVACY.md](PRIVACY.md).
+  connected and features used, with app version, system, country and city, no
+  lasting ID, never your chats or contacts. It goes to our self-hosted
+  Plausible, a privacy-friendly analytics tool without cookies. No is the
+  default and can be changed any time. See [PRIVACY.md](PRIVACY.md).
 - ⏳ **Disappearing messages**, per conversation: erase after an hour, a day or
   ninety days, counted from when a message arrived or from when you read it.
   Your own messages are redacted for everyone; the rest — text, photos and the
