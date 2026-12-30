@@ -2254,6 +2254,25 @@ class UploadProgressBubble extends StatelessWidget {
               ),
             ),
           )
+        else if (failed && task.problem == UploadProblem.tooOld)
+          // Nothing went wrong with it: the user only has to say whether it
+          // is still wanted.
+          Wrap(
+            spacing: WeftSpace.lg,
+            children: [
+              TextButton.icon(
+                onPressed: onRetry,
+                style: button,
+                icon: const Icon(Icons.send_rounded, size: 14),
+                label: Text(context.l10n.commonSend),
+              ),
+              TextButton(
+                onPressed: onCancel,
+                style: button,
+                child: Text(context.l10n.commonDiscard),
+              ),
+            ],
+          )
         else if (task.canRetry &&
             task.rejection == null &&
             task.problem != UploadProblem.fileGone)
@@ -2298,6 +2317,7 @@ class UploadProgressBubble extends StatelessWidget {
         UploadTask(shrinkFailed: true) => l10n.uploadShrinkFailed,
         UploadTask(problem: UploadProblem.noSpace) => l10n.uploadNoSpace,
         UploadTask(problem: UploadProblem.fileGone) => l10n.uploadFileGone,
+        UploadTask(problem: UploadProblem.tooOld) => l10n.uploadTooOld,
         // Refused for its token even after renewing it: really signed out.
         UploadTask(failureStatusCode: 401) => l10n.uploadFailedSignedOut,
         _ => task.failure ?? l10n.uploadFailed,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -130,6 +131,39 @@ void main() {
 
     await shrinker.release(picked.path);
     expect(picked.existsSync(), isTrue, reason: "the user's own");
+  });
+
+  test('an iPhone keeps the folder out of its backup', () async {
+    final asked = <Object?>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'excludeFromBackup') asked.add(call.arguments);
+      return null;
+    });
+    final picked = File(p.join(temp.path, 'a.txt'))..writeAsStringSync('a');
+    final folder = {'path': p.join(temp.path, kOutgoingMediaFolder)};
+    await shrinker.keep(picked.path);
+    expect(asked, isEmpty, reason: 'only an iPhone has to be told');
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await shrinker.keep(picked.path);
+    await shrinker.keep(picked.path);
+    expect(asked, [folder], reason: 'once in a run');
+
+    // Deleted with the account, and made again.
+    Directory(folder['path']!).deleteSync(recursive: true);
+    await shrinker.keep(picked.path);
+    expect(asked, [folder, folder]);
+  });
+
+  test('a file missing in the folder is not made up', () async {
+    final folder = await shrinker.newFolder();
+    final gone = p.join(folder.path, 'gone.txt');
+    await expectLater(
+      shrinker.keep(gone),
+      throwsA(isA<PathNotFoundException>()),
+    );
+    expect(File(gone).existsSync(), isFalse);
   });
 
   test('a copy that fails leaves nothing behind', () async {

@@ -102,6 +102,10 @@ happens to it, and the next start goes on. See "Sent means kept" in
 is closed, except what the system transfers on an iPhone; an upload of that
 kind that outlived its app is cancelled, because its answer reaches nobody.
 
+The notification counts a file until its message is out, not just uploaded
+(`reflectMessages`). Without a connection it says that it waits for the network
+and does not keep the processor awake.
+
 ## The search index
 
 `EmbeddingBackfill` starts only while the app is in front, and goes on after

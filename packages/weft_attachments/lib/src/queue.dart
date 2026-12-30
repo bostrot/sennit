@@ -115,6 +115,10 @@ enum UploadProblem {
 
   /// The file is not there any more. Trying again does not help.
   fileGone,
+
+  /// It waited too long to go out by itself: only the user knows whether it
+  /// is still wanted.
+  tooOld,
 }
 
 /// Thrown by a loader or a transport for an [UploadProblem]. The task fails at
@@ -254,6 +258,7 @@ class UploadTask {
     this.shrinking = false,
     this.shrinkFailed = false,
     this.problem,
+    this.waiting = false,
   });
 
   /// Unique within one queue, and the handle [UploadQueue.cancel],
@@ -308,6 +313,10 @@ class UploadTask {
   /// What on this device made it fail, if that is why.
   final UploadProblem? problem;
 
+  /// Whether it is [UploadState.queued] because it could not start yet, and
+  /// not because others are before it.
+  final bool waiting;
+
   /// [progress] over the whole job, for one bar that never runs backwards:
   /// making a video smaller is the first half, uploading it the second.
   double get overallProgress => switch (state) {
@@ -342,6 +351,7 @@ class UploadTask {
     bool? shrinking,
     bool? shrinkFailed,
     UploadProblem? problem,
+    bool? waiting,
   }) {
     return UploadTask(
       id: id,
@@ -358,6 +368,7 @@ class UploadTask {
       shrinking: shrinking ?? this.shrinking,
       shrinkFailed: shrinkFailed ?? this.shrinkFailed,
       problem: problem ?? this.problem,
+      waiting: waiting ?? this.waiting,
     );
   }
 
@@ -377,6 +388,7 @@ class UploadTask {
       other.shrinking == shrinking &&
       other.shrinkFailed == shrinkFailed &&
       other.problem == problem &&
+      other.waiting == waiting &&
       other.uri == uri;
 
   @override
@@ -566,6 +578,20 @@ class UploadQueue {
     return true;
   }
 
+  /// Fails a task that has not started, for [problem]. Returns false for one
+  /// that is under way or finished.
+  bool giveUp(String taskId, UploadProblem problem) {
+    final current = task(taskId);
+    if (current == null || current.isTerminal || current.state.isActive) {
+      return false;
+    }
+    _update(
+      taskId,
+      (t) => t.copyWith(state: UploadState.failed, problem: problem),
+    );
+    return true;
+  }
+
   /// Undoes [markFailed] for another go at the event: the task reads as sent,
   /// and uploaded, again. Returns false unless it was marked so.
   bool markSent(String taskId) {
@@ -727,6 +753,7 @@ class UploadQueue {
           state: UploadState.hashing,
           attempts: attempt,
           progress: 0,
+          waiting: false,
         ),
       );
 
@@ -780,6 +807,8 @@ class UploadQueue {
             (t) => t.copyWith(
               state: error.givenUp ? UploadState.failed : UploadState.queued,
               attempts: attempt - 1,
+              progress: 0,
+              waiting: !error.givenUp,
             ),
           );
           return;

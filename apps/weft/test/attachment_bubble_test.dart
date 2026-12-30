@@ -1411,6 +1411,41 @@ void main() {
       });
     }
 
+    testWidgets('one that waited too long can be sent or discarded', (
+      tester,
+    ) async {
+      final chosen = <String>[];
+      await pumpBubble(
+        tester,
+        UploadProgressBubble(
+          task: UploadTask(
+            id: 'upload-0',
+            roomId: roomId,
+            plan: planFor(photo()),
+            state: UploadState.failed,
+            problem: UploadProblem.tooOld,
+          ),
+          own: true,
+          onCancel: () => chosen.add('discard'),
+          onRetry: () => chosen.add('send'),
+        ),
+      );
+      expect(find.text('Not sent within a day.'), findsOneWidget);
+      expect(find.text('Retry'), findsNothing);
+      final bubble = WeftTheme.build().extension<WeftPalette>()!.ownBubble;
+      for (final text in ['Not sent within a day.', 'Send', 'Discard']) {
+        final ink = tester
+            .renderObject<RenderParagraph>(find.text(text))
+            .text
+            .style!
+            .color!;
+        expect(WeftContrast.meets(ink, bubble), isTrue, reason: text);
+      }
+      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Discard'));
+      expect(chosen, ['send', 'discard']);
+    });
+
     testWidgets('a file that was not sent has no delivered mark', (
       tester,
     ) async {

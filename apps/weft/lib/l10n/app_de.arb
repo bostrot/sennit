@@ -532,6 +532,8 @@
   "uploadNoSpace": "Nicht gesendet. Der Speicher ist voll.",
   "uploadFileGone": "Nicht gesendet. Die Datei ist weg.",
   "uploadChatGone": "{count, plural, =1{Ein Anhang wurde nicht gesendet. Du bist nicht mehr im Chat.} other{{count} Anhänge wurden nicht gesendet. Du bist nicht mehr im Chat.}}",
+  "uploadTooOld": "Nicht innerhalb eines Tages gesendet.",
+  "uploadsTooOld": "{count, plural, =1{Ein Anhang wurde nicht innerhalb eines Tages gesendet. Er liegt noch in seinem Chat.} other{{count} Anhänge wurden nicht innerhalb eines Tages gesendet. Sie liegen noch in ihren Chats.}}",
   "uploadFailedSignedOut": "Abgemeldet. Zum Senden neu anmelden",
   "uploadPercent": "{percent} %",
   "attachmentPreviewSendCount": "{count, plural, =1{1 Datei senden} other{{count} Dateien senden}}",

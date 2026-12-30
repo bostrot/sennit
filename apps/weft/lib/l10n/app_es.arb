@@ -532,6 +532,8 @@
   "uploadNoSpace": "No enviado. No queda espacio.",
   "uploadFileGone": "No enviado. El archivo ya no está.",
   "uploadChatGone": "{count, plural, =1{No se envió un archivo adjunto. Ya no estás en el chat.} other{No se enviaron {count} archivos adjuntos. Ya no estás en el chat.}}",
+  "uploadTooOld": "No enviado en un día.",
+  "uploadsTooOld": "{count, plural, =1{No se envió un archivo adjunto en un día. Sigue en su chat.} other{No se enviaron {count} archivos adjuntos en un día. Siguen en sus chats.}}",
   "uploadFailedSignedOut": "Sesión cerrada. Inicia sesión para enviar",
   "uploadPercent": "{percent} %",
   "attachmentPreviewSendCount": "{count, plural, =1{Enviar 1 archivo} other{Enviar {count} archivos}}",

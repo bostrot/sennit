@@ -3107,6 +3107,19 @@
       }
     }
   },
+  "uploadTooOld": "Not sent within a day.",
+  "@uploadTooOld": {
+    "description": "Status line for an attachment that waited more than 24 hours for a connection and no longer goes out by itself. Buttons Send and Discard are below it. Keep short."
+  },
+  "uploadsTooOld": "{count, plural, =1{An attachment was not sent within a day. It is still in its chat.} other{{count} attachments were not sent within a day. They are still in their chats.}}",
+  "@uploadsTooOld": {
+    "description": "Message at the bottom of the screen: attachments that waited more than 24 hours for a connection no longer go out by themselves. They wait in their chats for the user to send or discard them.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "uploadFailedSignedOut": "Signed out. Sign in again to send",
   "@uploadFailedSignedOut": {
     "description": "Status line for an upload the server refused because the session has ended, even after renewing it. The user has to sign in again. Keep short.",

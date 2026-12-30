@@ -57,7 +57,7 @@ import 'app/shortcuts.dart';
 import 'app/snapshot_providers.dart';
 import 'app/status_bar.dart';
 import 'app/stores.dart';
-import 'app/a11y.dart' show showWeftMessage;
+import 'app/unsent_attachments.dart';
 import 'app/update_providers.dart';
 import 'app/sync_providers.dart';
 import 'app/text_size.dart';
@@ -82,7 +82,6 @@ import 'features/bridges/connect_messengers.dart';
 import 'features/bridges/network_connection.dart';
 import 'features/call/call_overlay.dart';
 import 'data/chat_repository.dart';
-import 'data/matrix_chat_repository.dart';
 import 'data/once_sender.dart';
 import 'data/people_directory.dart';
 import 'features/chat/chat_view.dart';
@@ -364,7 +363,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     _embeddingBackfill?.close();
     _homeAssistantTodos?.close();
     _uploadingRepository?.close();
-    unawaited(_filesLeftBehind?.cancel());
+    _unsentAttachments.stop();
     super.dispose();
   }
 
@@ -475,21 +474,11 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   ProviderSubscription<DeviceSyncRunner?>? _deviceSync;
   ProviderSubscription<HomeAssistantTodoSync?>? _homeAssistantTodos;
 
-  /// Attachments given up with the chat they were for. There is no chat to
-  /// say it in, so it is said wherever the user is.
+  /// Attachments that did not go out by themselves, said wherever the user is.
   ProviderSubscription<ChatRepository>? _uploadingRepository;
-  StreamSubscription<int>? _filesLeftBehind;
-
-  void _followFilesLeftBehind(ChatRepository repository) {
-    unawaited(_filesLeftBehind?.cancel());
-    _filesLeftBehind = repository is! MatrixChatRepository
-        ? null
-        : repository.filesLeftBehind.listen((count) {
-            final context = _navigatorKey.currentContext;
-            if (context == null || !context.mounted) return;
-            showWeftMessage(context, context.l10n.uploadChatGone(count));
-          });
-  }
+  late final _unsentAttachments = UnsentAttachmentNotices(
+    () => _navigatorKey.currentContext,
+  );
 
   /// Clears a conversation the user read somewhere else.
   ///
@@ -1612,7 +1601,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           // Held: another session has a repository of its own.
           _uploadingRepository ??= ref.listenManual(
             chatRepositoryProvider,
-            (_, repository) => _followFilesLeftBehind(repository),
+            (_, repository) => _unsentAttachments.follow(repository),
             fireImmediately: true,
           );
           // And in a Home Assistant list. Held, because another address or

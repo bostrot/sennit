@@ -100,6 +100,7 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     outbox: AttachmentOutbox(stores.settings),
     sms: ref.watch(smsRepositoryProvider),
     onUploads: ref.watch(backgroundWorkProvider).reflectUploads,
+    onSending: ref.watch(backgroundWorkProvider).reflectMessages,
     onSeparated: (separated) {
       holdBackFromSeparated(stores.settings, separated);
       settingsChanged();

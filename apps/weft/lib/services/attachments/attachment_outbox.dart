@@ -2,6 +2,7 @@
 /// so that they outlive the app.
 library;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -16,6 +17,14 @@ enum OutgoingStop {
   /// and is not there any more after a restart.
   cancelled,
 }
+
+/// How long an attachment goes out by itself after it was sent. An older one
+/// waits for the user, who may not want it any more.
+const Duration kOutgoingMaxAge = Duration(hours: 24);
+
+/// How often the app may end while it reads or uploads the same file before
+/// that is no longer tried by itself: the file may be what ends it.
+const int kOutgoingMaxStarts = 3;
 
 /// One attachment as it was sent.
 @immutable
@@ -35,8 +44,11 @@ class OutgoingFile {
     this.durationMs,
     this.caption,
     this.copy,
+    this.copyBytes,
     this.stopped,
     this.problem,
+    this.sentAt,
+    this.starts = 0,
   });
 
   /// The transaction id its message goes out under, always the same one: the
@@ -62,9 +74,24 @@ class OutgoingFile {
   /// Sennit's own copy, as `MediaShrinker.nameOf` names it.
   final String? copy;
 
+  /// How large the [copy] is when all of it is there.
+  final int? copyBytes;
+
   /// Why it does not go on by itself, or null when it does.
   final OutgoingStop? stopped;
   final UploadProblem? problem;
+
+  /// When the user sent it, or sent it again.
+  final DateTime? sentAt;
+
+  /// How many times in a row the app ended while it was read or uploaded.
+  final int starts;
+
+  /// Whether it is too old to go out by itself.
+  bool get isTooOld {
+    final sentAt = this.sentAt;
+    return sentAt != null && clock.now().difference(sentAt) > kOutgoingMaxAge;
+  }
 
   Map<String, Object?> toJson() => {
     'account': account,
@@ -80,8 +107,11 @@ class OutgoingFile {
     'duration': ?durationMs,
     'caption': ?caption,
     'copy': ?copy,
+    'copyBytes': ?copyBytes,
     'stopped': ?stopped?.name,
     'problem': ?problem?.name,
+    'at': ?sentAt?.millisecondsSinceEpoch,
+    if (starts > 0) 'starts': starts,
   };
 
   static OutgoingFile? _read(String id, Object? json) {
@@ -111,8 +141,14 @@ class OutgoingFile {
         durationMs: json['duration'] as int?,
         caption: json['caption'] as String?,
         copy: json['copy'] as String?,
+        copyBytes: json['copyBytes'] as int?,
         stopped: OutgoingStop.values.asNameMap()[json['stopped']],
         problem: UploadProblem.values.asNameMap()[json['problem']],
+        sentAt: switch (json['at']) {
+          final int at => DateTime.fromMillisecondsSinceEpoch(at),
+          _ => null,
+        },
+        starts: json['starts'] as int? ?? 0,
       );
     }
     return null;
@@ -140,13 +176,32 @@ class AttachmentOutbox {
 
   bool has(String id) => _read().containsKey(id);
 
+  /// What is written down for [id], or null when nothing is.
+  OutgoingFile? find(String id) => OutgoingFile._read(id, _read()[id]);
+
   void add(OutgoingFile file) => _settings.setJson(WeftSettings.sendFiles, {
     ..._read(),
     file.id: file.toJson(),
   });
 
-  /// Notes that Sennit has its own [copy] of [id] now.
-  void copied(String id, String copy) => _change(id, {'copy': copy});
+  /// Notes that Sennit has its own [copy] of [id] now, [bytes] long.
+  void copied(String id, String copy, int bytes) =>
+      _change(id, {'copy': copy, 'copyBytes': bytes});
+
+  /// Notes that [id] is about to be read. Until [ended], the next run counts
+  /// this as a start in which the app broke off.
+  void begun(String id) => _change(id, {'starts': (find(id)?.starts ?? 0) + 1});
+
+  /// Notes that reading and uploading [id] came to an end, whichever.
+  void ended(String id) => _change(id, {'starts': null});
+
+  /// Notes that the user sent [id] again just now.
+  void again(String id) => _change(id, {
+    'stopped': null,
+    'problem': null,
+    'starts': null,
+    'at': clock.now().millisecondsSinceEpoch,
+  });
 
   /// Notes that [id] is [stopped] now, for [problem] if that is known, or
   /// goes on.

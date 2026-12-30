@@ -14,10 +14,11 @@ import '../diagnostics/log_scrubber.dart';
 /// to get right, so a copy would have been a copy of the reasoning below rather
 /// than of four lines.
 ///
-/// Awaited in series, which costs nothing — `sendAttachment` returns on
-/// *acceptance*, so twenty photos are twenty enqueues rather than twenty
-/// uploads — and it is enqueuing in order that puts a batch into the room in the
-/// order the user picked it.
+/// All handed over at once, in the order the user picked them, which is the
+/// order they go into the room in: each is written down before the first is
+/// copied, so that none is lost if the app ends during that. `sendAttachment`
+/// returns on *acceptance*, so twenty photos are twenty enqueues rather than
+/// twenty uploads.
 ///
 /// Returns an empty list when everything was accepted. A returned sentence is
 /// already user-facing: a rejection is not retryable and never becomes a bubble,
@@ -41,13 +42,7 @@ Future<List<String>> sendAttachments(
   int? durationMs,
   String? caption,
 }) async {
-  final problems = <String>[];
-
-  // Indexed rather than a `for-in` with an identity check: picking the same
-  // file twice from the system picker is legal, and two entries that are the
-  // same object would then both be "the first".
-  for (var i = 0; i < sources.length; i++) {
-    final source = sources[i];
+  Future<String?> send(AttachmentSource source, String? caption) async {
     try {
       await repository.sendAttachment(
         chatId,
@@ -55,14 +50,12 @@ Future<List<String>> sendAttachments(
         via: via,
         isVoiceNote: isVoiceNote,
         durationMs: durationMs,
-        caption: i == 0 ? caption : null,
+        caption: caption,
       );
     } on AttachmentRejectedException catch (e) {
-      problems.add(
-        l10n.attachmentProblem(
-          source.basename,
-          l10n.attachmentRejection(e.rejection),
-        ),
+      return l10n.attachmentProblem(
+        source.basename,
+        l10n.attachmentRejection(e.rejection),
       );
     } on Object catch (error) {
       // Deliberately Object: below here is a homeserver, a socket and a file
@@ -72,9 +65,17 @@ Future<List<String>> sendAttachments(
         'weft: attachment ${describeFileForLog(source.basename)} failed to '
         'send: $error',
       );
-      problems.add(l10n.attachmentSendFailed(source.basename));
+      return l10n.attachmentSendFailed(source.basename);
     }
+    return null;
   }
 
-  return problems;
+  // Indexed rather than compared with the first: picking the same file twice
+  // from the system picker is legal, and two entries that are the same object
+  // would then both be "the first".
+  final problems = await Future.wait([
+    for (final (i, source) in sources.indexed)
+      send(source, i == 0 ? caption : null),
+  ]);
+  return [...problems.nonNulls];
 }

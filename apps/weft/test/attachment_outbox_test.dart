@@ -1,18 +1,27 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart' show XFile;
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:path/path.dart' as p;
+import 'package:weft/app/localisation.dart';
+import 'package:weft/app/providers.dart';
+import 'package:weft/app/session_providers.dart';
+import 'package:weft/app/stores.dart';
+import 'package:weft/app/unsent_attachments.dart';
 import 'package:weft/data/matrix_chat_repository.dart';
 import 'package:weft/services/attachments/attachment_outbox.dart';
 import 'package:weft/services/attachments/attachment_picker.dart';
 import 'package:weft/services/attachments/media_shrinker.dart';
+import 'package:weft/services/attachments/send_attachments.dart';
+import 'package:weft/services/background/background_work.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
@@ -48,7 +57,7 @@ class _Client extends sdk.Client with HeldSends {
     this.account = '@me:example.org',
   }) : super(sendTimelineEventTimeout: const Duration(milliseconds: 200));
 
-  final String account;
+  String? account;
 
   @override
   String? get userID => account;
@@ -63,9 +72,24 @@ class _Server {
   final events = <String, ({String room, Map<String, Object?> content})>{};
   int requests = 0;
 
+  /// No connection at all.
+  bool down = false;
+
+  /// Uploads tried while there was none.
+  int inVain = 0;
+
   /// Never answer an upload, or a message.
   bool holdsUploads = false;
   bool holdsAnswers = false;
+
+  /// Answers this many uploads, and no further one.
+  int? uploadsUntil;
+
+  /// The connection breaks while an upload is under way.
+  bool breaksUploads = false;
+
+  /// Holds uploads back until it is completed.
+  Completer<void>? gate;
 
   /// Take the message, but let the answer get lost.
   bool losesAnswers = false;
@@ -88,6 +112,10 @@ class _Server {
   /// The connection of one run of the app: [alive] ends with it.
   http.Client connect(bool Function() alive) => MockClient((request) async {
     if (!alive()) return _never();
+    if (down) {
+      if (request.url.path.endsWith('/upload')) inVain++;
+      throw http.ClientException('No route to host');
+    }
     final path = Uri.decodeFull(request.url.path);
     if (path.endsWith('/config')) {
       return http.Response(jsonEncode({'m.upload.size': 100000000}), 200);
@@ -98,6 +126,12 @@ class _Server {
     if (path.endsWith('/upload')) {
       requests++;
       if (holdsUploads) return _never();
+      if (breaksUploads) {
+        down = true;
+        throw http.ClientException('Connection reset');
+      }
+      await gate?.future;
+      if (uploads.length >= (uploadsUntil ?? 1000)) return _never();
       if (refuseUploads > 0) {
         return http.Response(
           jsonEncode({'errcode': 'M_FORBIDDEN', 'error': 'No'}),
@@ -208,6 +242,15 @@ class _Run {
     const sdk.SyncStatusUpdate(sdk.SyncStatus.finished),
   );
 
+  void loseConnection() =>
+      client.onSyncStatus.add(const sdk.SyncStatusUpdate(sdk.SyncStatus.error));
+
+  /// This window is closed, and another one may still be open.
+  Future<void> close() {
+    _alive[0] = false;
+    return repository.dispose();
+  }
+
   /// The process is gone from one moment to the next: nothing it was doing
   /// reaches the server, the database or the disk any more.
   void kill() {
@@ -252,8 +295,9 @@ class _Phone {
   Future<_Run> start({
     Set<String> rooms = const {_friend, _other},
     bool encrypted = false,
-    String account = '@me:example.org',
+    String? account = '@me:example.org',
     Future<int> Function()? encode,
+    BackgroundWork? work,
   }) async {
     final alive = [true];
     final matrix = _matrix ??= await sdk.MatrixSdkDatabase.init(
@@ -312,7 +356,11 @@ class _Phone {
         ),
       ),
       videoPoster: (_) async => null,
-      onUploads: (tasks) => run.tasks = tasks,
+      onUploads: (tasks) {
+        run.tasks = tasks;
+        work?.reflectUploads(tasks);
+      },
+      onSending: work?.reflectMessages,
     );
     run = _Run(this, client, session, repository, shrinker, alive);
     runs.add(run);
@@ -329,6 +377,14 @@ class _Phone {
       header: bytes,
     );
   }
+
+  /// Changes what is written down for every file.
+  void edit(Map<String, Object?> change) =>
+      settings.setJson(WeftSettings.sendFiles, {
+        for (final MapEntry(:key, :value)
+            in settings.getJson(WeftSettings.sendFiles)!.entries)
+          key: {...value! as Map<String, Object?>, ...change},
+      });
 
   Future<void> close() async {
     for (final run in runs) {
@@ -370,6 +426,38 @@ class _Settings extends SettingsStore {
   void remove(String key) {
     if (alive()) super.remove(key);
   }
+}
+
+/// What the notification said.
+class _Host implements BackgroundWorkHost {
+  final shown = <BackgroundWorkStatus?>[];
+  final told = <String>[];
+
+  @override
+  Future<bool> show(BackgroundWorkStatus status) async {
+    shown.add(status);
+    return true;
+  }
+
+  @override
+  Future<void> stop() async => shown.add(null);
+
+  @override
+  Future<void> tell(String title, {String? body, String? link}) async =>
+      told.add(title);
+
+  @override
+  Future<void> resumeLater({
+    required bool pending,
+    required bool wifiOnly,
+  }) async {}
+
+  @override
+  void listen({
+    required void Function(int job) onAction,
+    required void Function() onStopped,
+    required void Function() onAllowed,
+  }) {}
 }
 
 void main() {
@@ -894,6 +982,27 @@ void main() {
       await nothingLeft();
     });
 
+    for (final membership in [sdk.Membership.leave, sdk.Membership.ban]) {
+      test('a chat still listed as ${membership.name}', () async {
+        server.holdsUploads = true;
+        final first = await phone.start();
+        first.sync();
+        await first.repository.sendAttachment(
+          first.chat(),
+          phone.pick('1.txt'),
+        );
+        first.kill();
+        server.holdsUploads = false;
+        final second = await phone.start();
+        second.client.getRoomById(_friend)!.membership = membership;
+        second.sync();
+        expect(await second.repository.filesLeftBehind.first, 1);
+        await quiet();
+        expect(server.events, isEmpty);
+        await nothingLeft();
+      });
+    }
+
     test('a chat that was left while the app runs', () async {
       server.holdsUploads = true;
       final run = await phone.start();
@@ -914,6 +1023,22 @@ void main() {
     first.kill();
     server.holdsUploads = false;
     final second = await phone.start(account: '@you:example.org');
+    second.sync();
+    await quiet();
+    expect(server.events, isEmpty);
+    await nothingLeft();
+  });
+
+  test('nor for one that signs in only later', () async {
+    server.holdsUploads = true;
+    final first = await phone.start();
+    first.sync();
+    await first.repository.sendAttachment(first.chat(), phone.pick('1.txt'));
+    first.kill();
+    server.holdsUploads = false;
+    final second = await phone.start(account: null);
+    await until(() => second.tasks.isNotEmpty);
+    second.client.account = '@you:example.org';
     second.sync();
     await quiet();
     expect(server.events, isEmpty);
@@ -950,6 +1075,562 @@ void main() {
     await run.repository.cancelUpload(phone.outbox.first.id);
     await until(() => !run.tasks.any((task) => task.id == third.id));
     expect(server.events, isEmpty);
+  });
+
+  group('several files', () {
+    test('are all written down before the first is copied', () async {
+      final first = await phone.start();
+      first.sync();
+      first.shrinker.copying = Completer();
+      unawaited(
+        sendAttachments(
+          lookupAppL10n(const Locale('en')),
+          first.repository,
+          first.chat(),
+          [for (final n in '123'.split('')) phone.pick('$n.txt')],
+          caption: 'the plans',
+        ),
+      );
+      await until(() => phone.outbox.isNotEmpty);
+      await quiet();
+      expect(phone.copies, isEmpty);
+      first.kill();
+
+      final second = await phone.start();
+      second.sync();
+      await until(() => server.events.length == 3);
+      expect(
+        [for (final e in server.events.values) e.content['body']],
+        ['the plans', '2.txt', '3.txt'],
+      );
+      await nothingLeft();
+    });
+
+    test('one for two chats stays until the second has it', () async {
+      server.holdsUploads = true;
+      final first = await phone.start();
+      first.sync();
+      final source = phone.pick('flyer.txt');
+      await first.repository.sendAttachment(first.chat(), source);
+      await first.repository.sendAttachment(first.chat(_other), source);
+      await until(() => server.requests == 2);
+      File(source.filename).deleteSync();
+      first.kill();
+
+      // Ended with one message on its way and the other file uploading: the
+      // next start clears the first entry away before it reads the second.
+      server
+        ..holdsUploads = false
+        ..uploadsUntil = 1
+        ..holdsMessages = true;
+      final second = await phone.start();
+      second.sync();
+      await until(() => server.uploads.length == 1 && server.requests == 4);
+      await until(() => second.repository.sendFailures.isNotEmpty);
+      await quiet();
+      second.kill();
+      server
+        ..uploadsUntil = null
+        ..holdsMessages = false;
+      final third = await phone.start();
+      third.sync();
+      await until(() => server.events.length == 2);
+      expect({for (final e in server.events.values) e.room}, {_friend, _other});
+      await nothingLeft();
+    });
+
+    test('a copy named by an entry of another window is not deleted', () async {
+      server.holdsUploads = true;
+      final run = await phone.start();
+      run.sync();
+      await run.repository.sendAttachment(run.chat(), phone.pick('1.txt'));
+      await until(() => server.requests == 1);
+      final all = phone.settings.getJson(WeftSettings.sendFiles)!;
+      phone.settings.setJson(WeftSettings.sendFiles, {
+        ...all,
+        'elsewhere': {...all.values.single! as Map, 'room': _other},
+      });
+      await run.repository.cancelUpload(run.tasks.single.id);
+      await run.repository.cancelUpload(run.tasks.single.id);
+      await quiet();
+      expect(phone.outbox.single.id, 'elsewhere');
+      expect(phone.copies, ['1.txt']);
+    });
+  });
+
+  for (final left in [0, 5]) {
+    test('a copy with only $left bytes left is not sent', () async {
+      server.holdsUploads = true;
+      final first = await phone.start();
+      first.sync();
+      await first.repository.sendAttachment(
+        first.chat(),
+        phone.pick('minutes.txt', text: 'the whole text'),
+      );
+      first.kill();
+      final copy = Directory(
+        p.join(phone.support.path, kOutgoingMediaFolder),
+      ).listSync(recursive: true).whereType<File>().single;
+      copy.writeAsBytesSync(copy.readAsBytesSync().sublist(0, left));
+      server.holdsUploads = false;
+
+      final second = await phone.start();
+      second.sync();
+      await until(() => second.tasks.isNotEmpty);
+      await quiet();
+      expect(second.tasks.single.state, UploadState.failed);
+      expect(second.tasks.single.problem, UploadProblem.fileGone);
+      expect(server.events, isEmpty);
+    });
+  }
+
+  test('a file picked into the folder is found again', () async {
+    server.holdsUploads = true;
+    final first = await phone.start();
+    first.sync();
+    final path = p.join((await first.shrinker.newFolder()).path, 'photo.txt');
+    File(path).writeAsStringSync('photo');
+    await first.repository.sendAttachment(
+      first.chat(),
+      AttachmentSource(filename: path, sizeBytes: 5, header: Uint8List(5)),
+    );
+    // Ended before the copy was noted.
+    phone.edit({'copy': null, 'copyBytes': null});
+    first.kill();
+    server.holdsUploads = false;
+    // The sweep leaves alone what is newer than itself.
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    final second = await phone.start();
+    second.sync();
+    await until(() => server.events.isNotEmpty);
+    expect(server.names, ['photo.txt']);
+    await nothingLeft();
+  });
+
+  test('nothing goes before the first sync after a restart', () async {
+    server.holdsUploads = true;
+    final first = await phone.start();
+    first.sync();
+    await first.repository.sendAttachment(first.chat(), phone.pick('1.txt'));
+    first.kill();
+    server
+      ..holdsUploads = false
+      ..requests = 0;
+    final second = await phone.start();
+    await until(() => second.tasks.isNotEmpty);
+    await quiet();
+    expect(server.requests, 0, reason: 'the chat may be left by now');
+    second.sync();
+    await until(() => server.events.isNotEmpty);
+  });
+
+  test('a file that ends the app each time is given up after three', () async {
+    server.holdsUploads = true;
+    var run = await phone.start();
+    run.sync();
+    await run.repository.sendAttachment(run.chat(), phone.pick('huge.bin'));
+    for (var start = 1; start <= 3; start++) {
+      await until(() => server.requests == start, 'start $start');
+      expect(phone.outbox.single.starts, start);
+      run.kill();
+      run = await phone.start();
+      run.sync();
+    }
+    await until(() => run.tasks.isNotEmpty);
+    await quiet();
+    expect(server.requests, 3);
+    expect(run.tasks.single.state, UploadState.failed);
+    expect(run.tasks.single.canRetry, isTrue);
+
+    server.holdsUploads = false;
+    await run.repository.retryUpload(run.tasks.single.id);
+    await until(() => server.events.isNotEmpty);
+    await nothingLeft();
+  });
+
+  test('a start in which nothing broke off is not counted', () async {
+    server.refuseUploads = 403;
+    final run = await phone.start();
+    run.sync();
+    await run.repository.sendAttachment(run.chat(), phone.pick('1.txt'));
+    await until(
+      () => run.tasks.any((task) => task.state == UploadState.failed),
+    );
+    expect(phone.outbox.single.starts, 0);
+  });
+
+  group('older than a day', () {
+    final before = DateTime.now().subtract(const Duration(hours: 25));
+
+    test('is left to the user after a restart, and said once', () async {
+      server.holdsUploads = true;
+      final first = await phone.start();
+      first.sync();
+      await first.repository.sendAttachment(first.chat(), phone.pick('1.txt'));
+      await first.repository.sendAttachment(first.chat(), phone.pick('2.txt'));
+      first.kill();
+      server.holdsUploads = false;
+      phone.edit({'at': before.millisecondsSinceEpoch});
+
+      final second = await phone.start();
+      second.sync();
+      expect(await second.repository.filesTooOld.first, 2);
+      await quiet();
+      expect({for (final t in second.tasks) t.problem}, {UploadProblem.tooOld});
+      expect(server.events, isEmpty);
+      second.kill();
+
+      final third = await phone.start();
+      final said = <int>[];
+      third.repository.filesTooOld.listen(said.add);
+      third.sync();
+      await until(() => third.tasks.length == 2);
+      await quiet();
+      expect(said, isEmpty);
+      expect({for (final t in third.tasks) t.problem}, {UploadProblem.tooOld});
+
+      await third.repository.retryUpload(third.tasks.first.id);
+      await until(() => server.events.isNotEmpty);
+      await third.repository.cancelUpload(third.tasks.last.id);
+      await nothingLeft();
+      expect(server.names, ['1.txt']);
+    });
+
+    test('also while the app runs', () async {
+      server.down = true;
+      final run = await phone.start();
+      await run.repository.sendAttachment(run.chat(), phone.pick('1.txt'));
+      await until(() => run.tasks.any((task) => task.waiting));
+      phone.edit({'at': before.millisecondsSinceEpoch});
+      server.down = false;
+      run.sync();
+      expect(await run.repository.filesTooOld.first, 1);
+      await quiet();
+      expect(run.tasks.single.problem, UploadProblem.tooOld);
+      expect(server.events, isEmpty);
+
+      await run.repository.retryUpload(run.tasks.single.id);
+      await until(() => server.events.isNotEmpty);
+      await nothingLeft();
+    });
+
+    test('a day is not over after 23 hours', () async {
+      server.holdsUploads = true;
+      final first = await phone.start();
+      first.sync();
+      await first.repository.sendAttachment(first.chat(), phone.pick('1.txt'));
+      first.kill();
+      server.holdsUploads = false;
+      phone.edit({
+        'at': before.add(const Duration(hours: 2)).millisecondsSinceEpoch,
+      });
+      final second = await phone.start();
+      second.sync();
+      await until(() => server.events.isNotEmpty);
+    });
+  });
+
+  for (final encrypted in [false, true]) {
+    test('without a connection ${encrypted ? 'an encrypted' : 'a plain'} chat '
+        'waits', () async {
+      server.down = true;
+      final run = await phone.start(encrypted: encrypted);
+      run
+        ..sync()
+        ..loseConnection();
+      await run.repository.sendAttachment(run.chat(), phone.pick('1.txt'));
+      await until(() => run.tasks.any((task) => task.waiting));
+      // Longer than the pauses between three tries that fail.
+      await Future<void>.delayed(const Duration(seconds: 8));
+      expect(run.tasks.single.state, UploadState.queued);
+      expect(run.tasks.single.attempts, 0);
+      expect(server.inVain, 0, reason: 'nor is it prepared for nothing');
+      server.down = false;
+      run.sync();
+      await until(() => server.uploads.isNotEmpty);
+    });
+  }
+
+  test('a connection that breaks during the upload is waited for', () async {
+    final run = await phone.start(encrypted: true);
+    run.sync();
+    server.breaksUploads = true;
+    await run.repository.sendAttachment(run.chat(), phone.pick('1.txt'));
+    await until(() => server.down);
+    await until(() => run.tasks.any((task) => task.waiting));
+    expect(run.tasks.single.attempts, 0, reason: 'that was no try');
+    server
+      ..breaksUploads = false
+      ..down = false;
+    run.sync();
+    await until(() => server.uploads.isNotEmpty);
+  });
+
+  group('the notification', () {
+    late _Host host;
+    late BackgroundWork work;
+    setUp(() {
+      host = _Host();
+      work = BackgroundWork(
+        host: host,
+        inFront: ValueNotifier(false),
+        showAfter: Duration.zero,
+        sentBySystem: (_) => false,
+      );
+    });
+
+    test('says "sent" only when the message is out', () async {
+      server.dropsMessages = true;
+      final run = await phone.start(work: work);
+      run
+        ..sync()
+        ..loseConnection();
+      await run.repository.sendAttachment(run.chat(), phone.pick('1.txt'));
+      await until(() => phone.outbox.isEmpty);
+      await quiet();
+      expect(host.told, isEmpty);
+      expect(host.shown.last?.detail, 'Waiting for the network');
+      expect(host.shown.last?.keepAwake, isFalse);
+
+      server.dropsMessages = false;
+      run.sync();
+      await until(() => host.told.isNotEmpty);
+      expect(host.told, ['Your attachments were sent']);
+      expect(server.names, ['1.txt']);
+      expect(host.shown.last, isNull);
+    });
+
+    test('says "not sent" when the message is refused', () async {
+      server.forbids = true;
+      final run = await phone.start(work: work);
+      run.sync();
+      await run.repository.sendAttachment(run.chat(), phone.pick('1.txt'));
+      await until(() => host.told.isNotEmpty);
+      expect(host.told, ['Not every attachment was sent']);
+      expect(host.shown.last, isNull);
+    });
+
+    test('lets the phone sleep while it waits for a network', () async {
+      server.down = true;
+      final run = await phone.start(work: work);
+      run
+        ..sync()
+        ..loseConnection();
+      await run.repository.sendAttachment(run.chat(), phone.pick('1.txt'));
+      await until(() => host.shown.lastOrNull?.keepAwake == false);
+      expect(host.shown.last!.detail, 'Waiting for the network');
+
+      server
+        ..down = false
+        ..holdsUploads = true;
+      run.sync();
+      await until(() => host.shown.last!.keepAwake);
+      expect(host.shown.last!.detail, isNot('Waiting for the network'));
+    });
+  });
+
+  group('two windows', () {
+    late _Run one;
+    late _Run two;
+
+    /// Both have the same file, and the first is uploading it.
+    Future<void> both() async {
+      server.holdsUploads = true;
+      one = await phone.start();
+      one.sync();
+      await one.repository.sendAttachment(one.chat(), phone.pick('1.txt'));
+      await until(() => server.requests == 1);
+      server.holdsUploads = false;
+      two = await phone.start();
+      await until(() => two.tasks.isNotEmpty);
+    }
+
+    test('cancelled in one, not sent by the other', () async {
+      await both();
+      await one.repository.cancelUpload(one.tasks.single.id);
+      two.sync();
+      await quiet();
+      expect(server.events, isEmpty);
+    });
+
+    test('cancelled in one while the other uploads', () async {
+      server.holdsUploads = true;
+      await both();
+      final gate = server.gate = Completer();
+      two.sync();
+      await until(() => server.requests == 2);
+      await one.repository.cancelUpload(one.tasks.single.id);
+      gate.complete();
+      await until(() => server.uploads.isNotEmpty);
+      await quiet();
+      expect(server.events, isEmpty);
+    });
+
+    test('cancelled and cleared away in one', () async {
+      await both();
+      final id = one.tasks.single.id;
+      await one.repository.cancelUpload(id);
+      await one.repository.cancelUpload(id);
+      two.sync();
+      await quiet();
+      expect(server.events, isEmpty);
+    });
+
+    test('Retry works although another start cleared it away', () async {
+      server.refuseUploads = 403;
+      one = await phone.start();
+      one.sync();
+      await one.repository.sendAttachment(one.chat(), phone.pick('1.txt'));
+      await until(
+        () => one.tasks.any((task) => task.state == UploadState.failed),
+      );
+      final id = one.tasks.single.id;
+      AttachmentOutbox(phone.settings).settle(id, OutgoingStop.cancelled);
+      two = await phone.start();
+      await until(() => phone.outbox.isEmpty && phone.copies.isEmpty);
+      server.refuseUploads = 0;
+      await one.repository.retryUpload(id);
+      await until(() => server.events.isNotEmpty);
+      await nothingLeft();
+    });
+
+    test('the one that is left sends what the closed one could not', () async {
+      server.holdsUploads = true;
+      one = await phone.start();
+      one.sync();
+      await quiet();
+      two = await phone.start();
+      two.sync();
+      await two.repository.sendAttachment(two.chat(), phone.pick('1.txt'));
+      await until(() => server.requests == 1);
+      await two.close();
+      server.holdsUploads = false;
+      one.sync();
+      await until(() => server.events.isNotEmpty);
+      await quiet();
+      expect(server.names, ['1.txt']);
+      await nothingLeft();
+    });
+  });
+
+  test('the app is given the list, and says how the files went', () async {
+    final stores = WeftStores.inMemory();
+    addTearDown(stores.dispose);
+    final source = phone.pick('minutes.txt');
+    AttachmentOutbox(stores.settings).add(
+      OutgoingFile(
+        id: 'weft-before',
+        account: '@me:example.org',
+        roomId: _friend,
+        network: ChatNetwork.matrix,
+        name: 'minutes.txt',
+        from: source.filename,
+        mimeType: 'text/plain',
+        sizeBytes: source.sizeBytes,
+        sentAt: DateTime.now(),
+      ),
+    );
+    final run = await phone.start();
+    await run.close();
+    run._alive[0] = true;
+    final host = _Host();
+    final container = ProviderContainer(
+      overrides: [
+        storesBootstrapProvider.overrideWith((ref) => stores),
+        sessionBootstrapProvider.overrideWith((ref) => WeftSessionState.ready),
+        matrixSessionProvider.overrideWithValue(_Session(run.client)),
+        smsRepositoryProvider.overrideWithValue(null),
+        mediaShrinkerProvider.overrideWithValue(_Shrinker(phone.support)),
+        backgroundWorkProvider.overrideWithValue(
+          BackgroundWork(
+            host: host,
+            inFront: ValueNotifier(false),
+            showAfter: Duration.zero,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(sessionBootstrapProvider.future);
+    final repository = container.read(chatRepositoryProvider);
+    final chat = (repository as MatrixChatRepository).chatForRoom(_friend)!.id;
+    final tasks = await repository
+        .watchUploads(chat)
+        .firstWhere((tasks) => tasks.isNotEmpty);
+    expect(tasks.single.plan.filename, 'minutes.txt');
+    run.sync();
+    await until(() => server.events.isNotEmpty);
+    expect(server.events.keys, ['weft-before']);
+    await until(() => host.told.isNotEmpty);
+    expect(host.told, ['Your attachments were sent']);
+    // What it still wants to write down goes to an open database.
+    container.dispose();
+    await quiet();
+  });
+
+  testWidgets('attachments that were not sent are said outside the chat', (
+    tester,
+  ) async {
+    late _Run run;
+    await tester.runAsync(() async {
+      server.holdsUploads = true;
+      run = await phone.start();
+      run.sync();
+      await run.repository.sendAttachment(run.chat(), phone.pick('1.txt'));
+      await run.repository.sendAttachment(
+        run.chat(_other),
+        phone.pick('2.txt'),
+      );
+      run.kill();
+      phone.settings.setJson(WeftSettings.sendFiles, {
+        for (final MapEntry(:key, :value)
+            in phone.settings.getJson(WeftSettings.sendFiles)!.entries)
+          key: {
+            ...value! as Map<String, Object?>,
+            if ((value as Map)['room'] == _other) 'at': 1000,
+          },
+      });
+      run = await phone.start(rooms: {_other});
+    });
+
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigator,
+        supportedLocales: AppL10n.supportedLocales,
+        localizationsDelegates: weftLocalizationsDelegates,
+        home: const Scaffold(),
+      ),
+    );
+    final notices = UnsentAttachmentNotices(() => navigator.currentContext)
+      ..follow(run.repository);
+    addTearDown(notices.stop);
+    await tester.runAsync(() async {
+      await quiet();
+      run.sync();
+      await quiet();
+    });
+    await tester.pumpAndSettle();
+    final said = <String>{};
+    for (var i = 0; i < 2; i++) {
+      said.addAll([
+        for (final text in tester.widgetList<Text>(
+          find.descendant(
+            of: find.byType(SnackBar),
+            matching: find.byType(Text),
+          ),
+        ))
+          ?text.data,
+      ]);
+      ScaffoldMessenger.of(navigator.currentContext!).hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+    }
+    expect(said, {
+      'An attachment was not sent within a day. It is still in its chat.',
+      'An attachment was not sent. You are no longer in the chat.',
+    });
+    await tester.runAsync(phone.close);
+    phone = _Phone('outbox-${opened++}', server);
   });
 
   test('what waits stays on this device', () {

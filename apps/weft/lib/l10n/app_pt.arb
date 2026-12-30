@@ -533,6 +533,8 @@
   "uploadNoSpace": "Não enviado. O armazenamento está cheio.",
   "uploadFileGone": "Não enviado. O arquivo não existe mais.",
   "uploadChatGone": "{count, plural, =1{Um anexo não foi enviado. Você não está mais na conversa.} other{{count} anexos não foram enviados. Você não está mais na conversa.}}",
+  "uploadTooOld": "Não enviado em um dia.",
+  "uploadsTooOld": "{count, plural, =1{Um anexo não foi enviado em um dia. Ele ainda está na conversa.} other{{count} anexos não foram enviados em um dia. Eles ainda estão nas conversas.}}",
   "uploadFailedSignedOut": "Sessão encerrada. Entre de novo para enviar",
   "uploadPercent": "{percent}%",
   "attachmentPreviewSendCount": "{count, plural, =1{Enviar 1 arquivo} other{Enviar {count} arquivos}}",

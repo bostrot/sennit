@@ -50,6 +50,9 @@ class MediaShrinker {
   Future<void> _photos = Future.value();
   int _nextFolder = 0;
 
+  /// The folder was taken out of the device backup in this run.
+  bool _excluded = false;
+
   static bool get _native =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
@@ -221,21 +224,37 @@ class MediaShrinker {
   }
 
   /// Copies the file at [path] to where [release] and [sweep] find it, unless
-  /// it is there already. Returns where it is.
+  /// it is there already. Returns where it is, with all of it on the disk: a
+  /// power cut a moment later must not cut it short.
   ///
   /// Throws a [FileSystemException] when there is no file or no room.
   Future<String> keep(String path) async {
-    if (p.isWithin((await _root()).path, path)) return path;
+    if (p.isWithin((await _root()).path, path)) {
+      await _flush(path);
+      return path;
+    }
     // Before the folder is made: nothing is left behind by a missing file.
     await File(path).length();
     final folder = await newFolder();
     try {
-      return (await File(
-        path,
-      ).copy(p.join(folder.path, p.basename(path)))).path;
+      final copy = p.join(folder.path, p.basename(path));
+      await File(path).copy(copy);
+      await _flush(copy);
+      return copy;
     } on Object {
       await folder.delete(recursive: true).then((_) {}, onError: (_) {});
       rethrow;
+    }
+  }
+
+  Future<void> _flush(String path) async {
+    // Opened to append, a missing file would be made.
+    await File(path).length();
+    final file = await File(path).open(mode: FileMode.append);
+    try {
+      await file.flush();
+    } finally {
+      await file.close();
     }
   }
 
@@ -287,7 +306,25 @@ class MediaShrinker {
     final root = Directory(
       p.join((await _folder()).path, kOutgoingMediaFolder),
     );
-    return create ? root.create(recursive: true) : root;
+    if (!create) return root;
+    final isNew = !root.existsSync();
+    await root.create(recursive: true);
+    if (isNew || !_excluded) await _keepOutOfBackup(root);
+    return root;
+  }
+
+  /// An iPhone puts everything under application support into the backup of
+  /// the device. What is on its way out is of no use there.
+  Future<void> _keepOutOfBackup(Directory root) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    _excluded = true;
+    try {
+      await _channel.invokeMethod<void>('excludeFromBackup', {
+        'path': root.path,
+      });
+    } on Object catch (error) {
+      debugPrint('weft: backup not told: ${error.runtimeType}');
+    }
   }
 }
 

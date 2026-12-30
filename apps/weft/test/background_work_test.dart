@@ -342,17 +342,23 @@ void main() {
       work.reflectUploads([
         upload('a', UploadState.uploading, 0.5),
         upload('b', UploadState.queued, 0),
-        upload('c', UploadState.sent, 1),
+        upload('c', UploadState.cancelled, 1),
       ]);
       await work.settled;
       expect(host.calls.last!.title, 'Sending 2 attachments');
       expect(host.calls.last!.percent, 25);
 
+      // Uploaded, but its message is not out yet.
       work.reflectUploads([
         upload('a', UploadState.sent, 1),
         upload('b', UploadState.uploading, 0.8),
-        upload('c', UploadState.sent, 1),
       ]);
+      await work.settled;
+      expect(host.calls.last!.title, 'Sending 2 attachments');
+      expect(host.calls.last!.percent, 90);
+
+      work.reflectMessages(messages: {'a': true}, offline: false);
+      work.reflectUploads([upload('b', UploadState.uploading, 0.8)]);
       await work.settled;
       expect(host.calls.last!.title, 'Sending 1 attachment');
       expect(host.calls.last!.percent, 80);

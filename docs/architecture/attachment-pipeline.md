@@ -290,7 +290,7 @@ the device sync nor a backup takes it along.
 | Step | What a restart finds |
 | --- | --- |
 | Sent | the entry, with where the file was picked. It is copied from there, or fails as `UploadProblem.fileGone` |
-| Copied to `outgoing-media` | the entry names the copy. Prepared and uploaded from the start |
+| Copied to `outgoing-media` | the entry names the copy and its size. Prepared and uploaded from the start; a copy of another size is `fileGone` |
 | Uploaded, waiting for the files before it | the same. The bytes go up again, nobody refers to the first ones |
 | Message written down by the SDK | the entry is dropped: it is a message now, and `SendQueue` sends it as it does any other |
 
@@ -305,10 +305,25 @@ the device sync nor a backup takes it along.
   Text does not wait for a file: a long video would hold up the conversation.
   The file stays below that text on screen until it is sent, which is where it
   arrives.
+- **All of them.** Every file of a batch is written down before the first is
+  copied. A copy is flushed before it counts, and deleted only when no entry
+  names it.
 - **Failed stays failed.** A file the user saw fail waits for Retry after a
   restart too. One they cancelled does not come back.
+- **Not for ever.** After 24 hours (`kOutgoingMaxAge`) a file no longer goes by
+  itself: it is `UploadProblem.tooOld`, with Send and Discard, and the app says
+  so outside the chat (`filesTooOld`). One during which the app ended three
+  times in a row (`kOutgoingMaxStarts`) waits for Retry.
+- **Without a connection it waits.** Whether there is one is asked of the
+  server, for encrypted chats too. Waiting does not use up a try.
+- **Two windows.** Windows and Linux can start Sennit twice with the same
+  settings. Both send what waits, under the same transaction id, so it arrives
+  once. The entry is read again right before the message goes out: a file
+  cancelled in the other window stays here. With each finished sync a window
+  takes over entries it does not know, whose window may be gone.
 - **Storage.** The copies count in "Space on this device" and are
-  left alone by "Clear" and by the limit. A sign-out deletes them.
+  left alone by "Clear" and by the limit. A sign-out deletes them. An iPhone
+  leaves the folder out of the device backup.
 
 SMS is not part of this: `sendAttachment` turns it away before anything is
 written down. Pictures sent by SMS have to branch off at that same place.

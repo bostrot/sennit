@@ -379,52 +379,101 @@ class BackgroundWork {
   }
 
   /// Mirrors the attachment upload queue: one job for as long as anything in
-  /// it is still unfinished, its bar the average of their progress.
+  /// it is still unfinished, its bar the average of their progress. An upload
+  /// that is over counts until the message it is for is out: see
+  /// [reflectMessages].
   void reflectUploads(List<UploadTask> tasks) {
+    _tasks = tasks;
+    _reflectSending();
+  }
+
+  /// What became of the messages behind the uploads that are over, by the ids
+  /// of those: true for one that is out, false for one refused, null for one
+  /// on its way. [offline] says that there is no connection.
+  void reflectMessages({
+    required Map<String, bool?> messages,
+    required bool offline,
+  }) {
+    _offline = offline;
+    _messages = {
+      for (final MapEntry(:key, :value) in messages.entries)
+        if (value == null) key,
+    };
+    if (_uploads == null) return;
+    if (messages.containsValue(true)) _anySent = true;
+    if (messages.containsValue(false)) _anyFailed = true;
+    _reflectSending();
+  }
+
+  List<UploadTask> _tasks = const [];
+  Set<String> _messages = const {};
+  bool _offline = false;
+
+  /// How the ones that [_uploads] was about and that are over have ended.
+  bool _anySent = false;
+  bool _anyFailed = false;
+
+  void _reflectSending() {
     final open = [
-      for (final task in tasks)
-        if (!task.isTerminal) task,
+      for (final task in _tasks)
+        if (!task.isTerminal || task.state == UploadState.sent) task,
     ];
-    if (open.isEmpty) {
-      final mine = tasks.where((task) => _uploadIds.contains(task.id));
-      final states = {for (final task in mine) task.state};
+    final messages = _messages.difference({for (final task in open) task.id});
+    final count = open.length + messages.length;
+    if (count == 0) {
+      final failed =
+          _anyFailed ||
+          _tasks.any(
+            (task) =>
+                task.state == UploadState.failed &&
+                _uploadIds.contains(task.id),
+          );
       _uploads?.end(
-        states.contains(UploadState.failed)
+        failed
             ? BackgroundWorkEnd.failed
-            : states.contains(UploadState.sent)
+            : _anySent
             ? BackgroundWorkEnd.done
             : BackgroundWorkEnd.quiet,
       );
       _uploads = null;
       _uploadIds.clear();
+      _anySent = _anyFailed = false;
       return;
     }
     _uploadIds.addAll([for (final task in open) task.id]);
 
-    final title = weftPlatformL10n().backgroundWorkSendingAttachments(
-      open.length,
-    );
+    final l10n = weftPlatformL10n();
+    final title = l10n.backgroundWorkSendingAttachments(count);
     final fraction =
-        open.fold<double>(0, (sum, task) => sum + task.overallProgress) /
-        open.length;
+        open.fold<double>(
+          messages.length.toDouble(),
+          (sum, task) => sum + task.overallProgress,
+        ) /
+        count;
     // One the system sends goes on without the app: no pause to speak of.
     final pauses = !open.any(_sentBySystem);
+    // Nothing moves before the connection is back, and the phone may sleep.
+    final waiting =
+        _offline &&
+        open.every((task) => task.waiting || task.state == UploadState.sent);
     final uploads = _uploads;
     if (uploads == null) {
-      final l10n = weftPlatformL10n();
       _uploads = begin(
         title,
+        detail: waiting ? l10n.modelsWaitsForNetwork : null,
         fraction: fraction,
         doneText: l10n.backgroundWorkUploadsDone,
         failedText: l10n.backgroundWorkUploadsFailed,
         link: 'weft://',
         tellsPause: pauses,
+        keepAwake: !waiting,
       );
     } else {
       uploads
         .._title = title
-        .._tellsPause = pauses;
-      uploads.update(fraction: fraction);
+        .._tellsPause = pauses
+        .._keepAwake = !waiting;
+      uploads.updateDownload(fraction: fraction, waiting: waiting);
     }
   }
 
@@ -566,7 +615,7 @@ class BackgroundWorkHandle {
   final void Function()? _onStop;
   final String? _stopLabel;
   bool _tellsPause;
-  final bool _keepAwake;
+  bool _keepAwake;
 
   String _title;
   String? _detail;

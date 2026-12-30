@@ -532,6 +532,8 @@
   "uploadNoSpace": "Non envoyé. Le stockage est plein.",
   "uploadFileGone": "Non envoyé. Le fichier n’existe plus.",
   "uploadChatGone": "{count, plural, =1{Une pièce jointe n’a pas été envoyée. Vous n’êtes plus dans la discussion.} other{{count} pièces jointes n’ont pas été envoyées. Vous n’êtes plus dans la discussion.}}",
+  "uploadTooOld": "Non envoyé en une journée.",
+  "uploadsTooOld": "{count, plural, =1{Une pièce jointe n’a pas été envoyée en une journée. Elle est encore dans sa discussion.} other{{count} pièces jointes n’ont pas été envoyées en une journée. Elles sont encore dans leurs discussions.}}",
   "uploadFailedSignedOut": "Déconnecté. Reconnectez-vous pour envoyer",
   "uploadPercent": "{percent} %",
   "attachmentPreviewSendCount": "{count, plural, =1{Envoyer 1 fichier} other{Envoyer {count} fichiers}}",
