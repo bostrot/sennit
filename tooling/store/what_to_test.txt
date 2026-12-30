@@ -1,0 +1,19 @@
+CarPlay test build, not for release.
+
+Before the car: open Sennit once and wait for your chats. In Settings > Notifications switch on "Messages with Siri" and allow it. Make one Sennit call from the phone, so the microphone is allowed.
+
+In the car, parked:
+1. Close Sennit, lock the phone, connect it, tap Sennit on the car's screen. Your chats show within about 15 seconds.
+2. Chats list: newest first, unread ones marked.
+3. Tap an unread chat. Siri reads the latest message and offers a reply.
+4. Dictate a reply. It arrives once.
+5. Calls tab: tap a person. The call shows in the car. Hang up there.
+6. Phone app, Recents: tap that Sennit call. It calls the same person.
+7. Say "Call <name> on Sennit". Sennit places the call.
+8. Unplug the phone during a call. The call goes on, on the phone.
+9. Open Sennit on the phone. Everything is as usual, with your replies in the chats.
+10. On the phone: search, share a photo into Sennit, tap a notification, take a call while locked.
+
+Note the step number and time if something goes wrong.
+
+Do not go back to 1.0.51 or older after this build: those versions cannot open the encrypted message index. 1.0.52, 1.0.53 and later are fine.

@@ -30,6 +30,10 @@ on:
         description: Archive and sign an IPA, but do not upload it
         type: boolean
         default: false
+      test_build:
+        description: Build number for an internal-only test build of this branch (one main passed without uploading)
+        type: string
+        default: ''
 
 # Two archives of one commit carry one build number, and App Store Connect
 # refuses the second.
@@ -63,10 +67,25 @@ jobs:
         # stays the highest, and main's builds are refused below it — on
         # Play as "does not allow any existing users to upgrade". A branch
         # can still build and sign with dry_run.
-        if: ${{ github.ref != 'refs/heads/main' && !inputs.dry_run }}
+        if: ${{ github.ref != 'refs/heads/main' && !inputs.dry_run && !inputs.test_build }}
         run: |
           echo "::error::Only main uploads to the shared test tracks; run ${{ github.ref_name }} with dry_run"
           exit 1
+
+      - name: A test build takes a number main has passed
+        # Internal only and a number main never uploads again: no App Store
+        # submission can pick it, and main's later builds sit above it.
+        if: ${{ inputs.test_build }}
+        env:
+          TEST_BUILD: ${{ inputs.test_build }}
+        run: |
+          [[ "$TEST_BUILD" =~ ^[0-9]+$ ]] || { echo "::error::test_build must be a number"; exit 1; }
+          git fetch -q origin main
+          main_number=$(tooling/scripts/build_number.sh origin/main)
+          if [ "$TEST_BUILD" -ge "$main_number" ]; then
+            echo "::error::$TEST_BUILD is not below main's $main_number"
+            exit 1
+          fi
 
       - name: Select Xcode 27.2
         # Pinned rather than the image default, which is the image's to
@@ -173,7 +192,7 @@ jobs:
         run: |
           ../../tooling/scripts/build_info.sh > "$RUNNER_TEMP/build_info.json"
           flutter build ios --release --config-only --no-codesign \
-            --build-number="$(../../tooling/scripts/build_number.sh)" \
+            --build-number="${{ inputs.test_build || '$(../../tooling/scripts/build_number.sh)' }}" \
             --dart-define-from-file="$RUNNER_TEMP/build_info.json" \
             --dart-define=BRAID_EDITION=${{ vars.BRAID_STORE_EDITION || 'community' }} \
             --dart-define=SENNIT_AI_URL=${{ vars.SENNIT_AI_URL }} \
@@ -247,6 +266,16 @@ jobs:
           python3 tooling/store/check_signed_app.py \
             "$RUNNER_TEMP/Sennit.xcarchive/Products/Applications/Runner.app"
 
+      - name: A CarPlay test build must be signed for CarPlay
+        if: ${{ inputs.test_build }}
+        run: |
+          app="$RUNNER_TEMP/Sennit.xcarchive/Products/Applications/Runner.app"
+          key=com.apple.developer.carplay-communication
+          codesign -d --entitlements - --xml "$app" 2>/dev/null | plutil -convert xml1 -o - - | grep -A1 "$key" | grep '<true/>'
+          security cms -D -i "$app/embedded.mobileprovision" | grep -A1 "$key" | grep '<true/>'
+          plutil -extract CFBundleVersion raw "$app/Info.plist"
+          plutil -extract UIApplicationSceneManifest xml1 -o - "$app/Info.plist" | grep CarPlaySceneDelegate
+
       - name: Upload to TestFlight
         # `destination: upload` makes the export the upload.
         # `testFlightInternalTestingOnly` keeps the build out of external
@@ -275,10 +304,13 @@ jobs:
             $(python3 tooling/store/ios_signing.py export-profiles)
             </dict>
             <key>manageAppVersionAndBuildNumber</key><false/>
-            <key>testFlightInternalTestingOnly</key><${{ (inputs.app_store || vars.STORE_PROMOTION_ENABLED == 'true') && 'false' || 'true' }}/>
+            <key>testFlightInternalTestingOnly</key><${{ (!inputs.test_build && (inputs.app_store || vars.STORE_PROMOTION_ENABLED == 'true')) && 'false' || 'true' }}/>
           </dict>
           </plist>
           EOF
+          if [ -n "${{ inputs.test_build }}" ]; then
+            grep '<key>testFlightInternalTestingOnly</key><true/>' "$RUNNER_TEMP/ExportOptions.plist"
+          fi
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/Sennit.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
@@ -307,7 +339,7 @@ jobs:
         # Connect only lists a build a few minutes after it arrives, and this
         # waits for it. "What's New" lands on the App Store version of the
         # same number when one is open for editing; see the script.
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && !inputs.test_build }}
         env:
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -315,3 +347,14 @@ jobs:
         run: |
           python3 tooling/store/build_notes.py "$VERSION" \
             "$(tooling/scripts/build_number.sh)" "$RUNNER_TEMP/store_notes.txt"
+
+      - name: Set "What to Test" of a test build
+        # The TestFlight text only, never the App Store version's.
+        if: ${{ !inputs.dry_run && inputs.test_build }}
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_P8_BASE64: ${{ secrets.APP_STORE_CONNECT_KEY_P8_BASE64 }}
+        run: |
+          python3 tooling/store/what_to_test.py "$VERSION" \
+            "${{ inputs.test_build }}" tooling/store/what_to_test.txt

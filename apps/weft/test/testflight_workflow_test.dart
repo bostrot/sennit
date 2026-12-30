@@ -30,20 +30,26 @@ void main() {
   });
 
   test('both stores number a commit the same way', () {
-    const scheme = r'--build-number="$(../../tooling/scripts/build_number.sh)"';
-    expect(workflow, contains(scheme));
-    expect(play, contains(scheme));
+    const scheme = r'$(../../tooling/scripts/build_number.sh)';
+    expect(
+      workflow,
+      contains('--build-number="\${{ inputs.test_build || \'$scheme\' }}"'),
+    );
+    expect(play, contains('--build-number="$scheme"'));
     // A shallow clone counts one commit, every time.
     expect(workflow, contains('fetch-depth: 0'));
   });
 
-  test('only main uploads, on both stores', () {
-    for (final file in [workflow, play]) {
+  test('only main uploads, but for an internal test build on TestFlight', () {
+    for (final (file, more) in [
+      (workflow, ' && !inputs.test_build'),
+      (play, ''),
+    ]) {
       expect(file, contains('- name: Only main uploads'));
       expect(
         file,
         contains(
-          "if: \${{ github.ref != 'refs/heads/main' && !inputs.dry_run }}",
+          "if: \${{ github.ref != 'refs/heads/main' && !inputs.dry_run$more }}",
         ),
       );
     }
@@ -70,8 +76,8 @@ void main() {
       workflow,
       contains(
         '<key>testFlightInternalTestingOnly</key>'
-        "<\${{ (inputs.app_store || vars.STORE_PROMOTION_ENABLED == 'true') "
-        "&& 'false' || 'true' }}/>",
+        "<\${{ (!inputs.test_build && (inputs.app_store || "
+        "vars.STORE_PROMOTION_ENABLED == 'true')) && 'false' || 'true' }}/>",
       ),
     );
     expect(workflow, contains('default: false'));
