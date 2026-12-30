@@ -37,6 +37,9 @@ class StandInRelay {
   /// The addresses, as paths, that a phone answers at.
   Set<String> get paths => {for (final id in _phones.keys) '/$id/'};
 
+  /// Hands out the page, but no page gets through to its phone.
+  bool holdsPages = false;
+
   /// Hangs up on the phone with [id].
   void drop(String id) => _phones.remove(id)?.end();
 
@@ -94,6 +97,10 @@ class StandInRelay {
     }
     final path = match!.group(2)!;
     if (path == '/ws' && WebSocketTransformer.isUpgradeRequest(request)) {
+      if (holdsPages) {
+        response.statusCode = HttpStatus.badGateway;
+        return response.close();
+      }
       final id = _random.nextInt(1 << 32);
       phone.addBrowser(id, await WebSocketTransformer.upgrade(request));
       return;

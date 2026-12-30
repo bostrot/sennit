@@ -12,11 +12,17 @@ import 'one_browser.dart';
 import 'page_addresses.dart';
 import 'page_move.dart';
 import 'phone_connection_errors.dart';
+import 'phone_link.dart';
 import 'phone_watch.dart';
 
 /// Per path as well as per origin: on a relay every phone shares the origin
 /// and has its own path, and each pairing belongs to one phone.
 final _addresses = PageAddresses(_LocalStorage());
+
+final _links = PhoneLinks<RemoteChatRepository>(
+  _addresses,
+  connectAt: _connectAt,
+);
 
 String get _here => web.window.location.pathname;
 
@@ -31,7 +37,7 @@ bool get isOnRelay => PageAddresses.isOnRelay(_here);
 /// one-time token in the fragment, which browsers never send to a server — so
 /// neither the tunnel nor the relay ever sees them. They are taken out of the
 /// address bar as soon as they are read, so the token is not left in history
-/// or a bookmark.
+/// or a bookmark. The key is kept once the phone has proved it.
 ///
 /// When the phone has moved to a new address, the page goes there; the one
 /// before is tried only when the new one does not answer.
@@ -47,14 +53,18 @@ Future<RemoteChatRepository> connectToPhone() async {
     unawaited(moved.line.dispose());
   }
 
-  final fragment = Uri.splitQueryString(
-    web.window.location.hash.replaceFirst('#', ''),
-  );
-  String? token = _matchedToken;
+  var fragment = const <String, String>{};
+  try {
+    fragment = Uri.splitQueryString(
+      web.window.location.hash.replaceFirst('#', ''),
+    );
+  } on Object {
+    // Not a link from a phone.
+  }
+  final token = _matchedToken;
   _matchedToken = null;
   if (fragment['p'] case final phone?) {
-    _addresses.pair(_here, phone);
-    token = fragment['t'];
+    _links.open(phone, fragment['t']);
     // Flutter's router keeps its own entry in the state; keep it.
     web.window.history.replaceState(
       web.window.history.state,
@@ -62,23 +72,9 @@ Future<RemoteChatRepository> connectToPhone() async {
       web.window.location.pathname + web.window.location.search,
     );
   }
-  var problem = const PhoneConnectionException(
-    PhoneConnectionProblem.notPaired,
-  );
-  for (final path in _addresses.from(_here)) {
-    try {
-      final repository = await _connectAt(
-        path,
-        token: path == _here ? token : null,
-      );
-      _settleAt(path);
-      return repository;
-    } on PhoneConnectionException catch (e) {
-      problem = e;
-      _giveUpAt(path, e);
-    }
-  }
-  throw problem;
+  final (:path, :line) = await _links.connect(_here, token: token);
+  _settleAt(path);
+  return line;
 }
 
 /// A page connected at the phone's new address, for the next [connectToPhone].
@@ -100,16 +96,6 @@ void _settleAt(String path) {
   _addresses.settle(path);
 }
 
-/// The phone does not know the key kept for [path], where it moved: the one
-/// this page has here is copied again when the phone says so again.
-void _giveUpAt(String path, PhoneConnectionException e) {
-  if (path != _here &&
-      e.problem == PhoneConnectionProblem.notPaired &&
-      _addresses.phoneAt(_here) != null) {
-    _addresses.drop(path);
-  }
-}
-
 /// Goes to the phone's new address, once it works and nobody is in the middle
 /// of something here. Until then everything stays as it is; the phone says it
 /// again.
@@ -124,7 +110,9 @@ Future<void> _moveTo(
     // Before that, the page still waits for its chats.
     await Future.any([ready, current.done]);
     if (current.isOver) return;
-    final next = await _connectAt(path);
+    final phone = _addresses.phoneAt(path);
+    if (phone == null) return;
+    final next = await _connectAt(path, phone: phone, onProved: () {});
     // When this one is over, the page is connecting again by itself, and goes
     // there first.
     if (!await mayLeave(
@@ -138,7 +126,7 @@ Future<void> _moveTo(
     _moved = (path: path, line: next);
     await current.hangUp();
   } on PhoneConnectionException catch (e) {
-    _giveUpAt(path, e);
+    _links.giveUp(_here, path, e);
   } on Object {
     // Whatever it was, this page is still connected where it is.
   } finally {
@@ -207,10 +195,19 @@ void _lookForPairing() {
   }
 }
 
-/// Connects at [path], one of this phone's addresses on this website.
-Future<RemoteChatRepository> _connectAt(String path, {String? token}) async {
-  final phone = _addresses.phoneAt(path);
-  if (phone == null) {
+/// Connects at [path], an address on this website, to the phone with the key
+/// [phone]. [onProved] is called once the phone has proved that key.
+Future<RemoteChatRepository> _connectAt(
+  String path, {
+  required String phone,
+  String? token,
+  required void Function() onProved,
+}) async {
+  final List<int> phoneKey;
+  try {
+    phoneKey = _decode(phone, url: true);
+  } on FormatException {
+    // Not a key, so not one of a phone.
     throw const PhoneConnectionException(PhoneConnectionProblem.notPaired);
   }
   final self = await _browserKey(path);
@@ -221,14 +218,14 @@ Future<RemoteChatRepository> _connectAt(String path, {String? token}) async {
 
   final initiator = HandshakeInitiator(
     self: self,
-    phonePublicKey: _decode(phone, url: true),
+    phonePublicKey: phoneKey,
     name: _browserName(),
     pairingToken: token,
   );
   final frames = StreamIterator(socket.incoming);
-  socket.add(await initiator.start());
   final SecureSession session;
   try {
+    socket.add(await initiator.start());
     if (!await frames.moveNext().timeout(const Duration(seconds: 15)) ||
         frames.current is! String) {
       await socket.close();
@@ -236,8 +233,8 @@ Future<RemoteChatRepository> _connectAt(String path, {String? token}) async {
     }
     session = await initiator.finish(frames.current! as String);
   } on PhoneConnectionException {
-    // Not used up: good for the next try.
-    _matchedToken = token;
+    // Not used up: good for the next try. A link keeps its own.
+    if (!_links.isOpen) _matchedToken = token;
     rethrow;
   } on HandshakeException {
     await socket.close();
@@ -246,6 +243,7 @@ Future<RemoteChatRepository> _connectAt(String path, {String? token}) async {
     await socket.close();
     throw const PhoneConnectionException(PhoneConnectionProblem.unreachable);
   }
+  onProved();
 
   final rest = StreamController<Object?>();
   unawaited(() async {
@@ -447,6 +445,7 @@ Future<void> pairWithPhone({required void Function(String code) onCode}) async {
       // The phone's user has a while to answer.
       await next(const Duration(minutes: 3)),
     );
+    _links.close();
     _addresses.pair(
       _here,
       base64Url.encode(initiator.phonePublicKey).replaceAll('=', ''),

@@ -30,7 +30,11 @@
 //  12. twotabs: the same with two windows, one moved and one still at the old
 //      address. Unpaired in either, the other one notices.
 //
-// --only runs one of the last four by its name.
+//  13. links: a link is opened with another key, with the phone away, loaded
+//      again in between, after the phone was set up anew, and for the first
+//      time. The pairing stays until the new one is confirmed.
+//
+// --only runs one of the last five by its name.
 //
 // Prints no address and no key. No dependencies beyond Node 22+ and Chrome.
 import { spawn } from 'node:child_process';
@@ -481,6 +485,69 @@ async function twotabs(tab) {
   }
 }
 
+// 13. A pairing stays until the one from a link is confirmed.
+async function links(tab) {
+  const openLink = async (window, url) => {
+    await window.cdp('Page.navigate', { url: 'about:blank' });
+    await window.cdp('Page.navigate', { url });
+  };
+  const shows = (window, text) =>
+    until(`"${text}"`, async () => (await window.text())?.includes(text), 60000);
+  await control('/end');
+  await openLink(tab, await control('/pair'));
+  await tab.inbox('the chats, paired by a link');
+  const { path } = await state();
+  const kept = (window = tab) => window.evaluate(`localStorage.getItem('sennit.web.phone${path}')`);
+  const another = () =>
+    `${relay}${path}#p=${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')}&t=token`;
+  const first = await kept();
+  const other = await Tab.window(tab, relay + path);
+  await other.inbox('the chats in the other window');
+  await other.evaluate('window.stayed = true');
+
+  for (const url of [another(), `${relay}${path}#p=AAAA&t=token`, `${relay}${path}#p=${'A'.repeat(43)}`]) {
+    await openLink(tab, url);
+    await tab.inbox('the chats after a link with another key');
+    if ((await kept()) !== first) await fail('the pairing was replaced');
+    if (await tab.evaluate('location.hash')) await fail('the link is still in the address bar');
+  }
+  await control('/away?on=1');
+  await openLink(tab, another());
+  await shows(tab, 'did not answer');
+  if ((await kept()) !== first) await fail('the pairing was replaced while the phone is away');
+  await tab.cdp('Page.reload');
+  await sleep(1000);
+  await shows(tab, 'did not answer');
+  await control('/away?on=0');
+  await tab.inbox('the chats once the phone is back');
+  if ((await kept()) !== first) await fail('the pairing was replaced after a reload');
+  if (!(await other.evaluate('window.stayed === true'))) await fail('the other window was loaded again');
+  await tab.shot('13-kept.png');
+
+  await control('/anew');
+  await until('the line', async () => (await state()).connected);
+  await control('/away?on=1');
+  await openLink(tab, await control('/pair'));
+  await shows(tab, 'did not answer');
+  if ((await kept()) !== first) await fail('the pairing went before the new one was confirmed');
+  await control('/away?on=0');
+  await tab.inbox('the chats of the phone that was set up anew');
+  const second = await kept();
+  if (!second || second === first) await fail('the new pairing was not kept');
+  await other.inbox('the other window with the new pairing');
+
+  await tab.evaluate('localStorage.clear()');
+  await shows(other, 'Connect to your phone');
+  await openLink(tab, another());
+  await shows(tab, 'Connect to your phone');
+  if (await kept()) await fail('a key was kept that the phone did not prove');
+  await openLink(tab, await control('/pair'));
+  await tab.inbox('the chats after the first pairing');
+  if ((await kept()) !== second) await fail('the first pairing was not kept');
+  await other.close();
+  console.log('ok  a pairing stays until the one from a link is confirmed');
+}
+
 async function done() {
   // It ends before it answers.
   await control('/quit').catch(() => {});
@@ -496,7 +563,7 @@ onFail = async () => {
 };
 await tab.inbox('the chats over the relay');
 if (only) {
-  await { dropped, quoted, unpaired, twotabs }[only](tab);
+  await { dropped, quoted, unpaired, twotabs, links }[only](tab);
   await done();
 }
 const others = [];
@@ -656,4 +723,5 @@ await dropped(tab);
 await quoted(tab);
 await unpaired(tab);
 await twotabs(tab);
+await links(tab);
 await done();

@@ -31,6 +31,8 @@ import 'support/stand_in_relay.dart';
 /// * `POST /relay?new=0|1`: whether the relay takes phones it does not have;
 /// * `POST /drop?back=0|1`: the relay hangs up on the phone at its newest
 ///   address and turns it away there, or takes it again;
+/// * `POST /away?on=0|1`: pages load, but do not reach the phone;
+/// * `POST /anew`: the phone is set up anew, with another key;
 /// * `POST /forget`: remove all browsers;
 /// * `POST /quit`: stop.
 const int _relayPort = 8795;
@@ -46,7 +48,7 @@ void main() {
       final db = WeftDatabase.openAt(':memory:');
       final registry = PairingRegistry(SettingsStore(db));
       final keychain = _Keychain();
-      final phoneKey = await StaticKey.generate();
+      var phoneKey = await StaticKey.generate();
       final relay = await StandInRelay.start(port: _relayPort);
 
       late SennitWebServer server;
@@ -118,6 +120,16 @@ void main() {
             final newest = lines.address!.path.replaceAll('/', '');
             relay.refuses = isOn('back') ? null : newest;
             if (!isOn('back')) relay.drop(newest);
+          case '/away':
+            relay.holdsPages = isOn('on');
+          case '/anew':
+            await lines.stop();
+            await server.stop();
+            phoneKey = await StaticKey.generate();
+            for (final browser in registry.browsers) {
+              registry.revoke(browser.key);
+            }
+            await start();
           case '/forget':
             for (final browser in registry.browsers) {
               registry.revoke(browser.key);

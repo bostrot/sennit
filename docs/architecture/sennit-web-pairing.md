@@ -26,6 +26,9 @@ There are two ways to pair:
 - **QR code**: scan the code from the phone's Sennit Web screen. The QR
   address carries the phone's public key and a one-time token in the URL
   fragment. Still the way to pair through the relay.
+  The page keeps the key once the phone has proved it (`PhoneLinks`,
+  `phone_link.dart`). Until then a pairing that is already kept stays, and is
+  used when the link does not work.
 
 ## Threat model
 
@@ -309,6 +312,8 @@ shows them.
   `apps/weft/test/page_addresses_test.dart`: a new relay address on the phone,
   with a stand-in relay, and in the browser's storage.
 - `apps/weft/test/page_move_test.dart`: when a page leaves its old line.
+- `apps/weft/test/phone_link_test.dart`: which pairing a page keeps and uses when
+  a link is opened.
 - `tooling/web/e2e/new_address.mjs`: the same in headless Chrome, run by hand
   like the one below.
 - `apps/weft/test/sennit_web_pairing_test.dart`: the Connect screen and the
