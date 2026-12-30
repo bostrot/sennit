@@ -486,6 +486,9 @@ the old window. The new one shows, and opens its client when the old engine is
 gone (`waitUntilOnlyWindow`). The sync service counts windows in the same way,
 and starts its own client only when none is left.
 
+`tooling/scripts/one_window_device.py` checks all of this on an emulator, with
+the replies below, since no test without a device sees what Android does.
+
 ## A reply Android does not wait for
 
 A reply from the shade, a watch or the car runs without a window, behind a
