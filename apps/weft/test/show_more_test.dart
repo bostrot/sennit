@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/companion_mode_picker.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/features/settings/settings_section.dart';
 import 'package:weft_design/weft_design.dart';
@@ -200,6 +201,26 @@ void main() {
         tester.getRect(find.text(en.showMore)).left,
         moreOrLessEquals(
           tester.getRect(find.text('Quiet hours')).left,
+          epsilon: 1,
+        ),
+      );
+    });
+  }
+
+  for (final surface in WeftSurface.values) {
+    testWidgets('starts where the words behind a radio do, ${surface.name}', (
+      tester,
+    ) async {
+      await pumpWeft(
+        tester,
+        const Scaffold(body: CompanionModePicker()),
+        size: phone,
+        surface: surface,
+      );
+      expect(
+        tester.getRect(find.text(en.showMore)).left,
+        moreOrLessEquals(
+          tester.getRect(find.text(en.companionModeAsk)).left,
           epsilon: 1,
         ),
       );

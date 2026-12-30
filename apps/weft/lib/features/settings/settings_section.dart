@@ -34,7 +34,7 @@ class PrivacyNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = context.colors.onErrorContainer;
     return Container(
-      padding: const EdgeInsets.fromLTRB(
+      padding: const EdgeInsetsDirectional.fromSTEB(
         WeftSpace.md,
         WeftSpace.md,
         WeftSpace.md,

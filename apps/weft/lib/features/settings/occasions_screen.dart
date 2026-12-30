@@ -89,7 +89,7 @@ class OccasionsScreen extends ConsumerWidget {
           padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: const EdgeInsetsDirectional.fromSTEB(
                 WeftSpace.lg,
                 WeftSpace.lg,
                 WeftSpace.lg,

@@ -36,6 +36,10 @@ class ShowMore extends StatefulWidget {
   static double besideIcon(BuildContext context) =>
       inRow + besideIconFlush(context);
 
+  /// Where they start behind a radio button, which is wider than an icon.
+  static double besideRadio(BuildContext context) =>
+      besideIcon(context) + 16 + Theme.of(context).visualDensity.horizontal * 4;
+
   /// Where they start behind an icon in a row without a padding: the icon and
   /// the gap a `ListTile` leaves after it, which is smaller on a computer.
   static double besideIconFlush(BuildContext context) {
