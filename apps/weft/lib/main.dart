@@ -38,6 +38,7 @@ import 'app/first_start.dart';
 import 'app/l10n_labels.dart';
 import 'app/localisation.dart';
 import 'app/long_tasks_background.dart';
+import 'app/link_hold.dart';
 import 'app/lost_sign_in_providers.dart';
 import 'app/menus.dart';
 import 'app/message_scheduler.dart';
@@ -1195,12 +1196,11 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   /// Downloads that were begun and not finished go on, whatever ended them.
   Future<void> _resumeDownloads() async {
     try {
-      // Up to 1.0.53 these ran in the transfer plugin's own group. One still
-      // going would write to the same file.
+      final installer = ref.read(modelInstallerProvider);
       if (NotificationPlatform.isAndroid || NotificationPlatform.isIOS) {
-        await FileDownloader().reset();
+        await installer.adoptOlder(FileDownloader());
       }
-      await ref.read(modelInstallerProvider).resumeWanted();
+      await installer.resumeWanted();
     } on Object catch (error) {
       debugPrint('weft: downloads not resumed: ${error.runtimeType}');
     }
@@ -1211,6 +1211,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     if (navigator == null) return;
     // Whatever is opened now is what the user wants to see.
     _chatArrival.cancel();
+    if (_linkHold.holds(link)) return;
 
     switch (link) {
       case OpenPushedChatLink(:final roomId):
@@ -1309,6 +1310,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   /// A tap on "WhatsApp is signed out" that started the app; it waits for the
   /// chats like [_pendingCompose].
   OpenSignInLink? _pendingSignIn;
+
+  /// Links from before the stores were open.
+  late final _linkHold = LinkHold(ref, _handleLink);
 
   /// A conversation to open once there is an inbox to open it from.
   WeftLink? _pendingChat;

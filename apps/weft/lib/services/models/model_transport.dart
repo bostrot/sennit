@@ -100,16 +100,52 @@ class HttpModelDownloadTransport implements ModelDownloadTransport {
     // The catalog size is a hint for progress, not a contract: published
     // sizes drift, and treating a mismatch as corruption would make a good
     // download restart forever.
-    var have = target.existsSync() ? target.lengthSync() : 0;
+    final have = target.existsSync() ? target.lengthSync() : 0;
     if (have >= expectedBytes && expectedBytes > 0) return;
 
-    final request = http.Request('GET', url);
+    // Asked beside the bytes and not only with them: on a dead connection
+    // none come, and Cancel would do nothing until [silence] is over.
+    final abort = Completer<void>();
+    final watch = shouldContinue == null
+        ? null
+        : Timer.periodic(const Duration(milliseconds: 500), (_) async {
+            if (abort.isCompleted || await shouldContinue()) return;
+            if (!abort.isCompleted) abort.complete();
+          });
+    try {
+      await _get(
+        http.AbortableRequest('GET', url, abortTrigger: abort.future),
+        target: target,
+        have: have,
+        displayName: displayName,
+        headers: headers,
+        onBytes: onBytes,
+        shouldContinue: shouldContinue,
+      );
+    } on http.RequestAbortedException {
+      throw const DownloadCancelled();
+    } finally {
+      watch?.cancel();
+    }
+  }
+
+  Future<void> _get(
+    http.Request request, {
+    required File target,
+    required int have,
+    required String displayName,
+    required Map<String, String> headers,
+    required void Function(int totalOnDisk)? onBytes,
+    required Future<bool> Function()? shouldContinue,
+  }) async {
     request.headers.addAll(headers);
     if (have > 0) request.headers['range'] = 'bytes=$have-';
 
     final http.StreamedResponse response;
     try {
       response = await _http.send(request).timeout(silence);
+    } on http.RequestAbortedException {
+      rethrow;
     } on Exception catch (e) {
       throw DownloadFailure(
         'Could not reach the download server: $e',
@@ -152,6 +188,8 @@ class HttpModelDownloadTransport implements ModelDownloadTransport {
         }
         onBytes?.call(have);
       }
+    } on http.RequestAbortedException {
+      rethrow;
     } on http.ClientException catch (e) {
       throw DownloadFailure('$displayName broke off: $e', offline: true);
     } on SocketException catch (e) {

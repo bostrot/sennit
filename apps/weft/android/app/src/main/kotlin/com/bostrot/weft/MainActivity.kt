@@ -50,6 +50,9 @@ class MainActivity : FlutterFragmentActivity() {
     /// flutter_webrtc's audio manager this activity's engine claimed.
     private var callAudio: Any? = null
 
+    /// This window's place among those with long tasks.
+    private var longTasks: LongTasks.Owner? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CallLockScreen.onIntent(this, intent)
@@ -74,7 +77,7 @@ class MainActivity : FlutterFragmentActivity() {
         SyncEngineHolder.onUiVisible()
         // A download that went on without the app is the app's again.
         LongTaskEngine.stop()
-        LongTasks.register(this, flutterEngine)
+        longTasks = LongTasks.register(this, flutterEngine, window = true)
         SyncControlChannel.register(this, flutterEngine)
         CalendarChannel.register(this, flutterEngine)
         BrowserAuth.register(this, flutterEngine)
@@ -250,7 +253,7 @@ class MainActivity : FlutterFragmentActivity() {
         // This engine — and its Matrix client — dies with the activity. When
         // the built-in connection is on, the daemon takes the session back.
         SyncEngineHolder.onUiGone(applicationContext)
-        LongTasks.onUiGone(applicationContext)
+        longTasks?.let { LongTasks.onUiGone(applicationContext, it) }
         super.onDestroy()
     }
 

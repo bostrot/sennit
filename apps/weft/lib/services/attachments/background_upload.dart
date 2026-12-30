@@ -8,6 +8,8 @@ import 'package:background_downloader/background_downloader.dart' as bd;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:weft_attachments/weft_attachments.dart'
+    show UploadState, UploadTask;
 import 'package:weft_matrix/weft_matrix.dart';
 
 /// From this size up an upload goes to the system's transfer service.
@@ -60,6 +62,15 @@ class NativeBackgroundUploader implements BackgroundUploader {
 
   /// Whether this platform has a transfer service worth handing uploads to.
   static bool get isSupportedHere => !kIsWeb && Platform.isIOS;
+
+  /// Whether the system is sending [task] now, with or without the app.
+  static bool isSending(UploadTask task) =>
+      isSupportedHere && isLargeAndSending(task);
+
+  @visibleForTesting
+  static bool isLargeAndSending(UploadTask task) =>
+      task.state == UploadState.uploading &&
+      task.plan.sizeBytes >= kBackgroundUploadMinBytes;
 
   @override
   bool handles(int length) => length >= _minBytes;

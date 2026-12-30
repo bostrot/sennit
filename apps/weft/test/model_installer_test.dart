@@ -7,6 +7,8 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:background_downloader/background_downloader.dart'
+    show DownloadTask, FileDownloader, Task;
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/services/models/model_catalog.dart';
@@ -99,6 +101,31 @@ class _FlakyTransport implements ModelDownloadTransport {
 
   @override
   void dispose() {}
+}
+
+/// What the plugin still has from an earlier version.
+class _OlderDownloads implements FileDownloader {
+  _OlderDownloads(this.tasks);
+
+  final List<Task> tasks;
+  bool wasReset = false;
+
+  @override
+  Future<List<Task>> allTasks({
+    String group = FileDownloader.defaultGroup,
+    bool includeTasksWaitingToRetry = true,
+    bool allGroups = false,
+  }) async => wasReset ? const [] : tasks;
+
+  @override
+  Future<int> reset({String group = FileDownloader.defaultGroup}) async {
+    wasReset = true;
+    return tasks.length;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
 }
 
 /// What the scripted transport writes: ten 1s, ten 2s, ten 3s, ten 4s.
@@ -353,6 +380,50 @@ void main() {
       models.cancel(_spec);
       await run;
       expect(models.stateOf(_spec).phase, ModelPhase.notInstalled);
+    });
+
+    test('of an earlier version goes on by itself', () async {
+      final older = _OlderDownloads([
+        for (final (id, wifi) in [
+          (ModelCatalog.ternaryBonsai2b.id, true),
+          ('no-longer-there', false),
+        ])
+          DownloadTask(
+            url: 'https://example.org/model',
+            directory: 'models/$id',
+            requiresWiFi: wifi,
+          ),
+      ]);
+      final transport = _ScriptedTransport(fail: true);
+      final (models, _) = await installer(transport);
+      await models.adoptOlder(older);
+      expect(older.wasReset, isTrue);
+      await models.resumeWanted();
+      expect(transport.requests.single.wifiOnly, isTrue);
+      expect(
+        transport.requests.single.url,
+        ModelCatalog.ternaryBonsai2b.urlOf(
+          ModelCatalog.ternaryBonsai2b.files.single,
+        ),
+      );
+    });
+
+    test('cancelled in one window is not begun again by another', () async {
+      final transport = _ScriptedTransport()..hold = Completer();
+      final (first, _) = await installer(transport);
+      final running = first.install(_spec);
+      await transport.held.future;
+      final other = _ScriptedTransport();
+      final (second, _) = await installer(other);
+      final waiting = second.install(_spec);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      first.cancel(_spec);
+      transport.hold!.complete();
+      await running;
+      await waiting;
+      expect(other.requests, isEmpty);
+      expect(second.stateOf(_spec).phase, ModelPhase.notInstalled);
     });
 
     test('is never fetched by two at once', () async {

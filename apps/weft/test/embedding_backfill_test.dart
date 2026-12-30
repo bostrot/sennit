@@ -279,8 +279,10 @@ void main() {
     late _RecordingHost host;
     late BackgroundWork work;
     late EmbeddingBackfill kept;
+    late bool batteryLow;
 
     setUp(() {
+      batteryLow = false;
       foreground = ValueNotifier(true);
       host = _RecordingHost();
       work = BackgroundWork(host: host, inFront: foreground);
@@ -290,6 +292,8 @@ void main() {
         foreground: foreground,
         work: work,
         settle: const Duration(milliseconds: 1),
+        batteryLow: () async => batteryLow,
+        batteryEvery: Duration.zero,
       );
       for (var i = 0; i < 100; i++) {
         index('\$$i', 'message $i');
@@ -328,6 +332,23 @@ void main() {
       expect(provider.calls, 2);
 
       provider.onEmbed = null;
+      foreground.value = true;
+      await until(() => kept.pending == 0 && !kept.running);
+      expect(provider.embedded, 100, reason: 'nothing twice');
+    });
+
+    test('a low battery stops it out there, not in front', () async {
+      batteryLow = true;
+      provider.onEmbed = () {
+        if (provider.calls == 2) foreground.value = false;
+      };
+      kept.start();
+      await until(() => provider.calls == 2 && !kept.running);
+      await work.settled;
+      expect(kept.pending, greaterThan(0));
+      expect(host.shown, isNotEmpty);
+      expect(host.stops, 1, reason: 'nothing runs, so nothing is held');
+
       foreground.value = true;
       await until(() => kept.pending == 0 && !kept.running);
       expect(provider.embedded, 100, reason: 'nothing twice');

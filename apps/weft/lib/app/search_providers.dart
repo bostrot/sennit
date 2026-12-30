@@ -9,6 +9,7 @@ import 'package:weft_store/weft_store.dart';
 import 'package:weft_transcribe/weft_transcribe.dart';
 
 import '../features/settings/models_screen.dart';
+import '../services/ai/battery_budget.dart';
 import '../services/background/background_work.dart';
 import '../services/billing/entitlements.dart';
 import '../services/models/model_catalog.dart';
@@ -289,6 +290,8 @@ class EmbeddingBackfill extends ChangeNotifier {
     this.settle = const Duration(seconds: 2),
     this.firstRetry = const Duration(seconds: 30),
     this.maxRetry = const Duration(minutes: 30),
+    this.batteryLow = batteryTooLowForExtras,
+    this.batteryEvery = const Duration(minutes: 1),
   }) {
     foreground?.addListener(_onForegroundChanged);
   }
@@ -311,6 +314,15 @@ class EmbeddingBackfill extends ChangeNotifier {
   final Duration firstRetry;
   final Duration maxRetry;
 
+  /// Whether the battery is to be spared, asked every [batteryEvery] while
+  /// the app is away: nobody watches it then, and a long history takes hours.
+  final Future<bool> Function() batteryLow;
+  final Duration batteryEvery;
+
+  /// Stopped to spare the battery, until the app is back.
+  bool _sparing = false;
+  Stopwatch? _batteryAsked;
+
   bool _running = false;
   bool _again = false;
   bool _disposed = false;
@@ -329,6 +341,7 @@ class EmbeddingBackfill extends ChangeNotifier {
   bool get _mayGoOn =>
       !_disposed &&
       !_held &&
+      !_sparing &&
       (_inForeground || (_job != null && (work?.keepsRunning ?? false)));
 
   /// Paused by the user, until they go on here or come back to the app.
@@ -384,8 +397,10 @@ class EmbeddingBackfill extends ChangeNotifier {
   void _onForegroundChanged() {
     if (_disposed) return;
     _timer?.cancel();
+    _batteryAsked = null;
     if (!_inForeground) return;
     _held = false;
+    _sparing = false;
     if (_pausedReason != null) {
       _retryAfter(_backoff ?? firstRetry);
     } else {
@@ -530,6 +545,7 @@ class EmbeddingBackfill extends ChangeNotifier {
   /// Keeps draining until the queue is empty or progress stops.
   Future<void> drainAll({void Function(int remaining)? onProgress}) async {
     while (_mayGoOn) {
+      if (await _sparesBattery()) return;
       final wrote = await drainOnce();
       // Disposed while the batch was out: the stores may be closed by now,
       // and `pending` would query a database that is gone.
@@ -540,6 +556,18 @@ class EmbeddingBackfill extends ChangeNotifier {
       // event loop, and a frame should get in between every 32 messages.
       await Future<void>.delayed(const Duration(milliseconds: 16));
     }
+  }
+
+  Future<bool> _sparesBattery() async {
+    final asked = _batteryAsked;
+    if (_inForeground || (asked != null && asked.elapsed < batteryEvery)) {
+      return false;
+    }
+    _batteryAsked = Stopwatch()..start();
+    final low = await batteryLow();
+    // The app may be back, or this disposed, by now.
+    if (low && !_inForeground) _sparing = true;
+    return _sparing || _disposed;
   }
 
   void _notify() {

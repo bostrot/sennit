@@ -42,6 +42,7 @@ when the user starts a download or a backup (`askForTaskNotifications`).
 | --- | --- |
 | `LongTaskService` | a `dataSync` foreground service that keeps the process and the processor on; does no work itself |
 | `LongTasks` | the channel, the one notification, and what is planned for later |
+| `TaskOwners` | which engine has which tasks: each window speaks only for itself, and the engine without one hands over to a window |
 | `LongTaskWorker` | a WorkManager job that goes on when the service was refused, its time is up, or the process was ended |
 | `LongTaskEngine` | a Flutter engine without a window (`--long-tasks`) for downloads while the app is closed |
 
@@ -49,6 +50,15 @@ The service is started with `startService`, while the app is in front or was a
 moment ago. `startForegroundService` would let Android crash the app when a
 task ends before the service is up. Android 15 allows this kind of service six
 hours a day; `onTimeout` stops it in time and the worker takes over.
+
+There can be two windows: a share from another app may open a second one. The
+notification is about the first that has a task, and the service stays until
+none has any.
+
+Known limit: the worker has two jobs, one that comes with the period and one
+planned for as soon as there is a network. When both run at once, the first to
+end stops the engine the other still needs. Nothing is lost, the download goes
+on later from its last byte, but it takes longer.
 
 ## iPhone and iPad
 
@@ -60,6 +70,8 @@ hours a day; `onTimeout` stops it in time and the worker takes over.
   a continued processing task, which the system shows itself and which goes on
   while it gets further. When the time ends, the task pauses and goes on with
   the app. The app says so beside the progress and in a notification.
+- Attachments from 8 MB are sent by the system, with or without the app, so no
+  pause is announced while one is on its way.
 
 ## Desktop
 
@@ -78,13 +90,23 @@ record, so whoever starts next goes on: the app, or the worker's engine.
   installed. A mismatch deletes it.
 - Without a network the task waits and goes on by itself. After two minutes it
   gives the service back.
+- Cancel is looked for twice a second, also when no bytes arrive.
+- A download that a version up to 1.0.53 had under way when it was updated goes
+  on by itself, but from zero: its bytes were in a file of the plugin's.
 
 ## The search index
 
 `EmbeddingBackfill` starts only while the app is in front, and goes on after
 that for as long as `BackgroundWork.keepsRunning` says so. The queue is in the
 database, so stopping between two batches loses nothing. Nothing starts and
-nothing is retried in the background.
+nothing is retried in the background, and with the app away it stops when the
+battery is low or Battery Saver is on.
+
+## Links
+
+A tap opens a `weft://` link through `WeftIntents`, on Android from the intent
+and on iPhone from `WeftLinks`. `LinkHold` keeps one that started the app until
+the stores are open.
 
 ## Adding a task
 

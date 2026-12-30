@@ -28,10 +28,6 @@ object SyncEngineHolder {
     /// Whether an engine with the app's stores open is running: the UI or
     /// the daemon. Background jobs that would open them too stand aside.
     val engineAlive: Boolean get() = uiAlive || daemon != null
-
-    /// Whether the app's own engine is there, with or without its window.
-    val uiRunning: Boolean get() = uiAlive
-
     private val main = Handler(Looper.getMainLooper())
 
     /// Called from `MainActivity.configureFlutterEngine`: a UI engine — and

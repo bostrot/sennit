@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:background_downloader/background_downloader.dart'
+    show FileDownloader;
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -172,6 +174,27 @@ class ModelInstaller {
   Future<File> _wanted(ModelSpec spec) async =>
       File(p.join((await directoryFor(spec)).path, '.wanted'));
 
+  /// Takes over what a version up to 1.0.53 was downloading when it was
+  /// updated. Those ran in the plugin's own group and left no [_wanted].
+  ///
+  /// They start again from zero: the plugin keeps the bytes in a file of its
+  /// own, and one still going would write to the same file as this.
+  Future<void> adoptOlder(FileDownloader files) async {
+    for (final task in await files.allTasks()) {
+      for (final spec in ModelCatalog.all) {
+        if (task.directory != p.join('models', spec.id)) continue;
+        final wanted = await _wanted(spec);
+        if (wanted.existsSync() || await isInstalled(spec)) continue;
+        await wanted.parent.create(recursive: true);
+        await wanted.writeAsString(
+          task.requiresWiFi ? 'wifi' : 'any',
+          flush: true,
+        );
+      }
+    }
+    await files.reset();
+  }
+
   /// Goes on with every download that was begun and neither finished nor
   /// cancelled, and completes when none is left running.
   Future<void> resumeWanted() async {
@@ -279,6 +302,8 @@ class ModelInstaller {
   }) async {
     // Whoever held the lock may have finished it.
     if (await isInstalled(spec)) return;
+    // Or it was cancelled there, in another window.
+    if (!(await _wanted(spec)).existsSync()) throw const DownloadCancelled();
 
     // Bytes already on disk from earlier files count toward progress, so a
     // resumed install does not appear to start from zero.

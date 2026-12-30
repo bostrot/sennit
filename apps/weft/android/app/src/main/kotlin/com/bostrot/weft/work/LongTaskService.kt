@@ -43,7 +43,7 @@ class LongTaskService : Service() {
                 startForeground(status.id, notification)
             }
             instance = this
-            holdAwake(status.keepAwake)
+            holdAwake(LongTasks.keepAwake)
         } catch (e: Exception) {
             // Started too long after the app was left, or today's time for
             // this kind of service is used up.
@@ -61,7 +61,7 @@ class LongTaskService : Service() {
         val manager =
             getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
         manager.notify(status.id, LongTasks.build(this, status))
-        holdAwake(status.keepAwake)
+        holdAwake(LongTasks.keepAwake)
     }
 
     /// Android 15 gives this kind of service six hours a day, and ends the

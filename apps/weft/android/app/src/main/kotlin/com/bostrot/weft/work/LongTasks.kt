@@ -22,7 +22,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.bostrot.weft.MainActivity
-import com.bostrot.weft.sync.SyncEngineHolder
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.TimeUnit
@@ -54,12 +53,23 @@ object LongTasks {
         val brief: Boolean,
     )
 
-    private val main = Handler(Looper.getMainLooper())
-    private var owner: MethodChannel? = null
+    /// One engine with tasks, from [register] until it is gone.
+    class Owner(internal val channel: MethodChannel)
 
-    /// Null when nothing runs.
-    var status: Status? = null
-        private set
+    private val main = Handler(Looper.getMainLooper())
+    private val owners = TaskOwners<Owner, Status>()
+
+    /// The notification that is up, by id.
+    private var posted: Int? = null
+
+    /// What the notification says. Null when nothing runs.
+    val status: Status? get() = owners.shown
+
+    /// Whether any task needs the processor with the screen off.
+    val keepAwake: Boolean get() = owners.statuses.any { it.keepAwake }
+
+    /// Whether the app has a window, and with it its own engine.
+    val windowOpen: Boolean get() = owners.windowOpen
 
     /// When a task last got further, on the clock that runs while the phone
     /// sleeps.
@@ -67,31 +77,40 @@ object LongTasks {
     var movedAt = 0L
         private set
 
-    /// The engine that was registered last has the tasks: the app's, or the
-    /// one [LongTaskEngine] starts without it.
-    fun register(context: Context, engine: FlutterEngine) {
+    /// [engine] is a window's, or the one [LongTaskEngine] starts without any.
+    /// Whoever registers it says when it is gone, with what this returns.
+    fun register(context: Context, engine: FlutterEngine, window: Boolean): Owner {
         val app = context.applicationContext
         val channel = MethodChannel(engine.dartExecutor.binaryMessenger, NAME)
-        owner = channel
+        val owner = Owner(channel)
+        owners.add(owner, window)
         channel.setMethodCallHandler { call, result ->
-            // An engine on its way out has nothing more to say about the
-            // notification of the one that took over.
-            if (owner !== channel) {
+            val heard = when (call.method) {
+                "tell", "resumeLater" -> owners.decides(owner)
+                else -> owners.knows(owner)
+            }
+            if (!heard) {
                 result.success(false)
                 return@setMethodCallHandler
             }
             when (call.method) {
                 "show" -> {
                     ensureChannel(app, call.arguments())
-                    val last = status
-                    status = read(call.arguments())
-                    if (last != null && last.percent != status?.percent) {
+                    val last = owners.statusOf(owner)
+                    val next = read(call.arguments() ?: emptyMap())
+                    owners.show(owner, next)
+                    if (last != null && last.percent != next.percent) {
                         movedAt = SystemClock.elapsedRealtime()
                     }
-                    result.success(present(app))
+                    val kept = present(app)
+                    if (!kept) owners.stop(owner)
+                    result.success(kept)
                 }
                 "stop" -> {
-                    stop(app)
+                    // An engine that hands over leaves nothing to plan.
+                    val later = owners.decides(owner)
+                    owners.stop(owner)
+                    settle(app, later)
                     result.success(null)
                 }
                 "tell" -> {
@@ -110,27 +129,26 @@ object LongTasks {
                 else -> result.notImplemented()
             }
         }
+        return owner
     }
 
-    private fun read(map: Map<String, Any?>?): Status? {
-        if (map == null) return null
-        return Status(
-            id = (map["id"] as Number).toInt(),
-            channelId = map["channelId"] as String,
-            title = map["title"] as String,
-            text = map["text"] as? String ?: "",
-            percent = (map["percent"] as? Number)?.toInt(),
-            lines = (map["lines"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
-            actionId = (map["actionId"] as? Number)?.toInt(),
-            actionLabel = map["actionLabel"] as? String,
-            link = map["link"] as? String,
-            keepAwake = map["keepAwake"] as? Boolean ?: true,
-            brief = map["brief"] as? Boolean ?: false,
-        )
-    }
+    private fun read(map: Map<String, Any?>) = Status(
+        id = (map["id"] as Number).toInt(),
+        channelId = map["channelId"] as String,
+        title = map["title"] as String,
+        text = map["text"] as? String ?: "",
+        percent = (map["percent"] as? Number)?.toInt(),
+        lines = (map["lines"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
+        actionId = (map["actionId"] as? Number)?.toInt(),
+        actionLabel = map["actionLabel"] as? String,
+        link = map["link"] as? String,
+        keepAwake = map["keepAwake"] as? Boolean ?: true,
+        brief = map["brief"] as? Boolean ?: false,
+    )
 
     /// Whether the system keeps the app running for [status] now.
     private fun present(context: Context): Boolean {
+        posted = status?.id ?: return false
         val service = LongTaskService.instance
         if (service != null) {
             service.update()
@@ -162,26 +180,38 @@ object LongTasks {
     fun presentWithoutService(context: Context): Boolean {
         val status = status ?: return false
         if (!LongTaskWorker.active) return false
+        posted = status.id
         manager(context).notify(status.id, build(context, status))
         return true
     }
 
-    private fun stop(context: Context) {
-        val last = status
-        status = null
+    /// One of the owners has nothing to show any more: the notification is
+    /// another's, or goes, and the service with it.
+    private fun settle(context: Context, later: Boolean = true) {
+        if (status != null) {
+            LongTaskService.instance?.update() ?: presentWithoutService(context)
+            return
+        }
         LongTaskService.instance?.finish()
-        if (last != null) manager(context).cancel(last.id)
+        takeDown(context)
         // Stopped with something left to do: it waits for a network.
-        if (isPending(context)) soon(context)
+        if (later && isPending(context)) soon(context)
     }
+
+    private fun takeDown(context: Context) {
+        posted?.let(manager(context)::cancel)
+        posted = null
+    }
+
+    private fun tellAll(method: String) =
+        owners.all.forEach { it.channel.invokeMethod(method, null) }
 
     /// The system ended the service or refused it. The task goes on in this
     /// process for as long as that lasts, and after it where it can.
     fun stoppedBySystem(context: Context) {
-        val last = status
-        status = null
-        if (last != null) manager(context).cancel(last.id)
-        owner?.invokeMethod("stopped", null)
+        owners.stopAll()
+        takeDown(context)
+        tellAll("stopped")
         if (isPending(context)) soon(context)
     }
 
@@ -190,47 +220,51 @@ object LongTasks {
     fun runEnded(context: Context, again: Boolean) {
         // The app was opened, or may run a service from the background.
         if (LongTaskService.instance != null) return
-        if (!SyncEngineHolder.uiRunning) {
-            owner = null
+        if (!windowOpen) {
+            // Whatever the engine still says on its way out is not heard.
+            owners.all.forEach(owners::remove)
             LongTaskEngine.stop()
         }
-        val last = status
-        status = null
-        if (last != null) {
-            manager(context).cancel(last.id)
-            owner?.invokeMethod("stopped", null)
-        }
+        if (status != null) tellAll("stopped")
+        owners.stopAll()
+        takeDown(context)
         if (again && isPending(context)) soon(context, ExistingWorkPolicy.APPEND_OR_REPLACE)
     }
 
-    /// [LongTaskEngine] is done. Without the app, nothing else has a task.
-    fun engineGone(context: Context) {
-        if (SyncEngineHolder.uiRunning) return
-        owner = null
-        if (status != null) stop(context)
+    /// [LongTaskEngine] is done, or did not answer in time. What it showed
+    /// goes with it, also when the app was opened meanwhile and has no task
+    /// of its own.
+    fun engineGone(context: Context, owner: Owner) {
+        if (!owners.remove(owner) || posted == null) return
+        settle(context, later = !windowOpen)
     }
 
     /// Something keeps the process running again: show what runs.
     fun allowed() {
-        main.post { owner?.invokeMethod("allowed", null) }
+        main.post { tellAll("allowed") }
     }
 
     fun onAction(id: Int) {
-        owner?.invokeMethod("action", id)
+        owners.shownBy?.channel?.invokeMethod("action", id)
     }
 
-    /// The app's window is gone, and with it the engine its tasks ran in.
-    /// Downloads go on in one of their own; for the rest the notification
-    /// would claim work that no longer happens.
-    fun onUiGone(context: Context) {
+    /// A window is gone, and with it the engine its tasks ran in. Another
+    /// window goes on with its own. After the last one, downloads go on in an
+    /// engine of their own; for the rest the notification would claim work
+    /// that no longer happens.
+    fun onUiGone(context: Context, owner: Owner) {
         val app = context.applicationContext
-        owner = null
+        if (!owners.remove(owner)) return
+        if (windowOpen) {
+            settle(app)
+            return
+        }
         main.postDelayed({
-            if (SyncEngineHolder.uiRunning) return@postDelayed
+            if (windowOpen) return@postDelayed
             if (isPending(app)) {
                 LongTaskEngine.start(app)
             } else if (LongTaskEngine.idle) {
-                stop(app)
+                settle(app)
             }
         }, 500)
     }

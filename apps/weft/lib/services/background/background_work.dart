@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 
 import '../../app/localisation.dart';
+import '../attachments/background_upload.dart';
 import '../notifications/notification_channels.dart';
 import '../notifications/notification_presentation.dart';
 
@@ -164,8 +165,11 @@ class BackgroundWork {
     BackgroundWorkHost? host,
     ValueListenable<bool>? inFront,
     this.showAfter = kBackgroundWorkShowAfter,
+    bool Function(UploadTask task) sentBySystem =
+        NativeBackgroundUploader.isSending,
   }) : _host = host,
-       _inFront = inFront {
+       _inFront = inFront,
+       _sentBySystem = sentBySystem {
     _host?.listen(
       onAction: _onAction,
       onStopped: _onStopped,
@@ -176,6 +180,7 @@ class BackgroundWork {
 
   final BackgroundWorkHost? _host;
   final ValueListenable<bool>? _inFront;
+  final bool Function(UploadTask task) _sentBySystem;
 
   /// See [kBackgroundWorkShowAfter].
   final Duration showAfter;
@@ -402,6 +407,8 @@ class BackgroundWork {
     final fraction =
         open.fold<double>(0, (sum, task) => sum + task.overallProgress) /
         open.length;
+    // One the system sends goes on without the app: no pause to speak of.
+    final pauses = !open.any(_sentBySystem);
     final uploads = _uploads;
     if (uploads == null) {
       final l10n = weftPlatformL10n();
@@ -411,10 +418,12 @@ class BackgroundWork {
         doneText: l10n.backgroundWorkUploadsDone,
         failedText: l10n.backgroundWorkUploadsFailed,
         link: 'weft://',
-        tellsPause: true,
+        tellsPause: pauses,
       );
     } else {
-      uploads._title = title;
+      uploads
+        .._title = title
+        .._tellsPause = pauses;
       uploads.update(fraction: fraction);
     }
   }
@@ -556,7 +565,7 @@ class BackgroundWorkHandle {
   final String? _link;
   final void Function()? _onStop;
   final String? _stopLabel;
-  final bool _tellsPause;
+  bool _tellsPause;
   final bool _keepAwake;
 
   String _title;

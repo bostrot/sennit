@@ -106,6 +106,6 @@ jobs:
       # What a text does while the app is closed runs without Flutter, so
       # `flutter test` never sees it. After the build, which generates what
       # Gradle needs.
-      - name: Test the native SMS code
+      - name: Test the native code
         working-directory: apps/weft/android
-        run: ./gradlew :app:testDebugUnitTest --tests 'com.bostrot.weft.sms.*'
+        run: ./gradlew :app:testDebugUnitTest --tests 'com.bostrot.weft.sms.*' --tests 'com.bostrot.weft.work.*'

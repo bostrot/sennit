@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/services/attachments/background_upload.dart';
 import 'package:weft/services/background/background_work.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 
@@ -66,24 +67,28 @@ void main() {
     work = BackgroundWork(host: host, showAfter: Duration.zero);
   });
 
-  UploadTask upload(String id, UploadState state, double progress) =>
-      UploadTask(
-        id: id,
-        roomId: '!room:example.org',
-        plan:
-            planUpload(
-                  AttachmentSource(
-                    filename: '$id.jpg',
-                    sizeBytes: 96000,
-                    header: Uint8List.fromList(const [0xFF, 0xD8, 0xFF, 0xE0]),
-                  ),
-                  encrypted: false,
-                  maxUploadBytes: 0,
-                )
-                as UploadPlan,
-        state: state,
-        progress: progress,
-      );
+  UploadTask upload(
+    String id,
+    UploadState state,
+    double progress, {
+    int size = 96000,
+  }) => UploadTask(
+    id: id,
+    roomId: '!room:example.org',
+    plan:
+        planUpload(
+              AttachmentSource(
+                filename: '$id.jpg',
+                sizeBytes: size,
+                header: Uint8List.fromList(const [0xFF, 0xD8, 0xFF, 0xE0]),
+              ),
+              encrypted: false,
+              maxUploadBytes: 0,
+            )
+            as UploadPlan,
+    state: state,
+    progress: progress,
+  );
 
   test('a job shows a notification and takes it down when it ends', () async {
     final job = work.begin('Backing up your chats');
@@ -364,6 +369,45 @@ void main() {
       ]);
       await work.settled;
       expect(host.calls.last, isNull);
+    });
+
+    test('a pause is not said while the system sends a large one', () async {
+      final inFront = ValueNotifier(false);
+      addTearDown(inFront.dispose);
+      work = BackgroundWork(
+        host: host,
+        inFront: inFront,
+        showAfter: Duration.zero,
+        sentBySystem: NativeBackgroundUploader.isLargeAndSending,
+      );
+      const film = kBackgroundUploadMinBytes;
+
+      // Still being made ready, which only the app can do.
+      work.reflectUploads([upload('a', UploadState.hashing, 0, size: film)]);
+      await work.settled;
+      host.onStopped();
+      await work.settled;
+      expect(host.told, hasLength(1));
+
+      host.onAllowed();
+      work.reflectUploads([
+        upload('a', UploadState.uploading, 0.3, size: film),
+        upload('b', UploadState.queued, 0),
+      ]);
+      await work.settled;
+      host.onStopped();
+      await work.settled;
+      expect(host.told, hasLength(1), reason: 'it goes on without the app');
+
+      host.onAllowed();
+      work.reflectUploads([
+        upload('a', UploadState.sent, 1, size: film),
+        upload('b', UploadState.uploading, 0.1),
+      ]);
+      await work.settled;
+      host.onStopped();
+      await work.settled;
+      expect(host.told, hasLength(2));
     });
 
     test('an empty queue starts nothing', () async {

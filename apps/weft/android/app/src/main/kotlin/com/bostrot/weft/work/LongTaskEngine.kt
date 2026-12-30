@@ -6,7 +6,6 @@ import android.os.Looper
 import android.util.Log
 import com.bostrot.weft.NetworkChannel
 import com.bostrot.weft.call.WebRtcAudioOwner
-import com.bostrot.weft.sync.SyncEngineHolder
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
@@ -26,6 +25,7 @@ object LongTaskEngine {
     private val main = Handler(Looper.getMainLooper())
     private var engine: FlutterEngine? = null
     private var channel: MethodChannel? = null
+    private var owner: LongTasks.Owner? = null
     private var app: Context? = null
 
     @Volatile
@@ -33,7 +33,7 @@ object LongTaskEngine {
         private set
 
     fun start(context: Context) {
-        if (engine != null || SyncEngineHolder.uiRunning) return
+        if (engine != null || LongTasks.windowOpen) return
         val app = context.applicationContext
         this.app = app
         try {
@@ -58,7 +58,7 @@ object LongTaskEngine {
             GeneratedPluginRegistrant.registerWith(started)
             WebRtcAudioOwner.keepOut(started)
             NetworkChannel.register(app, started)
-            LongTasks.register(app, started)
+            owner = LongTasks.register(app, started, window = false)
             started.dartExecutor.executeDartEntrypoint(
                 DartExecutor.DartEntrypoint.createDefault(),
                 listOf(ARGUMENT),
@@ -89,6 +89,8 @@ object LongTaskEngine {
         channel = null
         idle = true
         which.destroy()
-        app?.let(LongTasks::engineGone)
+        val app = app ?: return
+        owner?.let { LongTasks.engineGone(app, it) }
+        owner = null
     }
 }

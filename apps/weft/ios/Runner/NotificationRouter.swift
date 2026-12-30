@@ -116,7 +116,7 @@ final class WeftNotificationRouter: NSObject, UNUserNotificationCenterDelegate {
   }
 }
 
-/// The chat of a tapped text or push, or of an sms link, for Dart to open.
+/// The chat of a tapped text or push, or an opened link, for Dart to open.
 /// No plugin posted these, so none tells Dart of the tap.
 enum WeftTaps {
   /// `com.bostrot.weft/intents`, by which Android opens links: Dart asks once
@@ -171,13 +171,15 @@ enum WeftTaps {
   }
 }
 
-/// Takes `sms:` links, which iOS gives to the app chosen for text messages.
+/// Takes the links Dart opens: `sms:`, which iOS gives to the app chosen for
+/// text messages, and Sennit's own `weft:` from its widgets and reminders.
 ///
 /// Asked before Flutter, which would push the link as a route: Sennit has no
-/// such route, and the error it logs would carry the number.
-final class WeftSmsLinks: NSObject, FlutterSceneLifeCycleDelegate {
+/// such route, and the error it logs would carry the number. Its own handling
+/// is off (`FlutterDeepLinkingEnabled`), so nobody else opens them.
+final class WeftLinks: NSObject, FlutterSceneLifeCycleDelegate {
   /// Flutter keeps only a weak reference.
-  private static let shared = WeftSmsLinks()
+  private static let shared = WeftLinks()
 
   static func register(with registrar: FlutterPluginRegistrar) {
     registrar.addSceneDelegate(shared)
@@ -194,8 +196,12 @@ final class WeftSmsLinks: NSObject, FlutterSceneLifeCycleDelegate {
     open(URLContexts)
   }
 
+  static func takes(_ url: URL) -> Bool {
+    ["sms", "weft"].contains(url.scheme?.lowercased())
+  }
+
   private func open(_ contexts: Set<UIOpenURLContext>) -> Bool {
-    guard let url = contexts.map(\.url).first(where: { $0.scheme?.lowercased() == "sms" })
+    guard let url = contexts.map(\.url).first(where: Self.takes)
     else { return false }
     WeftTaps.opened(url)
     return true
