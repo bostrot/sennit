@@ -43,7 +43,7 @@ import 'billing_providers.dart';
 import 'llm_settings.dart' show llmApiKeyOf;
 import 'stores.dart';
 import 'thread_attention.dart';
-import '../features/lock/app_lock.dart' show appLockEnabled;
+import '../features/lock/app_lock.dart' show appLockEnabled, appLockedProvider;
 import 'transcription_service.dart';
 import 'calendar_providers.dart';
 
@@ -217,14 +217,25 @@ final conversationClearerProvider = Provider<ConversationClearer>((ref) {
 /// [notificationDismisserProvider] is one: the chat screen has to report here,
 /// and a screen that reached for the service would build the whole
 /// notification stack to say it had opened.
-final openChatsProvider = Provider<OpenChats>(
-  (ref) => OpenChats(
+final openChatsProvider = Provider<OpenChats>((ref) {
+  final container = ref.container;
+  final chats = OpenChats(
+    // Whoever sees only the PIN screen has not seen the message.
+    isLocked: () => container.read(appLockedProvider),
     // The phone's own SMS code posts the notifications for texts and has to
     // know, too.
     onChanged: (ids) =>
         unawaited(ref.read(smsNotificationRulesProvider)?.setOpenChats(ids)),
-  ),
-);
+  );
+  // On the container, not `ref.listen`: the chat screen only reads this
+  // provider, and one that nobody watches has its own listeners paused.
+  final lock = container.listen(
+    appLockedProvider,
+    (_, _) => chats.lockChanged(),
+  );
+  ref.onDispose(lock.close);
+  return chats;
+});
 
 /// Keeps the SMS notifications the phone's own code posts, on Android and on an
 /// iPhone, in line with the settings; null where there are none.

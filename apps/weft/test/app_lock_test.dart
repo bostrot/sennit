@@ -11,10 +11,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/notification_providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/lock/app_lock.dart';
 import 'package:weft/features/lock/lock_screen.dart';
 import 'package:weft/features/settings/app_lock_screen.dart';
+import 'package:weft/services/sms/sms_notification_rules.dart';
 import 'package:weft_design/weft_design.dart';
 
 class _MemoryPinStore implements AppLockPinStore {
@@ -47,6 +49,14 @@ class _FakeBiometrics implements AppLockBiometrics {
     prompts++;
     return answer;
   }
+}
+
+/// The phone's own SMS code, as far as it is told which chats are open.
+class _SmsRules extends SmsNotificationRulesWriter {
+  final told = <Set<String>>[];
+
+  @override
+  Future<void> setOpenChats(Set<String> chatIds) async => told.add(chatIds);
 }
 
 const _hasher = AppLockPinHasher(iterations: 10);
@@ -110,9 +120,11 @@ void main() {
     late _MemoryPinStore pins;
     late _FakeBiometrics biometrics;
     late int resets;
+    late _SmsRules smsRules;
 
     setUp(() async {
       resets = 0;
+      smsRules = _SmsRules();
       stores = WeftStores.inMemory();
       pins = _MemoryPinStore()..value = await _hasher.hash('2468');
       biometrics = _FakeBiometrics(answer: false);
@@ -125,6 +137,7 @@ void main() {
         appLockPinStoreProvider.overrideWithValue(pins),
         appLockPinHasherProvider.overrideWithValue(_hasher),
         appLockBiometricsProvider.overrideWithValue(biometrics),
+        smsNotificationRulesProvider.overrideWithValue(smsRules),
         appLockResetProvider.overrideWithValue(() async {
           resets++;
           stores.settings.setBool(AppLockSettings.enabled, value: false);
@@ -191,6 +204,63 @@ void main() {
       await tester.tap(find.text(en.appLockUnlock));
       await tester.pumpAndSettle();
       expect(inView, isTrue);
+    });
+
+    testWidgets('a chat left open under the lock is not being read', (
+      tester,
+    ) async {
+      // Whoever sees only the PIN screen has to hear about a new message, in
+      // the chat they had open as in any other.
+      stores.settings.setBool(AppLockSettings.enabled, value: true);
+      await tester.pumpWidget(app(const Text('inbox')));
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppLockGate)),
+      );
+      final chats = container.read(openChatsProvider);
+
+      Future<void> unlock() async {
+        await tester.enterText(find.byType(TextField), '2468');
+        await tester.tap(find.text(en.appLockUnlock));
+        await tester.pumpAndSettle();
+      }
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await unlock();
+      chats.enter('sms:thread:7');
+      expect(chats.isOpen('sms:thread:7'), isTrue);
+      expect(smsRules.told.last, {'sms:thread:7'});
+
+      final start = DateTime(2026, 12, 31, 18);
+      withClock(Clock.fixed(start), () {
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+      });
+      withClock(Clock.fixed(start.add(const Duration(minutes: 5))), () {
+        for (final state in [
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+      });
+      // Before the lock is even drawn.
+      expect(chats.isOpen('sms:thread:7'), isFalse);
+      await tester.pumpAndSettle();
+      expect(find.byType(LockScreen), findsOneWidget);
+      expect(chats.isOpen('sms:thread:7'), isFalse);
+      expect(smsRules.told.last, isEmpty);
+
+      await unlock();
+      expect(find.byType(LockScreen), findsNothing);
+      expect(chats.isOpen('sms:thread:7'), isTrue);
+      expect(smsRules.told.last, {'sms:thread:7'});
     });
 
     testWidgets('stays locked when the PIN is missing', (tester) async {

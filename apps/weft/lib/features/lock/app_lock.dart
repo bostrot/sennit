@@ -251,3 +251,11 @@ final appLockSessionProvider =
     NotifierProvider<AppLockSessionNotifier, AppLockSession>(
       AppLockSessionNotifier.new,
     );
+
+/// Whether the lock is over the app right now: it is on, and this run has not
+/// been unlocked. False until the stores are open.
+final appLockedProvider = Provider<bool>((ref) {
+  final enabled =
+      watchStored(ref, (stores) => appLockEnabled(stores.settings)) ?? false;
+  return enabled && !ref.watch(appLockSessionProvider).unlocked;
+});

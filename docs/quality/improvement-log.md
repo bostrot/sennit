@@ -61,6 +61,7 @@ and what was noticed but not done.
 - 2026-12-23 · Localization · Times in the inbox, chats, calendar, search and everywhere else follow the device's 12/24-hour setting ("3:30 PM" instead of always "15:30"), and change with it when you come back to the app · https://github.com/bostrot/sennit/pull/332
 - 2026-12-24 · Accessibility · On a Mac at the largest text size, a chat's second line (its networks, "typing…") and the search field's text are no longer cut by a toolbar of fixed height · https://github.com/bostrot/sennit/pull/346
 - 2026-12-25 · Bug fix · A message that lands in the chat you are reading is marked read, so the other side sees its ticks and the badge does not come back when you leave; it waits while the app is in the background, locked, behind another page, or you are scrolled up · https://github.com/bostrot/sennit/pull/352
+- 2026-12-31 · Bug fix · A message for the chat you left open is announced while the app lock's PIN screen is up, for texts on the phone too, instead of being held back as if you were reading it · https://github.com/bostrot/sennit/pull/401
 
 ## Lessons from reviews
 
@@ -287,6 +288,13 @@ and what was noticed but not done.
   use braces. Two runs of the same tests need the SDK on `PATH` each time,
   since no shell call keeps the last one's environment.
 
+- 2026-12-31 · #398 and #400 are open drafts without review comments;
+  nothing closed unmerged. A provider that is only ever `read` has its own
+  `ref.listen` paused (Riverpod 3), so a change it should pass on is lost:
+  listen on `ref.container` and close it in `onDispose`. In a test that
+  overrides `storesProvider` with a value, the stores are there a frame
+  before `storesBootstrapProvider` has them, which the real app never sees.
+
 ## Ideas backlog
 
 - ~~**Count what arrived while scrolled up.**~~ Done 2026-11-27 (own
@@ -352,10 +360,13 @@ and what was noticed but not done.
     after opening. Albums, joins and deleted runs fold rows, so place it as
     `needsDayDivider` is placed.
   - Open question: whether opening should also scroll to it, or offer a jump.
-- **A chat under the app lock still counts as open for notifications.**
-  `OpenChats.isOpen` asks only whether the app is in the foreground, so a
-  message for the open chat that lands while the PIN screen is up is not
-  announced. Found 2026-12-25 by reading; not reproduced.
+- ~~**A chat under the app lock still counts as open for notifications.**~~
+  Done 2026-12-31 (`appLockedProvider`, `OpenChats.isLocked`); it did
+  reproduce. Left out: a chat behind another tab or under a full page (its
+  own profile, settings) still counts as open, so a message there is not
+  announced either. `ChatView` knows it (`_inView`) and could enter and leave
+  `OpenChats` by it. Decide first whether somebody in a chat's profile wants
+  a banner for that same chat.
 - ~~**Copy a link to a message.**~~ Done 2026-12-11 (see below). Was: There is no `matrix.to` permalink anywhere in
   the app. Only meaningful for unbridged Matrix rooms, so the action would
   have to hide itself on a bridged leg.
