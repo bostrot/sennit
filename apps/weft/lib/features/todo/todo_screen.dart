@@ -109,13 +109,15 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
           builder: (context, constraints) => ListView(
             // A tablet gets a column too, by its margins, so the whole width
             // still scrolls.
-            padding: EdgeInsets.symmetric(
-              vertical: WeftSpace.md,
-              horizontal: math.max(
-                WeftSpace.lg,
-                (constraints.maxWidth - _maxWidth) / 2,
-              ),
-            ),
+            padding:
+                EdgeInsets.symmetric(
+                  vertical: WeftSpace.md,
+                  horizontal: math.max(
+                    WeftSpace.lg,
+                    (constraints.maxWidth - _maxWidth) / 2,
+                  ),
+                ) +
+                EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
             children: [
               if (points) ...[
                 const TodoPointsCard(),

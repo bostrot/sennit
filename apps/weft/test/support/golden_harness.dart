@@ -583,3 +583,15 @@ class _GoldenMediaStore implements MediaFileStore {
   @override
   void dispose() {}
 }
+
+/// Draws [body]'s scene with its shadows as the app has them. The test binding
+/// paints each as a solid shape without its blur, which under something that
+/// floats is a hard grey edge the app does not have.
+Future<void> withShadows(Future<void> Function() body) async {
+  debugDisableShadows = false;
+  try {
+    await body();
+  } finally {
+    debugDisableShadows = true;
+  }
+}

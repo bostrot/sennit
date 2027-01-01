@@ -754,8 +754,16 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                       if (chats.isEmpty)
                         SliverFillRemaining(
                           hasScrollBody: false,
-                          child: EmptyChatList(
-                            filtered: _EmptyInbox(rail: layout.rail),
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              bottom: layout.tabs
+                                  ? WeftNavBar.extent +
+                                        MediaQuery.paddingOf(context).bottom
+                                  : 0,
+                            ),
+                            child: EmptyChatList(
+                              filtered: _EmptyInbox(rail: layout.rail),
+                            ),
                           ),
                         )
                       else ...[

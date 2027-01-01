@@ -49,7 +49,9 @@ class ScheduledScreen extends ConsumerWidget {
                 ),
               )
             : ListView(
-                padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
+                padding: EdgeInsets.only(
+                  bottom: WeftSpace.xxl + MediaQuery.paddingOf(context).bottom,
+                ),
                 children: [
                   if (waiting.isNotEmpty) ...[
                     _Header(l10n.outgoingWaitingHeader),

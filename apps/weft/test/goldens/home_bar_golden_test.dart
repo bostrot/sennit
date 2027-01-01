@@ -31,26 +31,28 @@ void main() {
       WeftSettings.inboxBar(inboxLayoutOf(design).bar!.id),
       {'bottom': bottom},
     );
-    await pumpWeft(
-      tester,
-      ProviderScope(
-        overrides: [
-          inboxLayoutProvider.overrideWithValue(inboxLayoutOf(design)),
-          homeTabProvider.overrideWith(HomeTabNotifier.new),
-          companionOnProvider.overrideWithValue(true),
-        ],
-        child: const MainScreenSettingsScreen(),
-      ),
-      size: const Size(390, 844),
-      mode: mode,
-      design: design,
-      variant: variant,
-      stores: stores,
-    );
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('home_bar_$name.png'),
-    );
+    await withShadows(() async {
+      await pumpWeft(
+        tester,
+        ProviderScope(
+          overrides: [
+            inboxLayoutProvider.overrideWithValue(inboxLayoutOf(design)),
+            homeTabProvider.overrideWith(HomeTabNotifier.new),
+            companionOnProvider.overrideWithValue(true),
+          ],
+          child: const MainScreenSettingsScreen(),
+        ),
+        size: const Size(390, 844),
+        mode: mode,
+        design: design,
+        variant: variant,
+        stores: stores,
+      );
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('home_bar_$name.png'),
+      );
+    });
   }
 
   testWidgets('names while they fit', (tester) async {
@@ -73,12 +75,11 @@ void main() {
   });
 
   testWidgets('right to left', (tester) async {
-    await shoot(
-      tester,
-      'now_rtl',
-      WeftDesign.now,
-      ['now', 'chats', 'calendar', 'todo'],
-      variant: const WeftGoldenVariant(name: 'rtl', locale: Locale('ar')),
-    );
+    await shoot(tester, 'now_rtl', WeftDesign.now, [
+      'now',
+      'chats',
+      'calendar',
+      'todo',
+    ], variant: const WeftGoldenVariant(name: 'rtl', locale: Locale('ar')));
   });
 }

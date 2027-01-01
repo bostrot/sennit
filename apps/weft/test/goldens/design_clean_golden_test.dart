@@ -26,26 +26,28 @@ void main() {
   }) async {
     final stores = todoStores();
     addTearDown(stores.dispose);
-    await pumpWeft(
-      tester,
-      ProviderScope(
-        overrides: [
-          inboxLayoutProvider.overrideWithValue(
-            inboxLayoutOf(WeftDesign.clean),
-          ),
-        ],
-        child: screen,
-      ),
-      size: size,
-      mode: mode,
-      design: WeftDesign.clean,
-      variant: variant,
-      stores: stores,
-    );
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('design_clean_$name.png'),
-    );
+    await withShadows(() async {
+      await pumpWeft(
+        tester,
+        ProviderScope(
+          overrides: [
+            inboxLayoutProvider.overrideWithValue(
+              inboxLayoutOf(WeftDesign.clean),
+            ),
+          ],
+          child: screen,
+        ),
+        size: size,
+        mode: mode,
+        design: WeftDesign.clean,
+        variant: variant,
+        stores: stores,
+      );
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('design_clean_$name.png'),
+      );
+    });
   }
 
   for (final mode in [WeftThemeMode.light, WeftThemeMode.dark]) {

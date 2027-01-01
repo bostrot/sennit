@@ -34,10 +34,14 @@ class NowScreen extends ConsumerWidget {
           ? WeftAppBar(title: Text(context.l10n.nowTitle))
           : null,
       body: SafeArea(
+        // The list runs on to the edge.
+        bottom: false,
         child: round == null
             ? const Center(child: CircularProgressIndicator())
             : ListView(
-                padding: const EdgeInsets.only(bottom: WeftSpace.xl),
+                padding: EdgeInsets.only(
+                  bottom: WeftSpace.xl + MediaQuery.paddingOf(context).bottom,
+                ),
                 children: [
                   Center(
                     child: ConstrainedBox(

@@ -668,7 +668,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       appBar: WeftAppBar(title: Text(l10n.settingsTitle)),
       body: WeftReadingPane(
         child: SettingsList(
-          padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
+          padding: EdgeInsets.only(
+            bottom: WeftSpace.xxl + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(

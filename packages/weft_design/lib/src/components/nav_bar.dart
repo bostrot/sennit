@@ -164,13 +164,7 @@ class WeftNavBar extends StatelessWidget {
                     ),
                     boxShadow: highContrast
                         ? null
-                        : const [
-                            BoxShadow(
-                              color: Color(0x33000000),
-                              blurRadius: 20,
-                              offset: Offset(0, 6),
-                            ),
-                          ],
+                        : WeftShadow.medium(colors.shadow),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(_inset),

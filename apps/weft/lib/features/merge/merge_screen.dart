@@ -173,11 +173,11 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
           // Bottom is the clearance rather than [WeftSpace.lg] like the other
           // three sides: the extended FAB below floats over this list, and at
           // 16 it covered the last merged contact's *Unmerge* button outright.
-          padding: const EdgeInsetsDirectional.fromSTEB(
+          padding: EdgeInsetsDirectional.fromSTEB(
             WeftSpace.lg,
             WeftSpace.lg,
             WeftSpace.lg,
-            WeftSpace.fabClearance,
+            WeftSpace.fabClearance + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
             Text(

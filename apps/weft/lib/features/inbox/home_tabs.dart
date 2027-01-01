@@ -306,7 +306,14 @@ class _HomeTabsState extends ConsumerState<HomeTabs> {
           TickerMode(
             key: _page(kChatsTab),
             enabled: index < 0,
-            child: ExcludeFocus(excluding: index >= 0, child: widget.chats),
+            child: ExcludeFocus(
+              excluding: index >= 0,
+              child: _MessagesOverBar(
+                // The chats know of the bar themselves.
+                room: _tabs.isEmpty ? null : WeftNavBar.extent,
+                child: widget.chats,
+              ),
+            ),
           ),
           for (final (i, tab) in pages.indexed)
             _opened.contains(tab.id)
@@ -315,12 +322,46 @@ class _HomeTabsState extends ConsumerState<HomeTabs> {
                     enabled: i == index,
                     child: ExcludeFocus(
                       excluding: i != index,
-                      child: _TabPage(tab: tab),
+                      child: _MessagesOverBar(
+                        room: 0,
+                        child: _TabPage(tab: tab),
+                      ),
                     ),
                   )
                 : const SizedBox.shrink(),
         ],
       ),
+    );
+  }
+}
+
+/// Short messages stand over the bar, not across it. [room] is what a page
+/// does not know it has to keep free for it; null where there is no bar.
+class _MessagesOverBar extends StatelessWidget {
+  const _MessagesOverBar({required this.room, required this.child});
+
+  final double? room;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Theme(
+      data: switch (room) {
+        null => theme,
+        final room => theme.copyWith(
+          snackBarTheme: theme.snackBarTheme.copyWith(
+            behavior: SnackBarBehavior.floating,
+            insetPadding: EdgeInsets.fromLTRB(
+              WeftSpace.lg,
+              WeftSpace.xs,
+              WeftSpace.lg,
+              WeftSpace.xs + room,
+            ),
+          ),
+        ),
+      },
+      child: child,
     );
   }
 }
@@ -333,18 +374,21 @@ class _TabPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    // The page ends above the bar, as its own buttons and fields sit at its
-    // bottom edge. The keyboard gets the bar's room while something is typed.
+    // The page runs on behind the bar and is told of it as of the system's
+    // own: lists end above it, and so do buttons and fields at the bottom.
+    // The keyboard gets the bar's room while something is typed.
     final typing = media.viewInsets.bottom > 0;
+    final bar = EdgeInsets.only(bottom: typing ? 0 : WeftNavBar.extent);
     return ColoredBox(
       color: context.colors.surface,
       child: Stack(
         children: [
           Positioned.fill(
-            bottom: typing ? 0 : media.padding.bottom + WeftNavBar.extent,
-            child: MediaQuery.removePadding(
-              context: context,
-              removeBottom: !typing,
+            child: MediaQuery(
+              data: media.copyWith(
+                padding: media.padding + bar,
+                viewPadding: media.viewPadding + bar,
+              ),
               child: Builder(builder: tab.page!),
             ),
           ),
