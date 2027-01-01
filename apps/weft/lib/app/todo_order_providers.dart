@@ -5,7 +5,10 @@ import '../services/todo/todo_item.dart';
 import '../services/todo/todo_marks.dart';
 import '../services/todo/todo_order.dart';
 import '../services/todo/todo_priority.dart';
+import '../services/todo/todo_store.dart';
 import 'providers.dart' show chatsProvider, clockProvider;
+import 'session_providers.dart' show kDemoMode;
+import 'stores.dart' show watchStored;
 import 'todo_providers.dart';
 
 /// The chat a to-do is from, as far as its priority and its heading go.
@@ -118,6 +121,24 @@ final todosInOrderProvider = Provider.family<List<TodoPlaced>, TodoOrder>((
     levelOf: (todo) => priorities[todo.id]?.level ?? TodoImportance.normal,
     chatOf: (todo) => origins[todo.id]?.chatId ?? todo.chatId,
   );
+});
+
+/// The first day a list could start out sorted. One with to-dos from before
+/// looked different, and its owner may want that back.
+final DateTime _sortedSince = DateTime(2027, 1, 10);
+
+/// Whether to say, once, that the list is sorted now and where to change it:
+/// to somebody who had to-dos before it was and has not chosen an order.
+final todoOrderNoteProvider = Provider<bool>((ref) {
+  final chosen = watchStored(ref, (stores) {
+    final settings = stores.settings;
+    return settings.getString(TodoStore.order) != null ||
+        settings.getBool(TodoStore.orderNoteClosed);
+  });
+  if (kDemoMode || (chosen ?? true)) return false;
+  final todos = ref.watch(todoListProvider);
+  return todos.where((todo) => !todo.done).length > 1 &&
+      todos.any((todo) => todo.createdAt.isBefore(_sortedSince));
 });
 
 /// The open to-dos in the order everything but the list itself shows them.

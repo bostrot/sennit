@@ -36,8 +36,10 @@ void main() {
     WeftGoldenVariant variant = weftGoldenBaseline,
     WeftDesign design = WeftDesign.current,
     Size size = const Size(393, 1600),
+    bool noteClosed = true,
   }) async {
     final stores = todoStores(items: items);
+    stores.settings.setBool(TodoStore.orderNoteClosed, value: noteClosed);
     if (order != null) {
       stores.settings.setString(TodoSettings.order, order.name);
     }
@@ -277,6 +279,63 @@ void main() {
     expect(marks(stores, 'lamp').level, TodoImportance.high);
     expect(order(tester).first, 'lamp');
     expect(find.byIcon(Icons.keyboard_double_arrow_up_rounded), findsWidgets);
+  });
+
+  testWidgets('the reason follows the day, and another day the place', (
+    tester,
+  ) async {
+    final stores = await pump(tester);
+    await dragOnto(tester, card('bulbs'), card('cake'));
+    list(tester).edit('bulbs', title: 'Buy bright bulbs');
+    expect(marks(stores, 'bulbs').pin, isNotNull);
+    list(tester).edit('bulbs', title: 'Buy bulbs', due: todoDay(9));
+    expect(marks(stores, 'bulbs').pin, isNull);
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: card('library'),
+        matching: find.byTooltip(en.todoEditTitle),
+      ),
+    );
+    await tester.pumpAndSettle();
+    String why() =>
+        tester.widget<Text>(find.byKey(const ValueKey('todo-why'))).data!;
+    expect(why(), contains(en.todoGroupOverdue));
+    await tester.tap(find.byTooltip(en.todoClearDue));
+    await tester.pumpAndSettle();
+    expect(why(), isNot(contains(en.todoGroupOverdue)));
+  });
+
+  testWidgets('says once that the list is sorted now', (tester) async {
+    final note = find.byKey(const ValueKey('todo-order-note'));
+    Future<WeftStores> updated({TodoOrder? order, List<TodoItem>? items}) =>
+        pump(tester, order: order, items: items, noteClosed: false);
+
+    // Smart without having chosen it, and a line that says so.
+    var stores = await updated();
+    expect(stores.settings.getString(TodoSettings.order), isNull);
+    expect(order(tester).first, 'library');
+    expect(note, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('todo-order-note-close')));
+    await tester.pumpAndSettle();
+    expect(note, findsNothing);
+    expect(stores.settings.getString(TodoSettings.order), isNull);
+    expect(stores.settings.getBool(TodoStore.orderNoteClosed), isTrue);
+
+    // An order somebody chose stays, and there is nothing to say.
+    stores = await updated(order: TodoOrder.day);
+    expect(note, findsNothing);
+    expect(stores.settings.getString(TodoSettings.order), 'day');
+
+    // Nor to somebody who never knew it otherwise.
+    await updated(
+      items: [
+        for (final id in ['a', 'b'])
+          TodoItem(id: id, title: id, createdAt: DateTime(2027, 2)),
+      ],
+    );
+    expect(note, findsNothing);
   });
 
   testWidgets('automatic priority can be switched off', (tester) async {

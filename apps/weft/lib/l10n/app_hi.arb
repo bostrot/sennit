@@ -2970,6 +2970,7 @@
   "todoOrderDay": "दिन के अनुसार",
   "todoOrderChat": "चैट के अनुसार",
   "todoOrderMine": "मेरा क्रम",
+  "todoOrderNote": "आपकी लिस्ट अब अपने आप क्रम में लगती है। क्रम ऊपर बदला जा सकता है।",
   "todoSectionImportant": "ज़रूरी",
   "todoPriorityLabel": "प्राथमिकता",
   "todoPriorityAuto": "अपने आप",

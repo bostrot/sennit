@@ -2970,6 +2970,7 @@
   "todoOrderDay": "Nach Tag",
   "todoOrderChat": "Nach Chat",
   "todoOrderMine": "Meine Reihenfolge",
+  "todoOrderNote": "Deine Liste ist jetzt automatisch sortiert. Die Reihenfolge änderst du oben.",
   "todoSectionImportant": "Wichtig",
   "todoPriorityLabel": "Priorität",
   "todoPriorityAuto": "Automatisch",

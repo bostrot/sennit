@@ -60,7 +60,8 @@ The Now page and the companion use the chosen order, and Smart in place of
 A drag in Smart writes one row: that to-do now sorts as if it had the day,
 the level and the age of the one it was dropped on, so it moves on together
 with it. "Third in the list" would let others pass as soon as something is
-done. A small pin marks it. Setting a priority, or "Automatic", ends it.
+done. A small pin marks it. Setting a priority or another day, in Sennit or in the
+list it is synced with, or "Automatic", ends it.
 
 Places are digits compared as text. A new place lies between its neighbours',
 so moving one to-do changes no other.
@@ -68,6 +69,12 @@ so moving one to-do changes no other.
 Levels change by themselves, at midnight or when somebody asks again. The
 list takes its order when it comes into view, after 30 seconds away as well,
 and holds it. Only what the user moves or changes goes to its new place.
+
+Smart is the order for everybody who has not chosen one. Somebody who had
+to-dos before the list was sorted is told once, in a line they can close, where
+to change it (`todo.order_note_closed`).
+
+The sheet that shares to-dos lists them in the same order, and holds it too.
 
 ## Rows and device sync
 

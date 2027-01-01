@@ -300,6 +300,7 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
                     ),
                   ),
                   const SizedBox(height: WeftSpace.sm),
+                  const TodoOrderNote(),
                   const _AssistantProblem(),
                   if (rows.isEmpty)
                     Padding(

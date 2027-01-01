@@ -2970,6 +2970,7 @@
   "todoOrderDay": "حسب اليوم",
   "todoOrderChat": "حسب المحادثة",
   "todoOrderMine": "ترتيبي",
+  "todoOrderNote": "تُرتَّب قائمتك الآن تلقائيًا. يمكنك تغيير الترتيب من الأعلى.",
   "todoSectionImportant": "مهمة",
   "todoPriorityLabel": "الأولوية",
   "todoPriorityAuto": "تلقائي",

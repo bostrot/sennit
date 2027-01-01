@@ -44,6 +44,9 @@ abstract final class TodoStore {
   /// The order of the list, a `TodoOrder`'s name.
   static const String order = 'todo.order';
 
+  /// Set once the line that says the list is sorted now was closed.
+  static const String orderNoteClosed = 'todo.order_note_closed';
+
   /// Whether levels are worked out for what the user set none for. Unset, on.
   static const String autoPriority = 'todo.auto_priority';
 

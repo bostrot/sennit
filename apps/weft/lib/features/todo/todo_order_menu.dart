@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/localisation.dart';
+import '../../app/todo_order_providers.dart';
 import '../../app/todo_providers.dart';
 import '../../services/todo/todo_order.dart';
+import '../../services/todo/todo_store.dart';
 
 /// The button for the order of the list.
 class TodoOrderButton extends ConsumerWidget {
@@ -34,6 +36,51 @@ class TodoOrderButton extends ConsumerWidget {
             }),
           ),
       ],
+    );
+  }
+}
+
+/// Says once that the list is sorted now and where to change that, to those
+/// who knew it otherwise. Gone once closed, or once an order is chosen.
+class TodoOrderNote extends ConsumerWidget {
+  const TodoOrderNote({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(todoOrderNoteProvider)) return const SizedBox.shrink();
+    final muted = context.colors.onSurfaceVariant;
+    return Container(
+      key: const ValueKey('todo-order-note'),
+      margin: const EdgeInsets.symmetric(vertical: WeftSpace.xs),
+      padding: const EdgeInsetsDirectional.only(start: WeftSpace.md),
+      decoration: BoxDecoration(
+        color: context.colors.surfaceContainerHigh,
+        borderRadius: WeftRadius.allMd,
+      ),
+      child: Row(
+        children: [
+          // The sign of the button it speaks of.
+          Icon(Icons.swap_vert_rounded, size: 20, color: muted),
+          const SizedBox(width: WeftSpace.sm),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
+              child: Text(
+                context.l10n.todoOrderNote,
+                style: context.text.bodyMedium,
+              ),
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('todo-order-note-close'),
+            tooltip: context.l10n.commonClose,
+            color: muted,
+            icon: const Icon(Icons.close_rounded, size: 20),
+            onPressed: () =>
+                writeTodoPreference(ref, TodoStore.orderNoteClosed, true),
+          ),
+        ],
+      ),
     );
   }
 }

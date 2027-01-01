@@ -2970,6 +2970,7 @@
   "todoOrderDay": "Por día",
   "todoOrderChat": "Por chat",
   "todoOrderMine": "Mi orden",
+  "todoOrderNote": "Tu lista ahora se ordena sola. Puedes cambiar el orden arriba.",
   "todoSectionImportant": "Importantes",
   "todoPriorityLabel": "Prioridad",
   "todoPriorityAuto": "Automática",

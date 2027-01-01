@@ -97,6 +97,8 @@ List<TodoItem> todoScene() {
 /// days, today included.
 WeftStores todoStores({List<TodoItem>? items, int streak = 3, int points = 5}) {
   final stores = WeftStores.inMemory();
+  // These to-dos are from before the list was sorted, which it says once.
+  stores.settings.setBool(TodoStore.orderNoteClosed, value: true);
   for (final item in items ?? todoScene()) {
     TodoStore.put(stores.settings, item);
   }

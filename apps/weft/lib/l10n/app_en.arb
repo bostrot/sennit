@@ -17099,6 +17099,11 @@
   "@todoOrderMine": {
     "description": "In the order menu of the to-do list: as the user dragged them. Keep under ~18 chars."
   },
+  "todoOrderNote": "Your list is now sorted for you. Change the order at the top.",
+  "@todoOrderNote": {
+    "description": "A line over the to-do list, shown once after the update that sorts it, to people who had to-dos before. The order button is in the bar at the top. One short line that can be closed.",
+    "maxLength": 90
+  },
   "todoSectionImportant": "Important",
   "@todoSectionImportant": {
     "description": "Heading over the to-dos with high priority that are not due yet, followed by how many. Keep under ~16 chars."

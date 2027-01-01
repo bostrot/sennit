@@ -2971,6 +2971,7 @@
   "todoOrderDay": "Por dia",
   "todoOrderChat": "Por conversa",
   "todoOrderMine": "A minha ordem",
+  "todoOrderNote": "A sua lista agora é ordenada automaticamente. Pode mudar a ordem em cima.",
   "todoSectionImportant": "Importantes",
   "todoPriorityLabel": "Prioridade",
   "todoPriorityAuto": "Automática",

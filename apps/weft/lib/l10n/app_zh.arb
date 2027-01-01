@@ -2971,6 +2971,7 @@
   "todoOrderDay": "按日期",
   "todoOrderChat": "按聊天",
   "todoOrderMine": "我的顺序",
+  "todoOrderNote": "你的待办现在会自动排序。可在顶部更改顺序。",
   "todoSectionImportant": "重要",
   "todoPriorityLabel": "优先级",
   "todoPriorityAuto": "自动",
