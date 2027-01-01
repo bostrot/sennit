@@ -1301,6 +1301,7 @@ class _ConfirmStep extends StatelessWidget {
             children: [
               TextField(
                 controller: caption,
+                textCapitalization: TextCapitalization.sentences,
                 inputFormatters: const [TabMovesFocusFormatter()],
                 enabled: enabled,
                 // A message to several chats is written here, so start here.

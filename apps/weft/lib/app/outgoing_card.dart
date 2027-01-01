@@ -483,6 +483,7 @@ class _EditDialogState extends State<_EditDialog> {
     content: TextField(
       key: const ValueKey('companion-card-text'),
       controller: _text,
+      textCapitalization: TextCapitalization.sentences,
       autofocus: true,
       minLines: 3,
       maxLines: 10,

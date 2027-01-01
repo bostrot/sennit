@@ -194,6 +194,7 @@ class _AiPromptScreenState extends ConsumerState<AiPromptScreen> {
             TextField(
               key: const ValueKey('ai-prompt-field'),
               controller: _text,
+              textCapitalization: TextCapitalization.sentences,
               onChanged: _changed,
               inputFormatters: const [TabMovesFocusFormatter()],
               minLines: 8,

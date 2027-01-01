@@ -359,6 +359,7 @@ class _AttachmentPreviewSheetState
                       },
                       child: TextField(
                         controller: _caption,
+                        textCapitalization: TextCapitalization.sentences,
                         focusNode: _captionFocus,
                         inputFormatters: const [TabMovesFocusFormatter()],
                         autofocus: context.isDesktop,

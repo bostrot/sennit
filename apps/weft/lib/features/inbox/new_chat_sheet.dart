@@ -470,6 +470,7 @@ Future<void> _newGroup(BuildContext context, WidgetRef ref) async {
               children: [
                 TextField(
                   controller: name,
+                  textCapitalization: TextCapitalization.sentences,
                   inputFormatters: const [TabMovesFocusFormatter()],
                   autofocus: true,
                   onChanged: (_) => setState(() {}),
