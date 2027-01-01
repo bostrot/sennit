@@ -3581,5 +3581,20 @@
   "storageNotEncryptedNoKeyStore": "Les données des messages sur cet appareil ne sont pas chiffrées, car Sennit n’a trouvé aucun stockage sécurisé pour la clé. Sous Linux, configure un trousseau comme GNOME Keyring ou KWallet, puis redémarre Sennit.",
   "storageNotEncryptedYet": "Les données des messages sur cet appareil ne sont pas encore chiffrées. Sennit a besoin d’espace libre pour cela et réessaiera au démarrage.",
   "backupNewIphoneTitle": "Passer à un nouvel iPhone",
-  "backupNewIphoneBody": "Une sauvegarde iCloud ne transfère pas les conversations fusionnées, les messages enregistrés ni les réglages vers un nouvel iPhone. Active « {setting} » avant de changer, ou crée une sauvegarde ici et restaure-la là-bas."
+  "backupNewIphoneBody": "Une sauvegarde iCloud ne transfère pas les conversations fusionnées, les messages enregistrés ni les réglages vers un nouvel iPhone. Active « {setting} » avant de changer, ou crée une sauvegarde ici et restaure-la là-bas.",
+  "searchMeaningAskTitle": "Chercher aussi par le sens ?",
+  "searchMeaningAskBody": "Le texte de tes messages, anciens et nouveaux, et tes recherches sont envoyés à Sennit AI, sur des serveurs dans l’UE.",
+  "searchMeaningAskEncrypted": "« {answer} » comprend celles chiffrées de bout en bout. Leur texte sort alors du chiffrement.",
+  "searchMeaningAskMore": "Sennit AI trouve alors les messages par leur sens, pas seulement par leurs mots. Rien n’y est conservé. Les discussions que tu as exclues de l’IA ne sont jamais envoyées.\n\nLa plupart des discussions sont chiffrées, en général aussi celles de WhatsApp, Signal et d’autres. Sans elles, la recherche par le sens trouve peu de choses.",
+  "searchMeaningAskShowMore": "Afficher plus",
+  "searchMeaningAll": "Toutes les discussions",
+  "searchMeaningUnencrypted": "Seulement les non chiffrées",
+  "searchMeaningAskAction": "Choisir",
+  "searchMeaningTitle": "Recherche par le sens",
+  "searchMeaningReady": "Prête",
+  "searchMeaningPreparing": "En préparation, {percent} %",
+  "searchMeaningWaiting": "En préparation, {percent} %. Reprend en Wi-Fi avec assez de batterie.",
+  "searchMeaningBudget": "En préparation, {percent} %. Reprend le mois prochain.",
+  "searchMeaningUnavailable": "Indisponible. {reason}",
+  "searchMeaningWordsOnly": "Ces résultats sont par mots seulement."
 }

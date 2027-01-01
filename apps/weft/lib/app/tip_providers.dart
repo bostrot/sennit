@@ -17,6 +17,7 @@ import 'notification_providers.dart';
 import 'providers.dart';
 import 'reply_reminder_providers.dart';
 import 'search_providers.dart';
+import 'sennit_ai_search.dart' show searchByMeaningOffProvider;
 import 'session_providers.dart';
 import 'snapshot_providers.dart';
 import 'snooze.dart';
@@ -149,10 +150,11 @@ final tipCasesProvider = Provider<Map<Tip, TipCase>>((ref) {
     AiFeatureSwitch aiSwitch, {
     required bool on,
     required bool fits,
+    bool declined = false,
   }) => TipCase(
     use: use(
       on: on,
-      touched: ref.watch(aiFeatureSwitchedOffProvider(aiSwitch)),
+      touched: declined || ref.watch(aiFeatureSwitchedOffProvider(aiSwitch)),
     ),
     fits: fits,
     costsPro: !pro.unlocks(feature),
@@ -219,6 +221,8 @@ final tipCasesProvider = Provider<Map<Tip, TipCase>>((ref) {
       ProFeature.semanticSearch,
       AiFeatureSwitch.smartSearch,
       on: ref.watch(embeddingProviderProvider) != null,
+      // "Not now" to Sennit AI's search.
+      declined: ref.watch(searchByMeaningOffProvider),
       fits: signs.searchesInVain,
     ),
   };

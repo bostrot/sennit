@@ -44,7 +44,7 @@ class _FakeBackend implements SearchBackend {
       query.hasFilters ? filterResult : null;
 
   @override
-  Stream<StoredVector> streamVectors() async* {
+  Stream<StoredVector> streamVectors({String? model}) async* {
     const provider = HashingEmbeddingProvider(dimensions: 64);
     for (final entry in corpus.entries) {
       yield (messageRowId: entry.key, vector: provider.embedOne(entry.value));
@@ -91,6 +91,17 @@ class _BrokenEmbeddings implements EmbeddingProvider {
 
   @override
   void dispose() {}
+}
+
+/// Keeps what it was asked.
+class _RecordingEmbeddings extends HashingEmbeddingProvider {
+  final asked = <String>[];
+
+  @override
+  Future<List<Int8List>> embed(List<String> texts) {
+    asked.addAll(texts);
+    return super.embed(texts);
+  }
 }
 
 void main() {
@@ -148,6 +159,21 @@ void main() {
       expect(results.first.eventId, r'$1');
       expect(results.first.matchedBothMethods, isTrue);
     });
+
+    for (final (embedWords, asked) in [
+      (true, ['summer holiday plans', 'summer', 'holiday', 'plans']),
+      (false, ['summer holiday plans']),
+    ]) {
+      test('embedWords $embedWords asks $asked', () async {
+        final embeddings = _RecordingEmbeddings();
+        await SearchEngine(
+          backend: _FakeBackend(corpus),
+          embeddings: embeddings,
+          embedWords: embedWords,
+        ).search(const SearchQuery(text: 'summer holiday plans'));
+        expect(embeddings.asked, asked);
+      });
+    }
 
     test('degrades to keyword-only when the endpoint fails', () async {
       // A dead embedding endpoint must not fail the whole query.

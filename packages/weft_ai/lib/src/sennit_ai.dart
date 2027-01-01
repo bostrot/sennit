@@ -26,6 +26,14 @@ abstract final class SennitAi {
   /// The model image description and text recognition ask for.
   static const visionModel = 'sennit-vision';
 
+  /// The model search by meaning asks for. Unlike the others it must stay the
+  /// same model behind this name: vectors of two models cannot be compared,
+  /// and the app only sees the name. Another model needs another name.
+  static const embedModel = 'sennit-embed';
+
+  /// The length of [embedModel]'s vectors.
+  static const embedDimensions = 1024;
+
   /// Sennit AI's terms of use (with its fair-use limits), linked beside the
   /// purchase buttons as both stores require of a subscription.
   static final Uri terms = Uri.parse(

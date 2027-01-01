@@ -8,12 +8,14 @@ import '../../app/ai_sources.dart';
 import '../../app/billing_providers.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart' show chatRepositoryProvider;
+import '../../app/search_by_meaning.dart';
 import '../../app/stores.dart';
 import '../../app/transcription_service.dart';
 import '../../services/ai/on_device/on_device_models.dart';
 import '../../services/transcription/transcription_languages.dart';
 import 'endpoints_screen.dart';
 import 'models_screen.dart';
+import 'pro_screen.dart' show pushProScreen;
 import 'settings_section.dart';
 
 /// The AI's single features set apart from the main choice: replies, search
@@ -39,11 +41,7 @@ class AiAdvancedScreen extends ConsumerWidget {
     ).push(MaterialPageRoute<void>(builder: (_) => screen));
 
     void set(AiCapability capability, AiSource? source) {
-      changeAiSources(
-        stores,
-        (s) => setAiOverride(s, capability, source),
-        sennitAiEnabled: sennitAiEnabled,
-      );
+      changeAiSources(stores, (s) => setAiOverride(s, capability, source));
       ref.read(settingsRevisionProvider.notifier).bump();
     }
 
@@ -128,6 +126,14 @@ class AiAdvancedScreen extends ConsumerWidget {
             action: l10n.aiSetUpServer,
             onPressed: () => push(const EndpointsScreen()),
           ),
+        if (missing == AiSource.sennitAi &&
+            !ref.watch(proControllerProvider).subscribed())
+          _Hint(
+            text: l10n.aiSourceNotSubscribed,
+            action: l10n.sennitAiSubscribe,
+            onPressed: () => pushProScreen(context),
+          ),
+        if (capability == AiCapability.search) const SearchByMeaningTile(),
         if (!chat)
           ListTile(
             key: ValueKey('ai-${capability.name}-models'),

@@ -3582,5 +3582,20 @@
   "storageNotEncryptedNoKeyStore": "Os dados das mensagens neste dispositivo não estão criptografados, pois o Sennit não encontrou um armazenamento seguro para a chave. No Linux, configure um chaveiro como GNOME Keyring ou KWallet e reinicie o Sennit.",
   "storageNotEncryptedYet": "Os dados das mensagens neste dispositivo ainda não estão criptografados. O Sennit precisa de espaço livre para isso e tenta de novo ao iniciar.",
   "backupNewIphoneTitle": "Mudar para um novo iPhone",
-  "backupNewIphoneBody": "Um backup do iCloud não leva conversas mescladas, mensagens salvas e configurações para um novo iPhone. Ative “{setting}” antes de mudar, ou crie uma cópia aqui e restaure-a lá."
+  "backupNewIphoneBody": "Um backup do iCloud não leva conversas mescladas, mensagens salvas e configurações para um novo iPhone. Ative “{setting}” antes de mudar, ou crie uma cópia aqui e restaure-a lá.",
+  "searchMeaningAskTitle": "Buscar também por significado?",
+  "searchMeaningAskBody": "O texto das suas mensagens, antigas e novas, e o que você busca são enviados ao Sennit AI, em servidores na UE.",
+  "searchMeaningAskEncrypted": "“{answer}” inclui os criptografados de ponta a ponta. O texto deles sai então da criptografia.",
+  "searchMeaningAskMore": "O Sennit AI passa a encontrar mensagens pelo que significam, não só pelas palavras. Nada é guardado lá. Os chats que você deixou fora da IA nunca são enviados.\n\nA maioria dos chats é criptografada, em geral também os do WhatsApp, do Signal e de outros. Sem eles, a busca por significado encontra pouco.",
+  "searchMeaningAskShowMore": "Mostrar mais",
+  "searchMeaningAll": "Todos os chats",
+  "searchMeaningUnencrypted": "Só chats sem criptografia",
+  "searchMeaningAskAction": "Escolher",
+  "searchMeaningTitle": "Busca por significado",
+  "searchMeaningReady": "Pronta",
+  "searchMeaningPreparing": "Preparando, {percent}%",
+  "searchMeaningWaiting": "Preparando, {percent}%. Continua no Wi-Fi com bateria suficiente.",
+  "searchMeaningBudget": "Preparando, {percent}%. Continua no próximo mês.",
+  "searchMeaningUnavailable": "Indisponível. {reason}",
+  "searchMeaningWordsOnly": "Estes resultados são só por palavras."
 }
