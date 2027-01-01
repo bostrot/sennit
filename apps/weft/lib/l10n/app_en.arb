@@ -1088,7 +1088,7 @@
   },
   "todoRemindersSubtitle": "Keeps your to-dos in the Reminders app too. Only title, date and a priority you set go there and through iCloud, never the chat message.",
   "@todoRemindersSubtitle": {
-    "description": "One line under the Apple Reminders switch: what it does, and that only a to-do's title and date reach Reminders and iCloud, never the text of the chat message."
+    "description": "One line under the Apple Reminders switch: what it does, and that only a to-do's title, its date and a priority the user set reach Reminders and iCloud, never the text of the chat message."
   },
   "todoRemindersListField": "Reminders list",
   "@todoRemindersListField": {
