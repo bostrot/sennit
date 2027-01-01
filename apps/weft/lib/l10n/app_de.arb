@@ -3764,5 +3764,8 @@
   "mcpScopeSettingsBody": "Aussehen und Töne sofort, mit Hinweis zum Rückgängigmachen; bei „Immer fragen“ erst nach deinem Tippen. Privatsphäre und Datenverbrauch immer nur nach deinem Tippen in Sennit; Sperre, Konten und Zugriff nie.",
   "aiSettingBringsGreetings": "„{setting}“ ist an: Grüße gehen dann raus, ohne dass du gefragt wirst.",
   "aiSettingBringsPoints": "„{setting}“ ist an: Deine Kontakte sehen dann deine Punkte.",
-  "aiSettingBringsReminders": "„{setting}“ ist an: Deine KI liest dann wartende Nachrichten mit."
+  "aiSettingBringsReminders": "„{setting}“ ist an: Deine KI liest dann wartende Nachrichten mit.",
+  "aiSettingBringsMoreReminders": "„{setting}“ ist an: Deine KI liest dann mehr wartende Nachrichten mit.",
+  "aiSettingBringsPictures": "„{setting}“ ist an: Deine KI liest dann auch neuere Bilder in den Chats, die du öffnest.",
+  "aiSettingBringsDates": "„{setting}“ nutzt deinen Server: Er bekommt dann auch Nachrichten mit einem Datum."
 }

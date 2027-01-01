@@ -3764,5 +3764,8 @@
   "mcpScopeSettingsBody": "Aspecto y sonidos al momento, con un aviso para deshacer; con «Preguntar siempre», solo tras tu toque. Privacidad y uso de datos siempre tras tu toque en Sennit; bloqueo, cuentas y acceso, nunca.",
   "aiSettingBringsGreetings": "«{setting}» está activado: entonces las felicitaciones se envían sin preguntarte.",
   "aiSettingBringsPoints": "«{setting}» está activado: entonces tus contactos ven tus puntos.",
-  "aiSettingBringsReminders": "«{setting}» está activado: entonces tu IA lee los mensajes pendientes."
+  "aiSettingBringsReminders": "«{setting}» está activado: entonces tu IA lee los mensajes pendientes.",
+  "aiSettingBringsMoreReminders": "«{setting}» está activado: entonces tu IA lee más mensajes pendientes.",
+  "aiSettingBringsPictures": "«{setting}» está activado: entonces tu IA también lee las imágenes recientes de los chats que abres.",
+  "aiSettingBringsDates": "«{setting}» usa tu servidor: entonces también recibe los mensajes con una fecha."
 }

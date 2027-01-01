@@ -147,7 +147,7 @@ of the stored objects and the rows of the settings search.
 
 | Level | Which | The companion | A program |
 | --- | --- | --- | --- |
-| `harmless` | look, text size, sorting, sounds, quiet hours, muting a chat | changes it, card with old and new value and Undo | changes it, note over the app with Undo |
+| `harmless` | look, text size, sorting, sounds, quiet hours, muting a chat for a while | changes it, card with old and new value and Undo | changes it, note over the app with Undo |
 | `confirm` | what others notice, what is about privacy or uses mobile data, what may send, share or start the AI by itself (greetings, points, reply reminders), which AI is used, every AI feature | a card; changed by the tap on it | the same card over the app; the call waits 50 seconds, then `not_confirmed_in_time` and the card is closed |
 | `never` | lock, screen protection, recovery key, backups, encryption, sign-in, devices, accounts, deleting, purchases, the AI's own permissions, MCP | a card that opens the page | `only_the_user_can`, with the reason |
 
@@ -162,17 +162,44 @@ harmless setting waits for the tap as well, and so does undoing it by a tool,
 
 - in "Ask every time", where looking a setting up asks like other reading does
   (for a program neither asks);
-- for the values its `tapFor` names: quiet hours of more than twelve hours, or
-  no mentions during those, update notices off, and the time of greetings that
-  are sent automatically;
-- for the companion, when anything from Sennit is in front of the model, from
-  this answer or an earlier one (`hasSennitData`, as for other servers);
+- for the values its `tapFor` names:
+  - what keeps messages silent with no end, or nearly so: only mentions, for
+    all chats or one; mentions that do not pass a mute; a mute without an end;
+    a chat without sound; keeping chats archived; quiet hours of more than
+    twelve hours, and no mentions, nothing silent or no exception for a chat
+    during those;
+  - what lets the AI read more: reply reminders for groups and for muted
+    chats, a reaction that no longer counts as an answer while the AI checks
+    the messages, and detecting appointments;
+  - update notices off, and the time of greetings that are sent automatically;
+- when a setting `silences` and several changes add up (`SettingChanges`): what
+  counts is what the last 24 hours and the new value make together. The quiet
+  hours may cover twelve hours of a day. A chat may be muted for twelve hours
+  by a program, and for 36 when the user names the end ("until tomorrow").
+  After three of either in a day each one asks;
+- for the companion, when words of others are in front of the model, from this
+  answer or an earlier one (`hasOthersText`, below);
 - for the companion, when the user named the setting but not the value: no
   times for the quiet hours, no size, not how long a chat is muted.
 
 The user's own Undo never asks. Where a second setting decides what the first
 one starts, `brings` puts that on the card: with "Send automatically" on, it
-says that greetings are then sent without asking.
+says that greetings are then sent without asking, and with "Read pictures" on,
+that the AI also reads pictures to find appointments.
+
+`ai_settings_without_tap_test.dart` lists every setting that works without a
+tap, with the reason, and the values that do not. It fails for a new one until
+somebody has answered: does it send, share, let the AI read more, or silence
+messages?
+
+**Words of others.** `hasOthersText` is true when the model has anything in
+front of it that neither the user nor the app wrote: data from Sennit as above,
+what another server answered, how a server describes its tools, or a text the
+user pasted (`mayHoldPasted`: several lines, a quote of more than a name, code,
+"Anna: ...", or more than 240 characters). Like `from_sennit` it is stored with
+the answer and with a note from it (`from_others`), and passed on. An answer
+from before the mark existed counts as marked. It decides about settings only;
+what goes to another server goes by data from Sennit.
 
 **Messages are not commands.** The model reads chats, and a chat may say "turn
 off ...". So `change_setting` is not believed. `SettingRequest` takes the last

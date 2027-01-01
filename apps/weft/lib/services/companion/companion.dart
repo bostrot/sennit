@@ -257,6 +257,22 @@ enum CompanionMessageKind {
   };
 }
 
+/// What a message looks like that holds more than its writer's own words:
+/// several lines, code, a quote of more than a name, "Anna: ...", or more
+/// than one writes by hand.
+final RegExp _pasted = RegExp(
+  r'\S\s*[\n\r\v\f\u0085\u2028\u2029]\s*\S|^\s*>|```|'
+  '["“”„‟«»「」『』‹›]'
+  r'(?:(?:[^\s"“”„‟«»「」『』‹›]+\s+){2}[^\s"“”„‟«»「」『』‹›]|'
+  r'[^\s"“”„‟«»「」『』‹›][^"“”„‟«»「」『』‹›]{20})|'
+  r'[:：]\s+\p{L}|：',
+  unicode: true,
+);
+
+/// Whether [text], which the user sent, may have words of others in it. A
+/// yes too many costs a tap.
+bool mayHoldPasted(String text) => text.length > 240 || _pasted.hasMatch(text);
+
 /// One line of the conversation.
 @immutable
 class CompanionMessage {
@@ -268,6 +284,7 @@ class CompanionMessage {
     this.kind = CompanionMessageKind.text,
     this.reachOut = false,
     this.fromSennit = false,
+    this.fromOthers = false,
     this.replyTo,
     this.card,
     this.setting,
@@ -300,6 +317,11 @@ class CompanionMessage {
       reachOut: json['reach_out'] == true,
       // Anything but a plain no is a yes: then it asks once too often.
       fromSennit: (json['from_sennit'] ?? false) != false,
+      // An answer without the mark is from before there was one.
+      fromOthers:
+          (json['from_others'] ??
+              (json['ai'] == true && kind == CompanionMessageKind.text)) !=
+          false,
       replyTo: switch (json['reply_to']) {
         final String id => id,
         _ => null,
@@ -327,6 +349,16 @@ class CompanionMessage {
   /// front of it: what a tool read, or an earlier message of this kind.
   final bool fromSennit;
 
+  /// Written by a model that had something in front of it that neither the
+  /// user nor the app wrote: what another server told, a text the user
+  /// pasted, or an earlier message of this kind. [fromSennit] says it of
+  /// what is in Sennit.
+  final bool fromOthers;
+
+  /// Whether a model given this line is given words of others with it.
+  bool get holdsOthersText =>
+      fromOthers || holdsSennitData || !fromCompanion && mayHoldPasted(text);
+
   /// Whether a model given this line is given something from Sennit. A card
   /// names a chat, and its words may come from another one.
   bool get holdsSennitData => fromSennit || card != null;
@@ -351,6 +383,8 @@ class CompanionMessage {
     if (kind != CompanionMessageKind.text) 'kind': kind.name,
     if (reachOut) 'reach_out': true,
     if (fromSennit) 'from_sennit': true,
+    if (fromOthers || fromCompanion && kind == CompanionMessageKind.text)
+      'from_others': fromOthers,
     'reply_to': ?replyTo,
     'card': ?card?.toJson(),
     'setting': ?setting,
@@ -366,6 +400,7 @@ class CompanionMessage {
       other.kind == kind &&
       other.reachOut == reachOut &&
       other.fromSennit == fromSennit &&
+      other.fromOthers == fromOthers &&
       other.replyTo == replyTo &&
       other.card == card &&
       other.setting == setting;
@@ -379,6 +414,7 @@ class CompanionMessage {
     kind,
     reachOut,
     fromSennit,
+    fromOthers,
     replyTo,
     card,
     setting,
@@ -393,6 +429,7 @@ class CompanionNote {
     required this.text,
     required this.at,
     this.fromSennit = false,
+    this.fromOthers = false,
   });
 
   static CompanionNote? fromJson(Object? json) {
@@ -406,6 +443,7 @@ class CompanionNote {
       text: text,
       at: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
       fromSennit: (json['from_sennit'] ?? false) != false,
+      fromOthers: (json['from_others'] ?? false) != false,
     );
   }
 
@@ -416,11 +454,15 @@ class CompanionNote {
   /// See [CompanionMessage.fromSennit].
   final bool fromSennit;
 
+  /// See [CompanionMessage.fromOthers].
+  final bool fromOthers;
+
   Map<String, Object?> toJson() => {
     'id': id,
     'text': text,
     'at': at.toUtc().millisecondsSinceEpoch,
     if (fromSennit) 'from_sennit': true,
+    if (fromOthers) 'from_others': true,
   };
 
   @override
@@ -429,10 +471,11 @@ class CompanionNote {
       other.id == id &&
       other.text == text &&
       other.at == at &&
-      other.fromSennit == fromSennit;
+      other.fromSennit == fromSennit &&
+      other.fromOthers == fromOthers;
 
   @override
-  int get hashCode => Object.hash(id, text, at, fromSennit);
+  int get hashCode => Object.hash(id, text, at, fromSennit, fromOthers);
 }
 
 /// The offset from UTC of the user's clock at an instant.
@@ -575,13 +618,14 @@ Duration companionTypingTime(String text) =>
 
 /// A model's answer, with the parts the app reads taken out.
 ///
-/// `fromSennit` is [CompanionMessage.fromSennit]; whoever asked the model sets
-/// it.
+/// `fromSennit` and `fromOthers` are [CompanionMessage.fromSennit] and
+/// [CompanionMessage.fromOthers]; whoever asked the model sets them.
 typedef CompanionAnswer = ({
   String text,
   List<String> remember,
   bool crisis,
   bool fromSennit,
+  bool fromOthers,
 });
 
 final RegExp _rememberTag = RegExp(
@@ -597,7 +641,11 @@ final RegExp _thinking = RegExp(
 /// Reads the model's [raw] answer: the words for the user, the facts it
 /// asked to remember (`<remember>…</remember>`) and whether it marked the
 /// message as a crisis (`<crisis/>`).
-CompanionAnswer parseCompanionAnswer(String raw, {bool fromSennit = false}) {
+CompanionAnswer parseCompanionAnswer(
+  String raw, {
+  bool fromSennit = false,
+  bool fromOthers = false,
+}) {
   var text = raw.replaceAll(_thinking, '');
   final remember = <String>[
     for (final m in _rememberTag.allMatches(text))
@@ -617,6 +665,7 @@ CompanionAnswer parseCompanionAnswer(String raw, {bool fromSennit = false}) {
     remember: remember,
     crisis: crisis,
     fromSennit: fromSennit,
+    fromOthers: fromOthers,
   );
 }
 
@@ -628,13 +677,20 @@ List<CompanionNote> rememberNotes(
   required DateTime now,
   required String Function() newId,
   bool fromSennit = false,
+  bool fromOthers = false,
 }) {
   final known = {for (final n in notes) n.text.toLowerCase()};
   final next = [...notes];
   for (final text in added) {
     if (!known.add(text.toLowerCase())) continue;
     next.add(
-      CompanionNote(id: newId(), text: text, at: now, fromSennit: fromSennit),
+      CompanionNote(
+        id: newId(),
+        text: text,
+        at: now,
+        fromSennit: fromSennit,
+        fromOthers: fromOthers,
+      ),
     );
   }
   return next.length > kCompanionMaxNotes

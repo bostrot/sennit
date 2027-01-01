@@ -199,6 +199,29 @@ void main() {
       '别打开深色模式',
       'لا تشغل الوضع الداكن',
       'لن أريد الوضع الداكن',
+      // Doing without it.
+      'Stop using dark mode',
+      'Please avoid dark mode',
+      'Everything without dark mode please',
+      'Leave dark mode out',
+      'Bitte ohne Dunkelmodus',
+      'Dunkelmodus bitte weglassen',
+      'Lass den Dunkelmodus bitte weg',
+      'Hör auf, den Dunkelmodus zu nutzen',
+      'Ponlo sin modo oscuro',
+      'Deja de usar el modo oscuro',
+      'Evita el modo oscuro',
+      'Mets tout sans mode sombre',
+      "Arrête d'utiliser le mode sombre",
+      'Évite le mode sombre',
+      'Deixe sem modo escuro',
+      'Pare de usar o modo escuro',
+      'बिना डार्क मोड के दिखाओ',
+      'डार्क मोड का इस्तेमाल बंद करो',
+      '避免使用深色模式',
+      '停止使用深色模式',
+      'بدون الوضع الداكن من فضلك',
+      'توقف عن استخدام الوضع الداكن',
     ]) {
       test(message, () {
         expect(SettingRequest.from(message).refusal, isNotNull);
@@ -214,6 +237,18 @@ void main() {
         ('Ative não perturbe das 22 às 7', 'quiet_hours'),
         ('设置免打扰 22点到7点', 'quiet_hours'),
         ('Ative o modo escuro no aplicativo', 'theme'),
+        // "Without sound" is what a setting does, and "Sem" is a name.
+        ('Ben without sound please', 'chat_without_sound'),
+        ('Stell Ben auf ohne Ton', 'chat_without_sound'),
+        ('Pon a Ben sin sonido', 'chat_without_sound'),
+        ('Mets Ben sans son', 'chat_without_sound'),
+        ('Deixe Ben sem som', 'chat_without_sound'),
+        ('Ben को बिना आवाज़ करो', 'chat_without_sound'),
+        ('把 Ben 设为无声', 'chat_without_sound'),
+        ('اجعل Ben بدون صوت', 'chat_without_sound'),
+        ('Mute Sem for two hours', 'chat_muted'),
+        ('Mute Ben without end', 'chat_muted'),
+        ('Stop muting Ben', 'chat_muted'),
       ]) {
         expect(allows(message, setting), isTrue, reason: message);
       }

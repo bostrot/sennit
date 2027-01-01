@@ -281,7 +281,8 @@ void main() {
       ('Mute Ben', 'chat_muted', '1 week', true),
       ('Mute Ben for 2 hours', 'chat_muted', '2 hours', false),
       ('Schalte Ben bis morgen stumm', 'chat_muted', 'bis morgen', false),
-      ('Mute Ben forever', 'chat_muted', 'on', false),
+      // As said, and still with no end: the tap.
+      ('Mute Ben forever', 'chat_muted', 'on', true),
     ]) {
       await withClock(Clock.fixed(toolsNow), () async {
         final w = ToolsWorld(tools: _on);
@@ -402,7 +403,10 @@ void main() {
 
     test('a chat that followed the app follows it again', () async {
       final (w, key) = await program();
-      expect(await w.ask(key, 'chat_only_mentions', 'on', '!anna'), 'changed');
+      final asked = w.ask(key, 'chat_only_mentions', 'on', '!anna');
+      await pumpEventQueue();
+      await w.ledger.approve(w.waiting.single.id);
+      expect(await asked, 'changed');
       expect(w.policy.overrideFor('!anna').mentionsOnly, isTrue);
       await w.ledger.undo(w.changes.last.id);
       expect(w.policy.overrideFor('!anna').mentionsOnly, isNull);

@@ -137,6 +137,12 @@ class CompanionToolKit {
   bool get hasSennitData => _hasSennitData;
   bool _hasSennitData = false;
 
+  /// Whether the model has anything in front of it that neither the user nor
+  /// the app wrote: from Sennit, from another server, which describes its own
+  /// tools, or from a text that was pasted. It never goes back to no either.
+  bool get hasOthersText => _hasSennitData || _othersText;
+  bool _othersText = false;
+
   /// Whether a tool of this answer returned what other people or programs
   /// wrote. From then on no setting is changed: see `SettingRequest`.
   bool get readOthers => _readOthers;
@@ -148,6 +154,7 @@ class CompanionToolKit {
 
   /// The model was given such data other than through [run].
   void noteSennitData() => _hasSennitData = true;
+  void noteOthersText() => _othersText = true;
 
   /// Asks the servers in use what they offer now. One that does not answer
   /// is left out of this answer.
@@ -169,6 +176,7 @@ class CompanionToolKit {
       for (final tool in tools) {
         if (!(now.tool(tool.name)?.on ?? false)) continue;
         _external[_wireName(tool.name)] = (server: server.id, tool: tool);
+        _othersText = true;
       }
     } on Object catch (error) {
       _missing.add(server.name);
@@ -493,7 +501,7 @@ class CompanionToolKit {
       }
     }
     _desk.show(activity);
-    _readOthers = true;
+    _readOthers = _othersText = true;
     final String text;
     try {
       final result = await client.callTool(

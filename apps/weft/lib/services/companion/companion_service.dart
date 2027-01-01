@@ -400,10 +400,11 @@ class CompanionService implements CompanionCardShelf {
       text: answer.text,
       at: now,
       fromSennit: answer.fromSennit,
+      fromOthers: answer.fromOthers,
     );
     _all = [..._all, message, if (crisis) _crisisCard(now)];
     _saveConversation();
-    _remember(answer.remember, fromSennit: answer.fromSennit);
+    _remember(answer);
     final rest = _typingTime(answer.text) - waited.elapsed;
     // Helplines never wait for an animation.
     if (!crisis && rest > Duration.zero) {
@@ -487,14 +488,15 @@ class CompanionService implements CompanionCardShelf {
     await plan();
   }
 
-  void _remember(List<String> facts, {required bool fromSennit}) {
-    if (facts.isEmpty) return;
+  void _remember(CompanionAnswer answer) {
+    if (answer.remember.isEmpty) return;
     _notes = rememberNotes(
       _notes,
-      facts,
+      answer.remember,
       now: clock.now(),
       newId: _newId,
-      fromSennit: fromSennit,
+      fromSennit: answer.fromSennit,
+      fromOthers: answer.fromOthers,
     );
     _saveNotes();
   }
@@ -740,10 +742,11 @@ class CompanionService implements CompanionCardShelf {
         at: at,
         reachOut: true,
         fromSennit: answer.fromSennit,
+        fromOthers: answer.fromOthers,
       );
       _all = [..._all, message];
       _saveConversation();
-      _remember(answer.remember, fromSennit: answer.fromSennit);
+      _remember(answer);
       final notice = CompanionNotice(
         title: _words().noticeTitle(name),
         body: _showPreviews() ? text : _words().hiddenBody,

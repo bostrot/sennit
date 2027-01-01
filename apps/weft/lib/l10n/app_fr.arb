@@ -3764,5 +3764,8 @@
   "mcpScopeSettingsBody": "Apparence et sons tout de suite, avec un avis pour annuler ; avec « Toujours demander », seulement après ton accord. Vie privée et données mobiles toujours après ton accord dans Sennit ; verrouillage, comptes et accès, jamais.",
   "aiSettingBringsGreetings": "« {setting} » est activé : les vœux partent alors sans te demander.",
   "aiSettingBringsPoints": "« {setting} » est activé : tes contacts voient alors tes points.",
-  "aiSettingBringsReminders": "« {setting} » est activé : ton IA lit alors les messages en attente."
+  "aiSettingBringsReminders": "« {setting} » est activé : ton IA lit alors les messages en attente.",
+  "aiSettingBringsMoreReminders": "« {setting} » est activé : ton IA lit alors davantage de messages en attente.",
+  "aiSettingBringsPictures": "« {setting} » est activé : ton IA lit alors aussi les images récentes des discussions que tu ouvres.",
+  "aiSettingBringsDates": "« {setting} » utilise ton serveur : il reçoit alors aussi les messages avec une date."
 }

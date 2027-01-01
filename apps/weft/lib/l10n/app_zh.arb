@@ -3765,5 +3765,8 @@
   "mcpScopeSettingsBody": "外观和声音立即更改，并附可撤销的提示；选择“每次询问”时需先经你点按确认。隐私和流量相关设置始终需你在 Sennit 中点按确认；锁定、账号和访问权限绝不更改。",
   "aiSettingBringsGreetings": "“{setting}”已开启：届时祝福会直接发送，不再询问你。",
   "aiSettingBringsPoints": "“{setting}”已开启：届时联系人会看到你的积分。",
-  "aiSettingBringsReminders": "“{setting}”已开启：届时 AI 会读取待回复的消息。"
+  "aiSettingBringsReminders": "“{setting}”已开启：届时 AI 会读取待回复的消息。",
+  "aiSettingBringsMoreReminders": "“{setting}”已开启：届时 AI 会读取更多待回复的消息。",
+  "aiSettingBringsPictures": "“{setting}”已开启：届时 AI 还会读取你打开的聊天中最近的图片。",
+  "aiSettingBringsDates": "“{setting}”使用你的服务器：届时它还会收到提到日期的消息。"
 }

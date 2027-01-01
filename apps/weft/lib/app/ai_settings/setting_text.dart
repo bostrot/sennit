@@ -172,12 +172,45 @@ const String _not =
     '不|别|勿|没|'
     'لا|لن|لم|ليس|مش|بلا';
 
+/// Doing without something, which is a "not" as well.
+const String _without =
+    'without|avoid|stop using|stop having|quit using|do without|leave out|'
+    'get rid of|away with|'
+    'ohne|vermeide|vermeiden|weglassen|weggelassen|verzichte|verzichten|'
+    'hör auf|höre auf|aufhören|'
+    'sin|evita|evitar|evite|deja de usar|dejar de usar|deja de utilizar|'
+    'dejar de utilizar|'
+    'sans|évite|éviter|évitez|arrête d utiliser|arrêter d utiliser|'
+    'arrêtez d utiliser|'
+    'sem|evitem|pare de usar|para de usar|parar de usar|deixe de usar|'
+    'deixa de usar|deixar de usar|'
+    'बिना|बगैर|बग़ैर|से बचो|से बचें|इस्तेमाल बंद|उपयोग बंद|'
+    '避免|停止使用|停用掉|弃用|省去|'
+    'بدون|دون|من غير|تجنب|توقف عن استخدام|كف عن استخدام|استغن عن';
+
+/// "Lass den Dunkelmodus weg", with something between the two.
+final RegExp _leaveOut = RegExp(
+  r'(?<!\p{L})(lass|lasse|lassen)\s.*\sweg(?!\p{L})|'
+  r'(?<!\p{L})leave\s.*\sout(?!\p{L})',
+  unicode: true,
+);
+
+/// "Sem", "Sin" and "Sans" in the middle of a sentence are names.
+final RegExp _nameLikeWithout = RegExp(
+  r'(?<=\S\s+)(Sem|Sin|Sans)(?!\p{L})',
+  unicode: true,
+);
+
 /// Names with such a word in them, and "never" as what is to be set.
 const String _notInNames =
     'do not disturb|don t disturb|nicht stören|no molestar|ne pas déranger|'
     'não perturbe|não perturbar|nao perturbe|勿扰|免打扰|特别|分别|区别|级别|别名|'
     'to never|auf nie|a nunca|sur jamais|para nunca|em nunca|设为从不|设置为从不|'
-    'तक नहीं|manter no topo|ouvir no ouvido|而不是|不受|识别|بلا صوت';
+    'तक नहीं|manter no topo|ouvir no ouvido|而不是|不受|识别|بلا صوت|'
+    'without sound|without a sound|without end|without limit|ohne ton|'
+    'ohne ende|ohne ablauf|ohne limit|sin sonido|sin fin|sin límite|'
+    'sans son|sans fin|sans limite|sem som|sem fim|sem limite|बिना आवाज़|'
+    'बिना आवाज़ के|बिना रुके|بدون صوت|دون صوت|بدون نهاية|دون نهاية';
 
 /// Portuguese says "no" for "in the".
 const String _portuguese =
@@ -189,8 +222,15 @@ const String _portuguese =
 ///
 /// What is wanted instead is anybody's guess, so nothing is changed.
 bool saysNot(String text) {
-  final own = withoutPhrases(text, _notInNames.split('|'));
-  if (saysAnyOf(own, _not)) return true;
+  final own = withoutPhrases(
+    text.replaceAll(_nameLikeWithout, ' '),
+    _notInNames.split('|'),
+  );
+  if (saysAnyOf(own, _not) ||
+      saysAnyOf(own, _without) ||
+      _leaveOut.hasMatch(own)) {
+    return true;
+  }
   final at = wordsOf(own).indexOf('no');
   return at == 0 || at > 0 && !saysAnyOf(own, _portuguese);
 }

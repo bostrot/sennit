@@ -7,6 +7,8 @@ import 'package:weft_attachments/weft_attachments.dart' show MediaQuality;
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_notify/weft_notify.dart';
+import 'package:weft_search/weft_search.dart'
+    show OpenAiCompatibleEmbeddingProvider;
 import 'package:weft_store/weft_store.dart';
 
 import '../../services/audio/voice_earpiece.dart'
@@ -27,6 +29,7 @@ import '../billing_providers.dart';
 import '../chat_mute.dart';
 import '../companion_providers.dart';
 import '../design_words.dart';
+import '../image_reader_providers.dart';
 import '../inbox_shortcuts.dart';
 import '../l10n_labels.dart';
 import '../llm_settings.dart';
@@ -35,6 +38,7 @@ import '../notification_providers.dart';
 import '../occasion_providers.dart';
 import '../providers.dart';
 import '../reply_reminder_providers.dart';
+import '../search_providers.dart' show embeddingProviderProvider;
 import '../session_providers.dart' show kDemoMode, kNoMatrix;
 import '../settings.dart';
 import '../snapshot_providers.dart';
@@ -302,6 +306,32 @@ const Map<String, String> _accentWords = {
 /// Whether quiet hours from [start] to [end] are more than half the day.
 bool _isLong(Object? start, Object? end) =>
     ((end as num) - (start as num)) % (24 * 60) > 12 * 60;
+
+/// Whether the quiet hours, as they are set, are more than half the day.
+bool _quietIsLong(Ref ref) =>
+    switch (ref.read(notificationPolicyProvider).quietHours) {
+      final hours? => _isLong(hours.startMinute, hours.endMinute),
+      null => false,
+    };
+
+/// Whether the AI reads the messages that reply reminders are about.
+bool _aiChecksReplies(Ref ref) {
+  final settings = ref.read(replyReminderSettingsProvider);
+  return settings.enabled && settings.askAi;
+}
+
+/// What a model reads to find appointments: pictures, when one sees them,
+/// and messages with a date, when search runs on a server.
+String? _bringsAppointments(Ref ref, AppL10n l10n) {
+  final reads = [
+    if (ref.read(imageReaderProvider).usesModel)
+      l10n.aiSettingBringsPictures(l10n.aiReadImagesTitle),
+    if (ref.read(embeddingProviderProvider)
+        is OpenAiCompatibleEmbeddingProvider)
+      l10n.aiSettingBringsDates(l10n.aiFeatureSearchTitle),
+  ];
+  return reads.isEmpty ? null : reads.join(' ');
+}
 
 /// Whether greetings go out by themselves once they are prepared.
 bool _sendsGreetings(Ref ref) {
@@ -757,6 +787,8 @@ final List<SettingSpec> _list = [
     keys: const [WeftSettings.keepArchived],
     words: 'archive|archived chats|archiv|archivierte chats',
     control: _flag(WeftSettings.keepArchived),
+    // An archived chat then stays silent for good.
+    tapFor: (_, value) => value == true,
   ),
   SettingSpec(
     'networks_hidden_from_all',
@@ -925,6 +957,8 @@ final List<SettingSpec> _notifications = [
       (p) => p.mentionsOnly,
       (p, on) => p.copyWith(mentionsOnly: on),
     ),
+    // All other messages are silent, with no end.
+    tapFor: (_, value) => value == true,
   ),
   SettingSpec(
     'mentions_pass_mute',
@@ -937,6 +971,8 @@ final List<SettingSpec> _notifications = [
       (p) => p.mentionsBypassMute,
       (p, on) => p.copyWith(mentionsBypassMute: on),
     ),
+    // What is muted is then silent altogether.
+    tapFor: (_, value) => value == false,
   ),
   SettingSpec(
     'reaction_notifications',
@@ -1070,6 +1106,7 @@ final List<SettingSpec> _notifications = [
     ),
     tapFor: (_, value) => value is List && _isLong(value[0], value[1]),
     keep: _quietHoursKept,
+    silences: true,
   ),
   SettingSpec(
     'quiet_hours_mentions',
@@ -1082,12 +1119,7 @@ final List<SettingSpec> _notifications = [
       (h, on) => h.copyWith(allowMentions: on),
     ),
     // For most of the day it is nearly all notifications.
-    tapFor: (ref, value) =>
-        value == false &&
-        switch (ref.read(notificationPolicyProvider).quietHours) {
-          final hours? => _isLong(hours.startMinute, hours.endMinute),
-          null => false,
-        },
+    tapFor: (ref, value) => value == false && _quietIsLong(ref),
   ),
   SettingSpec(
     'quiet_hours_silent',
@@ -1101,12 +1133,7 @@ final List<SettingSpec> _notifications = [
       (h, on) => h.copyWith(deliverSilently: on),
     ),
     // For most of the day it is nearly all notifications.
-    tapFor: (ref, value) =>
-        value == false &&
-        switch (ref.read(notificationPolicyProvider).quietHours) {
-          final hours? => _isLong(hours.startMinute, hours.endMinute),
-          null => false,
-        },
+    tapFor: (ref, value) => value == false && _quietIsLong(ref),
   ),
   SettingSpec(
     'networks_that_notify',
@@ -1148,7 +1175,7 @@ final List<SettingSpec> _chats = [
       '${WeftSettings.notifyPolicy}#chats.mutedUntil',
     ],
     words:
-        'mute|muted|unmute|silence|stumm|stummschalten|stumm schalten|'
+        'mute|muted|muting|unmute|silence|stumm|stummschalten|stumm schalten|'
         'silenciar|silencia|silencie|silencio|muet|sourdine|mettre en silence|'
         'silenciado|म्यूट|静音|免打扰|اكتم|كتم|الكتم|إلغاء الكتم',
     perChat: true,
@@ -1191,6 +1218,9 @@ final List<SettingSpec> _chats = [
       },
     ),
     keep: _muteKept,
+    // Without an end. How long the others may be: `SettingChanges.asks`.
+    tapFor: (_, value) => value == true,
+    silences: true,
   ),
   SettingSpec(
     'chat_without_sound',
@@ -1207,6 +1237,8 @@ final List<SettingSpec> _chats = [
       (c, _) => c.silent,
       (c, on) => c.copyWith(silent: on),
     ),
+    // With no end.
+    tapFor: (_, value) => value == true,
   ),
   SettingSpec(
     'chat_only_mentions',
@@ -1222,6 +1254,8 @@ final List<SettingSpec> _chats = [
       (c, on) => c.copyWith(mentionsOnly: on),
     ),
     keep: _chatMentionsKept,
+    // In a chat with one person that is every message, with no end.
+    tapFor: (_, value) => value == true,
   ),
   SettingSpec(
     'chat_passes_quiet_hours',
@@ -1234,6 +1268,8 @@ final List<SettingSpec> _chats = [
       (c, _) => c.bypassQuietHours,
       (c, on) => c.copyWith(bypassQuietHours: on),
     ),
+    // For most of the day it is nearly all of this chat.
+    tapFor: (ref, value) => value == false && _quietIsLong(ref),
   ),
 ];
 
@@ -1301,6 +1337,10 @@ final List<SettingSpec> _reminders = [
       (s) => s.includeGroups,
       (s, on) => s.copyWith(includeGroups: on),
     ),
+    tapFor: (_, value) => value == true,
+    brings: (ref, l, value) => value == true && _aiChecksReplies(ref)
+        ? l.aiSettingBringsMoreReminders(l.replyRemindersAskAiTitle)
+        : null,
   ),
   SettingSpec(
     'reply_reminders_muted',
@@ -1313,6 +1353,10 @@ final List<SettingSpec> _reminders = [
       (s) => s.includeMuted,
       (s, on) => s.copyWith(includeMuted: on),
     ),
+    tapFor: (_, value) => value == true,
+    brings: (ref, l, value) => value == true && _aiChecksReplies(ref)
+        ? l.aiSettingBringsMoreReminders(l.replyRemindersAskAiTitle)
+        : null,
   ),
   SettingSpec(
     'reply_reminders_quiet_hours',
@@ -1337,6 +1381,11 @@ final List<SettingSpec> _reminders = [
       (s) => s.reactionsCountAsReply,
       (s, on) => s.copyWith(reactionsCountAsReply: on),
     ),
+    // More messages are then waiting, and the AI reads them.
+    tapFor: (ref, value) => value == false && _aiChecksReplies(ref),
+    brings: (ref, l, value) => value == false && _aiChecksReplies(ref)
+        ? l.aiSettingBringsMoreReminders(l.replyRemindersAskAiTitle)
+        : null,
   ),
   SettingSpec(
     'reply_reminders_excluded',
@@ -1477,6 +1526,9 @@ final List<SettingSpec> _todos = [
     about: (l) => l.settingsAgendaSubtitle,
     keys: const [WeftSettings.agendaDetect],
     control: _flag(WeftSettings.agendaDetect, fallback: true),
+    // A model may read along: see [_bringsAppointments].
+    tapFor: (_, value) => value == true,
+    brings: (ref, l, on) => on == true ? _bringsAppointments(ref, l) : null,
   ),
 ];
 

@@ -3764,5 +3764,8 @@
   "mcpScopeSettingsBody": "दिखावट और आवाज़ें तुरंत, पहले जैसा करने की सूचना के साथ; “हर बार पूछें” में आपके टैप के बाद। निजता और डेटा खर्च हमेशा Sennit में आपके टैप के बाद; लॉक, खाते और एक्सेस कभी नहीं।",
   "aiSettingBringsGreetings": "“{setting}” चालू है: तब बधाइयाँ आपसे पूछे बिना भेजी जाएँगी।",
   "aiSettingBringsPoints": "“{setting}” चालू है: तब आपके संपर्कों को आपके अंक दिखेंगे।",
-  "aiSettingBringsReminders": "“{setting}” चालू है: तब आपका AI जवाब का इंतज़ार कर रहे मैसेज पढ़ेगा।"
+  "aiSettingBringsReminders": "“{setting}” चालू है: तब आपका AI जवाब का इंतज़ार कर रहे मैसेज पढ़ेगा।",
+  "aiSettingBringsMoreReminders": "“{setting}” चालू है: तब आपका AI जवाब का इंतज़ार कर रहे और भी मैसेज पढ़ेगा।",
+  "aiSettingBringsPictures": "“{setting}” चालू है: तब आपका AI उन चैट की हाल की तस्वीरें भी पढ़ेगा जिन्हें आप खोलते हैं।",
+  "aiSettingBringsDates": "“{setting}” आपके सर्वर का उपयोग करता है: तब उसे तारीख वाले मैसेज भी मिलेंगे।"
 }

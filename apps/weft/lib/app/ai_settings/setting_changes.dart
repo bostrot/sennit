@@ -21,6 +21,16 @@ const String kSettingChangesKey = 'companion.setting_changes';
 /// How long a program may not ask for a setting again after a no.
 const Duration kSettingNoHolds = Duration(days: 1);
 
+/// The longest that messages are silent without the user's tap: each day for
+/// all of them, and for one chat, when the user names the end ("until
+/// tomorrow") and when a program does.
+const Duration kLongestQuiet = Duration(hours: 12);
+const Duration kLongestMute = Duration(hours: 36);
+const Duration kLongestProgramMute = Duration(hours: 12);
+
+/// How many times in a day one of them is set without it.
+const int kSilencesPerDay = 3;
+
 /// A name from outside on a card: one line, without signs that nobody sees
 /// or that turn the line around, and not longer than a card has room for.
 String cleanName(String name) {
@@ -278,15 +288,69 @@ class SettingChanges extends Notifier<List<SettingChange>> {
   ///
   /// Read when it is needed, not before: the user may just have changed it.
   /// Without [after]: whether any value would.
-  bool asks(SettingSpec spec, Object? after) => companionToolAsks(
+  bool asks(
+    SettingSpec spec,
+    Object? after, {
+    String? chatId,
+    bool program = false,
+  }) => companionToolAsks(
     mode: CompanionToolSettings.fromJson(
       storesOrNull(ref)?.settings.getJson(kCompanionToolsKey),
     ).mode,
     use: CompanionToolUse.setting,
     ownTap:
         spec.risk != SettingRisk.harmless ||
-        after != null && (spec.tapFor?.call(ref, after) ?? false),
+        after != null &&
+            ((spec.tapFor?.call(ref, after) ?? false) ||
+                spec.silences &&
+                    _addsUp(spec, after, chatId, program: program)),
   );
+
+  /// Whether [after] makes messages silent for too long, counted together
+  /// with what was changed in the last day: one short time after another is
+  /// a long one.
+  bool _addsUp(
+    SettingSpec spec,
+    Object after,
+    String? chatId, {
+    required bool program,
+  }) {
+    if (after is! num && after is! List) return false;
+    final now = clock.now();
+    final recent = [
+      for (final c in state)
+        if (c.setting == spec.id && _silencedOn(c, now)) c,
+    ];
+    if (recent.length >= kSilencesPerDay) return true;
+    if (after is num) {
+      var length = after.toInt() - now.millisecondsSinceEpoch;
+      for (final c in recent) {
+        if (c.chatId != chatId) continue;
+        if (c.after case final num until) {
+          length += until.toInt() - c.at.millisecondsSinceEpoch;
+        }
+      }
+      final most = program ? kLongestProgramMute : kLongestMute;
+      return length > (most + const Duration(minutes: 1)).inMilliseconds;
+    }
+    final quiet = <int>{};
+    for (final hours in [after, for (final c in recent) c.after]) {
+      if (hours case [final num start, final num end]) {
+        final from = start.toInt();
+        for (var m = 0; m < (end.toInt() - from) % 1440; m++) {
+          quiet.add((from + m) % 1440);
+        }
+      }
+    }
+    return quiet.length > kLongestQuiet.inMinutes;
+  }
+
+  /// Whether [change] made something silent within a day of [now].
+  static bool _silencedOn(SettingChange change, DateTime now) =>
+      change.made &&
+      change.after != false &&
+      (settingById(change.setting)?.silences ?? false) &&
+      now.difference(change.at) < const Duration(days: 1);
 
   /// Keeps a card that leads to the page of [spec].
   SettingChange leadTo(SettingSpec spec, {String? message}) =>
@@ -340,7 +404,7 @@ class SettingChanges extends Notifier<List<SettingChange>> {
     String? clientId,
     String? message,
   }) async {
-    if (asks(spec, after)) {
+    if (asks(spec, after, chatId: chatId, program: clientId != null)) {
       throw StateError('${spec.id} is not changed without the user');
     }
     final change = _new(
@@ -497,9 +561,10 @@ class SettingChanges extends Notifier<List<SettingChange>> {
 
   /// [all] without the oldest, where there are too many.
   ///
-  /// What still counts stays: a question, a no that still holds, and the
-  /// newest change of each setting. An older change of the same setting goes
-  /// into the next one, which then leads back to where the user had it.
+  /// What still counts stays: a question, a no that still holds, what made
+  /// something silent in the last day, and the newest change of each setting.
+  /// An older change of the same setting goes into the next one, which then
+  /// leads back to where the user had it.
   List<SettingChange> _tidy(List<SettingChange> all) {
     final now = clock.now();
     final list = [...all];
@@ -514,7 +579,7 @@ class SettingChanges extends Notifier<List<SettingChange>> {
     var spare = list.where((c) => c.made).length - _keptChanges;
     for (var i = 0; i < list.length && spare > 0;) {
       final old = list[i];
-      if (!old.made) {
+      if (!old.made || _silencedOn(old, now)) {
         i++;
         continue;
       }

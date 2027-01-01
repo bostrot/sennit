@@ -396,38 +396,7 @@ void main() {
       );
     });
 
-    test('what is changed at once', () {
-      expect(
-        {
-          for (final spec in settingCatalogue)
-            if (spec.risk == SettingRisk.harmless && spec.changeable) spec.id,
-        },
-        {
-          'theme', 'design', 'accent_color', 'text_size', //
-          'message_text_size', 'density', 'autoplay_gifs', 'emoji_bubble',
-          'hide_deleted_messages', 'network_rail_several', 'chat_list_title',
-          'keep_archived', 'ai_chat_in_list', 'ai_chat_on_top', 'statuses',
-          'enter_sends',
-          'keyboard_return_sends',
-          'raise_to_listen',
-          'only_mentions',
-          'mentions_pass_mute', 'reaction_notifications', 'reaction_sound',
-          'quiet_hours', 'quiet_hours_mentions', 'quiet_hours_silent',
-          'chat_muted', 'chat_without_sound', 'chat_only_mentions',
-          'chat_passes_quiet_hours',
-          'reply_reminder_minutes',
-          'reply_reminders_groups',
-          'reply_reminders_muted', 'reply_reminders_quiet_hours',
-          'reply_reminders_reactions', 'greetings_time',
-          'todo_weekly_goal', 'detect_appointments',
-          'companion_personality',
-          'companion_quiet_hours',
-          'update_notices',
-          'tips',
-          'show_advanced',
-        },
-      );
-    });
+    // The rest: `ai_settings_without_tap_test.dart`.
   });
 
   group('over the real app', () {

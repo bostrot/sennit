@@ -664,7 +664,10 @@ void main() {
         (await change('chat_muted', '2 hours', '!a2'))['status'],
         'changed',
       );
-      expect((await change('chat_muted', '1 day', 'ben'))['status'], 'changed');
+      expect(
+        (await change('chat_muted', '6 hours', 'ben'))['status'],
+        'changed',
+      );
       final policy = world.container.read(notificationPolicyProvider);
       expect(policy.overrideFor('!a1').mutedUntil, isNull);
       expect(policy.overrideFor('!a2').mutedUntil, isNotNull);
@@ -673,7 +676,7 @@ void main() {
 
     test('the log says which setting, and no name of a chat', () async {
       await open();
-      await change('chat_muted', 'on', 'Anna Berg');
+      await change('chat_muted', '2 hours', 'Anna Berg');
       await change('theme', 'dark');
       final log = [
         for (final entry

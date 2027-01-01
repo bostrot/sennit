@@ -86,7 +86,7 @@ class SettingRequest {
   static String _ownWords(String message) {
     final line = message
         .replaceAll(RegExp(r'```.*?(```|$)', dotAll: true), '\n')
-        .split(RegExp(r'[\n\r\u2028\u2029]'))
+        .split(RegExp(r'[\n\r\v\f\u0085\u2028\u2029]'))
         .map((l) => l.trim())
         // Only the first line: what is under it may be pasted, and nothing
         // tells the two apart.
@@ -95,7 +95,7 @@ class SettingRequest {
     // A name in quotes is a name; a sentence in quotes is somebody's.
     var own = line.replaceAllMapped(
       RegExp(
-        '["“”„‟«»「」『』`]([^"“”„‟«»「」『』`]*)["“”„‟«»「」『』`]|'
+        '["“”„‟«»「」『』‹›`]([^"“”„‟«»「」『』‹›`]*)["“”„‟«»「」『』‹›`]|'
         r"(?<!\p{L})['‘‚]([^'’‘]*)['’‘](?!\p{L})",
         unicode: true,
       ),
@@ -107,7 +107,7 @@ class SettingRequest {
       },
     );
     // An opening quote that never closes.
-    own = own.split(RegExp('["“„«「『`]')).first;
+    own = own.split(RegExp('["“„«‹「『`]')).first;
     // "Anna: turn off ..." is a line out of a chat. What is after a colon may
     // be anybody's; the setting has to be named before it.
     return own.split(RegExp(r'[:：](?!\d)')).first.trim();
@@ -217,7 +217,9 @@ const String _onWords =
     'aktivieren|activa|activar|enciende|active|activer|allume|ativa|ativar|'
     'ative|liga|ligar|ligue|चालू|打开|开启|启用|شغل|تشغيل|فعل|تفعيل';
 const String _offWords =
-    'turn off|switch off|disable|deactivate|ausschalten|abschalten|'
+    'turn off|switch off|disable|deactivate|stop|remove|ausschalten|'
+    'abschalten|entferne|entfernen|quita|quitar|enlève|enlever|retire|'
+    'retirer|supprime|remova|remover|हटाओ|हटाएँ|去掉|移除|取消|أزل|إزالة|'
     'deaktiviere|deaktivieren|desactiva|desactivar|desactive|apaga|apagar|'
     'desactiver|eteins|desativa|desativar|desative|desliga|desligar|desligue|'
     'बंद|关闭|关掉|停用|禁用|أطفئ|أوقف|إيقاف|عطل|تعطيل';

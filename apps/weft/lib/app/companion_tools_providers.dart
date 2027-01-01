@@ -253,16 +253,16 @@ final companionSettingToolsProvider =
       SettingTools Function({
         required SettingRequest request,
         required bool Function() readOthers,
-        required bool Function() seesSennitData,
+        required bool Function() seesOthersText,
       })
     >(
       (ref) =>
-          ({required request, required readOthers, required seesSennitData}) =>
+          ({required request, required readOthers, required seesOthersText}) =>
               SettingTools(
                 ref,
                 request: request,
                 readOthers: readOthers,
-                seesSennitData: seesSennitData,
+                seesOthersText: seesOthersText,
                 chats: () => companionChats(ref),
                 show: (change) => ref
                     .read(companionServiceProvider)
@@ -418,6 +418,7 @@ Future<CompanionResult>? answerWithTools(
   required String system,
   required List<CompanionMessage> conversation,
   required bool systemHoldsSennitData,
+  required bool systemHoldsOthersText,
 }) {
   if (!ref.read(companionToolsActiveProvider)) return null;
   return _answerWithTools(
@@ -426,6 +427,7 @@ Future<CompanionResult>? answerWithTools(
     system: system,
     conversation: conversation,
     systemHoldsSennitData: systemHoldsSennitData,
+    systemHoldsOthersText: systemHoldsOthersText,
   );
 }
 
@@ -435,6 +437,7 @@ Future<CompanionResult> _answerWithTools(
   required String system,
   required List<CompanionMessage> conversation,
   required bool systemHoldsSennitData,
+  required bool systemHoldsOthersText,
 }) async {
   final stores = ref.read(storesProvider);
   final desk = ref.read(companionToolDeskProvider);
@@ -461,7 +464,7 @@ Future<CompanionResult> _answerWithTools(
             // model.
             request: SettingRequest.of(conversation),
             readOthers: () => kit.readOthers,
-            seesSennitData: () => kit.hasSennitData,
+            seesOthersText: () => kit.hasOthersText,
           ),
         ),
     settings: () => readCompanionToolSettings(stores.settings),
@@ -501,6 +504,7 @@ Future<CompanionResult> _answerWithTools(
       system: system,
       conversation: conversation,
       systemHoldsSennitData: systemHoldsSennitData,
+      systemHoldsOthersText: systemHoldsOthersText,
       kit: kit,
       onSupport: ({required usesTools}) =>
           _noteSupport(ref, endpoint, works: usesTools),

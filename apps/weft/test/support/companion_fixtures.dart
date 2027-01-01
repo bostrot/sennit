@@ -46,6 +46,7 @@ CompanionResult companionSaid(String text, {bool crisis = false}) => (
     remember: const <String>[],
     crisis: crisis,
     fromSennit: false,
+    fromOthers: false,
   ),
   failure: null,
 );

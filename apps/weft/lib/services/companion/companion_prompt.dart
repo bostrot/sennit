@@ -109,6 +109,16 @@ bool companionTurnsHoldSennitData(
       turn.message.holdsSennitData || (turn.quoted?.holdsSennitData ?? false),
 );
 
+/// The same for words of others, from Sennit or from anywhere else.
+bool companionTurnsHoldOthersText(
+  List<CompanionMessage> conversation, {
+  required int maxMessages,
+  required int maxChars,
+}) => _window(conversation, maxMessages: maxMessages, maxChars: maxChars).any(
+  (turn) =>
+      turn.message.holdsOthersText || (turn.quoted?.holdsOthersText ?? false),
+);
+
 List<({CompanionMessage message, String content, CompanionMessage? quoted})>
 _window(
   List<CompanionMessage> conversation, {
@@ -208,7 +218,8 @@ typedef CompanionResult = ({
 /// [conversation]; for a reach-out it is [companionReachOutTask], sent as
 /// the last turn. A reach-out is [background]: nobody waits for it, and
 /// Sennit AI's free requests never answer those. [systemHoldsSennitData] says
-/// that [system] does, through a note in the memory.
+/// that [system] does, through a note in the memory, and
+/// [systemHoldsOthersText] the same of words of others.
 Future<CompanionResult> askCompanion({
   required String baseUrl,
   required String model,
@@ -216,6 +227,7 @@ Future<CompanionResult> askCompanion({
   required String system,
   required List<CompanionMessage> conversation,
   bool systemHoldsSennitData = false,
+  bool systemHoldsOthersText = false,
   String? task,
   bool background = false,
   LlmBudget? budget,
@@ -236,6 +248,14 @@ Future<CompanionResult> askCompanion({
   final fromSennit =
       systemHoldsSennitData ||
       companionTurnsHoldSennitData(
+        conversation,
+        maxMessages: room.maxMessages.clamp(6, 40),
+        maxChars: room.transcriptChars,
+      );
+  final fromOthers =
+      fromSennit ||
+      systemHoldsOthersText ||
+      companionTurnsHoldOthersText(
         conversation,
         maxMessages: room.maxMessages.clamp(6, 40),
         maxChars: room.transcriptChars,
@@ -292,7 +312,11 @@ Future<CompanionResult> askCompanion({
     final content = answer.content;
     final parsed = content == null
         ? null
-        : parseCompanionAnswer(content, fromSennit: fromSennit);
+        : parseCompanionAnswer(
+            content,
+            fromSennit: fromSennit,
+            fromOthers: fromOthers,
+          );
     if (parsed == null || parsed.text.isEmpty) {
       debugPrint(
         'weft: companion: nothing usable (${describeForLog(content)})',

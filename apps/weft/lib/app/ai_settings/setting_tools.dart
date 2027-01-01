@@ -47,7 +47,7 @@ class SettingTools implements WeftMcpSettings {
     this._ref, {
     this.request,
     this.readOthers,
-    this.seesSennitData,
+    this.seesOthersText,
     required this.chats,
     this.show,
     this.answerTime = kSettingAnswerTime,
@@ -61,9 +61,9 @@ class SettingTools implements WeftMcpSettings {
   /// Whether this answer has already read what others wrote.
   final bool Function()? readOthers;
 
-  /// Whether the model has something from Sennit in front of it, from this
-  /// answer or an earlier one. Then the user confirms every change.
-  final bool Function()? seesSennitData;
+  /// Whether the model has words of others in front of it, from this answer
+  /// or an earlier one. Then the user confirms every change.
+  final bool Function()? seesOthersText;
 
   /// The chats the caller may know of.
   final List<Chat> Function() chats;
@@ -309,9 +309,9 @@ class SettingTools implements WeftMcpSettings {
     final clientId = _forAssistant ? null : caller.id;
     final fromTo =
         'from ${_plain(control, before)} to ${_plain(control, after)}';
-    if (_ledger.asks(spec, after) ||
+    if (_ledger.asks(spec, after, chatId: chat?.id, program: !_forAssistant) ||
         said == _Said.no ||
-        (seesSennitData?.call() ?? false)) {
+        (seesOthersText?.call() ?? false)) {
       final waiting = _ledger.ask(
         spec,
         after,
@@ -539,7 +539,13 @@ class SettingTools implements WeftMcpSettings {
     if (_saidNo(caller, spec, mine.chatId) case final why?) {
       return McpSettingsResult.refused(why, setting: spec.id);
     }
-    if (_ledger.asks(spec, before) || (seesSennitData?.call() ?? false)) {
+    if (_ledger.asks(
+          spec,
+          before,
+          chatId: mine.chatId,
+          program: !_forAssistant,
+        ) ||
+        (seesOthersText?.call() ?? false)) {
       // Back to online for everyone is a change like any other.
       if (_overLimit(caller) case final why?) {
         return McpSettingsResult.refused(why, setting: spec.id);
@@ -666,7 +672,12 @@ class SettingTools implements WeftMcpSettings {
             : exactly(after == onOrOff);
       case ChoiceControl(:final options, :final ordered):
         if (onOrOff == false) {
-          return only(const {'off', 'never', 'hidden'}.contains(after));
+          // "Turn off dark mode" is not "dark".
+          return const {'off', 'never', 'hidden'}.contains(after)
+              ? _Said.yes
+              : options.any((o) => o.id == after && o.namedIn(words))
+              ? _Said.other
+              : _Said.no;
         }
         final named = [
           for (final o in options)

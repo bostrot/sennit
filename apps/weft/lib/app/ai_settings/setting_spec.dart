@@ -106,6 +106,7 @@ class SettingSpec {
     this.tapFor,
     this.brings,
     this.keep,
+    this.silences = false,
   }) : assert(
          risk != SettingRisk.never || control == null,
          'nothing can write a setting that is never changed',
@@ -146,6 +147,10 @@ class SettingSpec {
 
   /// All that is stored, when undoing takes more than the value.
   final SettingKeep? keep;
+
+  /// Whether it makes messages silent for a time: several such changes are
+  /// counted together.
+  final bool silences;
 
   bool get changeable => control != null && risk != SettingRisk.never;
 

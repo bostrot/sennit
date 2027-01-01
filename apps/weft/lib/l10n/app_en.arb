@@ -21577,5 +21577,32 @@
         "type": "String"
       }
     }
+  },
+  "aiSettingBringsMoreReminders": "“{setting}” is on: your AI then reads more waiting messages.",
+  "@aiSettingBringsMoreReminders": {
+    "description": "On the card that asks to let reply reminders cover more chats: small groups, muted chats, or chats the user only reacted in. {setting} is the title of the setting that lets the AI judge (replyRemindersAskAiTitle).",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "aiSettingBringsPictures": "“{setting}” is on: your AI then also reads recent pictures in the chats you open.",
+  "@aiSettingBringsPictures": {
+    "description": "On the card that asks to switch the detection of appointments on. {setting} is the title of the setting that lets the AI read pictures (aiReadImagesTitle).",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "aiSettingBringsDates": "“{setting}” uses your server: it then also gets messages with a date.",
+  "@aiSettingBringsDates": {
+    "description": "On the card that asks to switch the detection of appointments on, when search runs on the user's own server. {setting} is the name of that feature (aiFeatureSearchTitle).",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
   }
 }
