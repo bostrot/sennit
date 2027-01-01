@@ -508,6 +508,7 @@ List<SettingsSearchEntry> nestedSettingsEntries(
         ),
         _Row(l10n.aiFeaturesTitle, l10n.aiFeaturesSubtitle),
         _Row(l10n.aiPrivacyTitle, l10n.aiPrivacySubtitle),
+        _Row(l10n.aiSettingHistoryTitle, l10n.aiSettingHistorySubtitle),
       ],
       gate: ProFeature.aiReplies,
     ),

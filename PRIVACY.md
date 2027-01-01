@@ -214,6 +214,16 @@ Apart from the push gateway described above, Sennit talks only to servers
     every message waits for you to tap Send or Schedule. You can let it send
     without asking, to chats you pick or to everyone; each such message is
     shown in its chat, and after a few people it asks again.
+  - *Use Sennit: change settings* lets it change how Sennit looks and sounds
+    when you ask for it in your own words, with Undo. What others notice,
+    what is about your privacy, what uses mobile data and what may send,
+    share or let an AI read something changes only after your tap. So does
+    every other change in "Ask every time", and once the companion has read
+    any of your data in Sennit. The lock, your keys, backups, accounts,
+    devices, deleting and its own permissions it cannot change at all.
+    Settings it looks up or changes are sent to the AI you set up, with their
+    values, but no address, key or token. Text in chats, quotes and pages
+    never changes a setting.
   - *MCP servers* you add receive what the companion passes to their tools,
     which can include what it read, and their answers go to your AI. By
     default you are asked before each call and shown everything it would
@@ -224,7 +234,13 @@ Apart from the push gateway described above, Sennit talks only to servers
     storage.
   - Programs you connect to Sennit's own MCP server with a key follow the
     same setting. What they ask for waits in Sennit for you, and the program
-    is told whether you agreed. These requests stay on this device.
+    is told whether you agreed. These requests stay on this device. A
+    program can change settings only with a permission of its own, off
+    unless you tick it for its key, and within the same limits: in "Ask
+    every time" each change waits for your tap. After a no it cannot ask for
+    the same change again for a day.
+  - What an AI or a program changed is listed under "Changed by AI" on this
+    device, and nowhere else.
   - None of these choices is synced or put into a backup, and messages the
     companion starts on its own never use a tool. The tools do not work with
     the model on this device.

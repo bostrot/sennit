@@ -5,6 +5,7 @@ import 'package:meta/meta.dart';
 import 'api_keys.dart';
 import 'data_source.dart';
 import 'outgoing.dart';
+import 'settings.dart';
 
 /// One MCP tool: its schema, the scope it needs, and how to run it.
 @immutable
@@ -70,17 +71,24 @@ class WeftToolRegistry {
     required WeftMcpDataSource dataSource,
     WeftMcpAgendaSource? agenda,
     WeftMcpOutgoing? outgoing,
+    WeftMcpSettings? settings,
     ApiKeyManager? keyManager,
     RateLimiter? rateLimiter,
     McpAuditLog? auditLog,
   }) : _data = dataSource,
        _agenda = agenda,
        _outgoing = outgoing,
+       _settings = settings,
        keyManager = keyManager ?? ApiKeyManager(),
        rateLimiter = rateLimiter ?? RateLimiter(),
        auditLog = auditLog ?? McpAuditLog() {
     _tools = {
-      for (final tool in [..._build(), ..._buildAgenda(), ..._buildOutgoing()])
+      for (final tool in [
+        ..._build(),
+        ..._buildAgenda(),
+        ..._buildOutgoing(),
+        ..._buildSettings(),
+      ])
         tool.name: tool,
     };
   }
@@ -97,6 +105,7 @@ class WeftToolRegistry {
   }) => WeftToolRegistry(
     dataSource: dataSource,
     agenda: agenda,
+    settings: _settings,
     keyManager: keyManager,
     rateLimiter: rateLimiter,
     auditLog: auditLog,
@@ -112,6 +121,20 @@ class WeftToolRegistry {
     dataSource: _data,
     agenda: _agenda,
     outgoing: outgoing,
+    settings: _settings,
+    keyManager: keyManager,
+    rateLimiter: rateLimiter,
+    auditLog: auditLog,
+  );
+
+  /// The same tools and the ones for the app's settings, which go through
+  /// [settings]: what may be changed, and what the user is asked first, is
+  /// decided there.
+  WeftToolRegistry withSettings(WeftMcpSettings settings) => WeftToolRegistry(
+    dataSource: _data,
+    agenda: _agenda,
+    outgoing: _outgoing,
+    settings: settings,
     keyManager: keyManager,
     rateLimiter: rateLimiter,
     auditLog: auditLog,
@@ -120,6 +143,7 @@ class WeftToolRegistry {
   final WeftMcpDataSource _data;
   final WeftMcpAgendaSource? _agenda;
   final WeftMcpOutgoing? _outgoing;
+  final WeftMcpSettings? _settings;
   final ApiKeyManager keyManager;
   final RateLimiter rateLimiter;
   final McpAuditLog auditLog;
@@ -166,6 +190,22 @@ class WeftToolRegistry {
         // The status and nothing else: names and texts stay out of the log.
         final done = payload.status != McpOutgoingStatus.notDone;
         _audit(key, name, done, done ? payload.status.id : 'not done', now);
+        return ToolCallOutcome(
+          ok: done,
+          payload: payload.toJson(),
+          error: done ? null : payload.message,
+        );
+      }
+      if (payload is McpSettingsResult) {
+        // Which setting and what became of it, never what it was set to.
+        final done = payload.status.ok;
+        _audit(
+          key,
+          name,
+          done,
+          [?payload.setting, payload.status.id].join(': '),
+          now,
+        );
         return ToolCallOutcome(
           ok: done,
           payload: payload.toJson(),
@@ -620,6 +660,65 @@ class WeftToolRegistry {
           },
         },
         handler: (args, caller) => outgoing.listBroadcastLists(caller, args),
+      ),
+    ];
+  }
+
+  // As short as they can be: with these three a small model pays for every
+  // settings page in the app, and find_settings brings only what matches.
+  List<WeftTool> _buildSettings() {
+    final settings = _settings;
+    if (settings == null) return const [];
+    return [
+      WeftTool(
+        name: 'find_settings',
+        description:
+            "Find the app's settings by name, in any language, with their "
+            'value and what they can be set to.',
+        scope: McpScope.settings,
+        inputSchema: const {
+          'type': 'object',
+          'properties': {
+            'query': {'type': 'string'},
+          },
+        },
+        handler: (args, caller) => settings.find(caller, args),
+      ),
+      WeftTool(
+        name: 'change_setting',
+        description:
+            'Change one setting of the app, only when the user asked for it.',
+        scope: McpScope.settings,
+        readOnly: false,
+        inputSchema: const {
+          'type': 'object',
+          'properties': {
+            'setting': {'type': 'string', 'description': 'Its id or name.'},
+            'value': {
+              'type': 'string',
+              'description':
+                  'on, off, a choice, a number, bigger, smaller, '
+                  '"22:00-07:00" or "until tomorrow".',
+            },
+            'chat': {
+              'type': 'string',
+              'description': 'Only for a setting of one chat: its name.',
+            },
+          },
+          'required': ['setting', 'value'],
+        },
+        handler: (args, caller) => settings.change(caller, args),
+      ),
+      WeftTool(
+        name: 'undo_setting',
+        description: 'Undo your last change of a setting.',
+        scope: McpScope.settings,
+        readOnly: false,
+        inputSchema: const {
+          'type': 'object',
+          'properties': <String, Object?>{},
+        },
+        handler: (args, caller) => settings.undo(caller, args),
       ),
     ];
   }

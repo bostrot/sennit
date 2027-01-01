@@ -14,6 +14,7 @@ import '../../app/localisation.dart';
 import '../../app/stores.dart';
 import '../../services/ai/on_device/on_device_models.dart';
 import 'ai_advanced_screen.dart';
+import 'ai_changes_screen.dart';
 import 'ai_features_screen.dart';
 import 'ai_privacy_screen.dart';
 import 'auto_reply_screen.dart';
@@ -181,6 +182,13 @@ class AiSettingsScreen extends ConsumerWidget {
               title: l10n.aiPrivacyTitle,
               subtitle: l10n.aiPrivacySubtitle,
               screen: const AiPrivacyScreen(),
+            ),
+            tile(
+              key: const ValueKey('ai-changes'),
+              icon: Icons.history_rounded,
+              title: l10n.aiSettingHistoryTitle,
+              subtitle: l10n.aiSettingHistorySubtitle,
+              screen: const AiChangesScreen(),
             ),
             SettingsAdvanced(
               area: AdvancedArea.ai,

@@ -256,6 +256,8 @@ this table — but facts true of *one device*:
   `companion.open_cards`, because what the AI companion may do without asking
   was said on one device, for that device, and a message card in a restored
   conversation must not be sent a second time. See [[companion-tools]].
+- `companion.setting_changes`, which settings an AI or a program changed or
+  wants to: a yes to one of them is for this device.
 - `mcp.requests`, what programs connected to the MCP server wait for a yes to,
   for the same reason; and `schedule.device`, which device the scheduled
   messages are of.

@@ -122,10 +122,7 @@ _window(
   final byId = {for (final m in conversation) m.id: m};
   var chars = 0;
   for (final message in conversation.reversed) {
-    if (message.kind == CompanionMessageKind.crisisResources ||
-        message.kind == CompanionMessageKind.sendCard) {
-      continue;
-    }
+    if (message.kind.isCard) continue;
     if (message.text.trim().isEmpty) continue;
     if (turns.length >= maxMessages) break;
     final quoted = byId[message.replyTo];

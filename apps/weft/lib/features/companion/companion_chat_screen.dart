@@ -9,6 +9,8 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/a11y.dart';
+import '../../app/ai_settings/setting_card.dart';
+import '../../app/ai_settings/setting_changes.dart';
 import '../../app/chat_target.dart';
 import '../../app/companion_avatar.dart';
 import '../../app/companion_providers.dart';
@@ -109,6 +111,7 @@ class _CompanionChatScreenState extends ConsumerState<CompanionChatScreen> {
         rowBuilder: (context, id) => switch (byId[id]) {
           CompanionMessage(kind: CompanionMessageKind.crisisResources) =>
             const CrisisResourcesCard(),
+          CompanionMessage(:final setting?) => SettingCardView(id: setting),
           CompanionMessage(:final id, :final text, :final at, :final card?) =>
             OutgoingCardView(
               id: id,

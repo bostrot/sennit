@@ -69,7 +69,8 @@
     "homeTabChats": "German messengers say 'Chats'.",
     "homeTabTodos": "'To-dos' is what this catalogue calls them in German.",
     "companionAskChat": "Same word as settingsSectionChats, singular.",
-    "appearanceThemeAuto": "'Auto' is the short form German system settings use too."
+    "appearanceThemeAuto": "'Auto' is the short form German system settings use too.",
+    "aiSettingDensityNormal": "The same word."
   },
   "es": {
     "contactGreetingsNo": "'No' is Spanish.",
@@ -93,7 +94,8 @@
     "notificationSpoiler": "Same word as composerFormatSpoiler.",
     "homeTabChats": "Spanish messengers say 'Chats'.",
     "companionAskChat": "Same word as settingsSectionChats, singular.",
-    "appearanceThemeAuto": "'Auto' is the short form Spanish uses for 'automático' too."
+    "appearanceThemeAuto": "'Auto' is the short form Spanish uses for 'automático' too.",
+    "aiSettingDensityNormal": "The same word."
   },
   "fr": {
     "mediaQualityStandard": "'Standard' is the French word too.",
@@ -148,7 +150,10 @@
     "companionToolContacts": "'Contacts' is French.",
     "todoBadges": "'Badges' is the ordinary French word for them.",
     "appearanceThemeAuto": "'Auto' is the short form French uses for 'automatique' too.",
-    "appearanceDensityCompact": "'Compact' is the French word for it too."
+    "appearanceDensityCompact": "'Compact' is the French word for it too.",
+    "aiSettingDensityNormal": "The same word.",
+    "aiSettingAccentRose": "The same word.",
+    "aiSettingAccentViolet": "The same word."
   },
   "pt": {
     "appLockAfterMinutes": "'min' is the usual Portuguese abbreviation for minutes.",
@@ -165,7 +170,8 @@
     "composerFormatSpoiler": "Brazilian messengers say 'Spoiler'.",
     "notificationSpoiler": "Same word as composerFormatSpoiler.",
     "appearanceDesign": "'Design' is the Portuguese word for it too.",
-    "appearanceThemeAuto": "'Auto' is the short form Portuguese uses for 'automático' too."
+    "appearanceThemeAuto": "'Auto' is the short form Portuguese uses for 'automático' too.",
+    "aiSettingDensityNormal": "The same word."
   },
   "zh": {
     "companionAiBadge": "Chinese UI writes 'AI' in Latin letters, as the rest of this catalogue does."
