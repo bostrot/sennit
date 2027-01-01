@@ -28,8 +28,17 @@ Future<void> askSearchByMeaning(BuildContext context) async {
   if (answer != null) answerSearchByMeaning(container, answer);
 }
 
-class _AskSheet extends StatelessWidget {
+/// What is sent, to whom, and that encrypted chats are part of it always
+/// shows; the rest unfolds.
+class _AskSheet extends StatefulWidget {
   const _AskSheet();
+
+  @override
+  State<_AskSheet> createState() => _AskSheetState();
+}
+
+class _AskSheetState extends State<_AskSheet> {
+  bool _more = false;
 
   @override
   Widget build(BuildContext context) {
@@ -66,10 +75,26 @@ class _AskSheet extends StatelessWidget {
             Text(l10n.searchMeaningAskBody, style: context.text.bodyMedium),
             const SizedBox(height: WeftSpace.sm),
             Text(
-              l10n.searchMeaningAskEncrypted,
+              l10n.searchMeaningAskEncrypted(l10n.searchMeaningAll),
               style: context.text.bodyMedium,
             ),
-            const SizedBox(height: WeftSpace.md),
+            if (_more) ...[
+              const SizedBox(height: WeftSpace.sm),
+              Text(
+                l10n.searchMeaningAskMore,
+                key: const ValueKey('search-meaning-more'),
+                style: context.text.bodyMedium,
+              ),
+              const SizedBox(height: WeftSpace.md),
+            ] else
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  key: const ValueKey('search-meaning-show-more'),
+                  onPressed: () => setState(() => _more = true),
+                  child: Text(l10n.searchMeaningAskShowMore),
+                ),
+              ),
             button(AiSearchConsent.all, l10n.searchMeaningAll),
             button(AiSearchConsent.unencrypted, l10n.searchMeaningUnencrypted),
             button(AiSearchConsent.declined, l10n.commonNotNow),

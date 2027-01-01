@@ -3583,8 +3583,10 @@
   "backupNewIphoneTitle": "Passer à un nouvel iPhone",
   "backupNewIphoneBody": "Une sauvegarde iCloud ne transfère pas les conversations fusionnées, les messages enregistrés ni les réglages vers un nouvel iPhone. Active « {setting} » avant de changer, ou crée une sauvegarde ici et restaure-la là-bas.",
   "searchMeaningAskTitle": "Chercher aussi par le sens ?",
-  "searchMeaningAskBody": "Sennit AI trouve alors les messages par leur sens, pas seulement par leurs mots. Pour cela, le texte de tes messages, anciens et nouveaux, et tes recherches sont envoyés à Sennit AI, sur des serveurs dans l’UE. Rien n’y est conservé. Les discussions que tu as exclues de l’IA ne sont jamais envoyées.",
-  "searchMeaningAskEncrypted": "La plupart des discussions sont chiffrées de bout en bout, en général aussi celles de WhatsApp, Signal et d’autres. Leur texte sort du chiffrement pour cela. Sans elles, la recherche par le sens trouve peu de choses.",
+  "searchMeaningAskBody": "Le texte de tes messages, anciens et nouveaux, et tes recherches sont envoyés à Sennit AI, sur des serveurs dans l’UE.",
+  "searchMeaningAskEncrypted": "« {answer} » comprend celles chiffrées de bout en bout. Leur texte sort alors du chiffrement.",
+  "searchMeaningAskMore": "Sennit AI trouve alors les messages par leur sens, pas seulement par leurs mots. Rien n’y est conservé. Les discussions que tu as exclues de l’IA ne sont jamais envoyées.\n\nLa plupart des discussions sont chiffrées, en général aussi celles de WhatsApp, Signal et d’autres. Sans elles, la recherche par le sens trouve peu de choses.",
+  "searchMeaningAskShowMore": "Afficher plus",
   "searchMeaningAll": "Toutes les discussions",
   "searchMeaningUnencrypted": "Seulement les non chiffrées",
   "searchMeaningAskAction": "Choisir",
@@ -3592,7 +3594,7 @@
   "searchMeaningReady": "Prête",
   "searchMeaningPreparing": "En préparation, {percent} %",
   "searchMeaningWaiting": "En préparation, {percent} %. Reprend en Wi-Fi avec assez de batterie.",
-  "searchMeaningBudget": "En préparation, {percent} %. Reprend le mois prochain, pour garder l’IA de ce mois pour tes réponses.",
+  "searchMeaningBudget": "En préparation, {percent} %. Reprend le mois prochain.",
   "searchMeaningUnavailable": "Indisponible. {reason}",
-  "searchMeaningWordsOnly": "La recherche par le sens est indisponible pour le moment. Ces résultats sont par mots seulement."
+  "searchMeaningWordsOnly": "Ces résultats sont par mots seulement."
 }

@@ -3583,8 +3583,10 @@
   "backupNewIphoneTitle": "الانتقال إلى iPhone جديد",
   "backupNewIphoneBody": "لا تنقل نسخة iCloud المحادثات المدمجة والرسائل المحفوظة والإعدادات إلى iPhone جديد. فعّل «{setting}» قبل الانتقال، أو أنشئ نسخة احتياطية هنا واستعدها هناك.",
   "searchMeaningAskTitle": "هل تريد البحث بالمعنى أيضًا؟",
-  "searchMeaningAskBody": "عندها يجد Sennit AI الرسائل حسب معناها، لا حسب كلماتها فقط. لهذا يُرسل نص رسائلك، القديمة والجديدة، وما تبحث عنه إلى Sennit AI على خوادم في الاتحاد الأوروبي. لا يُخزَّن أي شيء هناك. المحادثات التي استبعدتها من الذكاء الاصطناعي لا تُرسل أبدًا.",
-  "searchMeaningAskEncrypted": "معظم المحادثات مشفّرة تمامًا بين الطرفين، وغالبًا أيضًا محادثات WhatsApp وSignal وغيرهما. لهذا يخرج نصها من التشفير. ومن دونها لا يجد البحث بالمعنى إلا القليل.",
+  "searchMeaningAskBody": "يُرسل نص رسائلك، القديمة والجديدة، وما تبحث عنه إلى Sennit AI على خوادم في الاتحاد الأوروبي.",
+  "searchMeaningAskEncrypted": "يشمل خيار «{answer}» المحادثات المشفّرة تمامًا بين الطرفين، وعندها يخرج نصها من التشفير.",
+  "searchMeaningAskMore": "عندها يجد Sennit AI الرسائل حسب معناها، لا حسب كلماتها فقط. لا يُخزَّن أي شيء هناك. المحادثات التي استبعدتها من الذكاء الاصطناعي لا تُرسل أبدًا.\n\nمعظم المحادثات مشفّرة، وغالبًا أيضًا محادثات WhatsApp وSignal وغيرهما. ومن دونها لا يجد البحث بالمعنى إلا القليل.",
+  "searchMeaningAskShowMore": "عرض المزيد",
   "searchMeaningAll": "كل المحادثات",
   "searchMeaningUnencrypted": "المحادثات غير المشفّرة فقط",
   "searchMeaningAskAction": "اختيار",
@@ -3592,7 +3594,7 @@
   "searchMeaningReady": "جاهز",
   "searchMeaningPreparing": "جارٍ التحضير، {percent}%",
   "searchMeaningWaiting": "جارٍ التحضير، {percent}%. يُستأنف على Wi-Fi مع بطارية كافية.",
-  "searchMeaningBudget": "جارٍ التحضير، {percent}%. يُستأنف الشهر القادم ليبقى رصيد هذا الشهر لردودك.",
+  "searchMeaningBudget": "جارٍ التحضير، {percent}%. يُستأنف الشهر القادم.",
   "searchMeaningUnavailable": "غير متاح. {reason}",
-  "searchMeaningWordsOnly": "البحث بالمعنى غير متاح الآن. هذه النتائج بالكلمات فقط."
+  "searchMeaningWordsOnly": "هذه النتائج بالكلمات فقط."
 }

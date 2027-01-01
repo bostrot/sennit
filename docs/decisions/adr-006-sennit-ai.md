@@ -164,6 +164,11 @@ only. Since then:
   characters a month and device (€0.20 at most), and nothing once 80 % of
   the month's allowance is used. 20,000 messages are 250,000 to 500,000
   tokens, under one cent.
+- **Ranking.** The query is embedded whole, not word by word as for the
+  small on-device model, and a message counts from a similarity of 0.59.
+  Context from neighbouring messages put a few more right answers first, but
+  hardly more among the first five, for more than twice the text sent; it was
+  left out.
 - **The name is the model.** Vectors of two models cannot be compared, and
   the gateway answers with the alias, so the app cannot see a swap.
   `sennit-embed` therefore stays bge-m3 with 1024 dimensions; another model
