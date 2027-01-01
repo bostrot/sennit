@@ -303,7 +303,7 @@ void main() {
     });
   });
 
-  test('five hundred are judged and sorted in no time', () {
+  test('two thousand are judged and sorted in no time', () {
     const said = [
       'Pay the invoice by Friday',
       'आज शाम तक किराया भेजना',
@@ -312,7 +312,7 @@ void main() {
       'دفع الفاتورة قبل الجمعة',
     ];
     final items = [
-      for (var i = 0; i < 500; i++)
+      for (var i = 0; i < 2000; i++)
         TodoItem(
           id: 't$i',
           title: '${said[i % said.length]} $i',
@@ -321,7 +321,7 @@ void main() {
         ),
     ];
     final watch = Stopwatch()..start();
-    expect(sorted(items), hasLength(500));
+    expect(sorted(items), hasLength(2000));
     final first = watch.elapsedMilliseconds;
     watch.reset();
     for (var i = 0; i < 10; i++) {
@@ -330,7 +330,8 @@ void main() {
     final again = watch.elapsedMilliseconds / 10;
     printOnFailure('first $first ms, then $again ms');
     // Far above what it takes, for a busy machine.
-    expect(first, lessThan(1500));
-    expect(again, lessThan(150));
+    expect(first, lessThan(6000));
+    // Every one was read before, so a change does not read them all again.
+    expect(again, lessThan(300));
   });
 }

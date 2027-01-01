@@ -228,11 +228,12 @@ int _days(DateTime from, DateTime to) => DateTime.utc(
 ).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
 
 /// Titles as read before: the list is judged again with every change, and a
-/// title is looked at in eight languages.
+/// title is looked at in eight languages. Far more than a list has open, or
+/// every change would read a long one again from the start.
 final _titles = <(String, DateTime), TodoReading>{};
 
 TodoReading _titleOf(TodoItem item) {
-  if (_titles.length > 2000) _titles.clear();
+  if (_titles.length > 20000) _titles.clear();
   return _titles[(item.title, item.createdAt)] ??= readTodoWords(
     item.title,
     at: item.createdAt,

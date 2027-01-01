@@ -288,6 +288,23 @@ void main() {
       expect(mine(desk), mine(phone));
     });
 
+    test('done and opened again, after a restart: the place is kept', () async {
+      addFive();
+      drag(phone, 'E', above: 'A');
+      await settle();
+      desk.list.setDone('id-E', done: true);
+      await settle();
+      expect(mine(phone), ['A', 'B', 'C', 'D']);
+
+      // The app starts again: everything is read from what was stored.
+      phone.container.invalidate(todoListProvider);
+      phone.list.setDone('id-E', done: false);
+      await settle();
+      for (final device in [phone, desk]) {
+        expect(mine(device), ['A', 'E', 'B', 'C', 'D']);
+      }
+    });
+
     test('the same one to two places: the later wins on both', () async {
       addFive();
       await settle();
