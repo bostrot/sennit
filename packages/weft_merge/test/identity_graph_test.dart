@@ -246,6 +246,26 @@ void main() {
       }
     });
 
+    for (final first in ['a', 'b']) {
+      test('gives $first no contact that had somebody else in it', () {
+        // Another device put a third chat in, and the contact goes on as that.
+        final graph = IdentityGraph(
+          handles: [
+            handle('c', ChatNetwork.telegram),
+            handle('a', ChatNetwork.whatsapp),
+            handle('b', ChatNetwork.signal),
+          ],
+          idFactory: counterIds(),
+        );
+        final old = graph.merge('a', 'b');
+        graph.merge('c', 'a');
+        expect(graph.contactIdOf('b'), isNot(old));
+        final second = first == 'a' ? 'b' : 'a';
+        expect(graph.unmerge(first), isNot(old));
+        expect(graph.unmerge(second), isNot(old));
+      });
+    }
+
     test('gives back the contact a handle had before it was merged', () {
       final graph = IdentityGraph(
         handles: [

@@ -161,8 +161,12 @@ class IdentityGraph {
   final Map<String, String> _contactOf = {};
   final Map<String, MergeDecision> _decisions = {};
 
-  /// The contact a handle was in before a merge put it in another, this run.
+  /// The contact a handle was alone in before a merge put it in another, this
+  /// run.
   final Map<String, String> _formerContact = {};
+
+  /// The contacts that had more than one handle in them, this run.
+  final Set<String> _shared = {};
 
   /// Who a handle is merged with, for the verdicts that came before one of
   /// their two handles. Another device's verdicts arrive with the settings,
@@ -648,7 +652,8 @@ class IdentityGraph {
     }
 
     // Back to the contact it was before, when that is still free: what is kept
-    // under a contact is then found again.
+    // under a contact is then found again. Never one that had others in it: a
+    // chat open under that id is the contact's, not that of whoever leaves.
     final former = _formerContact.remove(handleId);
     final fresh = former != null && !_contactOf.containsValue(former)
         ? former
@@ -694,12 +699,20 @@ class IdentityGraph {
     final target = _contactOf[a]!;
     final absorbed = _contactOf[b]!;
     if (target == absorbed) return target;
-    for (final key in _contactOf.keys.toList()) {
-      if (_contactOf[key] == absorbed) {
-        _contactOf[key] = target;
+    final moving = [
+      for (final entry in _contactOf.entries)
+        if (entry.value == absorbed) entry.key,
+    ];
+    for (final key in moving) {
+      _contactOf[key] = target;
+      // Of its own only while nobody else was ever in it.
+      if (moving.length == 1 && !_shared.contains(absorbed)) {
         _formerContact[key] = absorbed;
+      } else {
+        _formerContact.remove(key);
       }
     }
+    _shared.add(target);
     return target;
   }
 
