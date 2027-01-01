@@ -255,6 +255,7 @@ class _RenameDialogState extends State<_RenameDialog> {
       title: Text(l10n.stickersRenameTitle),
       content: TextField(
         controller: _name,
+        textCapitalization: TextCapitalization.sentences,
         inputFormatters: const [TabMovesFocusFormatter()],
         autofocus: true,
         decoration: InputDecoration(labelText: l10n.stickersPackName),

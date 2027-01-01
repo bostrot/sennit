@@ -476,6 +476,7 @@ class _TitleSettingState extends ConsumerState<_TitleSetting> {
                   child: TextField(
                     key: const ValueKey('main-screen-title-field'),
                     controller: _title,
+                    textCapitalization: TextCapitalization.sentences,
                     maxLength: kInboxTitleMaxLength,
                     inputFormatters: const [TabMovesFocusFormatter()],
                     textInputAction: TextInputAction.done,

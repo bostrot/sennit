@@ -328,6 +328,7 @@ class _TemplateDialogState extends State<_TemplateDialog> {
       title: Text(widget.title),
       content: TextField(
         controller: _text,
+        textCapitalization: TextCapitalization.sentences,
         autofocus: true,
         inputFormatters: const [TabMovesFocusFormatter()],
         minLines: 2,

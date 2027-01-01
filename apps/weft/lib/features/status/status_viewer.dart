@@ -405,6 +405,7 @@ class _PersonStoriesState extends ConsumerState<_PersonStories>
                   Expanded(
                     child: TextField(
                       controller: _reply,
+                      textCapitalization: TextCapitalization.sentences,
                       focusNode: _replyFocus,
                       enabled: !_sending,
                       textInputAction: TextInputAction.send,

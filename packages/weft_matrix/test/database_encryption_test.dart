@@ -539,9 +539,14 @@ void main() {
       path,
       asked.sendPort,
     ));
+    // Its lock closes only as it ends, and takes the journal with it: the
+    // folder must not be deleted before that.
+    final ended = ReceivePort();
+    stuck.addOnExitListener(ended.sendPort);
     addTearDown(() async {
       matrixDatabaseLockPatience = patience;
       stuck.kill(priority: Isolate.immediate);
+      await ended.first;
       // Opens once the isolate has let go of its files, which are deleted
       // next.
       final db = await openWeftMatrixDatabase(path, keys: _MemoryKeys());

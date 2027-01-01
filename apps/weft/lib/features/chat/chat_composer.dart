@@ -559,6 +559,7 @@ class ChatComposer extends StatelessWidget {
                       text: value.text,
                       child: TextField(
                         controller: controller,
+                        textCapitalization: TextCapitalization.sentences,
                         focusNode: focusNode,
                         inputFormatters: const [TabMovesFocusFormatter()],
                         minLines: 1,
