@@ -16,6 +16,7 @@ import 'package:weft_sms/weft_sms.dart';
 import '../data/chat_repository.dart';
 import '../data/demo_repository.dart';
 import '../data/matrix_chat_repository.dart';
+import '../data/read_points.dart';
 import '../data/send_queue_source.dart';
 import '../data/sms_chat_repository.dart';
 import '../services/attachments/media_shrinker.dart';
@@ -38,6 +39,9 @@ import 'stores.dart';
 import 'thread_attention.dart';
 
 export 'media_recovery.dart' show MediaRecovery, mediaRecoveryProvider;
+
+/// See [OpeningReadPoints].
+final openingReadPointsProvider = Provider((_) => OpeningReadPoints());
 
 /// The active data source.
 ///

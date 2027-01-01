@@ -589,6 +589,8 @@
   "chatConfirmLinkTitle": "Diesen Link öffnen?",
   "chatConfirmLinkBody": "Der Text dieses Links passt nicht zu seinem Ziel.",
   "chatJumpToLatest": "Zu den neuesten Nachrichten",
+  "chatJumpToNew": "Zu den ungelesenen Nachrichten",
+  "chatNewMessages": "Neue Nachrichten",
   "chatNewMessagesBelow": "{count, plural, =1{1 neue Nachricht} other{{count} neue Nachrichten}}",
   "chatLoadingOlder": "Ältere Nachrichten werden geladen",
   "chatLoadOlder": "Ältere Nachrichten laden",

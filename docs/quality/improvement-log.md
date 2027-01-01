@@ -61,6 +61,7 @@ and what was noticed but not done.
 - 2026-12-23 · Localization · Times in the inbox, chats, calendar, search and everywhere else follow the device's 12/24-hour setting ("3:30 PM" instead of always "15:30"), and change with it when you come back to the app · https://github.com/bostrot/sennit/pull/332
 - 2026-12-24 · Accessibility · On a Mac at the largest text size, a chat's second line (its networks, "typing…") and the search field's text are no longer cut by a toolbar of fixed height · https://github.com/bostrot/sennit/pull/346
 - 2026-12-25 · Bug fix · A message that lands in the chat you are reading is marked read, so the other side sees its ticks and the badge does not come back when you leave; it waits while the app is in the background, locked, behind another page, or you are scrolled up · https://github.com/bostrot/sennit/pull/352
+- 2026-12-29 · User experience · Opening a chat with unread messages shows a "New messages" line above the first of them, for as long as the chat stays open · https://github.com/bostrot/sennit/pull/398
 
 ## Lessons from reviews
 
@@ -287,6 +288,17 @@ and what was noticed but not done.
   use braces. Two runs of the same tests need the SDK on `PATH` each time,
   since no shell call keeps the last one's environment.
 
+- 2026-12-29 · #352 merged with no review comments; nothing closed
+  unmerged; the open PRs are six unrelated drafts. Render a new widget and
+  look at it before calling it done: 24 tests passed over a line drawn
+  lopsided, because a loose `Flexible` in a `Row` gives its unused width to
+  the end of the row, not to its `Expanded` neighbours. `loadGoldenFonts`
+  belongs in `setUpAll`; inside `testWidgets` it hangs for good.
+  Run `flutter analyze` again after adding the tests, not only before: one
+  unused import cost a whole `tool/ci_local.sh` run. `--job analyze` is the
+  quick way: it also has the lint that keeps the bridges' vendor name out of
+  every tracked file, this log included.
+
 ## Ideas backlog
 
 - ~~**Count what arrived while scrolled up.**~~ Done 2026-11-27 (own
@@ -333,25 +345,16 @@ and what was noticed but not done.
   `unmuteChatEverywhere` in `app/chat_mute.dart`), so what is left really is
   the menu entry — a "Mute for… 1 hour / 8 hours / until I turn it back on"
   choice writing `muteChat(until:)` for the timed ones.
-- **An unread divider.** Opening a chat with unread messages lands at the
-  bottom with no mark of where the new ones begin. Looked into 2026-12-25;
-  one run, now that messages read live are marked read (before that the line
-  would have sat above messages already seen). What it needs:
-  - The read point per room, taken before anything marks the chat read. The
-    inbox row (`open` in `inbox_shell.dart`) and the ⌘ keys in
-    `shortcuts.dart` call `markRead` before `ChatView` exists, so `_open` is
-    too late; `ChatView` already reads the chat itself, so those calls may be
-    redundant.
-  - `ownReadUpTo` plus the main-thread receipt and this session's `_readUpTo`
-    in `matrix_chat_repository.dart`, whichever is latest. For a room marked
-    unread by hand, `Room.fullyRead` instead: `markUnreadFrom` moves only that.
-    Not the unread count, which is mentions only in some rooms and includes
-    thread replies.
-  - The line goes above the first message from someone else after that point,
-    only once an older message is loaded, and never above one that arrived
-    after opening. Albums, joins and deleted runs fold rows, so place it as
-    `needsDayDivider` is placed.
-  - Open question: whether opening should also scroll to it, or offer a jump.
+- ~~**An unread divider.**~~ Done 2026-12-29 (`UnreadLine`,
+  `ReadPointReader`, `OpeningReadPoints`). The chat still opens at its newest
+  message; a button leads up to the line. Left out:
+  - Messages that arrive while the chat is open but the app is in the
+    background get no line on coming back.
+  - A chat opened from a push before its messages have synced: what arrives
+    after opening is not marked as new.
+  - Sennit Web and demo mode, which know no read point.
+  - A room whose older messages the server refused and that catches up on a
+    retry: what appears between messages already shown counts as arrived.
 - **A chat under the app lock still counts as open for notifications.**
   `OpenChats.isOpen` asks only whether the app is in the foreground, so a
   message for the open chat that lands while the PIN screen is up is not

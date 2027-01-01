@@ -128,6 +128,56 @@ class DayDivider extends StatelessWidget {
   }
 }
 
+/// Where the messages that were unread when the chat was opened begin.
+class NewMessagesDivider extends StatelessWidget {
+  const NewMessagesDivider({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final label = context.l10n.chatNewMessages;
+    final color = context.colors.primary;
+    final rule = Expanded(child: Divider(color: color));
+    // A heading, like the day's, so that a screen reader can jump to it. Not
+    // part of what a drag across the messages copies.
+    return Semantics(
+      header: true,
+      container: true,
+      excludeSemantics: true,
+      label: label,
+      child: SelectionContainer.disabled(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
+          // The label takes what it needs, up to where a piece of each rule
+          // would no longer fit, and the rules share the rest evenly.
+          child: LayoutBuilder(
+            builder: (context, constraints) => Row(
+              children: [
+                rule,
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth * 0.8,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: WeftSpace.md,
+                    ),
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: context.text.labelSmall?.copyWith(color: color),
+                    ),
+                  ),
+                ),
+                rule,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class SwipeToReply extends StatefulWidget {
   const SwipeToReply({
     super.key,
