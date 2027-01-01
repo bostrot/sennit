@@ -21069,7 +21069,7 @@
   "@settingsToolsSummary": {
     "description": "Under the Tools & connections entry on the settings start page: what is inside."
   },
-  "settingsHelpSummary": "Tips, updates, report a problem",
+  "settingsHelpSummary": "Updates, report a problem, version",
   "@settingsHelpSummary": {
     "description": "Under the Help & about entry on the settings start page: what is inside."
   },

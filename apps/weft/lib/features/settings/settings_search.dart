@@ -583,7 +583,7 @@ List<SettingsSearchEntry> nestedSettingsEntries(
       gate: ProFeature.aiReplies,
     ),
     // Discover.
-    ...fromFeatures(SettingsSection.about, [l10n.settingsHelpTitle]),
+    ...fromFeatures(SettingsSection.start, const []),
     // The companion.
     ...fromFeatures(SettingsSection.aiFeatures, [...ai, l10n.aiFeaturesTitle]),
     ...under(

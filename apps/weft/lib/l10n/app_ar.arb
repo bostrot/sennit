@@ -3664,7 +3664,7 @@
   "settingsChatsSummary": "الإرسال والوسائط والتصنيفات",
   "settingsPrivacySummary": "القفل والنسخ الاحتياطي ومفتاح الاسترداد",
   "settingsToolsSummary": "Sennit Web والتكاملات وخادم MCP",
-  "settingsHelpSummary": "النصائح والتحديثات والإبلاغ عن مشكلة",
+  "settingsHelpSummary": "التحديثات والإبلاغ عن مشكلة والإصدار",
   "settingsMessengersConnected": "{count, plural, =1{تطبيق واحد متصل} =2{تطبيقان متصلان} few{{count} تطبيقات متصلة} other{{count} تطبيقًا متصلًا}}",
   "settingsMessengersSignedOut": "تم تسجيل الخروج: {network}",
   "settingsMessengerStateConnected": "متصل",

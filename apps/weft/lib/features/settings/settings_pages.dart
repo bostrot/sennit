@@ -147,6 +147,17 @@ List<SettingsSearchEntry> allSettings(BuildContext context, WidgetRef ref) {
     }
   }
 
+  // What features add to the start page: Discover.
+  for (final entry in _startEntries(ref)) {
+    entries.add(
+      SettingsSearchEntry(
+        title: entry.title(context),
+        icon: entry.icon,
+        open: (context) => push(context, entry.page(context)),
+      ),
+    );
+  }
+
   final android = defaultTargetPlatform == TargetPlatform.android;
   return [
     ...entries,
@@ -184,6 +195,12 @@ List<SettingsSearchEntry> allSettings(BuildContext context, WidgetRef ref) {
     ),
   ];
 }
+
+/// The features with an entry of their own on the start page.
+List<SettingsEntry> _startEntries(WidgetRef ref) => ref
+    .read(featureRegistryProvider)
+    .settingsEntries(featureContext(ref.read), section: SettingsSection.start)
+    .toList();
 
 /// What a page or its contents were called before, so that what somebody
 /// remembers or read in an old guide still leads there. The English words are
@@ -769,21 +786,6 @@ _PageRows _helpRows(BuildContext context, WidgetRef ref) {
   return (
     groups: [
       [
-        // Discover.
-        for (final entry
-            in ref
-                .read(featureRegistryProvider)
-                .settingsEntries(
-                  featureContext(ref.read),
-                  section: SettingsSection.about,
-                ))
-          if (entry.tile case final tile?)
-            SettingsSearchEntry(
-              title: entry.title(context),
-              icon: entry.icon,
-              open: _to(entry.page(context)),
-              child: tile(context),
-            ),
         if (SettingsScreen._hasKeyboard(context)) _shortcutsRow(context),
         _door(
           context,

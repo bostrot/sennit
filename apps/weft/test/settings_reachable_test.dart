@@ -113,8 +113,6 @@ final _oldStartPage = <_Moved>[
   _row(_en.settingsDeleteAccountTitle, SettingsPage.account),
   _row(_en.settingsAboutTitle, SettingsPage.help),
   _row(_en.debugLogTitle, SettingsPage.help, now: _en.settingsReportTitle),
-  // The feature tour became Discover.
-  _row(_en.discoverTitle, SettingsPage.help),
   _row(_en.settingsStarTitle, SettingsPage.help),
   _row(_en.settingsUsageStatsTitle, SettingsPage.privacy),
 ];
@@ -244,6 +242,8 @@ final _oldNamesElsewhere = <String>[
   _en.appLockAfterTitle,
   _en.mainScreenTitleHeading,
   _en.mainScreenShortcutsHeading,
+  // The feature tour became Discover, with an entry on the start page.
+  _en.discoverTitle,
   _en.discoverTipsSwitch,
   _en.deviceSyncEnableTitle,
   _en.deviceSyncSecretsTitle,
@@ -488,10 +488,11 @@ void main() {
       // A door is gone through; everything else is shown where it stands.
       final targets = find.byType(SettingsTarget).evaluate().isNotEmpty;
       // This device has no text messages, and the main screen's page, a list to
-      // sort, is as short as it is.
+      // sort, and Discover are no lists of settings.
       final short =
           entry.trail.contains(_en.settingsSmsTitle) ||
-          entry.trail.contains(_en.mainScreenSettingsTitle);
+          entry.trail.contains(_en.mainScreenSettingsTitle) ||
+          entry.trail.contains(_en.discoverTitle);
       if (targets && !short && marked.evaluate().isEmpty) {
         astray.add([...entry.trail, entry.title].join(' › '));
       }

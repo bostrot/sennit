@@ -170,29 +170,30 @@ void main() {
   });
 
   group('the start page', () {
-    testWidgets('has eight entries, and a ninth with the switch on', (
-      tester,
-    ) async {
-      final stores = WeftStores.inMemory();
-      await pump(tester, stores);
-      final entries = find.byWidgetPredicate((widget) {
-        final key = widget.key;
-        return key is ValueKey<String> &&
-            key.value.startsWith('settings-entry-');
-      });
-      expect(entries, findsNWidgets(8));
-      expect(tools, findsNothing);
+    testWidgets(
+      'has eight entries and Discover, and the tools with the switch on',
+      (tester) async {
+        final stores = WeftStores.inMemory();
+        await pump(tester, stores);
+        final entries = find.byWidgetPredicate((widget) {
+          final key = widget.key;
+          return key is ValueKey<String> &&
+              key.value.startsWith('settings-entry-');
+        });
+        expect(entries, findsNWidgets(9));
+        expect(tools, findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('settings-show-advanced')));
-      await tester.pumpAndSettle();
-      expect(entries, findsNWidgets(9));
-      expect(tools, findsOneWidget);
-      expect(stores.settings.getBool(WeftSettings.showAdvanced), isTrue);
+        await tester.tap(find.byKey(const ValueKey('settings-show-advanced')));
+        await tester.pumpAndSettle();
+        expect(entries, findsNWidgets(10));
+        expect(tools, findsOneWidget);
+        expect(stores.settings.getBool(WeftSettings.showAdvanced), isTrue);
 
-      await tester.tap(find.byKey(const ValueKey('settings-show-advanced')));
-      await tester.pumpAndSettle();
-      expect(entries, findsNWidgets(8));
-    });
+        await tester.tap(find.byKey(const ValueKey('settings-show-advanced')));
+        await tester.pumpAndSettle();
+        expect(entries, findsNWidgets(9));
+      },
+    );
 
     testWidgets('keeps the tools in sight while one is set up', (tester) async {
       final stores = WeftStores.inMemory();

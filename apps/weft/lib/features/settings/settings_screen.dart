@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:weft_core/weft_core.dart' show SettingsSection;
+import 'package:weft_core/weft_core.dart' show SettingsEntry, SettingsSection;
 import 'package:weft_design/weft_design.dart';
 
 import 'package:weft_attachments/weft_attachments.dart' show MediaQuality;
@@ -248,6 +248,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
         const SettingsGroupBreak(),
       ],
+      // Discover.
+      for (final entry in _startEntries(ref))
+        _EntryTile(
+          key: ValueKey('settings-entry-${entry.id}'),
+          icon: entry.icon,
+          title: entry.title(context),
+          subtitle: entry.summary?.call(context),
+          onTap: () => _open(entry.page(context)),
+        ),
       page(SettingsPage.help, status.help),
     ];
   }
@@ -367,14 +376,18 @@ class _EntryTile extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.status,
+    this.status,
+    this.subtitle,
     required this.onTap,
     this.trailing,
   });
 
   final IconData icon;
   final String title;
-  final _EntryStatus status;
+  final _EntryStatus? status;
+
+  /// What stands there instead of a [status].
+  final Widget? subtitle;
   final VoidCallback onTap;
 
   /// A badge before the chevron.
@@ -385,10 +398,13 @@ class _EntryTile extends StatelessWidget {
     // Beside large text the badge would leave no room for a whole word.
     final badge = trailing;
     final below = MediaQuery.textScalerOf(context).scale(10) > 14;
-    final text = Text(
-      status.text,
-      style: status.bad ? TextStyle(color: context.colors.error) : null,
-    );
+    final text = switch (status) {
+      null => subtitle,
+      (:final text, :final bad) => Text(
+        text,
+        style: bad ? TextStyle(color: context.colors.error) : null,
+      ),
+    };
     return ListTile(
       leading: ExcludeSemantics(
         child: Container(
@@ -407,7 +423,7 @@ class _EntryTile extends StatelessWidget {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                text,
+                ?text,
                 const SizedBox(height: WeftSpace.xs),
                 badge,
               ],

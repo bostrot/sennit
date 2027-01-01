@@ -12,8 +12,8 @@ enum SettingsSection {
   /// Settings › AI › AI features.
   aiFeatures,
 
-  /// Settings › Help & about, with the rows about Sennit itself.
-  about,
+  /// The settings' start page itself, above Help & about.
+  start,
 }
 
 /// One row of settings search: a title and, when fixed, its description.
@@ -29,6 +29,7 @@ class SettingsEntry {
     required this.title,
     required this.page,
     this.tile,
+    this.summary,
     this.searchRows,
   });
 
@@ -50,6 +51,10 @@ class SettingsEntry {
   /// The row on [section]'s screen that opens [page], when it has one. A row
   /// may say whether the feature is on, so it is the feature's to draw.
   final WidgetBuilder? tile;
+
+  /// What stands under [title] on [SettingsSection.start], a line that may
+  /// change with the feature's state.
+  final WidgetBuilder? summary;
 
   /// The rows on [page] settings search can find. Only words that are fixed:
   /// a description that changes with the value would match one state only.

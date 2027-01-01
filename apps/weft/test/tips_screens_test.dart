@@ -411,9 +411,7 @@ void main() {
 
   group('in Settings', () {
     for (final store in ReviewStore.values) {
-      testWidgets('Discover, and where to say something nice: ${store.name}', (
-        tester,
-      ) async {
+      testWidgets('where to say something nice: ${store.name}', (tester) async {
         await pumpWeft(
           tester,
           ProviderScope(
@@ -433,11 +431,22 @@ void main() {
           find.text(l10n.settingsRateTitle),
           direct ? findsNothing : findsOneWidget,
         );
-        await tester.tap(find.text(l10n.discoverTitle));
-        await tester.pumpAndSettle();
-        expect(find.byType(DiscoverPage), findsOneWidget);
       });
     }
+
+    testWidgets('Discover is on the start page', (tester) async {
+      await pumpWeft(
+        tester,
+        const SettingsScreen(),
+        size: const Size(500, 5000),
+        stores: scene.stores,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('settings-entry-tips/discover')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(DiscoverPage), findsOneWidget);
+    });
 
     testWidgets('the search finds the switch', (tester) async {
       await pumpWeft(

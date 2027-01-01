@@ -3664,7 +3664,7 @@
   "settingsChatsSummary": "भेजना, मीडिया, लेबल",
   "settingsPrivacySummary": "लॉक, बैकअप, रिकवरी की",
   "settingsToolsSummary": "Sennit Web, इंटीग्रेशन, MCP सर्वर",
-  "settingsHelpSummary": "सुझाव, अपडेट, समस्या बताएँ",
+  "settingsHelpSummary": "अपडेट, समस्या बताएँ, वर्शन",
   "settingsMessengersConnected": "{count, plural, =1{1 कनेक्टेड} other{{count} कनेक्टेड}}",
   "settingsMessengersSignedOut": "साइन आउट: {network}",
   "settingsMessengerStateConnected": "कनेक्टेड",

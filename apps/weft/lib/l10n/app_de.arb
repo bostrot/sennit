@@ -3664,7 +3664,7 @@
   "settingsChatsSummary": "Senden, Medien, Labels",
   "settingsPrivacySummary": "Sperre, Sicherung, Wiederherstellungsschlüssel",
   "settingsToolsSummary": "Sennit Web, Integrationen, MCP-Server",
-  "settingsHelpSummary": "Tipps, Updates, Problem melden",
+  "settingsHelpSummary": "Updates, Problem melden, Version",
   "settingsMessengersConnected": "{count, plural, =1{1 verbunden} other{{count} verbunden}}",
   "settingsMessengersSignedOut": "Abgemeldet: {network}",
   "settingsMessengerStateConnected": "Verbunden",

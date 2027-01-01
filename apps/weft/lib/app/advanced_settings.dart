@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_ai/weft_ai.dart' show AiPrompt, storedAiPrompt;
-import 'package:weft_design/weft_design.dart' show WeftDesign;
 import 'package:weft_notify/weft_notify.dart'
     show NotificationPolicy, ReactionNotifications;
 import 'package:weft_store/weft_store.dart';
@@ -174,15 +173,16 @@ enum AdvancedSetting {
 
   /// Whether a design's bars were arranged, in any design: the choice is
   /// synced, and there again when the design is.
-  static bool _barsChanged(SettingsStore settings) => WeftDesign.values.any((
-    design,
-  ) {
-    final bar = settings.getJson(WeftSettings.inboxBar(design.name));
-    final top = bar?['top'];
-    return bar?['bottom'] is List ||
-        // "Reset to default" writes the default down.
-        top is List && !listEquals(top, [for (final s in HomeBar.header) s.id]);
-  });
+  static bool _barsChanged(SettingsStore settings) => settings
+      .keysUnder(WeftSettings.inboxBarPrefix)
+      .map(settings.getJson)
+      .any((bar) {
+        final top = bar?['top'];
+        return bar?['bottom'] is List ||
+            // "Reset to default" writes the default down.
+            top is List &&
+                !listEquals(top, [for (final s in HomeBar.header) s.id]);
+      });
 
   static bool _shortcutsChanged(SettingsStore settings) {
     final ids = settings.getJson(WeftSettings.inboxShortcuts)?['ids'];

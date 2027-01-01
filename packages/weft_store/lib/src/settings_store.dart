@@ -77,6 +77,15 @@ class SettingsStore {
     for (final row in _db.raw.select('SELECT key, value FROM settings'))
       row['key'] as String: row['value'] as String,
   };
+
+  /// The keys that start with [prefix], for settings kept one row each.
+  List<String> keysUnder(String prefix) => [
+    for (final row in _db.raw.select(
+      'SELECT key FROM settings WHERE substr(key, 1, ?) = ?',
+      [prefix.length, prefix],
+    ))
+      row['key'] as String,
+  ];
 }
 
 /// An entry the keychain holds but can never decrypt again: it was written

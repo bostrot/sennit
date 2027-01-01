@@ -26,8 +26,7 @@ abstract final class SettingsPaths {
   static String deviceSync(AppL10n l10n) =>
       _path(l10n, [l10n.settingsSectionAccount, l10n.settingsDeviceSyncTitle]);
 
-  static String discover(AppL10n l10n) =>
-      _path(l10n, [l10n.settingsHelpTitle, l10n.discoverTitle]);
+  static String discover(AppL10n l10n) => _path(l10n, [l10n.discoverTitle]);
 
   static String statuses(AppL10n l10n) =>
       _path(l10n, [l10n.settingsSectionChats, l10n.settingsStatusesTitle]);
