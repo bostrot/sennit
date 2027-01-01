@@ -27,6 +27,7 @@ class BroadcastMember {
     required this.name,
     required this.rooms,
     this.network,
+    this.undecided = false,
   });
 
   /// [chat] as a member, sending on [network] when given.
@@ -44,20 +45,34 @@ class BroadcastMember {
   /// send network — the one they last wrote on or chose in the composer.
   final ChatNetwork? network;
 
-  BroadcastMember copyWith({String? name, List<String>? rooms}) =>
-      BroadcastMember(
-        name: name ?? this.name,
-        rooms: rooms ?? this.rooms,
-        network: network,
-      );
+  /// Whether the chat with [rooms] came apart and the user could not say in
+  /// which part of it the person is. Until they have picked one, nothing goes
+  /// to any of them.
+  final bool undecided;
 
-  BroadcastMember withNetwork(ChatNetwork? network) =>
-      BroadcastMember(name: name, rooms: rooms, network: network);
+  BroadcastMember copyWith({
+    String? name,
+    List<String>? rooms,
+    bool? undecided,
+  }) => BroadcastMember(
+    name: name ?? this.name,
+    rooms: rooms ?? this.rooms,
+    network: network,
+    undecided: undecided ?? this.undecided,
+  );
+
+  BroadcastMember withNetwork(ChatNetwork? network) => BroadcastMember(
+    name: name,
+    rooms: rooms,
+    network: network,
+    undecided: undecided,
+  );
 
   Map<String, Object?> toJson() => {
     'name': name,
     'rooms': rooms,
     if (network != null) 'via': network!.id,
+    if (undecided) 'ask': true,
   };
 
   static BroadcastMember? fromJson(Object? json) {
@@ -72,6 +87,7 @@ class BroadcastMember {
       name: name is String ? name : '',
       rooms: ids,
       network: via is String ? ChatNetwork.fromId(via) : null,
+      undecided: json['ask'] == true,
     );
   }
 
@@ -80,11 +96,16 @@ class BroadcastMember {
       other is BroadcastMember &&
       other.name == name &&
       other.network == network &&
+      other.undecided == undecided &&
       const ListEquality<String>().equals(other.rooms, rooms);
 
   @override
-  int get hashCode =>
-      Object.hash(name, network, const ListEquality<String>().hash(rooms));
+  int get hashCode => Object.hash(
+    name,
+    network,
+    undecided,
+    const ListEquality<String>().hash(rooms),
+  );
 }
 
 /// A named set of people to send one message to, each in their own chat.
@@ -255,13 +276,33 @@ class BroadcastRecord {
   }
 }
 
+/// The chats of which the user has yet to pick the one [member] is in. Empty
+/// when it is known.
+///
+/// One alone is asked about too: the other may only be missing on this device,
+/// and be theirs.
+List<Chat> openChoices(BroadcastMember member, Iterable<Chat> chats) {
+  if (!member.undecided) return const [];
+  final found = [
+    for (final chat in chats)
+      if (chat.roomIds.any(member.rooms.contains)) chat,
+  ];
+  // Merged again since.
+  final whole = found.any(
+    (chat) => chat.roomIds.toSet().containsAll(member.rooms),
+  );
+  return whole ? const [] : found;
+}
+
 /// The chat [member] is reached in today, or null when none of their rooms
-/// is in [chats] any more.
+/// is in [chats] any more, or the user has yet to say which; see
+/// [openChoices].
 ///
 /// The chat sharing the most rooms with the member wins: after an unmerge,
 /// the half that still holds most of what they were added with is the
 /// conversation the user meant.
 Chat? resolveMember(BroadcastMember member, Iterable<Chat> chats) {
+  if (openChoices(member, chats).isNotEmpty) return null;
   final rooms = member.rooms.toSet();
   Chat? best;
   var bestOverlap = 0;

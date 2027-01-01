@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
 import 'plan.dart';
+import 'video.dart';
 
 /// How many uploads run at once by default.
 ///
@@ -94,6 +95,19 @@ class UploadRejectedException implements Exception {
   String toString() => 'UploadRejectedException(${rejection.reason.name})';
 }
 
+/// Thrown by a payload loader while it cannot be known how the file has to be
+/// prepared. Not a failed attempt: the task is queued again, and starts when
+/// [UploadQueue.resumeWaiting] is called.
+class UploadNotReadyException implements Exception {
+  const UploadNotReadyException({this.givenUp = false});
+
+  /// Waited long enough: the task fails, and can be retried by hand.
+  final bool givenUp;
+
+  @override
+  String toString() => 'UploadNotReadyException(givenUp: $givenUp)';
+}
+
 abstract class AttachmentTransport {
   /// Stable identifier, recorded with each upload.
   String get id;
@@ -160,7 +174,7 @@ class UploadPayload {
 
 /// Where one upload currently stands.
 enum UploadState {
-  /// Waiting for a concurrency slot.
+  /// Waiting for a concurrency slot, or for [UploadQueue.resumeWaiting].
   queued,
 
   /// Reading, encrypting and hashing the file — everything between picking the
@@ -217,6 +231,8 @@ class UploadTask {
     this.file,
     this.failureStatusCode,
     this.rejection,
+    this.shrinking = false,
+    this.shrinkFailed = false,
   });
 
   /// Unique within one queue, and the handle [UploadQueue.cancel],
@@ -259,6 +275,24 @@ class UploadTask {
   /// Why the file cannot be sent at all, when that is why it failed.
   final UploadRejection? rejection;
 
+  /// Whether this file is, or was, made smaller before its upload — work long
+  /// enough to show, which only a video is. While [UploadState.hashing],
+  /// [progress] is then how far that has got.
+  final bool shrinking;
+
+  /// Whether it failed because it could not be made smaller. The full-size
+  /// file can still go.
+  final bool shrinkFailed;
+
+  /// [progress] over the whole job, for one bar that never runs backwards:
+  /// making a video smaller is the first half, uploading it the second.
+  double get overallProgress => switch (state) {
+    _ when !shrinking => progress,
+    UploadState.hashing => progress / 2,
+    UploadState.uploading => 0.5 + progress / 2,
+    _ => progress,
+  };
+
   /// Whether nothing further will happen without a new instruction.
   bool get isTerminal => state.isTerminal;
 
@@ -281,6 +315,8 @@ class UploadTask {
     EncryptedFileInfo? file,
     int? failureStatusCode,
     UploadRejection? rejection,
+    bool? shrinking,
+    bool? shrinkFailed,
   }) {
     return UploadTask(
       id: id,
@@ -294,6 +330,8 @@ class UploadTask {
       file: file ?? this.file,
       failureStatusCode: failureStatusCode ?? this.failureStatusCode,
       rejection: rejection ?? this.rejection,
+      shrinking: shrinking ?? this.shrinking,
+      shrinkFailed: shrinkFailed ?? this.shrinkFailed,
     );
   }
 
@@ -310,6 +348,8 @@ class UploadTask {
       other.progress == progress &&
       other.attempts == attempts &&
       other.failure == failure &&
+      other.shrinking == shrinking &&
+      other.shrinkFailed == shrinkFailed &&
       other.uri == uri;
 
   @override
@@ -377,6 +417,9 @@ class UploadQueue {
   /// while its loop is still unwinding, and reviving it before then would leave
   /// two loops driving one task.
   final Set<String> _running = {};
+
+  /// Queued tasks that start only after [resumeWaiting].
+  final Set<String> _waiting = {};
 
   /// The byte source for each task, kept beside the task rather than inside it
   /// so [UploadTask] stays a value the UI can hold and compare.
@@ -452,6 +495,19 @@ class UploadQueue {
     return true;
   }
 
+  /// Notes that a task's loader is making its file smaller, and is
+  /// [fraction] (0 to 1) of the way there. Ignored outside the loader.
+  void reportShrinking(String taskId, double fraction) {
+    final current = task(taskId);
+    if (current == null || current.state != UploadState.hashing) return;
+    final value = fraction.clamp(0.0, 1.0);
+    if (current.shrinking &&
+        (value - current.progress).abs() < _progressEpsilon) {
+      return;
+    }
+    _update(taskId, (t) => t.copyWith(shrinking: true, progress: value));
+  }
+
   /// Marks an uploaded task failed because what was to follow it — the
   /// message event carrying its URI — could not be sent.
   ///
@@ -494,6 +550,28 @@ class UploadQueue {
     return true;
   }
 
+  /// Starts the tasks whose loader threw [UploadNotReadyException] again.
+  void resumeWaiting() {
+    _waiting.clear();
+    _pump();
+  }
+
+  /// Puts an uploaded task back at the position it holds, to be loaded and
+  /// uploaded anew. Returns false unless its bytes are up.
+  bool reload(String taskId) {
+    final index = _indexOf(taskId);
+    if (index < 0 || _tasks[index].state != UploadState.sent) return false;
+    final previous = _tasks[index];
+    _tasks[index] = UploadTask(
+      id: previous.id,
+      roomId: previous.roomId,
+      plan: previous.plan,
+    );
+    _emit();
+    _pump();
+    return true;
+  }
+
   /// Stops [taskId], whether it is waiting, hashing, uploading or backing off.
   ///
   /// Returns false when there is no such task or it has already finished.
@@ -522,6 +600,7 @@ class UploadQueue {
     if (_running.contains(taskId)) return false;
     if (!_loaders.containsKey(taskId)) return false;
 
+    _waiting.remove(taskId);
     final previous = _tasks[index];
     _tasks[index] = UploadTask(
       id: previous.id,
@@ -579,7 +658,10 @@ class UploadQueue {
     if (_disposed) return;
     while (_activeCount < maxConcurrent) {
       final next = _tasks.firstWhereOrNull(
-        (t) => t.state == UploadState.queued && !_running.contains(t.id),
+        (t) =>
+            t.state == UploadState.queued &&
+            !_running.contains(t.id) &&
+            !_waiting.contains(t.id),
       );
       if (next == null) return;
       _running.add(next.id);
@@ -623,7 +705,11 @@ class UploadQueue {
 
         _update(
           taskId,
-          (t) => t.copyWith(state: UploadState.uploading, file: payload.file),
+          (t) => t.copyWith(
+            state: UploadState.uploading,
+            file: payload.file,
+            progress: 0,
+          ),
         );
 
         // Read after the loader, which may have replaced the plan.
@@ -648,6 +734,18 @@ class UploadQueue {
       } on Object catch (error) {
         if (_isCancelled(taskId)) return;
 
+        if (error is UploadNotReadyException) {
+          if (!error.givenUp) _waiting.add(taskId);
+          _update(
+            taskId,
+            (t) => t.copyWith(
+              state: error.givenUp ? UploadState.failed : UploadState.queued,
+              attempts: attempt - 1,
+            ),
+          );
+          return;
+        }
+
         if (error is UploadRejectedException) {
           _update(
             taskId,
@@ -656,6 +754,14 @@ class UploadQueue {
               failure: error.rejection.message,
               rejection: error.rejection,
             ),
+          );
+          return;
+        }
+
+        if (error is MediaShrinkException) {
+          _update(
+            taskId,
+            (t) => t.copyWith(state: UploadState.failed, shrinkFailed: true),
           );
           return;
         }

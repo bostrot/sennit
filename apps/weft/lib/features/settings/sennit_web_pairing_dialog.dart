@@ -32,14 +32,30 @@ class SennitWebPairingDialog extends StatefulWidget {
   /// Not one of the codes: what "None of these" answers.
   static const int none = -1;
 
+  /// The numbers cannot be selected at first: the dialog comes up by itself,
+  /// maybe under a finger that was about to tap something else.
+  static const Duration settling = Duration(milliseconds: 700);
+
   @override
   State<SennitWebPairingDialog> createState() => _SennitWebPairingDialogState();
 }
 
 class _SennitWebPairingDialogState extends State<SennitWebPairingDialog> {
+  bool _isSettled = false;
+  late final Timer _settling;
+
+  @override
+  void dispose() {
+    _settling.cancel();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    _settling = Timer(SennitWebPairingDialog.settling, () {
+      setState(() => _isSettled = true);
+    });
     // The browser left or the time ran out: nothing left to answer.
     unawaited(
       widget.prompt.gone.then((_) {
@@ -89,7 +105,9 @@ class _SennitWebPairingDialogState extends State<SennitWebPairingDialog> {
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(52),
                   ),
-                  onPressed: () => Navigator.of(context).pop(code),
+                  onPressed: _isSettled
+                      ? () => Navigator.of(context).pop(code)
+                      : null,
                   child: Text(
                     NumberPairing.format(code),
                     style: context.text.titleLarge?.copyWith(

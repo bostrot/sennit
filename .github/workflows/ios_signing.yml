@@ -13,6 +13,8 @@ name: iOS signing
 # - create: a Distribution certificate from `csr`, then the profiles for it.
 # - profiles: the profiles again, for the certificate with `serial` — after a
 #   capability changed on an App ID, which invalidates them.
+# - mac-profile: the Developer ID profile inside the Mac download. Once; it
+#   lasts 18 years, and the run refuses when there is one already. See docs/RELEASING.md, "macOS".
 # - revoke-ci-development: the Apple Development certificates earlier
 #   TestFlight runs made with automatic signing; lists them unless `apply`.
 on:
@@ -21,7 +23,7 @@ on:
       action:
         description: What to do
         type: choice
-        options: [certificates, create, profiles, revoke-ci-development]
+        options: [certificates, create, profiles, mac-profile, revoke-ci-development]
         default: certificates
       csr:
         description: For create, the certificate signing request as one line of base64 (base64 < request.csr)
@@ -56,6 +58,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: List the certificates
+        if: inputs.action != 'mac-profile'
         run: python3 tooling/store/ios_signing.py certificates
 
       - name: Create the Distribution certificate
@@ -75,6 +78,10 @@ jobs:
         env:
           INPUT_SERIAL: ${{ inputs.serial }}
         run: python3 tooling/store/ios_signing.py create-profiles "${SERIAL:-$INPUT_SERIAL}"
+
+      - name: Create the Mac download's profile
+        if: inputs.action == 'mac-profile'
+        run: python3 tooling/store/mac_signing.py create-profile
 
       - name: Hand back the certificate
         # The public half only; renew_ios_signing.sh pairs it with the key.

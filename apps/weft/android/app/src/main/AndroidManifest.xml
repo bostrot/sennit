@@ -685,6 +685,18 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/notification_image_paths"/>
         </provider>
+        <!-- An event's .ics file, for the calendar app the user picks; see
+             CalendarChannel.kt. Not exported: only the picked app gets read
+             access, to that one file. -->
+        <provider
+            android:name="com.bostrot.weft.CalendarFileProvider"
+            android:authorities="${applicationId}.calendarfiles"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/calendar_file_paths"/>
+        </provider>
         <provider
             android:name="com.bostrot.weft.update.UpdateFileProvider"
             android:authorities="${applicationId}.updates"
@@ -723,6 +735,18 @@
             <action android:name="android.intent.action.INSERT"/>
             <data android:mimeType="vnd.android.cursor.dir/event"/>
         </intent>
+        <!-- The other SMS apps. Without this Android names none of them as
+             the default SMS app, and the SMS page cannot tell that switching
+             ends RCS in Google Messages. -->
+        <intent>
+            <action android:name="android.intent.action.SENDTO"/>
+            <data android:scheme="smsto"/>
+        </intent>
+        <!-- Calendar apps that only take a file. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="content" android:mimeType="text/calendar"/>
+        </intent>
         <!-- Sign-in in the person's own browser (BrowserAuth.kt): which
              browser can open a Custom Tab, and whether it can open an Auth
              Tab, are both asked of its Custom Tabs service. -->
@@ -741,5 +765,12 @@
         <package android:name="com.instagram.android"/>
         <package android:name="com.discord"/>
         <package android:name="jp.naver.line.android"/>
+        <!-- The other messengers a missing picture can be opened in. Keep in
+             step with kMessengerApps (messenger_link.dart). -->
+        <package android:name="com.Slack"/>
+        <package android:name="com.mattermost.rn"/>
+        <package android:name="com.mattermost.rnbeta"/>
+        <package android:name="com.linkedin.android"/>
+        <package android:name="com.google.android.apps.messaging"/>
     </queries>
 </manifest>

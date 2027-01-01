@@ -44,6 +44,7 @@ import 'companion_providers.dart' show companionServiceProvider;
 import 'companion_row.dart';
 import 'localisation.dart';
 import 'providers.dart';
+import 'tip_providers.dart' show tipSignsProvider;
 
 /// Width at which the inbox and the open conversation sit side by side.
 ///
@@ -1296,9 +1297,11 @@ class _WeftShortcutsState extends ConsumerState<WeftShortcuts> {
             onInvoke: _markAllRead,
           ),
           MarkChatUnreadIntent: WeftGuardedAction<MarkChatUnreadIntent>(
-            onInvoke: () => unawaited(
-              ref.read(chatRepositoryProvider).markUnread(_openChatId!),
-            ),
+            onInvoke: () {
+              final chatId = _openChatId!;
+              ref.read(tipSignsProvider)?.markedUnread(chatId);
+              unawaited(ref.read(chatRepositoryProvider).markUnread(chatId));
+            },
             enabled: () => _openChatId != null,
           ),
           NextChatIntent: WeftGuardedAction<NextChatIntent>(

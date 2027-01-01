@@ -1,14 +1,18 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:weft_design/weft_design.dart'
-    show TabMovesFocusFormatter, WeftDropdownField;
+    show TabMovesFocusFormatter, WeftDropdownField, WeftThemeContext;
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/contacts_access.dart';
 import '../../app/localisation.dart';
 import '../../app/occasion_providers.dart';
+import '../../services/contacts/contact_book.dart' show ContactBirthdayOption;
 import '../../services/occasions/occasions.dart';
 import '../settings/occasions_screen.dart';
 import '../settings/pro_screen.dart';
@@ -20,6 +24,12 @@ List<Widget> occasionTiles(BuildContext context, WidgetRef ref, Chat chat) {
   final settings = ref.watch(occasionSettingsProvider);
   final unlocked = ref.watch(occasionAutoSendUnlockedProvider);
   final notifier = ref.read(occasionSettingsProvider.notifier);
+  final person = ref.watch(birthdayPersonProvider(chat));
+  final fromContacts =
+      person?.source == BirthdaySource.contacts && person!.maySend;
+  final sends =
+      person?.sendsAutomatically(settings) ??
+      settings.sendsAutomatically(chat.id);
   return [
     if (!chat.isGroup) BirthdayTile(chat: chat),
     if (settings.enabled && settings.holidays.isNotEmpty)
@@ -43,55 +53,176 @@ List<Widget> occasionTiles(BuildContext context, WidgetRef ref, Chat chat) {
           ],
         ),
         subtitle: Text(l10n.contactGreetingsAutoSendSubtitle),
-        value: unlocked && settings.sendsAutomatically(chat.id),
+        value: unlocked && sends,
         onChanged: (on) {
           if (!unlocked) {
             pushProScreen(context);
             return;
           }
-          notifier.edit((s) => s.withChatAutoSend(chat.id, on: on));
+          // Said for this one person, who is on the screen: also a yes to
+          // the birthday above. Turned off, that yes is gone again.
+          final answers = ref.read(contactGreetingsProvider.notifier);
+          if (on && fromContacts) {
+            answers.answer(yes: [person]);
+          } else if (!on &&
+              person != null &&
+              ref.read(contactGreetingsProvider).of(person) == true) {
+            answers.answer(forget: [person]);
+          }
+          notifier.edit(
+            (s) => (person?.everyChat ?? [chat]).fold(
+              s,
+              (s, chat) => s.withChatAutoSend(chat.id, on: on),
+            ),
+          );
         },
+      ),
+    if (settings.enabled && unlocked && fromContacts && sends)
+      SwitchListTile(
+        key: const ValueKey('contact-greetings-birthday'),
+        secondary: const SizedBox.shrink(),
+        title: Text(l10n.contactGreetingsBirthdayTitle),
+        subtitle: Text(l10n.contactGreetingsBirthdaySubtitle),
+        value: ref.watch(contactGreetingsProvider).of(person) ?? false,
+        onChanged: (on) => ref
+            .read(contactGreetingsProvider.notifier)
+            .answer(yes: [if (on) person], no: [if (!on) person]),
       ),
   ];
 }
 
 /// The person's birthday: what the user entered, or what the address book
 /// says, and the way to set or change it.
+///
+/// Where the address book leaves a doubt it is asked about here, and where it
+/// is not read yet it is offered. Nothing of that asks for anything before a
+/// tap.
 class BirthdayTile extends ConsumerWidget {
   const BirthdayTile({super.key, required this.chat});
 
   final Chat chat;
 
+  Future<void> _edit(
+    BuildContext context,
+    WidgetRef ref,
+    YearlyDate? initial,
+  ) async {
+    final result = await showDialog<_BirthdayEdit>(
+      context: context,
+      builder: (_) =>
+          BirthdayDialog(initial: initial, canRemove: initial != null),
+    );
+    if (result == null || !context.mounted) return;
+    // Saved as it was: a contact's birthday is still the contact's.
+    if (result.date != null && result.date == initial) return;
+    setChatBirthday(ref, chat, result.date);
+  }
+
+  Future<void> _choose(
+    BuildContext context,
+    WidgetRef ref,
+    List<ContactBirthdayOption> options,
+  ) async {
+    final choice = await showDialog<_BirthdayEdit>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(context.l10n.occasionsBirthday),
+        children: [
+          for (final (index, option) in options.indexed)
+            ListTile(
+              key: ValueKey('birthday-choice-$index'),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              title: Text(yearlyDateLabel(context, option.date)),
+              subtitle: Text(option.name),
+              onTap: () => Navigator.of(context).pop((date: option.date)),
+            ),
+          ListTile(
+            key: const ValueKey('birthday-choice-other'),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+            title: Text(context.l10n.contactBirthdayChooseOther),
+            onTap: () => Navigator.of(context).pop((date: null)),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    if (choice.date case final date?) {
+      setChatBirthday(ref, chat, date, fromContacts: true);
+    } else {
+      await _edit(context, ref, null);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final birthday = ref.watch(chatBirthdayProvider(chat));
+    final offer = ref.watch(chatBirthdayOfferProvider(chat));
+    final single = offer != null && offer.length == 1 ? offer.single : null;
     final String subtitle;
-    if (birthday == null) {
-      subtitle = l10n.contactBirthdayAdd;
-    } else {
+    if (birthday != null) {
       final date = yearlyDateLabel(context, birthday.date);
       subtitle = birthday.source == BirthdaySource.contacts
           ? l10n.contactBirthdayFromContacts(date)
           : date;
+    } else if (single != null) {
+      subtitle = l10n.contactBirthdayOffer(
+        single.name,
+        yearlyDateLabel(context, single.date),
+      );
+    } else if (offer != null) {
+      subtitle = l10n.contactBirthdayChoose;
+    } else {
+      subtitle = l10n.contactBirthdayAdd;
     }
-    return ListTile(
+    final row = ListTile(
       key: const ValueKey('contact-birthday'),
       leading: const Icon(Icons.cake_outlined),
       title: Text(l10n.occasionsBirthday),
       subtitle: Text(subtitle),
-      trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: () async {
-        final result = await showDialog<_BirthdayEdit>(
-          context: context,
-          builder: (_) => BirthdayDialog(
-            initial: birthday?.date,
-            canRemove: birthday?.source == BirthdaySource.manual,
+      trailing: single == null
+          ? const Icon(Icons.chevron_right_rounded)
+          : TextButton(
+              key: const ValueKey('contact-birthday-use'),
+              onPressed: () =>
+                  setChatBirthday(ref, chat, single.date, fromContacts: true),
+              child: Text(l10n.contactBirthdayUse),
+            ),
+      onTap: () => offer != null && single == null
+          ? _choose(context, ref, offer)
+          : _edit(context, ref, birthday?.date),
+    );
+    if (birthday != null ||
+        offer != null ||
+        !ref.watch(contactBirthdaysOfferedProvider(chat))) {
+      return row;
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        Padding(
+          // Under the text of the row above, past its icon.
+          padding: const EdgeInsetsDirectional.only(start: 56, end: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.contactBirthdayUseContacts,
+                style: context.text.bodySmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+              TextButton(
+                key: const ValueKey('contact-birthday-contacts'),
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () => unawaited(requestDeviceContacts(context, ref)),
+                child: Text(l10n.setupContactsAction),
+              ),
+            ],
           ),
-        );
-        if (result == null || !context.mounted) return;
-        setChatBirthday(ref, chat, result.date);
-      },
+        ),
+      ],
     );
   }
 }

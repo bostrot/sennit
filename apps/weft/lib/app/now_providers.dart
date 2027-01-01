@@ -182,6 +182,7 @@ VoidCallback _mark(WidgetRef ref, String id, NowMark mark) {
 /// address book is asked about every chat and most syncs change none of this.
 final _nowBirthdays = Provider.autoDispose<Map<String, CalendarDay>>((ref) {
   ref.watch(chatBirthdaysProvider);
+  ref.watch(contactBirthdaysRevisionProvider);
   ref.watch(
     chatsProvider.select(
       (chats) => Object.hashAll([

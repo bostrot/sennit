@@ -66,8 +66,8 @@ class CleanFavourites extends ConsumerWidget {
               headers: headers,
               status: statuses[chat.id],
               onTap: () => parts.open(chat),
-              onHold: () => switch (statuses[chat.id]) {
-                final status? => parts.statusMenu(chat, status),
+              onHold: (at) => switch (statuses[chat.id]) {
+                final status? => parts.statusMenu(at, chat, status),
                 null => parts.peek(chat),
               },
             ),
@@ -94,7 +94,9 @@ class _Favourite extends StatelessWidget {
 
   /// What they have posted, if anything.
   final StatusEntry? status;
-  final VoidCallback onHold;
+
+  /// Given the picture's own context, for a menu to open under.
+  final ValueChanged<BuildContext> onHold;
 
   static const double _avatar = 52;
   static const double _gap = 2.5;
@@ -139,7 +141,7 @@ class _Favourite extends StatelessWidget {
       ]),
       onTap: onTap,
       // As holding its row does.
-      onLongPress: onHold,
+      onLongPress: () => onHold(context),
       onLongPressHint: status == null
           ? context.l10n.inboxMenuPeek
           : context.l10n.statusView,

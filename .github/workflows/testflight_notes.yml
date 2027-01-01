@@ -1,0 +1,46 @@
+name: TestFlight notes
+
+# Rewrites "What to Test" of a build that is already on TestFlight from
+# docs/release-notes/<version>.md on main, for a build that went out with a
+# wrong text. Nothing is built, uploaded or submitted. It is the last step of
+# deploy_testflight.yml on its own, so an App Store version of the same number
+# that is open for editing gets its en-US "What's New" too; see
+# tooling/store/build_notes.py.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release, e.g. 1.0.53
+        required: true
+      build:
+        description: Its build number, e.g. 1872
+        required: true
+      dry_run:
+        description: Print the text only, change nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  notes:
+    name: Set the TestFlight notes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Without a notes file they come from the history.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set the notes
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_P8_BASE64: ${{ secrets.APP_STORE_CONNECT_KEY_P8_BASE64 }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: |
+          python3 tooling/scripts/release_notes.py "$VERSION" --store "$RUNNER_TEMP/notes.txt"
+          python3 tooling/store/build_notes.py "$VERSION" "$BUILD" "$RUNNER_TEMP/notes.txt" $DRY_RUN

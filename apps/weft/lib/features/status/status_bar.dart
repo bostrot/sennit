@@ -90,6 +90,7 @@ Future<void> showStatusMenu(
   BuildContext context,
   WidgetRef ref,
   StatusEntry entry, {
+  required Rect anchor,
   required VoidCallback onPeek,
 }) async {
   final hidden = ref.read(hiddenStatusSendersProvider.notifier);
@@ -97,7 +98,7 @@ Future<void> showStatusMenu(
   final l10n = context.l10n;
   final chosen = await showWeftMenu<VoidCallback>(
     context,
-    shape: WeftMenuShape.sheet,
+    anchor: anchor,
     groups: [
       [
         WeftMenuEntry(

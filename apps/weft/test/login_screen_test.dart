@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -202,6 +204,7 @@ void main() {
       await pumpResolved(tester);
       await openSheet(tester);
       for (final label in [
+        'Sennit’s server setup, bridges included (Docker)',
         'Synapse installation guide',
         'Browse available bridges',
       ]) {
@@ -211,9 +214,18 @@ void main() {
       }
 
       expect(launched, [
+        MatrixServerLinks.sennit.toString(),
         MatrixServerLinks.synapse.toString(),
         MatrixServerLinks.bridges.toString(),
       ]);
+    });
+
+    test("the link to Sennit's own setup names a guide that is there", () {
+      const inRepository = 'https://github.com/bostrot/sennit/blob/main/';
+      final link = MatrixServerLinks.sennit.toString();
+      expect(link, startsWith(inRepository));
+      final guide = File('../../${link.substring(inRepository.length)}');
+      expect(guide.readAsStringSync(), startsWith('# Run your own Sennit'));
     });
   });
 

@@ -118,6 +118,8 @@ const Map<int, String> _accentFolding = {
   0xDF: 'ss',
 };
 
+final RegExp _letter = RegExp('[A-Za-z]');
+
 /// Normalises a phone number to E.164 (`+4915112345678`), or returns null when
 /// that cannot be done confidently.
 ///
@@ -128,15 +130,11 @@ const Map<int, String> _accentFolding = {
 String? normalizePhone(String? raw, {String? defaultCountryCode}) {
   if (raw == null) return null;
 
-  var s = raw.trim();
+  final s = raw.trim();
   if (s.isEmpty) return null;
 
-  // Bridges often hand back the number as the localpart of a ghost user id.
-  if (s.startsWith('@')) {
-    s = s.substring(1).split(':').first;
-    final lastUnderscore = s.lastIndexOf('_');
-    if (lastUnderscore >= 0) s = s.substring(lastUnderscore + 1);
-  }
+  // An account id or a sender's name is not a number, whatever digits it has.
+  if (_letter.hasMatch(s)) return null;
 
   final hadPlus = s.startsWith('+');
   var digits = s.replaceAll(RegExp(r'[^0-9]'), '');

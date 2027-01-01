@@ -9,8 +9,10 @@ import 'package:image_picker_android/image_picker_android.dart'
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart'
     show ImagePickerPlatform;
 import 'package:weft_attachments/weft_attachments.dart';
+import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/localisation.dart';
+import 'media_shrinker.dart';
 
 /// Bytes read from the front of a picked file to fill [AttachmentSource.header].
 ///
@@ -95,7 +97,10 @@ abstract class AttachmentPicker {
 /// — while `file_selector` reaches the *file system*. Offering only the second
 /// on a phone makes sending a photo a hunt through Downloads.
 class PlatformAttachmentPicker implements AttachmentPicker {
-  const PlatformAttachmentPicker();
+  const PlatformAttachmentPicker({required this.shrinker});
+
+  /// Keeps the copies the system makes of picked media, to delete once sent.
+  final MediaShrinker shrinker;
 
   /// Type groups for the desktop "photo or video" row.
   ///
@@ -160,16 +165,17 @@ class PlatformAttachmentPicker implements AttachmentPicker {
   Future<List<AttachmentSource>> pick(AttachmentPickSource source) async {
     _useSystemPhotoPicker();
     final files = switch (source) {
-      AttachmentPickSource.media when _isMobile =>
-        await picker.ImagePicker().pickMultipleMedia(),
+      AttachmentPickSource.media when _isMobile => await _pickFromLibrary(),
       AttachmentPickSource.media => await openFiles(
         acceptedTypeGroups: _mediaTypes,
       ),
       AttachmentPickSource.files => await openFiles(),
       AttachmentPickSource.camera => [
-        ?await picker.ImagePicker().pickImage(
-          source: picker.ImageSource.camera,
-        ),
+        if (await picker.ImagePicker().pickImage(
+              source: picker.ImageSource.camera,
+            )
+            case final photo?)
+          await _adopt(photo),
       ],
       // Not files: the chat view intercepts these before ever calling pick.
       AttachmentPickSource.location ||
@@ -183,8 +189,32 @@ class PlatformAttachmentPicker implements AttachmentPicker {
       ),
     };
 
-    return [for (final file in files) await attachmentSourceForFile(file)];
+    final sources = [
+      for (final file in files) await attachmentSourceForFile(file),
+    ];
+    if (source != AttachmentPickSource.files) return sources;
+    // A photo or video picked as a file goes as one: nothing touches it, and
+    // the other side gets a document rather than a picture to re-encode.
+    return [
+      for (final file in sources)
+        switch (messageKindFor(sniffMimeType(file))) {
+          MessageKind.image || MessageKind.video => file.sentAs(asFile: true),
+          _ => file,
+        },
+    ];
   }
+
+  Future<List<XFile>> _pickFromLibrary() async {
+    final originals = await shrinker.pickMedia();
+    if (originals != null) return [for (final path in originals) XFile(path)];
+    return [
+      for (final file in await picker.ImagePicker().pickMultipleMedia())
+        await _adopt(file),
+    ];
+  }
+
+  Future<XFile> _adopt(XFile file) async =>
+      XFile(await shrinker.adopt(file.path), mimeType: file.mimeType);
 }
 
 /// Describes [file] the way `weft_attachments` expects: a name, a real length,
@@ -231,5 +261,5 @@ Future<Uint8List> _readHeader(XFile file, int size) async {
 /// The picker the composer uses. Overridden in tests with a fake, because every
 /// implementation behind it is a method channel.
 final attachmentPickerProvider = Provider<AttachmentPicker>(
-  (ref) => const PlatformAttachmentPicker(),
+  (ref) => PlatformAttachmentPicker(shrinker: ref.watch(mediaShrinkerProvider)),
 );

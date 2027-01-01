@@ -14,7 +14,11 @@
 # Docker or OrbStack has to be running. Up to three container jobs run at
 # once across all worktrees, each limited to 6 CPUs and 5 GB; set
 # SENNIT_CI_LOCAL_SLOTS, SENNIT_CI_LOCAL_CPUS and SENNIT_CI_LOCAL_MEMORY to
-# change that.
+# change that. A step still running after 90 minutes counts as hung and fails
+# (SENNIT_CI_LOCAL_STEP_MINUTES).
+#
+# A run that is stopped (SIGTERM, SIGINT, SIGHUP) fails and removes its
+# container. After `kill -9` the next run with a container job removes it.
 set -euo pipefail
 
 # Inside a git hook these point at the repository being pushed from, and
@@ -50,15 +54,7 @@ if [ "$have" != "$want" ]; then
 fi
 
 flutter pub get >/dev/null 2>&1 || flutter pub get
-status=0
-dart run tooling/scripts/ci_local.dart "$@" || status=$?
-
-# A full pass on a clean tree is remembered by commit, so the pre-push hook
-# does not run the same checks again for it.
-if [ "$status" -eq 0 ] && { [ $# -eq 0 ] || [ "$*" = --fail-fast ]; } &&
-  [ -z "$(git status --porcelain)" ]; then
-  stamps="$(cd "$(git rev-parse --git-common-dir)" && pwd)/ci-local"
-  mkdir -p "$stamps"
-  touch "$stamps/$(git rev-parse HEAD)"
-fi
-exit "$status"
+# Dart takes over this process, so a signal sent to the script reaches the
+# run itself. It stops, removes its container and fails; only a run that got
+# through every job on a clean tree records the commit for the pre-push hook.
+exec dart run tooling/scripts/ci_local.dart "$@"

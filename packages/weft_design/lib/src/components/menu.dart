@@ -39,7 +39,7 @@ class WeftMenuEntry<T> {
   /// Drawn in place of [icon]: a network's glyph, a hand in a skin tone.
   final Widget? leading;
 
-  /// A second, quieter line. In the sheet only: a popup is read at a glance.
+  /// A second, quieter line.
   final String? detail;
 
   /// What waits behind it. Nothing is drawn at zero.
@@ -64,18 +64,6 @@ class WeftMenuEntry<T> {
   final String? semanticsLabel;
 }
 
-/// The shape a menu opens in.
-enum WeftMenuShape {
-  /// A popup, or on a phone the sheet once the menu is long.
-  automatic,
-
-  /// At what opened it.
-  popup,
-
-  /// From below.
-  sheet,
-}
-
 /// Entries that belong together. An empty group is left out, so a caller can
 /// list what a group may have and say with `if` what it has.
 typedef WeftMenuGroup<T> = List<WeftMenuEntry<T>>;
@@ -93,7 +81,10 @@ const int kWeftMenuPopupMost = 6;
 ///
 /// The one way to a menu in the app: the look is the design's
 /// ([WeftMenuStyle]), entries are at least 48 points for a finger and compact
-/// for a pointer, and which shape it opens in follows from its length.
+/// for a pointer. A phone shows a long menu as a sheet from below, in reach of
+/// the thumb; a short one, and any on a larger screen or under a pointer, is a
+/// popup. [sheet] asks for the sheet whatever the length, for what has more
+/// than entries in it.
 ///
 /// The popup opens at [at], a point such as the cursor, or under [anchor], the
 /// control that opened it; both are global. Without either it is under the
@@ -104,7 +95,7 @@ Future<T?> showWeftMenu<T>(
   Offset? at,
   Rect? anchor,
   WeftMenuHeader<T>? header,
-  WeftMenuShape shape = WeftMenuShape.automatic,
+  bool sheet = false,
   String? semanticsLabel,
 }) {
   final arranged = _arranged(groups);
@@ -112,14 +103,8 @@ Future<T?> showWeftMenu<T>(
   final length = arranged.fold(0, (sum, group) => sum + group.length);
   final phone =
       !context.hasPointer && MediaQuery.sizeOf(context).shortestSide < 600;
-  final sheet = switch (shape) {
-    WeftMenuShape.popup => false,
-    WeftMenuShape.sheet => true,
-    WeftMenuShape.automatic =>
-      phone && context.design.menu.longAsSheet && length > kWeftMenuPopupMost,
-  };
   final motion = context.motion;
-  if (sheet) {
+  if (sheet || (phone && length > kWeftMenuPopupMost)) {
     return showWeftPanel<T>(
       context: context,
       showDragHandle: true,
@@ -212,7 +197,6 @@ class WeftMenuButton<T> extends PopupMenuButton<T> {
   WeftMenuButton({
     super.key,
     required this.groups,
-    this.menuShape = WeftMenuShape.automatic,
     super.onOpened,
     super.onSelected,
     super.onCanceled,
@@ -229,7 +213,6 @@ class WeftMenuButton<T> extends PopupMenuButton<T> {
        );
 
   final List<WeftMenuGroup<T>> Function(BuildContext context) groups;
-  final WeftMenuShape menuShape;
 
   @override
   PopupMenuButtonState<T> createState() => _WeftMenuButtonState<T>();
@@ -246,7 +229,6 @@ class _WeftMenuButtonState<T> extends PopupMenuButtonState<T> {
       context,
       groups: groups,
       anchor: weftMenuAnchor(context),
-      shape: button.menuShape,
     ).then<void>((choice) {
       if (!mounted) return;
       final now = widget as WeftMenuButton<T>;
@@ -394,7 +376,7 @@ class _MenuLine<T> extends StatelessWidget {
                   fontWeight: compact ? null : style.weight,
                 ),
               ),
-              if (sheet && entry.detail != null)
+              if (entry.detail != null)
                 Text(
                   entry.detail!,
                   style: context.text.bodySmall?.copyWith(

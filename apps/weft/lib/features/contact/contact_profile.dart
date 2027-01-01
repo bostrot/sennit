@@ -12,9 +12,11 @@ import '../../app/providers.dart';
 import '../../app/reply_reminder_providers.dart';
 import '../../app/retention_providers.dart';
 import '../../app/saved_messages.dart';
+import '../../app/tip_providers.dart' show tipSignsProvider;
 import '../../app/todo_providers.dart'
     show todoPreferencesProvider, writeTodoChatExcluded;
 import '../../data/chat_repository.dart';
+import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
 import '../../services/contacts/save_to_phone.dart';
 import '../calendar/group_calendar.dart';
@@ -304,8 +306,10 @@ class ContactProfileScreen extends ConsumerWidget {
               secondary: const Icon(Icons.archive_outlined),
               title: Text(l10n.inboxArchive),
               value: chat.archived,
-              onChanged: (archived) =>
-                  repository.setArchived(chat.id, archived: archived),
+              onChanged: (archived) {
+                if (archived) ref.read(tipSignsProvider)?.archived(chat.id);
+                repository.setArchived(chat.id, archived: archived);
+              },
             ),
             if (chat.isGroup) LeaveGroupTile(chat: chat),
           ],
@@ -645,14 +649,14 @@ class _NicknameTile extends ConsumerWidget {
 
 /// One of the person's accounts, and the way into it in the network's own
 /// app when there is one.
-class _HandleTile extends StatelessWidget {
+class _HandleTile extends ConsumerWidget {
   const _HandleTile({required this.handle});
 
   final NetworkHandle handle;
 
   @override
-  Widget build(BuildContext context) {
-    final link = nativeAppLink(handle);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final link = nativeAppLink(handle, ownId: ref.watch(ownUserIdProvider));
     final openIn = context.l10n.contactOpenInApp(handle.network.label);
     void open() => openSharedLink(context, link.toString());
     return ListTile(
@@ -730,7 +734,11 @@ class _SaveToPhoneTile extends ConsumerWidget {
       ),
     );
     if (existing == null) return;
-    final draft = PhoneContactDraft.fromHandles(chat.title, handles);
+    final draft = PhoneContactDraft.fromHandles(
+      chat.title,
+      handles,
+      ownId: ref.read(ownUserIdProvider),
+    );
     final saver = ref.read(phoneContactSaverProvider);
     final opened = existing
         ? await saver.addToExisting(draft)

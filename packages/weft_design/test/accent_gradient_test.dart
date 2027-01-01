@@ -56,15 +56,15 @@ void main() {
     expect(apart(hero.first, hero.last), lessThan(4));
   });
 
-  test('white and the icon hold on every form', () {
+  test('white and the icon hold on every stop', () {
     for (final seed in [...wheel, WeftTheme.defaultSeed]) {
       for (final brightness in Brightness.values) {
         final scheme = WeftTheme.build(
           seed: seed,
           brightness: brightness,
         ).colorScheme;
-        for (final form in WeftGradientForm.values) {
-          final gradient = WeftAccentGradient(form: form);
+        for (final signature in [false, true]) {
+          final gradient = WeftAccentGradient(signature: signature);
           for (final stop in gradient.hero(
             scheme.primary,
             dark: brightness == Brightness.dark,
@@ -72,16 +72,16 @@ void main() {
             expect(
               WeftContrast.ratio(Colors.white, stop) + 1e-9,
               greaterThanOrEqualTo(WeftContrast.bodyText),
-              reason: '$form $seed $brightness',
+              reason: '$signature $seed $brightness',
             );
           }
-          for (final stop in gradient.mark(scheme)) {
-            expect(
-              WeftContrast.ratio(scheme.onPrimary, stop) + 1e-9,
-              greaterThanOrEqualTo(WeftContrast.uiComponent),
-              reason: '$form $seed $brightness',
-            );
-          }
+        }
+        for (final stop in const WeftAccentGradient().mark(scheme)) {
+          expect(
+            WeftContrast.ratio(scheme.onPrimary, stop) + 1e-9,
+            greaterThanOrEqualTo(WeftContrast.uiComponent),
+            reason: '$seed $brightness',
+          );
         }
       }
     }

@@ -25,6 +25,14 @@ const String bridgeBlockUserType = '$_ns.block_user';
 /// network.
 const String bridgeUserBlockedKey = '$_ns.user_blocked';
 
+/// The bridge-info key that says what kind of chat a room is: `dm` for one
+/// with a single person.
+const String bridgeRoomTypeKey = '$_ns.room_type.v2';
+
+/// The profile key listing what else a bridge knows somebody by, such as
+/// `tel:+4915112345678`.
+const String bridgeIdentifiersKey = '$_ns.bridge.identifiers';
+
 /// The content key carrying the link previews the remote app showed.
 const String bridgeLinkPreviewsKey = '$_ns.linkpreviews';
 

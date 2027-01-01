@@ -99,6 +99,26 @@ void main() {
     expect(chosen, 'e3');
   });
 
+  testWidgets('a second line is read in a popup too', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: WeftTheme.build(),
+        home: Scaffold(
+          body: WeftMenuButton<int>(
+            tooltip: 'More',
+            groups: (_) => const [
+              [WeftMenuEntry(value: 0, label: 'Small', detail: 'Sends fast')],
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(find.text('Sends fast'), findsOneWidget);
+  });
+
   testWidgets('a tablet and a pointer keep the popup', (tester) async {
     await open(tester, count: 9, size: const Size(1000, 800));
     expect(sheet, findsNothing);

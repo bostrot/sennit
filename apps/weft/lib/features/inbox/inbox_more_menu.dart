@@ -22,7 +22,6 @@ class InboxMoreMenu extends ConsumerWidget {
     required this.pending,
     required this.color,
     required this.onOpened,
-    this.shape = WeftMenuShape.automatic,
   });
 
   /// The shortcuts that are nowhere else on the screen, in any order: the
@@ -40,7 +39,6 @@ class InboxMoreMenu extends ConsumerWidget {
 
   /// Asked when the menu opens, so its counts are the ones of now.
   final VoidCallback onOpened;
-  final WeftMenuShape shape;
 
   static const _places = [
     InboxShortcut.search,
@@ -112,7 +110,6 @@ class InboxMoreMenu extends ConsumerWidget {
       tooltip: l10n.commonMore,
       iconColor: color,
       icon: InboxMenuIcon(pending: pending, dot: color),
-      menuShape: shape,
       onOpened: onOpened,
       onSelected: (choice) => _chosen(context, ref, choice),
       groups: (_) => [

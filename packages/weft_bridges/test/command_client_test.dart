@@ -115,6 +115,61 @@ void main() {
       expect(whoami.logins.last.state, BridgeLoginState.badCredentials);
     });
 
+    test('a first command the bot missed is sent once more', () async {
+      final bot = _FakeBot(
+        (command, bot) => [
+          if (command == 'list-logins' && bot.sent.length > 1)
+            _text(bot, "You're not logged in"),
+        ],
+      );
+      final client = _client(bot);
+      addTearDown(client.dispose);
+
+      expect((await client.whoami()).logins, isEmpty);
+      expect(bot.sent, ['list-logins', 'list-logins']);
+    });
+
+    test('a bot that stays silent is asked twice, then reported', () async {
+      final bot = _FakeBot((_, _) => const []);
+      final client = _client(bot);
+      addTearDown(client.dispose);
+
+      await expectLater(
+        client.loginFlows(),
+        throwsA(
+          isA<BridgeException>().having(
+            (e) => e.errorCode,
+            'errorCode',
+            BridgeCommandClient.errorNoReply,
+          ),
+        ),
+      );
+      expect(bot.sent, ['list-logins', 'list-logins']);
+    });
+
+    test(
+      'the second answer of a slow bot is not taken for the flows',
+      () async {
+        final bot = _FakeBot(
+          (command, bot) => [
+            if (command.startsWith('login ')) ...[
+              _text(bot, "You're not logged in"),
+              _text(
+                bot,
+                'Invalid login flow `sennit-list-flows`. Available options:\n\n'
+                '* `qr` - Scan a QR code',
+              ),
+            ] else if (bot.sent.length > 1)
+              _text(bot, "You're not logged in"),
+          ],
+        );
+        final client = _client(bot);
+        addTearDown(client.dispose);
+
+        expect((await client.loginFlows()).map((f) => f.id), ['qr']);
+      },
+    );
+
     test('list-logins tells the user signing out from the network', () async {
       final bot = _FakeBot(
         (command, bot) => [

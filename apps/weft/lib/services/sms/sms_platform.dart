@@ -76,6 +76,28 @@ enum SmsRoleOutcome {
   };
 }
 
+/// What an iPhone or iPad is missing before iOS lets Sennit carry its SMS.
+///
+/// Only what the app can find out. That the iPhone also has to be in the EU,
+/// iOS keeps to itself.
+enum SmsMissing {
+  /// It is an iPad.
+  iphone,
+
+  /// iOS is older than 26.
+  system,
+
+  /// The Apple account is not from an EU country.
+  account;
+
+  static SmsMissing? fromWire(Object? value) => switch (value) {
+    'iphone' => iphone,
+    'system' => system,
+    'account' => account,
+    _ => null,
+  };
+}
+
 /// What the platform says about SMS on this device.
 @immutable
 class SmsPlatformStatus {
@@ -87,6 +109,8 @@ class SmsPlatformStatus {
     this.defaultPackage,
     this.roleInSettings = false,
     this.carriesRcs = false,
+    this.missing,
+    this.systemVersion,
   });
 
   /// The answer for a platform with no SMS channel at all.
@@ -133,6 +157,12 @@ class SmsPlatformStatus {
   /// true on Android, which has no RCS API for a third-party app.
   final bool carriesRcs;
 
+  /// What keeps iOS from offering Sennit for SMS here, when that is known.
+  final SmsMissing? missing;
+
+  /// The iOS version, for the sentence about [SmsMissing.system].
+  final String? systemVersion;
+
   bool get isReady => availability == SmsAvailability.ready;
 
   /// Decodes the platform's map, defaulting to [unsupported].
@@ -143,7 +173,13 @@ class SmsPlatformStatus {
   factory SmsPlatformStatus.fromMap(Map<Object?, Object?>? map) {
     if (map == null) return unsupported;
     final supported = map['supported'] == true;
-    if (!supported) return unsupported;
+    if (!supported) {
+      return SmsPlatformStatus(
+        availability: SmsAvailability.unsupported,
+        missing: SmsMissing.fromWire(map['missing']),
+        systemVersion: map['systemVersion'] as String?,
+      );
+    }
     return SmsPlatformStatus(
       availability: map['isDefault'] == true
           ? SmsAvailability.ready
@@ -161,6 +197,8 @@ class SmsPlatformStatus {
       defaultPackage: map['defaultPackage'] as String?,
       roleInSettings: map['roleInSettings'] == true,
       carriesRcs: map['carriesRcs'] == true,
+      missing: SmsMissing.fromWire(map['missing']),
+      systemVersion: map['systemVersion'] as String?,
     );
   }
 
@@ -173,7 +211,9 @@ class SmsPlatformStatus {
       other.hasPermissions == hasPermissions &&
       other.defaultPackage == defaultPackage &&
       other.roleInSettings == roleInSettings &&
-      other.carriesRcs == carriesRcs;
+      other.carriesRcs == carriesRcs &&
+      other.missing == missing &&
+      other.systemVersion == systemVersion;
 
   @override
   int get hashCode => Object.hash(
@@ -184,6 +224,8 @@ class SmsPlatformStatus {
     defaultPackage,
     roleInSettings,
     carriesRcs,
+    missing,
+    systemVersion,
   );
 
   @override
@@ -523,9 +565,7 @@ SmsMessage? smsMessageFromPlatform(Map<Object?, Object?> map) {
     // belongs on their side of the thread.
     isOutgoing: type != SmsProviderType.inbox,
     body: (map['body'] as String?) ?? '',
-    subject: (map['subject'] as String?)?.trim().isEmpty ?? true
-        ? null
-        : map['subject'] as String?,
+    subject: smsWrittenText(map['subject'] as String?),
     // The mapping itself is `weft_sms`'s, not this file's — a second switch on
     // provider integers here is exactly the duplicate that would drift.
     deliveryState: smsDeliveryState(type: type, status: status),
@@ -554,7 +594,8 @@ SmsThread? smsThreadFromPlatform(Map<Object?, Object?> map) {
     title: (map['title'] as String?)?.trim().isEmpty ?? true
         ? null
         : (map['title'] as String?)?.trim(),
-    snippet: map['snippet'] as String?,
+    // For a picture message the provider's snippet is its subject.
+    snippet: smsWrittenText(map['snippet'] as String?),
     unreadCount: switch (map['unreadCount']) {
       final int count when count >= 0 => count,
       _ => 0,

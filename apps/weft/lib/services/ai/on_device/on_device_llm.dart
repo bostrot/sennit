@@ -6,6 +6,7 @@ import 'package:llamadart/llamadart.dart';
 import 'package:weft_ai/weft_ai.dart';
 
 import 'device_memory.dart';
+import '../../models/model_catalog.dart';
 import 'on_device_models.dart';
 import 'qwen_chat_template.dart';
 
@@ -328,7 +329,9 @@ class OnDeviceLlm {
     loadClock.stop();
     if (cancelled()) throw const OnDeviceCancelled();
 
-    final prompt = formatQwenChat(messages, thinking: thinking);
+    final prompt = switch (spec.model.promptFormat) {
+      PromptFormat.qwen || null => formatQwenChat(messages, thinking: thinking),
+    };
     final promptTokens = await runtime.countTokens(prompt);
     // A few tokens are left for the answer to be anything at all.
     if (promptTokens + 16 > context) {

@@ -26,6 +26,8 @@ class DraftsNotifier extends Notifier<Map<String, String>> {
   @override
   Map<String, String> build() {
     _settings = storesOrNull(ref)?.settings;
+    // A contact that came apart takes its draft along.
+    ref.listen(settingsRevisionProvider, (_, _) => reload());
     return _read();
   }
 

@@ -803,7 +803,7 @@ void main() {
       container.read(todoListProvider.notifier).add('Water the plants');
       await tester.tap(theSwitch);
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.byType(WeftDropdownField<String>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Private · iCloud').last);
       await tester.pumpAndSettle();

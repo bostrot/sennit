@@ -8,6 +8,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
 
 import '../../app/first_start.dart';
+import '../../app/first_start_page.dart';
 import '../../app/localisation.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
@@ -15,7 +16,6 @@ import '../../services/account/account_deletion.dart'
     show forgetAccountProvider;
 import '../bridges/bridge_external_sign_in.dart' show ExternalSignInException;
 import 'browser_login.dart';
-import 'first_start_page.dart';
 import 'login_look.dart';
 import 'matrix_server_sheet.dart';
 
@@ -656,45 +656,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => LoginBackdrop(
-    child: PopScope(
-      canPop: _back == null,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped) _back?.call();
-      },
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        // The colours stay; only what is on them changes.
-        body: Builder(
-          builder: (context) => AnimatedSwitcher(
-            duration: context.motion.slow,
-            switchInCurve: WeftMotion.enter,
-            switchOutCurve: WeftMotion.enter.flipped,
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween(
-                  begin: const Offset(0, 0.04),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: child,
-              ),
-            ),
-            child: KeyedSubtree(
-              key: ValueKey(_page),
-              child: switch (_page) {
-                LoginPage.welcome => LoginWelcome(
-                  onCreate: () => _go(LoginPage.create),
-                  onSignIn: () => _go(LoginPage.signIn),
-                ),
-                LoginPage.create => _create(context),
-                LoginPage.signIn => _signInPage(context),
-              },
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => LoginPages(
+    page: _page,
+    onBack: _back,
+    builder: (context) => switch (_page) {
+      LoginPage.welcome => LoginWelcome(
+        onCreate: () => _go(LoginPage.create),
+        onSignIn: () => _go(LoginPage.signIn),
       ),
-    ),
+      LoginPage.create => _create(context),
+      LoginPage.signIn => _signInPage(context),
+    },
   );
 
   VoidCallback? get _back =>

@@ -68,7 +68,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
     text: _settings.getString(WeftSettings.transcriptionBaseUrl) ?? '',
   );
   late final _sttModel = TextEditingController(
-    text: _settings.getString(WeftSettings.transcriptionModel) ?? 'whisper-1',
+    text: _settings.getString(WeftSettings.transcriptionModel) ?? '',
   );
   final _sttKey = TextEditingController();
 
@@ -626,10 +626,16 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
                 context.l10n.settingsBaseUrlField,
                 hint: 'http://localhost:9000/v1',
               ),
-              _field(
-                _sttModel,
-                context.l10n.settingsModelField,
-                hint: 'whisper-1',
+              // Left empty, the address decides: the hint names the model.
+              ListenableBuilder(
+                listenable: _sttUrl,
+                builder: (context, _) => _field(
+                  _sttModel,
+                  context.l10n.settingsModelField,
+                  hint: defaultTranscriptionModel(
+                    Uri.tryParse(_sttUrl.text.trim()),
+                  ),
+                ),
               ),
               _field(
                 _sttKey,

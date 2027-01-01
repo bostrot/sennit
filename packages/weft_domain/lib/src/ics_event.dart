@@ -1,35 +1,21 @@
 import 'dart:convert';
 
-/// Someone named in an iCalendar event: the organizer or an attendee.
-///
-/// [uri] is a calendar user address (RFC 5545 §3.3.3). Chat people have no
-/// mail address, so Matrix users go in as `matrix:u/alice:example.org`
-/// (RFC 9420's sibling, the registered `matrix:` scheme) — enough for a strict
-/// client to accept the invitation and show who sent it, and honest about
-/// where an answer has to go.
-class IcsPerson {
-  const IcsPerson({required this.uri, this.name});
-
-  /// A calendar user address for a Matrix user id (`@alice:example.org`).
-  factory IcsPerson.matrix(String userId, {String? name}) => IcsPerson(
-    uri: 'matrix:u/${userId.startsWith('@') ? userId.substring(1) : userId}',
-    name: name,
-  );
-
-  final String uri;
-  final String? name;
-}
-
 /// One event as an iCalendar file, written the way strict clients read it.
+/// Every `.ics` Sennit makes comes from here.
 ///
 /// Times go out in UTC (`…Z`): a floating time (no zone at all) is read on
 /// the *receiver's* clock and lands at the wrong hour for anyone elsewhere.
 /// All-day events are dates, which have no zone by definition. Text is
 /// escaped and lines are folded at 75 octets per RFC 5545 §3.1.
 ///
-/// [method] `REQUEST` is an invitation, and RFC 5546 requires it to name an
-/// [organizer]; without one, strict clients reject it or demote it to a
-/// plain publish. Leave [method] null for a file that only adds an event.
+/// The file names nobody: chat people have no calendar address, and a Matrix
+/// id or a phone number is not the reader's business. So it is never a
+/// `METHOD:REQUEST`, which has to name an organizer.
+///
+/// [method] `PUBLISH` marks a file sent to other people; leave it null for
+/// one the user opens themselves. [cancelled] calls the event off
+/// (`METHOD:CANCEL`, `STATUS:CANCELLED`). A changed event keeps its [uid] and
+/// goes out with a higher [sequence].
 String buildIcsEvent({
   required String uid,
   required String title,
@@ -37,26 +23,25 @@ String buildIcsEvent({
   DateTime? end,
   bool allDay = false,
   String? method,
-  IcsPerson? organizer,
-  List<IcsPerson> attendees = const [],
+  bool cancelled = false,
   int sequence = 0,
   DateTime? stamp,
+  String? location,
+  String? description,
 }) {
-  if (method == 'REQUEST' && organizer == null) {
-    throw ArgumentError.value(method, 'method', 'REQUEST needs an organizer');
-  }
-  final until =
-      end ??
-      (allDay
-          ? DateTime(start.year, start.month, start.day + 1)
-          : start.add(const Duration(hours: 1)));
+  // The end is exclusive and has to be after the start.
+  final until = end != null && end.isAfter(start)
+      ? end
+      : allDay
+      ? DateTime(start.year, start.month, start.day + 1)
+      : start.add(const Duration(hours: 1));
 
   final lines = <String>[
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//Sennit//EN',
     'CALSCALE:GREGORIAN',
-    if (method != null) 'METHOD:$method',
+    if (cancelled) 'METHOD:CANCEL' else if (method != null) 'METHOD:$method',
     'BEGIN:VEVENT',
     'UID:${_text(uid)}',
     'DTSTAMP:${_utc(stamp ?? DateTime.now())}',
@@ -69,10 +54,10 @@ String buildIcsEvent({
     ],
     if (sequence > 0) 'SEQUENCE:$sequence',
     'SUMMARY:${_text(title)}',
-    if (organizer != null) 'ORGANIZER${_cn(organizer)}:${organizer.uri}',
-    for (final attendee in attendees)
-      'ATTENDEE${_cn(attendee)};ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;'
-          'RSVP=TRUE:${attendee.uri}',
+    if (location != null && location.isNotEmpty) 'LOCATION:${_text(location)}',
+    if (description != null && description.isNotEmpty)
+      'DESCRIPTION:${_text(description)}',
+    if (cancelled) 'STATUS:CANCELLED',
     'END:VEVENT',
     'END:VCALENDAR',
   ];
@@ -110,6 +95,29 @@ String stableIcsUid(String title, DateTime start, {bool allDay = false}) {
   return 'sennit-${fnv(0x811c9dc5)}${fnv(0x01000193)}@weft.bostrot.com';
 }
 
+/// The file name of an event's `.ics`: its [title] without what a file
+/// system, a path or a shell would trip over, and short enough for every
+/// network.
+///
+/// The receiving Sennit compares names made here to tell an invitation's own
+/// file from any other, so the same title must always give the same name.
+String calendarFileName(String title) {
+  final safe = title
+      // Separators, reserved characters, controls, and the marks that turn
+      // the reading direction, which can disguise an extension.
+      .replaceAll(
+        RegExp(
+          r'[\\/:*?"<>|\x00-\x1F\x7F\u200E\u200F\u202A-\u202E\u2066-\u2069]',
+        ),
+        ' ',
+      )
+      .replaceAll(RegExp(r'\s+'), ' ');
+  final short = String.fromCharCodes(
+    safe.runes.take(60),
+  ).replaceAll(RegExp(r'^[. ]+|[. ]+$'), '');
+  return '${short.isEmpty ? 'event' : short}.ics';
+}
+
 String _two(int n) => n.toString().padLeft(2, '0');
 
 String _date(DateTime t) =>
@@ -121,20 +129,13 @@ String _utc(DateTime t) {
 }
 
 /// A TEXT value (RFC 5545 §3.3.11): backslash, semicolon, comma and line
-/// breaks escaped.
+/// breaks escaped. Other control characters may not be in a file at all.
 String _text(String value) => value
     .replaceAll(r'\', r'\\')
     .replaceAll(';', r'\;')
     .replaceAll(',', r'\,')
-    .replaceAll(RegExp(r'\r\n|\r|\n'), r'\n');
-
-/// A quoted CN parameter; quotes cannot be escaped in a parameter, so they go.
-String _cn(IcsPerson person) {
-  final name = person.name
-      ?.replaceAll('"', "'")
-      .replaceAll(RegExp(r'[\r\n]'), ' ');
-  return name == null || name.isEmpty ? '' : ';CN="$name"';
-}
+    .replaceAll(RegExp(r'\r\n|\r|\n'), r'\n')
+    .replaceAll(RegExp(r'[\x00-\x08\x0B-\x1F\x7F]'), '');
 
 /// Folds [line] at 75 octets, never inside a UTF-8 sequence.
 String _fold(String line) {

@@ -371,6 +371,7 @@ class MessageBubble extends ConsumerWidget {
     this.onEndPoll,
     this.onRespondInvite,
     this.onAddInviteToCalendar,
+    this.onOpenInviteInApp,
     this.onEditInvite,
     this.onCancelInvite,
     this.inviteSaved = false,
@@ -453,6 +454,10 @@ class MessageBubble extends ConsumerWidget {
 
   /// Puts this message's invitation into the device calendar.
   final VoidCallback? onAddInviteToCalendar;
+
+  /// Hands the invitation to a calendar app the user picks. Null where the
+  /// platform has no way to. The rectangle is the button's, on the screen.
+  final void Function(Rect? origin)? onOpenInviteInApp;
 
   /// Sender only: re-times this message's invitation.
   final VoidCallback? onEditInvite;
@@ -694,6 +699,7 @@ class MessageBubble extends ConsumerWidget {
     // The clock and the ticks are coloured for the fill they sit on, which
     // without a bubble is the page.
     final metaGround = bare ? context.colors.surface : palette.ownBubble;
+    final metaInk = bare ? context.colors.onSurface : palette.ownBubbleText;
     final metaMuted = bare
         ? context.colors.onSurfaceVariant
         : palette.mutedOnBubble(own);
@@ -804,10 +810,10 @@ class MessageBubble extends ConsumerWidget {
                           DeliveryState.failed
                               when !(sendFailure?.retriesAutomatically ??
                                   false) =>
-                            WeftContrast.ensure(
+                            WeftContrast.beside(
+                              metaInk,
                               context.colors.error,
                               metaGround,
-                              minRatio: WeftContrast.uiComponent,
                             ),
                           // Against the bubble, not the
                           // page: the token is corrected for
@@ -819,6 +825,7 @@ class MessageBubble extends ConsumerWidget {
                           // see.
                           DeliveryState.read => palette.readReceiptOn(
                             metaGround,
+                            ink: metaInk,
                           ),
                           _ =>
                             bare
@@ -1168,6 +1175,7 @@ class MessageBubble extends ConsumerWidget {
                                 own: own,
                                 onRespond: onRespondInvite,
                                 onAddToCalendar: onAddInviteToCalendar,
+                                onOpenInApp: onOpenInviteInApp,
                                 onEditTime: own ? onEditInvite : null,
                                 onCancel: own ? onCancelInvite : null,
                                 saved: inviteSaved,
@@ -1886,6 +1894,7 @@ class _CalendarInviteContent extends StatelessWidget {
     required this.own,
     this.onRespond,
     this.onAddToCalendar,
+    this.onOpenInApp,
     this.onEditTime,
     this.onCancel,
     this.saved = false,
@@ -1901,9 +1910,14 @@ class _CalendarInviteContent extends StatelessWidget {
   /// Whether it was saved to the device calendar, which then follows it.
   final bool saved;
 
-  /// Puts the proposal into the device calendar. On every card: the sender
-  /// wants their own proposal in their calendar too.
+  /// Puts the sender's own proposal into the device calendar: they want it
+  /// there too. Gone from the card once [saved].
   final VoidCallback? onAddToCalendar;
+
+  /// Hands the event to a calendar app the user picks: for one that keeps
+  /// its own calendar and never reads the device's. On every live card,
+  /// [saved] or not.
+  final void Function(Rect? origin)? onOpenInApp;
 
   /// Sender only: moves the proposal, sent as an edit.
   final VoidCallback? onEditTime;
@@ -1917,6 +1931,11 @@ class _CalendarInviteContent extends StatelessWidget {
     // A cancelled invitation keeps its card, struck through, and loses its
     // verbs: there is nothing left to answer or move.
     final live = !invite.cancelled;
+    final ownActions =
+        (onAddToCalendar != null && !saved) ||
+        onOpenInApp != null ||
+        onEditTime != null ||
+        onCancel != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1994,77 +2013,84 @@ class _CalendarInviteContent extends StatelessWidget {
               ),
             }, style: context.text.labelSmall?.copyWith(color: onBubble)),
           ),
-        if (live && onRespond != null && !own) ...[
-          const SizedBox(height: WeftSpace.sm),
-          Wrap(
-            spacing: WeftSpace.sm,
-            children: [
-              FilledButton.tonal(
-                onPressed: () => onRespond!(CalendarReply.accepted, null),
-                child: Text(context.l10n.commonAccept),
-              ),
-              OutlinedButton(
-                onPressed: () => onRespond!(CalendarReply.declined, null),
-                child: Text(context.l10n.commonDecline),
-              ),
-              OutlinedButton(
-                onPressed: () async {
-                  final when = await pickFutureDateTime(
-                    context,
-                    from: DateTime.now(),
-                  );
-                  if (when != null) {
-                    onRespond!(CalendarReply.reschedule, when);
-                  }
-                },
-                child: Text(context.l10n.chatInviteNewTime),
-              ),
-            ],
-          ),
-        ],
-        // The sender's own card used to be inert — nothing happened on tap,
-        // which read as broken. Its verbs: into my calendar, or move it.
+        // One compact row: words for the main step, icons for the rest, so the
+        // card stays small in every language and at every text size.
         if (live &&
-            own &&
-            (onAddToCalendar != null ||
-                onEditTime != null ||
-                onCancel != null)) ...[
-          const SizedBox(height: WeftSpace.sm),
-          Wrap(
-            spacing: WeftSpace.sm,
-            children: [
-              if (onAddToCalendar != null)
-                FilledButton.tonalIcon(
-                  onPressed: onAddToCalendar,
-                  icon: const Icon(Icons.event_available_rounded, size: 16),
-                  label: Text(context.l10n.chatInviteAddToCalendar),
-                ),
-              if (onEditTime != null)
-                OutlinedButton.icon(
-                  onPressed: onEditTime,
-                  // Explicit ink: the theme's outlined-button colours are
-                  // picked for the surface, and on the sender's filled bubble
-                  // they vanished into it — a pill with no visible label.
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: onBubble,
-                    side: BorderSide(color: onBubble.withValues(alpha: 0.55)),
+            (own ? ownActions : onRespond != null || onOpenInApp != null))
+          Padding(
+            padding: const EdgeInsets.only(top: WeftSpace.xs),
+            child: Wrap(
+              spacing: WeftSpace.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (own && onAddToCalendar != null && !saved)
+                  FilledButton.tonalIcon(
+                    onPressed: onAddToCalendar,
+                    // The bubble's colours turned round: the theme's tonal
+                    // ones look switched off on it.
+                    style: FilledButton.styleFrom(
+                      backgroundColor: onBubble,
+                      foregroundColor: palette.ownBubble,
+                    ),
+                    icon: const Icon(Icons.event_available_rounded, size: 16),
+                    label: Text(context.l10n.chatInviteAddToCalendar),
                   ),
-                  icon: const Icon(Icons.edit_calendar_rounded, size: 16),
-                  label: Text(context.l10n.chatInviteChangeTime),
-                ),
-              if (onCancel != null)
-                OutlinedButton.icon(
-                  onPressed: onCancel,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: onBubble,
-                    side: BorderSide(color: onBubble.withValues(alpha: 0.55)),
+                if (!own && onRespond != null) ...[
+                  FilledButton.tonal(
+                    onPressed: () => onRespond!(CalendarReply.accepted, null),
+                    child: Text(context.l10n.commonAccept),
                   ),
-                  icon: const Icon(Icons.event_busy_rounded, size: 16),
-                  label: Text(context.l10n.chatInviteCancel),
+                  OutlinedButton(
+                    onPressed: () => onRespond!(CalendarReply.declined, null),
+                    child: Text(context.l10n.commonDecline),
+                  ),
+                ],
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (onOpenInApp != null)
+                      Builder(
+                        builder: (context) => _InviteIconButton(
+                          icon: Icons.open_in_new_rounded,
+                          label: context.l10n.eventSheetOpenApp,
+                          color: onBubble,
+                          onPressed: () => onOpenInApp!(_originOf(context)),
+                        ),
+                      ),
+                    if (!own && onRespond != null)
+                      _InviteIconButton(
+                        icon: Icons.more_time_rounded,
+                        label: context.l10n.chatInviteNewTime,
+                        color: onBubble,
+                        onPressed: () async {
+                          final when = await pickFutureDateTime(
+                            context,
+                            from: DateTime.now(),
+                          );
+                          if (when != null) {
+                            onRespond!(CalendarReply.reschedule, when);
+                          }
+                        },
+                      ),
+                    if (own && onEditTime != null)
+                      _InviteIconButton(
+                        icon: Icons.edit_calendar_rounded,
+                        label: context.l10n.chatInviteChangeTime,
+                        color: onBubble,
+                        onPressed: onEditTime!,
+                      ),
+                    if (own && onCancel != null)
+                      _InviteIconButton(
+                        icon: Icons.event_busy_rounded,
+                        label: context.l10n.chatInviteCancel,
+                        color: onBubble,
+                        onPressed: onCancel!,
+                      ),
+                  ],
                 ),
-            ],
+              ],
+            ),
           ),
-        ],
         // The sender's shortcut: someone proposed a time, make it the plan.
         if (live && onRespond != null && own)
           for (final response in invite.responses)
@@ -2094,6 +2120,45 @@ class _CalendarInviteContent extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Where [context]'s widget is on the screen: an iPad points its share sheet
+/// there and refuses to open one without it.
+Rect? _originOf(BuildContext context) {
+  final box = context.findRenderObject();
+  return box is RenderBox && box.hasSize
+      ? box.localToGlobal(Offset.zero) & box.size
+      : null;
+}
+
+/// One of the event card's smaller steps, drawn in the bubble's own ink.
+///
+/// Explicit ink because the theme's button colours are picked for the
+/// surface, and on the sender's filled bubble they vanish into it.
+class _InviteIconButton extends StatelessWidget {
+  const _InviteIconButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+
+  /// The tooltip, which screen readers read as the button's name.
+  final String label;
+  final Color color;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: label,
+    onPressed: onPressed,
+    iconSize: 20,
+    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+    color: color,
+    icon: Icon(icon),
+  );
 }
 
 /// An encrypted message this device has no key for, in the user's words.

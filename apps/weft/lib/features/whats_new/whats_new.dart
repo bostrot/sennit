@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
 
+import '../../app/attention_providers.dart';
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
 import '../../services/backup/backup_service.dart' show kSennitVersion;
@@ -99,7 +100,8 @@ int compareVersions(String a, String b) {
 
 /// Shows the release notes once, over [child], on the first start after an
 /// update — when [recordLaunchVersion] owes them and the bundle has notes for
-/// exactly this version.
+/// exactly this version, and nothing else asked for attention lately; see
+/// `AttentionPolicy.whatsNewGap`.
 class WhatsNewGate extends ConsumerStatefulWidget {
   const WhatsNewGate({super.key, required this.child});
 
@@ -128,10 +130,18 @@ class _WhatsNewGateState extends ConsumerState<WhatsNewGate> {
       return;
     }
     final notes = await ref.read(releaseNotesProvider.future);
-    // Owed once, shown or not: notes this build does not carry are not going
-    // to appear on the next start either.
+    if (notes == null || notes.version != version) {
+      // Notes this build does not carry are not going to appear on the next
+      // start either.
+      settings.remove(WeftSettings.whatsNewPendingVersion);
+      return;
+    }
+    // Not its turn: still owed, and asked for again at the next start. A
+    // newer version puts its own notes in their place.
+    if (!mounted || !ref.read(attentionProvider.notifier).takeWhatsNew()) {
+      return;
+    }
     settings.remove(WeftSettings.whatsNewPendingVersion);
-    if (notes == null || notes.version != version || !mounted) return;
     await showWhatsNewSheet(context, notes);
   }
 

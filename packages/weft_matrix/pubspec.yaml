@@ -28,6 +28,9 @@ dependencies:
   # which self-bundles its natives via Dart build hooks, so one code path
   # covers Android, iOS, macOS, Linux and Windows.
   sqflite_common_ffi: ^2.4.2
+  # The same library directly, to write the encrypted copy of a database from
+  # before encryption. Already in the lock through the line above.
+  sqlite3: ^3.0.0
   # Only for the `Database` type the browser build names in place of the ffi
   # backend — see `database_web.dart`. Already in the lock through the line
   # above.

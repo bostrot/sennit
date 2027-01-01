@@ -17,9 +17,11 @@ import 'package:weft_store/weft_store.dart' show WeftSettings;
 import 'app/account_keys_setup.dart';
 import 'app/archive_settings.dart';
 import 'app/apple_reminders_providers.dart';
+import 'app/attention_providers.dart';
 import 'app/auto_reply_providers.dart';
 import 'app/chat_arrival.dart';
 import 'app/companion_providers.dart';
+import 'app/first_steps.dart';
 import 'app/home_assistant_todo_providers.dart';
 import 'app/sennit_web_providers.dart' show sennitWebPairingPromptProvider;
 import 'app/billing_providers.dart';
@@ -45,6 +47,7 @@ import 'app/reply_reminder_providers.dart';
 import 'app/retention_providers.dart';
 import 'app/search_providers.dart';
 import 'app/session_providers.dart';
+import 'app/share_opener.dart';
 import 'app/share_providers.dart';
 import 'app/shortcuts.dart';
 import 'app/snapshot_providers.dart';
@@ -55,11 +58,15 @@ import 'app/sync_providers.dart';
 import 'app/text_size.dart';
 import 'app/labels.dart' show labelSchedulesBookProvider;
 import 'app/thread_attention.dart';
+import 'app/tip_providers.dart' show tipBiometricsProvider;
 import 'app/todo_gamification_providers.dart';
 import 'app/todo_providers.dart';
 import 'app/transcription_service.dart';
 import 'app/usage_stats_providers.dart';
 import 'app/settings.dart';
+import 'features/notifications/quiet_app_screen.dart';
+import 'features/settings/debug_log_screen.dart';
+import 'features/settings/security_screen.dart';
 import 'features/settings/sennit_web_pairing_dialog.dart';
 import 'sennit_features.dart';
 import 'features/auth/auth_gate.dart';
@@ -74,26 +81,40 @@ import 'data/people_directory.dart';
 import 'features/chat/chat_view.dart';
 import 'features/companion/companion_chat_screen.dart';
 import 'features/chat/media_window.dart';
+import 'features/chat/missing_media.dart' show showMediaRecoveryNote;
+import 'app/media_recovery.dart' show mediaRecoveryNoteProvider;
+import 'app/single_chat.dart';
 import 'features/chat/room_link.dart';
 import 'features/chat/target_chat_view.dart';
+import 'features/inbox/inbox_notes.dart'
+    show contactsNoteProvider, designNoteProvider;
 import 'features/inbox/inbox_preview.dart';
-import 'features/lock/app_lock.dart' show appLockEnabled;
+import 'features/lock/app_lock.dart'
+    show appLockBiometricsProvider, appLockEnabled;
 import 'features/lock/lock_screen.dart';
 import 'features/lock/screen_shield.dart';
+import 'features/merge/merge_screen.dart';
 import 'features/notifications/call_apps_screen.dart';
 import 'features/notifications/notification_rationale_sheet.dart';
 import 'features/notifications/push_explanation_screen.dart';
+import 'features/settings/app_lock_screen.dart';
+import 'features/settings/models_screen.dart';
 import 'features/settings/notifications_screen.dart';
+import 'features/settings/pro_screen.dart';
 import 'features/settings/sennit_ai_limit_notice.dart';
+import 'features/settings/surfaces_screen.dart';
 import 'features/settings/updates_screen.dart';
 import 'features/settings/usage_stats_consent.dart';
 import 'features/schedule/scheduled_screen.dart';
 import 'features/search/search_screen.dart';
 import 'features/share/share_target_sheet.dart';
+import 'features/tips/tip_actions.dart';
+import 'features/tips/tip_card.dart';
 import 'features/todo/todo_screen.dart' show TodoScreen;
 import 'services/todo/home_assistant/home_assistant_todo_sync.dart';
 import 'services/web/tab_title.dart';
 import 'services/agenda/calendar_mirror_background.dart';
+import 'services/agenda/device_calendar.dart' show removeOldEventFiles;
 import 'services/analytics/usage_stats.dart';
 import 'services/attachments/chat_prefetch.dart';
 import 'services/attachments/local_media_storage.dart';
@@ -185,6 +206,8 @@ void main(List<String> args) async {
             Navigator.of(context).push(chatRoute(chatId, eventId: eventId)),
           ),
         ),
+        shareOpenerProvider.overrideWithValue(showShareTargetSheet),
+        singleChatOpenerProvider.overrideWithValue(openSingleChat),
         unlockScreenProvider.overrideWithValue(
           (onDone) => VerificationScreen(onContinue: onDone),
         ),
@@ -203,6 +226,43 @@ void main(List<String> args) async {
             notificationSettings: (_) => const NotificationsScreen(),
             explainPush: showPushExplanation,
           ),
+        ),
+        afterConnectingPartsProvider.overrideWithValue(
+          AfterConnectingParts(
+            quietApp: (app) => QuietAppScreen(app: app),
+            recoveryKey: (_) => const SecurityScreen(),
+            messengers: (_) => const BridgesScreen(),
+          ),
+        ),
+        // What may ask for attention in the chat list, one at a time; see
+        // `Attention`.
+        attentionPartsProvider.overrideWith(
+          (ref) => AttentionParts(
+            contactsDue: (ref) => ref.read(contactsNoteProvider),
+            designDue: (ref) => ref.read(designNoteProvider),
+            askStatistics: (context) => askUsageStatsOnce(
+              context,
+              ref.read(storesProvider).settings,
+              onChanged: ref.read(settingsRevisionProvider.notifier).bump,
+            ),
+            card: attentionCardFor,
+          ),
+        ),
+        tipPagesProvider.overrideWithValue(
+          TipPages(
+            mergedChats: (_) => const MergeScreen(),
+            widgets: (_) => const SurfacesScreen(),
+            appLock: (_) => const AppLockSettingsScreen(),
+            models: (_) => const ModelsScreen(),
+            pro: (_) => const ProScreen(),
+          ),
+        ),
+        tipBiometricsProvider.overrideWith(
+          (ref) => ref.watch(appLockBiometricsProvider).available(),
+        ),
+        // The browser has no log of its own to send.
+        debugLogPageProvider.overrideWithValue(
+          kIsWeb ? null : () => const DebugLogScreen(),
         ),
         // The AI companion's conversation, in the parts of a normal chat.
         chatTargetViewProvider.overrideWithValue(
@@ -246,6 +306,12 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // closed is the same sheet, the same resolver and the same send as one
     // shared into it while it was open.
     ref.read(stagedShareReaderProvider).onShare = _handleShare;
+    ref.read(mediaRecoveryNoteProvider).show = () async {
+      final context = _navigatorKey.currentContext;
+      return context != null &&
+          context.mounted &&
+          await showMediaRecoveryNote(context);
+    };
     // Resume is the one refresh the chat stream cannot provide. A phone that
     // sat in a pocket overnight comes back with a ranking whose recency terms
     // have all decayed, and nothing has to have arrived for the order to be
@@ -322,6 +388,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     unawaited(ref.read(proControllerProvider.notifier).checkAccountIfDue());
     // Answers and moves made while away, into Sennit's calendar on the phone.
     unawaited(_syncCalendarMirror());
+    // Event files handed to a calendar app an hour or more ago.
+    unawaited(removeOldEventFiles());
     // To-dos ticked in Apple Reminders while away.
     ref.read(reminderSyncProvider)?.resumed();
     // And in the Home Assistant list.
@@ -331,8 +399,6 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // The AI companion's next message, prepared or delivered. A no-op until
     // the user turns it on.
     unawaited(ref.read(companionServiceProvider).plan());
-    // The day after may come without a restart.
-    if (_notificationsStarted) unawaited(_askUsageStatsOnce());
   }
 
   /// When this device's pusher was last checked against the homeserver;
@@ -852,8 +918,6 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
 
     final service = await ref.read(notificationServiceProvider.future);
     if (service == null || !mounted) {
-      // No notification questions to wait for on this platform.
-      unawaited(_askUsageStatsOnce());
       return;
     }
 
@@ -895,6 +959,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
               ),
             );
       },
+      notSent: tellReplyNotSent,
     );
     service.onAction = (activation) => unawaited(actions.handle(activation));
     // Reply and mark read from the car, a watch or the lock screen arrive in
@@ -904,10 +969,14 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // And pokes from Sennit's gateway that FCM delivers to its own isolate
     // while this one is in the background. A call they name rings here, on
     // Android: the paused sync loop would bring it only once Sennit is open.
+    final waitingPushes = ref.read(waitingPushesProvider);
     servePushes(
       (data) => handlePushAndRing(
         data,
-        handle: service.handlePush,
+        handle: (push) async {
+          await service.handlePush(push);
+          await waitingPushes.settle(service.handlePush);
+        },
         load: NotificationPlatform.isAndroid
             ? (roomId, eventId) async => ref
                   .read(matrixSessionProvider)
@@ -950,6 +1019,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     _sweepRedacted = service.sweepRedacted;
 
     await service.start();
+    // Pushes that came while the message index did not open.
+    unawaited(waitingPushes.settle(service.handlePush));
     // Messages deleted while Sennit was closed, whose notifications the iOS
     // service extension posted; again on every return to the app.
     unawaited(service.sweepRedacted());
@@ -980,8 +1051,6 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // settled first: on iOS the APNs token does not exist until the user has
     // said yes, so registering before the prompt reliably yields `noToken`.
     await _explainPushOnce();
-    // Last of the first-start questions, and the least important.
-    unawaited(_askUsageStatsOnce());
     final registration = await ref.read(pushRegistrationProvider.future);
     _pusherCheckedAt = DateTime.now();
     if (NotificationPlatform.isAndroid) {
@@ -1055,22 +1124,6 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     await service?.requestPermission();
   }
 
-  /// Asks about anonymous usage statistics, once, and never on the day of the
-  /// first start. Not in the demo build.
-  Future<void> _askUsageStatsOnce() async {
-    if (kDemoMode) return;
-    await untilSignInStepsDone(ref);
-    final context = _navigatorKey.currentContext;
-    if (!mounted || context == null || !context.mounted) return;
-    final settings = ref.read(storesProvider).settings;
-    if (!FirstStart(settings).laterDay(ref.read(clockProvider)())) return;
-    await askUsageStatsOnce(
-      context,
-      settings,
-      onChanged: ref.read(settingsRevisionProvider.notifier).bump,
-    );
-  }
-
   /// Explains Sennit's push gateway, once, before a store build registers
   /// with it; nothing reaches the gateway until the user has answered.
   Future<void> _explainPushOnce() async {
@@ -1141,17 +1194,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         // DM creation from a user link needs the start-chat flow; until then
         // the inbox is the honest landing place.
         debugPrint('weft: user link — start-chat flow pending');
-      case ComposeSmsLink(:final addresses):
-        // The filter is declared — it is one of the conditions for the
-        // default-SMS role — and the intent is parsed and routed here, but the
-        // SMS composer it should open belongs to the repository task that
-        // follows. Landing on the inbox is the honest placeholder: the same
-        // choice `OpenUserLink` above makes, for the same reason.
-        debugPrint(
-          'weft: sms compose for ${addresses.length} addresses — SMS composer '
-          'pending',
-        );
-        navigator.popUntil((route) => route.isFirst);
+      case ComposeSmsLink():
+        unawaited(_composeSms(navigator, link));
       case ComposeMessageLink():
         _compose(navigator, link);
       case OpenSignInLink():
@@ -1309,29 +1353,73 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         ref.read(composerPrefillProvider).offer(chat.id, link.text);
         _openChat(navigator, chat.id);
       case RecipientAmbiguous() || RecipientNotFound():
-        navigator.popUntil((route) => route.isFirst);
-        if (link.recipient.isNotEmpty) {
-          unawaited(
-            navigator.push(
-              MaterialPageRoute<void>(
-                builder: (_) => SearchScreen(initialQuery: link.recipient),
-              ),
-            ),
-          );
-        }
-        if (link.text.isNotEmpty) {
-          unawaited(Clipboard.setData(ClipboardData(text: link.text)));
-        }
-        final l10n = navigator.context.l10n;
-        final message = switch ((link.recipient.isEmpty, link.text.isEmpty)) {
-          (true, _) => l10n.composeRecipientMissing,
-          (false, true) => l10n.composeRecipientUnclear(link.recipient),
-          (false, false) => l10n.composeRecipientUnclearCopied(link.recipient),
-        };
-        ScaffoldMessenger.maybeOf(
-          navigator.context,
-        )?.showSnackBar(SnackBar(content: Text(message)));
+        _composeUnclear(navigator, link);
     }
+  }
+
+  /// No one conversation to write to: the search opens on the recipient, and
+  /// the text waits in the clipboard.
+  void _composeUnclear(NavigatorState navigator, ComposeMessageLink link) {
+    navigator.popUntil((route) => route.isFirst);
+    if (link.recipient.isNotEmpty) {
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => SearchScreen(initialQuery: link.recipient),
+          ),
+        ),
+      );
+    }
+    if (link.text.isNotEmpty) {
+      unawaited(Clipboard.setData(ClipboardData(text: link.text)));
+    }
+    final l10n = navigator.context.l10n;
+    final message = switch ((link.recipient.isEmpty, link.text.isEmpty)) {
+      (true, _) => l10n.composeRecipientMissing,
+      (false, true) => l10n.composeRecipientUnclear(link.recipient),
+      (false, false) => l10n.composeRecipientUnclearCopied(link.recipient),
+    };
+    ScaffoldMessenger.maybeOf(
+      navigator.context,
+    )?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// "Message this number" from another app: the SMS chat with it, or the
+  /// search when there is none yet. Never matched by name, as [_compose]
+  /// does: a number inside a chat's title is not that person's number.
+  Future<void> _composeSms(
+    NavigatorState navigator,
+    ComposeSmsLink link,
+  ) async {
+    if (ref.read(chatsProvider).value == null) {
+      _pendingChat = link;
+      return;
+    }
+    navigator.popUntil((route) => route.isFirst);
+    // Several recipients are a group MMS, which Sennit cannot start.
+    if (link.addresses.length != 1) return;
+
+    final address = link.addresses.single;
+    final body = link.body ?? '';
+    final sms = ref.read(smsRepositoryProvider);
+    var roomId = sms?.roomIdForAddress(address);
+    if (sms != null && roomId == null) {
+      // The link can be what started the app, before the texts were read.
+      await sms.refresh();
+      if (!mounted || !navigator.mounted) return;
+      roomId = sms.roomIdForAddress(address);
+    }
+    if (roomId == null) {
+      _composeUnclear(
+        navigator,
+        ComposeMessageLink(recipient: address, text: body),
+      );
+      return;
+    }
+    final chatId =
+        ref.read(chatRepositoryProvider).chatForRoom(roomId)?.id ?? roomId;
+    if (body.isNotEmpty) ref.read(composerPrefillProvider).offer(chatId, body);
+    _openChat(navigator, chatId);
   }
 
   /// Goes to a conversation a notification or a link named.
@@ -1436,6 +1524,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           // Invitations saved to the device calendar move and go with the
           // chat: a reschedule or a cancellation updates that same event.
           ref.read(inviteCalendarFollowerProvider)?.start();
+          unawaited(removeOldEventFiles());
           // Sennit's own calendar on the phone, when the user turned it on:
           // invitations as they come, and a sync now for what changed since.
           ref.read(calendarMirrorFollowerProvider)?.start();

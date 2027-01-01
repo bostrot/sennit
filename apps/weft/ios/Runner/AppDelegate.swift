@@ -125,6 +125,11 @@ import flutter_local_notifications
     {
       WeftTextRecognitionChannel.register(with: registrar)
     }
+    // Making photos and videos smaller before they are sent. Costs nothing
+    // until used.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftMediaShrink") {
+      WeftMediaShrinkChannel.register(with: registrar)
+    }
     // Apple Reminders for the to-do list. Asks nothing until its switch is on.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftReminders") {
       WeftRemindersChannel.register(with: registrar)
@@ -179,6 +184,9 @@ import flutter_local_notifications
     // often what launched it.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftTaps") {
       WeftTaps.register(messenger: registrar.messenger())
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftSmsLinks") {
+      WeftSmsLinks.register(with: registrar)
     }
     // The buttons on a push. On the launch path because a press is often what
     // launched it.

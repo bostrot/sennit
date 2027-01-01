@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/app/sync_providers.dart';
 import 'package:weft/services/sync/store_sync_local.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart';
@@ -11,10 +12,12 @@ import 'package:weft_sync/weft_sync.dart';
 class _Channel implements SyncChannel {
   _Channel(this.data);
   final Map<String, Map<String, Object?>> data;
+  bool offline = false;
 
   @override
-  Future<String?> backupSecret() async =>
-      base64.encode(List<int>.generate(32, (i) => i));
+  Future<String?> backupSecret() async => offline
+      ? throw StateError('offline')
+      : base64.encode(List<int>.generate(32, (i) => i));
 
   @override
   Map<String, Object?>? read(String type) => data[type];
@@ -73,6 +76,42 @@ void main() {
     expect(desk.settings.getString(WeftSettings.themeMode), 'dark');
     expect(mergesReloaded, greaterThan(0));
   });
+
+  test(
+    'up to date only after a round the homeserver was heard before',
+    () async {
+      phone.settings.setString(WeftSettings.themeMode, 'dark');
+      var caughtUp = 0;
+      final channel = _Channel(server);
+      final runner = DeviceSyncRunner(
+        DeviceSync(
+          channel: channel,
+          local: StoreSyncLocal(
+            phone,
+            onSettingsChanged: () {},
+            onMergesChanged: () {},
+          ),
+          deviceId: 'phone',
+        ),
+        report: (_) {},
+        onCaughtUp: () => caughtUp++,
+      );
+      addTearDown(runner.dispose);
+      await runner.now();
+      expect(caughtUp, 0);
+
+      // Heard, but the document cannot be read.
+      channel.offline = true;
+      runner.heardFromServer();
+      await runner.now();
+      expect(caughtUp, 0);
+
+      channel.offline = false;
+      await runner.now();
+      await runner.now();
+      expect(caughtUp, 1);
+    },
+  );
 
   test('an unmerge on the desktop reaches the phone', () async {
     final phoneSync = syncFor(phone, 'phone');

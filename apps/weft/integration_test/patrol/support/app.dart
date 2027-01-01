@@ -311,7 +311,13 @@ Future<void> passVerificationGate(
   PatrolIntegrationTester $, {
   bool wantsNotifications = false,
 }) async {
-  if (showing(verificationGate)) await $.tap(find.text('Later'));
+  if (showing(verificationGate)) {
+    await $.tap(find.text('Later'));
+    // What stays closed is said first, to an account that has keys.
+    if (showing(find.text('Go on without them'))) {
+      await $.tap(find.text('Go on without them'));
+    }
+  }
   await pumpUntil(
     $,
     () => showing(inbox) || showing(firstStart),

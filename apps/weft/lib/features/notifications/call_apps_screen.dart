@@ -22,7 +22,7 @@ import '../../services/notifications/call_apps.dart';
 /// app's notification settings; iOS only ever opens Sennit's own, so there
 /// the line is all there is.
 ///
-/// Reached from the walkthrough and from notification settings.
+/// Reached from the first start and from notification settings.
 class CallAppsScreen extends ConsumerStatefulWidget {
   const CallAppsScreen({super.key});
 
@@ -87,7 +87,7 @@ class _CallAppsScreenState extends ConsumerState<CallAppsScreen> {
                       semanticsLabel: '',
                     ),
                     title: Text(entry.app.network.label),
-                    subtitle: Text(_howTo(l10n, entry.app.network)),
+                    subtitle: Text(callAppHowTo(l10n, entry.app.network)),
                     trailing: canOpen && entry.package != null
                         ? TextButton(
                             onPressed: () => _open(entry),
@@ -121,7 +121,7 @@ class _CallAppsScreenState extends ConsumerState<CallAppsScreen> {
 }
 
 /// Where the switch is in [network]'s own app, in one line.
-String _howTo(AppL10n l10n, ChatNetwork network) => switch (network) {
+String callAppHowTo(AppL10n l10n, ChatNetwork network) => switch (network) {
   ChatNetwork.whatsapp => l10n.callAppsHowWhatsapp,
   ChatNetwork.signal => l10n.callAppsHowSignal,
   ChatNetwork.telegram => l10n.callAppsHowTelegram,

@@ -73,6 +73,15 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
+  /// Puts the question off, past the sheet that says what stays closed.
+  Future<void> later(WidgetTester tester) async {
+    for (final button in ['Later', 'Go on without them']) {
+      await tester.tap(find.text(button));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+  }
+
   bool stepsDone() => container.read(signInStepsDoneProvider);
 
   testWidgets('password sign-in: verification, then setup', (tester) async {
@@ -83,10 +92,7 @@ void main() {
     expect(find.byType(VerificationScreen), findsOneWidget);
     expect(find.byType(FirstStartScreen), findsNothing);
 
-    await tester.ensureVisible(find.text('Later'));
-    await tester.tap(find.text('Later'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await later(tester);
 
     expect(find.byType(VerificationScreen), findsNothing);
     expect(find.byType(FirstStartScreen), findsOneWidget);
@@ -114,9 +120,7 @@ void main() {
     await emit(tester, WeftSessionState.ready);
     expect(find.byType(VerificationScreen), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Later'));
-    await tester.tap(find.text('Later'));
-    await tester.pump();
+    await later(tester);
     expect(stores.settings.getBool(WeftSettings.unlockOwed), isFalse);
   });
 
@@ -145,19 +149,14 @@ void main() {
     expect(find.byType(FirstStartScreen), findsNothing);
     expect(stepsDone(), isFalse);
 
-    await tester.ensureVisible(find.text('Later'));
-    await tester.tap(find.text('Later'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await later(tester);
     expect(find.byType(FirstStartScreen), findsOneWidget);
   });
 
   testWidgets('the skip lasts until the next sign-in', (tester) async {
     await pump(tester);
     await emit(tester, WeftSessionState.unverified);
-    await tester.ensureVisible(find.text('Later'));
-    await tester.tap(find.text('Later'));
-    await tester.pump();
+    await later(tester);
 
     await emit(tester, WeftSessionState.unverified);
     expect(find.byType(VerificationScreen), findsNothing);

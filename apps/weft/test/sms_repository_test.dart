@@ -49,6 +49,29 @@ void main() {
     platform.dispose();
   });
 
+  group('a number from an sms link', () {
+    test('finds the thread however the number is written', () async {
+      platform.threads = [
+        smsThreadRow(id: '7', addresses: const ['+441234567890']),
+        smsThreadRow(id: '8', addresses: const ['Vodafone']),
+        smsThreadRow(
+          id: '9',
+          addresses: const ['+441234567892', '+441234567893'],
+        ),
+      ];
+      await start();
+
+      expect(sms.roomIdForAddress('+44 1234 567890'), 'sms:thread:7');
+      expect(sms.roomIdForAddress('01234 567890'), 'sms:thread:7');
+      expect(sms.roomIdForAddress('vodafone'), 'sms:thread:8');
+      // Somebody new, somebody only in a group, and a part of a number.
+      expect(sms.roomIdForAddress('+441234567891'), isNull);
+      expect(sms.roomIdForAddress('+441234567892'), isNull);
+      expect(sms.roomIdForAddress('567890'), isNull);
+      expect(sms.roomIdForAddress(''), isNull);
+    });
+  });
+
   group('the inbox', () {
     test('threads become chats on the SMS network', () async {
       platform.threads = [
@@ -179,6 +202,25 @@ void main() {
   });
 
   group('messages', () {
+    test("Google Messages' mark reaches neither list, chat nor index", () async {
+      const mark =
+          'proto:CjoKImNvbS5nb29nbGUuYW5kcm9pZC5hcHBzLm1lc3NhZ2luZy4SFCIAKhAB';
+      final indexed = <String>[];
+      platform.threads = [smsThreadRow(snippet: mark)];
+      platform.messages = [smsRow(body: 'Coming on Friday?', subject: mark)];
+      await start();
+      sms.indexer = (_, messages, {String chatTitle = ''}) =>
+          indexed.addAll(messages.map((m) => m.body));
+      expect(sms.chats.single.lastMessage?.body, isEmpty);
+
+      final source = await sms.openTimeline('sms:thread:7');
+      await source!.loadMore();
+
+      expect(source.loaded.single.body, 'Coming on Friday?');
+      expect(sms.chats.single.lastMessage?.body, 'Coming on Friday?');
+      expect(indexed.toSet(), {'Coming on Friday?'});
+    });
+
     test('provider rows become WeftMessages with ChatNetwork.sms', () async {
       platform.threads = [smsThreadRow(title: 'Anna')];
       platform.messages = [
@@ -368,6 +410,41 @@ void main() {
       expect(preview?.deliveryState, DeliveryState.sending);
     });
 
+    for (final (type, out) in [
+      (SmsProviderType.sent, true),
+      (SmsProviderType.failed, false),
+    ]) {
+      test('waits for what became of it: $out', () async {
+        platform.threads = [smsThreadRow()];
+        platform.sentRow = smsRow(id: '20', type: SmsProviderType.outbox);
+        await start();
+        final sent = sms.sendConfirmed('sms:thread:7', 'hello');
+        await pumpEventQueue();
+        await platform.emit('onSmsStatus', smsRow(id: '20', type: type));
+        expect(await sent, out);
+
+        platform.messages = [smsRow(id: '20', type: type)];
+        // When the row says it was sent.
+        final since = DateTime.fromMillisecondsSinceEpoch(1700000000000);
+        Future<bool> sentLately(String body, DateTime since) =>
+            sms.sentLately('sms:thread:7', body, since: since);
+        expect(await sentLately('hello', since), out);
+        expect(await sentLately('hello again', since), isFalse);
+        // The same words of last year are another message.
+        expect(
+          await sentLately('hello', since.add(const Duration(days: 365))),
+          isFalse,
+        );
+      });
+    }
+
+    test('what the device refuses is not sent', () async {
+      platform.threads = [smsThreadRow()];
+      platform.sentRow = null;
+      await start();
+      expect(await sms.sendConfirmed('sms:thread:7', 'hello'), isFalse);
+    });
+
     test('a refusal by the device reaches the composer', () async {
       platform.threads = [smsThreadRow()];
       platform.sentRow = null;
@@ -539,19 +616,24 @@ void main() {
   group('contacts', () {
     /// An address book in the formats people actually save numbers in.
     final book = ContactBook.fromEntries([
-      (
+      ContactEntry(
         name: 'Anna',
         photoPath: '/c/anna.jpg',
         numbers: ['07700 900123'],
         birthday: null,
       ),
-      (
+      ContactEntry(
         name: 'Ben',
         photoPath: null,
         numbers: ['+44 7700-900456'],
         birthday: null,
       ),
-      (name: 'Bank', photoPath: null, numbers: ['22020'], birthday: null),
+      ContactEntry(
+        name: 'Bank',
+        photoPath: null,
+        numbers: ['22020'],
+        birthday: null,
+      ),
     ]);
 
     test('threads read before contacts are renamed once they arrive', () async {

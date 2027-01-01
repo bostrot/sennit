@@ -51,16 +51,17 @@ enum ReviewStore {
 /// so these only decide when Sennit *asks*, never whether anything appears.
 abstract final class ReviewPolicy {
   /// How long Sennit has been installed before it asks.
-  static const Duration minInstallAge = Duration(days: 5);
+  static const Duration minInstallAge = Duration(days: 14);
 
   /// Distinct days the app was used on.
-  static const int minActiveDays = 3;
+  static const int minActiveDays = 7;
 
   /// Messages the user sent from Sennit.
   static const int minMessagesSent = 20;
 
-  /// The least time between two asks, whatever the version.
-  static const Duration minInterval = Duration(days: 90);
+  /// The least time between two asks, whatever the version: three a year,
+  /// which is all the App Store shows.
+  static const Duration minInterval = Duration(days: 122);
 }
 
 /// The local counters the decision is made from. Nothing here leaves the
@@ -82,39 +83,15 @@ class ReviewCounters {
   final String? lastPromptVersion;
 }
 
-/// What is going on right now that rules a prompt out regardless of the
-/// counters.
-@immutable
-class ReviewMoment {
-  const ReviewMoment({
-    this.crashedThisSession = false,
-    this.onboarding = false,
-    this.inCall = false,
-    this.composing = false,
-  });
-
-  final bool crashedThisSession;
-  final bool onboarding;
-  final bool inCall;
-  final bool composing;
-}
-
 /// Whether to ask for a rating now. Pure, so the rules can be tested without
 /// a store, a clock or a platform.
 bool shouldRequestReview({
   required ReviewStore store,
   required ReviewCounters counters,
-  required ReviewMoment moment,
   required DateTime now,
   required String version,
 }) {
   if (store == ReviewStore.none) return false;
-  if (moment.crashedThisSession ||
-      moment.onboarding ||
-      moment.inCall ||
-      moment.composing) {
-    return false;
-  }
   if (now.difference(counters.firstSeen) < ReviewPolicy.minInstallAge) {
     return false;
   }
@@ -132,8 +109,8 @@ bool shouldRequestReview({
 /// session that just showed the user a failure never ends in a rating sheet.
 bool reviewSessionHadError = false;
 
-/// Keeps the counters in the settings table and asks the store when
-/// [shouldRequestReview] says so.
+/// Keeps the counters in the settings table, and asks the store when the
+/// queue of notes has its turn for it.
 class ReviewPrompter {
   ReviewPrompter(
     this.settings, {
@@ -176,39 +153,36 @@ class ReviewPrompter {
     }
   }
 
-  /// A message went out: counts it, and — this being a good moment — asks
-  /// for a rating if everything else agrees. Returns whether it asked.
-  Future<bool> noteMessageSent(ReviewMoment moment) async {
+  /// A message went out. Only counted: the store's sheet is for when the
+  /// user is back in the chat list, not the answer to a tap on Send.
+  void noteMessageSent() {
     recordActive();
     settings.setInt(
       WeftSettings.reviewMessagesSent,
       (settings.getInt(WeftSettings.reviewMessagesSent) ?? 0) + 1,
     );
-    return maybeAsk(moment);
   }
 
-  /// Asks if [shouldRequestReview] agrees, and records the ask first so a
-  /// store that throws or never answers is not asked again this version.
-  Future<bool> maybeAsk(ReviewMoment moment) async {
-    final now = _clock();
-    if (!shouldRequestReview(
-      store: store,
-      counters: counters(),
-      moment: moment,
-      now: now,
-      version: version,
-    )) {
-      return false;
-    }
+  /// Whether [ask] is due by the numbers; whether now is a good moment is
+  /// the queue's to say, see `AttentionLog`.
+  bool get due => shouldRequestReview(
+    store: store,
+    counters: counters(),
+    now: _clock(),
+    version: version,
+  );
+
+  /// Records the ask first, so a store that throws or never answers is not
+  /// asked again this version.
+  Future<void> ask() async {
     settings
-      ..setInt(WeftSettings.reviewLastPromptMs, now.millisecondsSinceEpoch)
+      ..setInt(WeftSettings.reviewLastPromptMs, _clock().millisecondsSinceEpoch)
       ..setString(WeftSettings.reviewLastPromptVersion, version);
     try {
       await _request();
     } on Object catch (error) {
       debugPrint('weft: review request failed: $error');
     }
-    return true;
   }
 
   ReviewCounters counters() {

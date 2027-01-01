@@ -7,12 +7,15 @@ import 'package:weft_remote/weft_remote.dart';
 import 'package:web/web.dart' as web;
 
 import '../../data/remote_chat_repository.dart';
+import 'one_browser.dart';
 import 'phone_connection_errors.dart';
+import 'phone_watch.dart';
 
 // Per path as well as per origin: on a relay every phone shares the origin
 // and has its own path, and each pairing belongs to one phone.
 String get _phoneKey => 'sennit.web.phone${_scope()}';
 String get _browserSeed => 'sennit.web.browser${_scope()}';
+String get _noteKey => 'sennit.web.note${_scope()}';
 String _scope() {
   final path = web.window.location.pathname;
   return path == '/' ? '' : path;
@@ -61,10 +64,16 @@ Future<RemoteChatRepository> connectToPhone() async {
   socket.add(await initiator.start());
   final SecureSession session;
   try {
-    if (!await frames.moveNext().timeout(const Duration(seconds: 15))) {
-      throw const PhoneConnectionException(PhoneConnectionProblem.notPaired);
+    if (!await frames.moveNext().timeout(const Duration(seconds: 15)) ||
+        frames.current is! String) {
+      await socket.close();
+      throw PhoneConnectionException(socket.whyClosed);
     }
     session = await initiator.finish(frames.current! as String);
+  } on PhoneConnectionException {
+    // Not used up: good for the next try.
+    _matchedToken = token;
+    rethrow;
   } on HandshakeException {
     await socket.close();
     throw const PhoneConnectionException(PhoneConnectionProblem.notPaired);
@@ -81,17 +90,57 @@ Future<RemoteChatRepository> connectToPhone() async {
     await rest.close();
   }());
   final repository = RemoteChatRepository(
-    SecureLink(socket, session, incoming: rest.stream),
+    SecureLink(
+      socket,
+      session,
+      incoming: rest.stream,
+      mostInPieces: SecureLink.mostForPage,
+    ),
+    handlers: _browserNotes().handlers,
   );
   try {
-    await repository.connect();
-  } on RemoteException {
-    throw const PhoneConnectionException(
-      PhoneConnectionProblem.versionMismatch,
+    await connectAndWatch(repository, pageWakes);
+  } on RemoteException catch (e) {
+    if (e.code == RemoteException.disconnected) _matchedToken = token;
+    unawaited(repository.dispose());
+    throw PhoneConnectionException(
+      e.code == RemoteException.disconnected
+          ? socket.whyClosed
+          : PhoneConnectionProblem.versionMismatch,
     );
   }
   return repository;
 }
+
+/// Each time this page may have missed something: it is visible again, the
+/// browser is online again, or the computer slept.
+Stream<void> get pageWakes => _wakes ??= () {
+  // As long as the page.
+  // ignore: close_sinks
+  final wakes = StreamController<void>.broadcast();
+  void wake([web.Event? _]) => wakes.add(null);
+  web.document
+    ..addEventListener(
+      'visibilitychange',
+      ((web.Event _) {
+        if (web.document.visibilityState == 'visible') wake();
+      }).toJS,
+    )
+    ..addEventListener('resume', wake.toJS);
+  web.window
+    ..addEventListener('online', wake.toJS)
+    ..addEventListener('pageshow', wake.toJS);
+  // A computer can sleep with the page in view, and nothing says so. In the
+  // background a timer comes only once a minute.
+  var last = DateTime.now();
+  Timer.periodic(const Duration(seconds: 15), (_) {
+    final now = DateTime.now();
+    if (now.difference(last) > const Duration(seconds: 90)) wake();
+    last = now;
+  });
+  return wakes.stream;
+}();
+Stream<void>? _wakes;
 
 /// The token the phone handed over after number matching, for the next
 /// [connectToPhone]. In memory only: it is good once and for a minute.
@@ -109,6 +158,30 @@ Future<StaticKey> _browserKey() async {
   return self;
 }
 
+/// The notes of this page, made once: a reconnection keeps what it heard.
+BrowserNotes _browserNotes() => _notes ??= () {
+  final storage = web.window.localStorage;
+  final key = storage.getItem(_browserSeed);
+  web.BroadcastChannel? channel;
+  try {
+    channel = web.BroadcastChannel(_noteKey);
+  } on Object {
+    // An older browser: the storage has to do.
+  }
+  final notes = BrowserNotes(
+    hasKey: () => key != null && storage.getItem(_browserSeed) == key,
+    write: (note) => storage.setItem(_noteKey, note),
+    read: () => storage.getItem(_noteKey),
+    tell: (note) => channel?.postMessage(note.toJS),
+  );
+  channel?.onmessage = ((web.MessageEvent event) {
+    final note = event.data;
+    if (note.isA<JSString>()) notes.heard((note! as JSString).toDart);
+  }).toJS;
+  return notes;
+}();
+BrowserNotes? _notes;
+
 /// The socket to the phone that served this page.
 Future<_BrowserSocket> _openSocket() async {
   final location = web.window.location;
@@ -117,7 +190,7 @@ Future<_BrowserSocket> _openSocket() async {
     web.WebSocket('$scheme://${location.host}${location.pathname}ws'),
   );
   try {
-    await socket.opened.timeout(const Duration(seconds: 10));
+    await openWithin(const Duration(seconds: 10), socket, socket.opened);
   } on Object {
     throw const PhoneConnectionException(PhoneConnectionProblem.unreachable);
   }
@@ -136,9 +209,7 @@ Future<void> pairWithPhone({required void Function(String code) onCode}) async {
   try {
     Future<String> next(Duration wait) async {
       if (!await frames.moveNext().timeout(wait) || frames.current is! String) {
-        throw const PhoneConnectionException(
-          PhoneConnectionProblem.unreachable,
-        );
+        throw PhoneConnectionException(socket.whyClosed);
       }
       return frames.current! as String;
     }
@@ -169,7 +240,8 @@ Future<void> pairWithPhone({required void Function(String code) onCode}) async {
 void forgetPhone() {
   web.window.localStorage
     ..removeItem(_phoneKey)
-    ..removeItem(_browserSeed);
+    ..removeItem(_browserSeed)
+    ..removeItem(_noteKey);
   web.window.location.reload();
 }
 
@@ -223,7 +295,8 @@ class _BrowserSocket implements FrameSocket {
         _in.add((data! as JSArrayBuffer).toDart.asUint8List());
       }
     }).toJS;
-    _socket.onclose = ((web.CloseEvent _) {
+    _socket.onclose = ((web.CloseEvent event) {
+      _closeCode = event.code;
       if (!_open.isCompleted) _open.completeError(StateError('closed'));
       unawaited(_in.close());
     }).toJS;
@@ -232,6 +305,16 @@ class _BrowserSocket implements FrameSocket {
   final web.WebSocket _socket;
   final _open = Completer<void>();
   final _in = StreamController<Object?>();
+
+  int? _closeCode;
+
+  /// Why the phone hung up before this browser was in. Without a goodbye
+  /// (1006), or over the relay with a plain one (1000), its place went to
+  /// another connection.
+  PhoneConnectionProblem get whyClosed => switch (_closeCode) {
+    kTryAgainLater || 1006 || 1000 => PhoneConnectionProblem.crowded,
+    _ => PhoneConnectionProblem.unreachable,
+  };
 
   Future<void> get opened => _open.future;
 

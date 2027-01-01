@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_sync/weft_sync.dart';
@@ -37,6 +38,25 @@ void main() {
   Future<Set<String>> openedRooms(FakeDevice device, String chatId) async {
     final timeline = await device.repository.timelineFor(chatId);
     return {for (final source in timeline.sources) source.roomId};
+  }
+
+  /// Waits until [chatId] opens with exactly [rooms] on [device].
+  ///
+  /// The rooms of a sync join an open chat a moment after it, and how long
+  /// that takes depends on how busy the machine is.
+  Future<void> untilOpensWith(
+    FakeDevice device,
+    String chatId,
+    Set<String> rooms,
+  ) async {
+    final waited = Stopwatch()..start();
+    var opened = await openedRooms(device, chatId);
+    while (!setEquals(opened, rooms) &&
+        waited.elapsed < const Duration(seconds: 10)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      opened = await openedRooms(device, chatId);
+    }
+    expect(opened, rooms);
   }
 
   setUp(() async {
@@ -98,11 +118,9 @@ void main() {
 
     late.forEach(server.release);
     await tablet.catchUp();
-    await pumpEventQueue();
-    await Future<void>.delayed(const Duration(milliseconds: 100));
 
+    await untilOpensWith(tablet, chat.id, all);
     expect((await mergedOn(tablet))!.id, chat.id);
-    expect(await openedRooms(tablet, chat.id), all);
     expect(
       tablet.repository.timelineEpoch,
       isNot(epoch),
@@ -163,9 +181,8 @@ void main() {
       ..leave(roomOf('signal'))
       ..addRoom(FakeRoom(moved, peer: peerOf('signal'), name: 'Robin again'));
     await tablet.catchUp();
-    await Future<void>.delayed(const Duration(milliseconds: 100));
 
-    expect(await openedRooms(tablet, chat.id), {
+    await untilOpensWith(tablet, chat.id, {
       ...all.difference({roomOf('signal')}),
       moved,
     });

@@ -1,6 +1,12 @@
-Deine Chats wollen den ganzen Tag etwas von dir. Sennit behält den Überblick.
+Alle Chats in einem Posteingang, mit einem Assistenten, der den Überblick behält.
 
-Sennit ist ein Messenger mit eingebautem persönlichen Assistenten, für alle deine Chats zugleich: WhatsApp, Signal, Telegram, Google Messages, SMS, Matrix und mehr landen über Matrix-Bridges in einem Posteingang, auf deinem eigenen Server oder auf unserem Community-Server.
+Sennit bringt WhatsApp, Signal, Telegram, Google Messages, SMS, Matrix und mehr über Matrix-Bridges in einer App zusammen. Eine Person in drei Netzwerken kann ein einziger Chat sein.
+
+EINFACH STARTEN
+Ein eigener Server ist nicht nötig: Unser Community-Server ist schon eingetragen. Name und Passwort wählen, dann Messenger verbinden. Kostenlos, ohne Garantie.
+
+EINE PERSON, EIN VERLAUF
+Dieselbe Person in drei Netzwerken wird zu einer Unterhaltung. Antworten gehen über das Netzwerk, aus dem die letzte Nachricht kam, oder über das, das du wählst. Von selbst zusammengeführt wird nur bei exakter Übereinstimmung; alles andere ist ein Vorschlag, über den du entscheidest.
 
 DEIN ASSISTENT (SENNIT PRO)
 • Eine To-do-Liste, die sich selbst führt: Worum man dich bittet und was du zusagst, landet darauf, mit Link zum Chat
@@ -14,11 +20,9 @@ DEIN ASSISTENT (SENNIT PRO)
 • Läuft mit deinem eigenen Modell: auf dem Handy oder auf jedem OpenAI-kompatiblen Server wie Ollama oder llama.cpp. Oder mit Sennit AI, unserem optionalen Dienst in der EU.
 • Suche nach Bedeutung, ein MCP-Server für eigene Agenten und Anbindungen an Home Assistant, paperless-ngx und geteilte Kalender
 
-EINE PERSON, EIN VERLAUF
-Dieselbe Person in drei Netzwerken wird zu einer Unterhaltung. Antworten gehen über das Netzwerk, aus dem die letzte Nachricht kam, oder über das, das du wählst. Von selbst zusammengeführt wird nur bei exakter Übereinstimmung; alles andere ist ein Vorschlag, über den du entscheidest.
-
 PRIVAT VON GRUND AUF
-• Ende-zu-Ende-Verschlüsselung über Matrix, mit Geräteverifizierung, Cross-Signing und Schlüssel-Backup
+• Ende-zu-Ende-Verschlüsselung zwischen Matrix-Nutzern, mit Geräteprüfung und Schlüssel-Backup
+• Eine Bridge muss Nachrichten lesen, um sie weiterzugeben. Auf dem Community-Server betreiben wir sie
 • Selbstlöschende Nachrichten, pro Unterhaltung einstellbar
 • Lesebestätigungen, Tippanzeige und Online-Status, jeweils einzeln abschaltbar
 • Kein Tracking, keine Werbung; anonyme Nutzungsstatistik nur mit deiner Zustimmung
@@ -32,15 +36,15 @@ MESSAGING FÜR JEDEN TAG, KOSTENLOS
 • Widgets für den Startbildschirm, eine Smartwatch-App und eine zweispaltige Tablet-Ansicht
 • Verschlüsselte Sicherungen
 
-DEIN SERVER, DEINE BRIDGES
-Sennit ist die App; den Matrix-Homeserver und die Bridges für deine Netzwerke bringst du mit. Sennit findet deine Bridges und führt dich durch die Verbindung jedes Netzwerks, Anmeldung per QR-Code inklusive.
+AUF WUNSCH DEIN EIGENER SERVER
+Nutze deinen Matrix-Server mit deinen Bridges; Sennit findet sie. Zum Verbinden dient ein Code oder eine Anmeldung, manche Codes brauchen einen zweiten Bildschirm.
 
-Chatten ist kostenlos. Sennit Pro ist ein einmaliger In-App-Kauf, kein Abo, und schaltet die KI-Funktionen, die semantische Suche, die Transkription, den MCP-Server und die Integrationen frei. Pro gehört dir danach für immer und enthält kein KI-Modell: Du nutzt eines, das du selbst betreibst, oder eines, das auf deinem Gerät läuft.
+Chatten ist kostenlos. Sennit Pro ist ein einmaliger In-App-Kauf, kein Abo, und schaltet die KI-Funktionen, die semantische Suche, die Transkription, den MCP-Server und die Integrationen frei. Pro gehört dir für immer und enthält kein KI-Modell: Du nutzt eines, das du selbst betreibst, oder eines, das auf deinem Gerät läuft.
 
 Sennit AI ist ein optionales Monats- oder Jahresabo für alle, die kein eigenes Modell betreiben. Anfragen werden auf Servern in der EU verarbeitet; deine Anfragen und die Antworten der KI werden weder gespeichert noch protokolliert, gezählt wird nur die Nutzung für dein Monatskontingent. Solange das Abo läuft, ist alles aus Sennit Pro enthalten.
 
-Sennit steht in keiner Verbindung zu den Netzwerken, die über Bridges erreichbar sind. Eine Bridge automatisiert deine eigenen Konten; ob die Bedingungen eines Netzwerks das erlauben, klärst du mit dem jeweiligen Netzwerk.
+Sennit steht in keiner Verbindung zu den Netzwerken, die über Bridges erreichbar sind. Manche Messenger erlauben solche Verbindungen in ihren Bedingungen nicht. Konten werden selten gesperrt, aber es kann passieren.
 
-Nutzungsbedingungen (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+[appstore] Nutzungsbedingungen (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 Bedingungen für Sennit AI: https://erictrenkel.com/apps/sennit/terms.html
 Datenschutzerklärung: https://erictrenkel.com/apps/sennit/privacy.html

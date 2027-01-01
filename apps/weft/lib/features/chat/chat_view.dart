@@ -53,6 +53,7 @@ import '../../app/localisation.dart';
 import '../../app/notification_providers.dart';
 import '../../app/person_memory_providers.dart';
 import '../../app/native_calendar_providers.dart';
+import '../../app/open_in_messenger.dart';
 import '../../app/providers.dart';
 import '../../app/retention_providers.dart';
 import '../../app/review_providers.dart';
@@ -60,12 +61,14 @@ import '../../app/now_providers.dart' show nowOpenQuestionProvider;
 import '../../app/saved_messages.dart';
 import '../../app/search_providers.dart';
 import '../../app/share_providers.dart';
+import '../../app/single_chat.dart';
 import '../../app/shortcuts.dart';
 import '../../app/stores.dart';
 import '../../app/transcription_service.dart';
 import '../../app/unverified_devices.dart';
 import '../../app/usage_stats_providers.dart';
 import '../../data/attachment_preparer.dart';
+import '../../data/media_sender.dart';
 import '../../data/chat_repository.dart';
 import '../../data/first_sync.dart';
 import '../../data/link_preview_sender.dart';
@@ -94,7 +97,6 @@ import '../../services/audio/voice_recorder.dart';
 import '../../services/attachments/clipboard_images.dart';
 import '../../services/links/link_preview_service.dart';
 import '../../services/notifications/open_chats.dart';
-import '../../services/review/review_prompt.dart' show ReviewPrompter;
 import '../../app/message_scheduler.dart';
 import '../../services/schedule/scheduled_actions.dart';
 import '../../services/status/status_feed.dart' show isStatusBroadcastChat;
@@ -141,12 +143,14 @@ import 'attachment_source_sheet.dart';
 import 'invite_time_picker.dart';
 import 'edit_history_sheet.dart';
 import 'emoji_picker_sheet.dart';
+import 'history_footer.dart';
 import 'jump_to_date.dart';
 import 'media_gallery.dart';
 import 'media_viewer.dart';
 import 'membership_lines.dart';
 import 'message_actions_sheet.dart';
 import 'message_link.dart';
+import 'missing_media.dart';
 import 'reaction_bar.dart';
 import 'reply_network.dart';
 import 'rich_text_view.dart';
@@ -167,6 +171,15 @@ Route<void> chatRoute(String chatId, {String? eventId}) =>
       settings: RouteSettings(name: chatRouteName(chatId)),
       builder: (_) => ChatView(chatId: chatId, initialEventId: eventId),
     );
+
+/// Shows [chat] on its own, only to look at.
+void openSingleChat(BuildContext context, SingleChat chat) => unawaited(
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ChatView(chatId: chat.roomId, preview: true, only: chat),
+    ),
+  ),
+);
 
 /// Opens [chatId] on [navigator] — unless it is already the screen on top.
 ///
@@ -203,9 +216,13 @@ class ChatView extends ConsumerStatefulWidget {
     this.initialEventId,
     this.preview = false,
     this.threadRootId,
-  });
+    this.only,
+  }) : assert(only == null || preview, 'one room of a chat is only shown');
 
   final String chatId;
+
+  /// The one room of a merged chat to show, as if it were not merged.
+  final SingleChat? only;
 
   /// Renders one thread of this conversation rather than the whole room.
   ///
@@ -259,11 +276,44 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
 
   Chat? _inboxChat() {
     final chatId = _chatId;
-    return ref
-        .read(chatsProvider)
-        .value
-        ?.where((c) => c.id == chatId)
+    return _alone(
+      ref.read(chatsProvider).value?.where((c) => c.id == chatId).firstOrNull,
+    );
+  }
+
+  /// [chat], or no more of it than [ChatView.only].
+  Chat? _alone(Chat? chat) {
+    final only = widget.only;
+    if (only == null || chat == null) return chat;
+    final source = chat.sources
+        .where((source) => source.roomId == only.roomId)
         .firstOrNull;
+    if (source == null) return null;
+    return Chat(
+      id: chat.id,
+      title: only.name,
+      sources: [source],
+      avatarUrl: only.avatarUrl,
+      muted: source.muted,
+    );
+  }
+
+  /// The messages to show, of [ChatView.only] alone where that is given.
+  Future<MergedTimeline> _timelineFrom(
+    ChatRepository repository,
+    String chatId,
+  ) async {
+    final timeline = await repository.timelineFor(chatId);
+    final only = widget.only;
+    if (only == null) return timeline;
+    return MergedTimeline(
+      sources: [
+        timeline.sources.firstWhere(
+          (source) => source.roomId == only.roomId,
+          orElse: () => throw StateError('That room did not open'),
+        ),
+      ],
+    );
   }
 
   /// A reply folded into a thread has no bubble in the room's list; its
@@ -660,11 +710,28 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       locked,
       own,
       names,
+      view.hasMoreHistory,
+      Object.hashAll(view.holes),
     );
+  }
+
+  /// Goes on keeping the draft where its chat is listed now: a merge, or the
+  /// end of one, gave it another id. With the contact it was typed for, not
+  /// with a chat that was taken out from under this view.
+  void _followDraft() {
+    final old = _draftChatId;
+    if (old == null) return;
+    final now = ref.read(chatRepositoryProvider).chatForRoom(old)?.id;
+    if (now == null || now == old) return;
+    _draftChatId = now;
+    if (composer.text.trim().isEmpty) return;
+    _drafts.save(old, '');
+    _saveDraft();
   }
 
   void _syncRefresh() {
     if (!mounted) return;
+    _followDraft();
     if (_awaitsRooms || (_timeline == null && _unavailable != null)) {
       // Whatever kept it from opening may be over: this is what makes a chat
       // called unavailable a moment too early open by itself.
@@ -685,8 +752,10 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     }
     // Ephemeral state rides the same heartbeat but not the same
     // fingerprint: someone starting to type changes no message.
-    final typing = repository.typingIn(_chatId);
-    final peer = repository.presenceFor(_chatId);
+    // Of a merged chat, neither says on which network.
+    final alone = widget.only != null;
+    final typing = alone ? const <String>[] : repository.typingIn(_chatId);
+    final peer = alone ? null : repository.presenceFor(_chatId);
     final online = peer?.online ?? false;
     final lastSeen = peer?.lastActiveAt;
     final presence = _presence.value;
@@ -724,7 +793,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     if (timeline == null) return;
     final next = timeline.view();
     if (_viewFingerprint(next) == _viewFingerprint(_view)) return;
+    // A gap in the sync empties a room but for its newest messages, and
+    // nobody has to scroll for the rest of the screen.
+    final fewer = next.messages.length < _view.messages.length;
+    if (_loading && _askedFor) holdReader();
     setState(() => _view = next);
+    if (fewer) _topUpHistory();
     _indexNewMessages(next.messages);
     _readArrivals();
   }
@@ -816,6 +890,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     _linkPreview.dispose();
     _presence.dispose();
     _peerReceipts.dispose();
+    _toppingUp.dispose();
     _cancelQuickRequest();
     _cancelAiRequest();
     super.dispose();
@@ -865,7 +940,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     _reportOnScreen(chatId);
     try {
       _timelineEpoch = repository.timelineEpoch;
-      var timeline = await repository.timelineFor(chatId);
+      var timeline = await _timelineFrom(repository, chatId);
       if (overtaken()) return;
       // Before anything is drawn, and over what the timeline holds as well as
       // what the index does: a message that arrived while this chat was closed
@@ -880,12 +955,13 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         // Forgetting invalidated the timeline; the reopened one leaves the
         // deleted messages out.
         _timelineEpoch = repository.timelineEpoch;
-        timeline = await repository.timelineFor(chatId);
+        timeline = await _timelineFrom(repository, chatId);
         if (overtaken()) return;
       }
       _stopAwaitingRooms();
       setState(() {
         _timeline = timeline;
+        _historyFailed = false;
         _unavailable = null;
         _view = timeline.view();
       });
@@ -1110,8 +1186,9 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     while (!_view.messages.any((m) => m.eventId == rootId) &&
         timeline.hasMoreHistory &&
         rounds++ < maxRounds) {
-      final next = await timeline.loadMoreUntilVisibleGrowth();
+      final next = await _olderPage(timeline);
       if (!mounted || !identical(timeline, _timeline)) return;
+      if (next == null) break;
       setState(() => _view = next);
     }
 
@@ -1286,8 +1363,9 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     while (!_view.messages.any((m) => m.eventId == eventId) &&
         timeline.hasMoreHistory &&
         rounds++ < maxRounds) {
-      final next = await timeline.loadMoreUntilVisibleGrowth();
+      final next = await _olderPage(timeline);
       if (!mounted || !identical(timeline, _timeline)) return false;
+      if (next == null) break;
       setState(() => _view = next);
       _indexNewMessages(next.messages);
     }
@@ -1304,8 +1382,9 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     while (!reachesBefore(_view.messages, day) &&
         timeline.hasMoreHistory &&
         rounds++ < 200) {
-      final next = await timeline.loadMoreUntilVisibleGrowth();
+      final next = await _olderPage(timeline);
       if (!mounted || !identical(timeline, _timeline)) return false;
+      if (next == null) break;
       setState(() => _view = next);
       _indexNewMessages(next.messages);
     }
@@ -1351,40 +1430,163 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     }
   }
 
+  /// The next page for a jump back, or null when it does not come, which the
+  /// top of the list then says.
+  Future<MergedTimelineView?> _olderPage(MergedTimeline timeline) async {
+    try {
+      return await timeline.loadMoreUntilVisibleGrowth(
+        stop: () => !mounted || !identical(timeline, _timeline),
+      );
+    } on Object catch (error) {
+      debugPrint('weft: no older messages: ${error.runtimeType}');
+      if (mounted && identical(timeline, _timeline)) {
+        setState(() {
+          _view = timeline.view();
+          _historyFailed = true;
+          _historyFailedAt = DateTime.now();
+        });
+      }
+      return null;
+    }
+  }
+
   DateTime _lastLoadOlderAt = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// Whether the last page of history did not come, and when. Scrolling asks
+  /// again after a while; the button does at once.
+  bool _historyFailed = false;
+
+  /// Whether the user pressed for the page being loaded, or for the next.
+  bool _askedFor = false;
+
+  /// Whether that is after the last page did not come.
+  bool _retrying = false;
+  DateTime _historyFailedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  static const _historyRetryAfter = Duration(seconds: 10);
+
+  /// How many messages one scroll goes back through for the next photo.
+  static const _lensReach = 300;
+
+  /// Whether a thread's root is shown, above which there is nothing, whatever
+  /// the room still has.
+  bool get _threadBegun =>
+      widget.threadRootId != null &&
+      _view.messages.any((m) => m.eventId == widget.threadRootId);
+
+  /// How much of [view] the list has a row for: what is loaded but folded
+  /// away, hidden or left out by the lens is nothing to somebody who asked
+  /// for older messages.
+  int _rowsOf(MergedTimelineView view) {
+    final chat = _inboxChat();
+    final root = widget.threadRootId;
+    final threaded = chat?.networks.any(networkSupportsThreads) ?? false;
+    final isGroup = chat?.isGroup ?? true;
+    return _lens.lens
+        .of(
+          withoutHidden(
+            [
+              for (final m in view.messages)
+                if ((isGroup || !m.isMembershipChange) &&
+                    (root == null
+                        ? !threaded || m.threadRootId == null
+                        : m.eventId == root || m.threadRootId == root))
+                  m,
+            ],
+            hidden: ref.read(hiddenMessagesProvider),
+            hideDeleted: ref.read(hideDeletedMessagesProvider),
+          ),
+        )
+        .length;
+  }
+
+  /// Loads older messages until one more is shown or there are none.
+  ///
+  /// [asked] when the user pressed for it, which also tries the rooms again
+  /// that gave nothing.
   @override
-  Future<void> loadOlder() async {
+  Future<void> loadOlder({bool asked = false}) async {
     final timeline = _timeline;
-    if (timeline == null || _loading || !timeline.hasMoreHistory) return;
-    _lastLoadOlderAt = DateTime.now();
-    final before = _view.messages.length;
-    setState(() => _loadingFor = timeline);
-    // Keeps pulling until the visible list actually grows: one round can lower
-    // the watermark without revealing anything, and a "load older" that appears
-    // to do nothing is worse than a slightly slower one.
-    final next = await timeline.loadMoreUntilVisibleGrowth();
-    // The pane moved on while the page was in flight. It belongs to a
-    // conversation nobody is looking at, and drawn or indexed here it would be
-    // filed under the one they are. The flag is still let go of, or coming
-    // back to that conversation would find it loading forever.
-    if (!mounted) return;
-    if (!identical(timeline, _timeline)) {
-      if (identical(_loadingFor, timeline)) _loadingFor = null;
+    if (asked && _loading) {
+      // A page is on its way by itself; this is for when it is there.
+      if (!_askedFor) setState(() => _askedFor = true);
       return;
     }
+    if (timeline == null || _loading || _threadBegun) return;
+    if (!asked &&
+        _historyFailed &&
+        DateTime.now().difference(_historyFailedAt) < _historyRetryAfter) {
+      return;
+    }
+    if (!timeline.hasMoreHistory && !(asked && timeline.incomplete)) {
+      // Another reader of this timeline got to the end first.
+      final now = timeline.view();
+      if (now.hasMoreHistory != _view.hasMoreHistory ||
+          now.messages.length != _view.messages.length) {
+        setState(() => _view = now);
+      }
+      return;
+    }
+    _lastLoadOlderAt = DateTime.now();
+    final before = _rowsOf(_view);
+    final loaded = _view.messages.length;
+    bool gone() => !mounted || !identical(timeline, _timeline);
     setState(() {
-      _view = next;
-      _loadingFor = null;
+      _loadingFor = timeline;
+      _retrying = asked && _historyFailed;
+      _historyFailed = false;
+      _askedFor = asked;
+    });
+    var failed = false;
+    try {
+      var retry = asked;
+      do {
+        final next = await timeline.loadMoreUntilVisibleGrowth(
+          retry: retry,
+          stop: gone,
+        );
+        if (gone()) break;
+        final grown = next.messages.length > _view.messages.length;
+        if (asked) holdReader();
+        setState(() => _view = next);
+        _indexNewMessages(next.messages);
+        // Nothing more although there should be: not for ever.
+        if (!grown && !retry) break;
+        retry = false;
+        // Photos can be years apart. Somebody scrolling through them has not
+        // asked for the whole chat; the button goes on to the next one.
+        if (!asked &&
+            _lens.lens != ChatLens.all &&
+            _view.messages.length - loaded >= _lensReach) {
+          break;
+        }
+      } while (_view.hasMoreHistory && _rowsOf(_view) <= before);
+    } on Object catch (error) {
+      // The kind only: the text can quote a room.
+      debugPrint('weft: no older messages: ${error.runtimeType}');
+      failed = true;
+    } finally {
+      // Let go of even when the pane moved on while the page was in flight:
+      // coming back to that conversation would find it loading for ever.
+      if (identical(_loadingFor, timeline)) _loadingFor = null;
+    }
+    if (gone()) return;
+    final again = !asked && _askedFor;
+    if (asked) holdReader();
+    setState(() {
+      _view = timeline.view();
+      _historyFailed = failed;
+      if (failed) _historyFailedAt = DateTime.now();
+      _askedFor = false;
     });
     // A chat opened before anything of it was loaded: its first page was there
     // when it was marked read, and is not an arrival.
     _readTo ??= _newestFromOthers;
-    _indexNewMessages(next.messages);
-    // Still short of a screen above — a page of reactions and state events
-    // reveals little — so ask again, but only after a page that showed
-    // something: one that did not would ask forever.
-    if (next.messages.length > before) _topUpHistory();
+    if (again) return loadOlder(asked: true);
+    // Still short of a screen above, so ask again.
+    if (!failed && _rowsOf(_view) != before) {
+      _toppingUp.value = _view.hasMoreHistory;
+      _topUpHistory();
+    }
   }
 
   /// [loadOlder], from a scroll notification.
@@ -1408,6 +1610,31 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     });
   }
 
+  /// How far above what is showing the next page is asked for, in screens:
+  /// enough that it is there before a steady scroll is.
+  static const _historyAhead = 2;
+
+  /// Whether [scroll] brought the reader near the oldest message loaded.
+  bool _nearsHistory(ScrollNotification scroll) {
+    // Only the thread's own scrolling counts; a code block or an album
+    // scrolled sideways inside a bubble is not the reader heading for older
+    // messages.
+    if (scroll.depth != 0 || _loading) return false;
+    final position = scroll.metrics;
+    // Reversed list: "extent after" is older history.
+    if (position.extentAfter >= position.viewportDimension * _historyAhead) {
+      return false;
+    }
+    // Scroll notifications arrive per frame, and asking again the instant the
+    // last page landed kept the list growing, and rebuilding, for as long as
+    // the reader sat near the old end. But where the scroll comes to rest is
+    // always asked: a fling that ended at the top right after a page would
+    // otherwise stay there, with nothing left to scroll.
+    return scroll is ScrollEndNotification ||
+        DateTime.now().difference(_lastLoadOlderAt) >
+            const Duration(milliseconds: 300);
+  }
+
   /// Loads older history until about a screen of it sits above what is
   /// showing, and no further.
   ///
@@ -1417,7 +1644,9 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   /// and after a page that fell short.
   void _topUpHistory() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !threadScroll.hasClients) return;
+      if (!mounted) return;
+      _toppingUp.value = false;
+      if (!threadScroll.hasClients) return;
       // A few photos never fill the screen, and would load the whole chat.
       if (_lens.lens != ChatLens.all) return;
       final position = threadScroll.position;
@@ -1427,6 +1656,11 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       }
     });
   }
+
+  /// A page landed, and whether it was enough is known after the next layout.
+  /// Until then the top goes on saying that it loads: the button would flash
+  /// up for a frame between any two pages.
+  final _toppingUp = ValueNotifier<bool>(false);
 
   /// Indexes only messages not seen before, and after the frame so the write
   /// never lands in the middle of a scroll.
@@ -1787,6 +2021,14 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       message,
       ownUserId: ref.read(ownUserIdProvider),
     );
+    // Known already, because the missing picture looked for it.
+    final messenger =
+        ref
+                .read(mediaRecoveryProvider)[MediaRecovery.keyOf(message)]
+                ?.settled ??
+            false
+        ? ref.read(messengerRouteProvider(messengerRouteKeyOf(message))).value
+        : null;
     final choice = context.hasPointer && at != null
         ? await showDesktopMessageMenu(
             context,
@@ -1813,6 +2055,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
             stickerPacksOffered: packsOffered,
             canReply: canReply,
             canCopyLink: link != null,
+            messenger: messenger,
           )
         : await showMessageActionsSheet(
             context,
@@ -1841,6 +2084,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
             stickerPacksOffered: packsOffered,
             canReply: canReply,
             canCopyLink: link != null,
+            messenger: messenger,
           );
     if (choice == null || !mounted) return;
 
@@ -1903,6 +2147,10 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         await _sendToHomeAssistant(message);
       case MessageAction.openInWindow:
         if (mounted) await openMediaWindow(context, ref, message, owner: this);
+      case MessageAction.openInMessenger:
+        if (mounted && messenger != null) {
+          await openInMessenger(context, ref, messenger);
+        }
       case MessageAction.saveSticker:
         await _saveSticker(message);
       case MessageAction.addStickerPack:
@@ -2348,6 +2596,28 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     await _saveInvite(invite);
   }
 
+  /// Hands the invitation to a calendar app the user picks, whether or not
+  /// the device calendar has it already.
+  Future<void> _openInviteInApp(WeftMessage message, Rect? origin) async {
+    final invite = message.calendarInvite;
+    if (invite == null) return;
+    final l10n = context.l10n;
+    try {
+      await ref.read(openInCalendarAppProvider)(
+        title: invite.title,
+        start: invite.start,
+        end: invite.end,
+        uid: invite.uid,
+        chooserTitle: l10n.eventSheetOpenApp,
+        origin: origin,
+      );
+    } on Object catch (error) {
+      // The kind of failure only: the message may name the event's file.
+      debugPrint('weft: calendar app not opened: ${error.runtimeType}');
+      showMessage(l10n.chatCalendarOpenFailed);
+    }
+  }
+
   bool _inviteSaved(CalendarInvite? invite) =>
       invite != null &&
       (ref.read(inviteCalendarProvider)?.isSaved(invite.uid) ?? false);
@@ -2764,19 +3034,22 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     // through [_syncRefresh], which is still on that heartbeat and rebuilds
     // only when one of them did.
     final chatId = _chatId;
-    final chat = ref
-        .watch(
-          chatsProvider.select(
-            (chats) => ChatContent.find(chats.value, chatId),
-          ),
-        )
-        ?.chat;
+    final chat = _alone(
+      ref
+          .watch(
+            chatsProvider.select(
+              (chats) => ChatContent.find(chats.value, chatId),
+            ),
+          )
+          ?.chat,
+    );
     _peerMarkers = ref.read(chatRepositoryProvider).peerReadUpTo(chatId);
     // Uploads sit *below* the settled messages in a reversed list, which is the
     // bottom of the thread: a photo the user just picked belongs where the next
     // message would go, not above the history they were reading.
-    final uploads =
-        ref.watch(chatUploadsProvider(_chatId)).value ?? const <UploadTask>[];
+    final uploads = widget.only != null
+        ? const <UploadTask>[]
+        : ref.watch(chatUploadsProvider(_chatId)).value ?? const <UploadTask>[];
     if (chat == null) {
       // Still syncing, or genuinely gone; either way there is nothing to draw
       // yet and the timeline load will settle it.
@@ -2875,11 +3148,13 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     // within a day. The value, not the provider's state: the trust is re-asked
     // on a timer, and "asking again" is not a reason to rebuild the
     // conversation under the notice.
-    final trust = ref.watch(
-      chatTrustProvider(
-        _chatId,
-      ).select((trust) => trust.value ?? RoomTrust.none),
-    );
+    final trust = widget.only != null
+        ? RoomTrust.none
+        : ref.watch(
+            chatTrustProvider(
+              _chatId,
+            ).select((trust) => trust.value ?? RoomTrust.none),
+          );
     final showsTrust = _showsTrust(trust);
     final sign = _trustSign(trust, open: showsTrust);
 
@@ -2928,6 +3203,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
           policy: OrderedTraversalPolicy(),
           child: ChatBody(
             above: [
+              if (widget.only case final only?) _SingleChatLine(only),
               if (showsTrust)
                 UnverifiedDevicesBanner(
                   trust: trust,
@@ -2967,24 +3243,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
               order: const NumericFocusOrder(1),
               child: NotificationListener<ScrollNotification>(
                 onNotification: (n) {
-                  // Reversed list: "extent after" is older history, and
-                  // the next page is asked for once less than a screen of
-                  // it is left. The cooldown matters: scroll notifications
-                  // arrive per frame, and re-triggering a backfill the
-                  // instant the previous one finished kept the list
-                  // growing — and rebuilding — for as long as the reader
-                  // sat near the old end, which read as the chat "lagging
-                  // up". Only the thread's own scrolling counts; a code
-                  // block or an album scrolled sideways inside a bubble is
-                  // not the reader heading for older messages.
-                  if (n.depth == 0 &&
-                      _lens.lens == ChatLens.all &&
-                      n.metrics.extentAfter < n.metrics.viewportDimension &&
-                      !_loading &&
-                      DateTime.now().difference(_lastLoadOlderAt) >
-                          const Duration(milliseconds: 300)) {
-                    _loadOlderSoon();
-                  }
+                  if (_nearsHistory(n)) _loadOlderSoon();
                   return false;
                 },
                 child: messageList(
@@ -3023,7 +3282,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                     }
                     final i = index - uploads.length;
                     if (i == visible.length) {
-                      return _historyFooter();
+                      return _historyFooter(chat);
                     }
                     if (galleries.hidden.contains(i) ||
                         memberships.hidden.contains(i) ||
@@ -3102,6 +3361,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                                   older,
                                 ))
                               NetworkChangeLine(network: message.network),
+                            for (final hole in HistoryHoleLine.between(
+                              _view.holes,
+                              message,
+                              older,
+                            ))
+                              _holeLine(hole),
                             // The network narrating the chat, not
                             // anybody in it: a line, not a bubble.
                             if (message.membershipChange case final change?)
@@ -3307,6 +3572,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                                       message.calendarInvite == null
                                       ? null
                                       : () => _addInviteToCalendar(message),
+                                  onOpenInviteInApp:
+                                      message.calendarInvite == null ||
+                                          !canOpenInCalendarApp
+                                      ? null
+                                      : (origin) =>
+                                            _openInviteInApp(message, origin),
                                   onEditInvite: message.calendarInvite == null
                                       ? null
                                       : () => _editInvite(message),
@@ -3377,6 +3648,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                                   ),
                                 ),
                               ),
+                            if (i == 0)
+                              for (final hole in HistoryHoleLine.below(
+                                _view.holes,
+                                message,
+                              ))
+                                _holeLine(hole),
                           ],
                         ),
                       );
@@ -3521,58 +3798,43 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         own: true,
         onCancel: () => repository.cancelUpload(task.id),
         onRetry: () => repository.retryUpload(task.id),
+        onResend: switch (repository) {
+          final MediaSender sender => ({required bool smaller}) => unawaited(
+            sender.resendUpload(task.id, smaller: smaller),
+          ),
+          _ => null,
+        },
       ),
       showNetwork: chat.isMerged,
       groupedWithPrevious: false,
     );
   }
 
-  Widget _historyFooter() {
-    // Before the timeline is open there is nothing for the button to load.
-    if (_loading || _timeline == null) {
-      // A live region: the spinner replaces the "Load older messages" button
-      // the reader just pressed, and without it the button simply disappears
-      // from under them with nothing said.
-      return Padding(
-        padding: const EdgeInsets.all(WeftSpace.lg),
-        child: Center(
-          child: Semantics(
-            liveRegion: true,
-            label: context.l10n.chatLoadingOlder,
-            excludeSemantics: true,
-            child: const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-          ),
-        ),
-      );
-    }
-    if (_view.hasMoreHistory) {
-      return Padding(
-        padding: const EdgeInsets.all(WeftSpace.md),
-        child: Center(
-          child: TextButton.icon(
-            onPressed: loadOlder,
-            icon: const Icon(Icons.history_rounded, size: 16),
-            label: Text(context.l10n.chatLoadOlder),
-          ),
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.all(WeftSpace.lg),
-      child: Center(
-        child: Semantics(
-          liveRegion: true,
-          child: Text(
-            context.l10n.chatBeginningOfConversation,
-            style: context.text.labelSmall?.copyWith(
-              color: context.colors.onSurfaceVariant,
-            ),
-          ),
-        ),
+  Widget _holeLine(TimelineHole hole) => HistoryHoleLine(
+    network: hole.network,
+    loading: _loading && _askedFor,
+    onLoad: () => unawaited(loadOlder(asked: true)),
+  );
+
+  /// What stands above the oldest message.
+  Widget _historyFooter(Chat chat) {
+    if (_threadBegun) return const SizedBox.shrink();
+    return ValueListenableBuilder(
+      valueListenable: _toppingUp,
+      builder: (context, toppingUp, _) => HistoryFooter(
+        retrying: _askedFor && (_retrying || _view.incomplete),
+        state: _loading || toppingUp || _timeline == null
+            ? HistoryState.loading
+            : _historyFailed || _view.incomplete
+            ? HistoryState.failed
+            : _view.hasMoreHistory
+            ? HistoryState.more
+            : chat.networks.any(
+                (n) => n != ChatNetwork.matrix && n != ChatNetwork.sms,
+              )
+            ? HistoryState.bridgedBeginning
+            : HistoryState.beginning,
+        onLoad: () => unawaited(loadOlder(asked: true)),
       ),
     );
   }
@@ -3952,7 +4214,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       repository.setTyping(_chatId, typing: false).catchError((Object e) {}),
     );
     _noteSend();
-    if (sent) _noteSentForReview();
+    if (sent) ref.read(reviewPrompterProvider)?.noteMessageSent();
   }
 
   /// What to call the open thread in the bar.
@@ -4038,19 +4300,6 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   /// talk in. Not awaited: nothing on screen waits for a launcher.
   void _noteSend() =>
       unawaited(ref.read(shareShortcutServiceProvider).noteSend(_chatId));
-
-  /// A message went out, which is the moment a happy user may be asked for
-  /// a store rating — see [ReviewPrompter].
-  void _noteSentForReview() {
-    final prompter = ref.read(reviewPrompterProvider);
-    if (prompter == null) return;
-    final moment = currentReviewMoment(
-      ref,
-      prompter.settings,
-      composing: composer.text.trim().isNotEmpty,
-    );
-    unawaited(prompter.noteMessageSent(moment));
-  }
 
   /// Opens [message] full screen, in the company of the rest of the
   /// conversation's media.
@@ -4533,13 +4782,17 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         : null;
     final prefetcher = ref.read(chatPrefetcherProvider);
     final chatId = _chatId;
+    // As the sheet holds them now: another quality makes new ones of them.
+    var current = sources;
+    var early = false;
     var open = true;
     if (preparer != null && prefetcher != null) {
       unawaited(() async {
         // Asked after the sheet is up: the network and the battery take a
         // moment, and the sheet must not wait for them.
         if (await prefetcher.allowed() && open) {
-          preparer.prepareAttachments(chatId, sources);
+          early = true;
+          preparer.prepareAttachments(chatId, current);
         }
       }());
     }
@@ -4548,25 +4801,41 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       chat: chat,
       sources: sources,
       onPickNetwork: _pickNetwork,
+      onSourcesChanged: (before, after) {
+        final next = Map<AttachmentSource, AttachmentSource>.identity()
+          ..addAll(Map.fromIterables(before, after));
+        current = [for (final source in current) next[source] ?? source];
+        preparer?.discardPreparedAttachments(before);
+        if (early) preparer?.prepareAttachments(chatId, after);
+      },
     );
     open = false;
     final kept = confirmed?.sources ?? const <AttachmentSource>[];
-    preparer?.discardPreparedAttachments([
-      for (final source in sources)
+    final dropped = [
+      for (final source in current)
         if (!kept.any((k) => identical(k, source))) source,
-    ]);
+    ];
+    preparer?.discardPreparedAttachments(dropped);
+    if (repository case final MediaSender sender) {
+      sender.releaseAttachments(dropped);
+    }
     return confirmed;
   }
 
   Future<void> _sendAttachments(ConfirmedAttachments confirmed) async {
     final sources = confirmed.sources;
+    final repository = ref.read(chatRepositoryProvider);
     final problems = await sendAttachments(
       context.l10n,
-      ref.read(chatRepositoryProvider),
+      repository,
       _chatId,
       sources,
       caption: confirmed.caption,
     );
+    // Deleted once their uploads are over.
+    if (repository case final MediaSender sender) {
+      sender.releaseAttachments(sources);
+    }
     if (problems.length < sources.length) _noteSend();
     if (problems.isNotEmpty) showMessage(problems.join('\n'));
   }
@@ -5562,6 +5831,36 @@ class _ChatBarName extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Whose chat is being looked at. The bar has the name they chose and may cut
+/// off the rest; this has room for all of it.
+class _SingleChatLine extends StatelessWidget {
+  const _SingleChatLine(this.chat);
+
+  final SingleChat chat;
+
+  @override
+  Widget build(BuildContext context) => ChatReadingColumn(
+    enabled: context.isMac,
+    child: WeftNoticeCard(
+      padding: const EdgeInsets.all(WeftSpace.md),
+      child: MergeSemantics(
+        child: Row(
+          children: [
+            NetworkGlyph(network: chat.network, size: 20, semanticsLabel: ''),
+            const SizedBox(width: WeftSpace.md),
+            Expanded(
+              child: Text(
+                networkAddress(chat.network, chat.address),
+                style: context.text.bodyMedium,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// In place of a blocked person's message: that one is here, and a tap to

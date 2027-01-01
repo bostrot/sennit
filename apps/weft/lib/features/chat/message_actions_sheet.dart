@@ -4,9 +4,11 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
+import '../../services/messenger_link/messenger_opener.dart';
 
 import 'attachment_bubble.dart';
 import 'emoji_picker_sheet.dart';
+import 'missing_media.dart';
 
 /// What a long-press on a bubble can lead to.
 enum MessageAction {
@@ -72,6 +74,9 @@ enum MessageAction {
 
   /// A photo, video or PDF in a desktop window of its own, beside the chat.
   openInWindow,
+
+  /// Open the message in the messenger it came from.
+  openInMessenger,
 
   /// Put a received sticker into the user's own pack.
   saveSticker,
@@ -147,12 +152,13 @@ Future<MessageActionChoice?> showMessageActionsSheet(
   bool stickerPacksOffered = false,
   bool canReply = true,
   bool canCopyLink = false,
+  MessengerRoute? messenger,
   Set<MessageAction>? only,
 }) {
   final l10n = context.l10n;
   return showWeftMenu<MessageActionChoice>(
     context,
-    shape: WeftMenuShape.sheet,
+    sheet: true,
     // The sheet says which message it acts on. Every line in it — Reply, Edit,
     // Delete — is a verb with no object, and the bubble it came from is behind
     // a modal barrier the reader cannot navigate back to.
@@ -182,6 +188,7 @@ Future<MessageActionChoice?> showMessageActionsSheet(
       stickerPacksOffered: stickerPacksOffered,
       canReply: canReply,
       canCopyLink: canCopyLink,
+      messenger: messenger,
       only: only,
     ),
   );
@@ -203,6 +210,7 @@ List<WeftMenuGroup<MessageActionChoice>> _messageGroups(
   required bool stickerPacksOffered,
   required bool canReply,
   required bool canCopyLink,
+  required MessengerRoute? messenger,
   required Set<MessageAction>? only,
 }) {
   final l10n = context.l10n;
@@ -290,6 +298,13 @@ List<WeftMenuGroup<MessageActionChoice>> _messageGroups(
             MessageAction.copyLink,
             Icons.link_rounded,
             l10n.messageActionCopyLink,
+          ),
+        if (messenger != null)
+          item(
+            MessageAction.openInMessenger,
+            Icons.open_in_new_rounded,
+            l10n.attachmentOpenIn(messenger.network.label),
+            detail: messengerReachNote(l10n, messenger, message.timestamp),
           ),
         if (canOpenInWindow)
           item(
@@ -451,6 +466,7 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
   bool stickerPacksOffered = false,
   bool canReply = true,
   bool canCopyLink = false,
+  MessengerRoute? messenger,
   Set<MessageAction>? only,
 }) {
   final reacts =
@@ -458,7 +474,6 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
   return showWeftMenu<MessageActionChoice>(
     context,
     at: position,
-    shape: WeftMenuShape.popup,
     header: reacts
         ? (context, choose) => Wrap(
             children: [
@@ -490,6 +505,7 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
       stickerPacksOffered: stickerPacksOffered,
       canReply: canReply,
       canCopyLink: canCopyLink,
+      messenger: messenger,
       only: only,
     ),
   );

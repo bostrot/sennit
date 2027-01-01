@@ -65,7 +65,7 @@ void main() {
           '@anna:example.org',
           matrixUserId: '@anna:example.org',
         ),
-      ]);
+      ], ownId: '@me:example.org');
 
       expect(draft.name, 'Anna Maven');
       expect(draft.phones, ['+4915112345678', '+4930123456']);
@@ -89,8 +89,26 @@ void main() {
         _handle('sl', ChatNetwork.slack, 'U0123ABCD'),
         _handle('mm', ChatNetwork.mattermost, 'q7j8k9m0n1p2r3s4t5u6v7w8x9'),
         _handle('wa', ChatNetwork.whatsapp, 'lid-1234'),
-      ]);
+      ], ownId: '@me:example.org');
 
+      expect(draft.phones, isEmpty);
+      expect(draft.emails, isEmpty);
+      expect(draft.profiles, isEmpty);
+    });
+
+    test('reads nothing out of a name anybody could have chosen', () {
+      NetworkHandle posing(ChatNetwork network, String remoteId) => _handle(
+        '@${network.id}_$remoteId:elsewhere.example',
+        network,
+        remoteId,
+        matrixUserId: '@${network.id}_$remoteId:elsewhere.example',
+      );
+      final draft = PhoneContactDraft.fromHandles('Anna', [
+        posing(ChatNetwork.signal, '+4915112345678'),
+        posing(ChatNetwork.sms, '+4915112345678'),
+        posing(ChatNetwork.imessage, 'anna@example.org'),
+        posing(ChatNetwork.telegram, 'anna_m'),
+      ], ownId: '@me:example.org');
       expect(draft.phones, isEmpty);
       expect(draft.emails, isEmpty);
       expect(draft.profiles, isEmpty);
@@ -99,7 +117,7 @@ void main() {
     test('goes over the channel as plain lists', () {
       final draft = PhoneContactDraft.fromHandles('Anna', [
         _handle('tg', ChatNetwork.telegram, 'anna_m', phone: '+4915112345678'),
-      ]);
+      ], ownId: '@me:example.org');
       expect(draft.toWire(), {
         'name': 'Anna',
         'phones': ['+4915112345678'],

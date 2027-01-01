@@ -8,10 +8,13 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 
 import '../../app/billing_providers.dart';
+import '../../app/first_steps.dart' show runsOnPhone;
 import '../../app/localisation.dart';
-import '../../app/usage_stats_providers.dart';
-import 'bridge_login_flow.dart';
+import 'bridge_browser_sign_in.dart' show browserSignInAvailable;
+import 'bridge_guides.dart' show connectNeeds;
 import 'bridges_screen.dart';
+import 'connect_flow.dart';
+import 'connect_question.dart';
 import 'network_connection.dart';
 
 /// A messenger the server can connect, and its API where it publishes one.
@@ -21,13 +24,29 @@ typedef MessengerOffer = ({DetectedBridge bridge, Uri? url});
 ///
 /// The same sources as [BridgesScreen], asked once: rooms, the server's
 /// well-known and the bots that answer. Invite-only ones only for an account
-/// they were opened to.
+/// they were opened to. [BridgeSearchFailed] when there are none because the
+/// server could not be asked.
 final messengerOffersProvider =
-    FutureProvider.autoDispose<List<MessengerOffer>>((ref) async {
+    FutureProvider.autoDispose<List<MessengerOffer>>(retry: (_, _) => null, (
+      ref,
+    ) async {
+      var failed = false;
+      Future<T> look<T>(Future<T> answer, T none) async {
+        try {
+          return await answer;
+        } on BridgeSearchFailed {
+          failed = true;
+          return none;
+        }
+      }
+
       final rooms = ref.read(detectedBridgesProvider);
       final (published, bots, invited) = await (
         ref.read(bridgeEndpointsProvider.future),
-        ref.read(bridgeBotProbeProvider)({for (final b in rooms) b.network}),
+        look(
+          ref.read(bridgeBotProbeProvider)({for (final b in rooms) b.network}),
+          const <DetectedBridge>[],
+        ),
         _invited(ref),
       ).wait;
       var urls = _byNetwork(published);
@@ -35,7 +54,7 @@ final messengerOffersProvider =
       // was cached. No copy at all is as likely a request that failed.
       if (urls.isEmpty || bots.any((bot) => !urls.containsKey(bot.network))) {
         final fresh = _byNetwork(
-          await ref.read(freshBridgeEndpointsProvider.future),
+          await look(ref.read(freshBridgeEndpointsProvider.future), const {}),
         );
         if (fresh.isNotEmpty) urls = fresh;
       }
@@ -45,15 +64,18 @@ final messengerOffersProvider =
         for (final bridge in [...bots, ...rooms])
           if (bridge.network != ChatNetwork.unknown) bridge.network: bridge,
       };
-      return [
+      final offers = [
         for (final bridge in found.values)
           if (!kInviteOnlyNetworks.contains(bridge.network) ||
               invited.contains(bridge.network))
             if (bridge.botUserId != null || urls[bridge.network] != null)
               (bridge: bridge, url: urls[bridge.network]),
-      ]..sort(
+      ];
+      offers.sort(
         (a, b) => a.bridge.network.index.compareTo(b.bridge.network.index),
       );
+      if (offers.isEmpty && failed) throw const BridgeSearchFailed();
+      return offers;
     });
 
 Map<ChatNetwork, Uri> _byNetwork(Map<String, Uri> published) => {
@@ -89,6 +111,9 @@ class ConnectMessengers extends ConsumerStatefulWidget {
 class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
   final Map<ChatNetwork, List<BridgeLogin>> _logins = {};
   final Set<ChatNetwork> _asked = {};
+
+  /// The messenger whose row asks what stopped the person.
+  ChatNetwork? _question;
 
   BridgeLoginBackend? _backend(MessengerOffer offer) {
     try {
@@ -127,19 +152,27 @@ class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
   Future<void> _connect(MessengerOffer offer) async {
     final backend = _backend(offer);
     if (backend == null) return;
+    setState(() => _question = null);
     final network = offer.bridge.network;
-    final connected = await Navigator.of(context).push(
-      MaterialPageRoute<bool>(
-        builder: (_) =>
-            BridgeLoginFlowScreen(client: backend, network: network),
-      ),
+    final outcome = await connectMessenger(
+      context,
+      ref,
+      backend: backend,
+      network: network,
     );
     backend.dispose();
-    if (connected ?? false) {
-      ref.read(usageStatsProvider).bridgeConnected(network);
-      if (mounted) widget.onConnected();
-    }
+    if (outcome == ConnectOutcome.connected && mounted) widget.onConnected();
     if (mounted) await _check(offer);
+    if (!mounted || outcome != ConnectOutcome.left) return;
+    // After the check: it may have worked after all.
+    if (takeConnectQuestion(
+      context,
+      ref,
+      network,
+      connected: _logins[network]?.isNotEmpty ?? false,
+    )) {
+      setState(() => _question = network);
+    }
   }
 
   Future<void> _all() async {
@@ -177,16 +210,9 @@ class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
       child: Column(
         children: [
           if (offers.isLoading)
-            Padding(
-              padding: const EdgeInsets.all(WeftSpace.xl),
-              child: SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  semanticsLabel: l10n.firstMessengersTitle,
-                ),
-              ),
+            const Padding(
+              padding: EdgeInsets.all(WeftSpace.xl),
+              child: MessengersSearching(),
             )
           else if (list.isEmpty)
             Padding(
@@ -194,7 +220,9 @@ class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
               child: Column(
                 children: [
                   Text(
-                    l10n.bridgesNoneOffered,
+                    offers.hasError
+                        ? l10n.bridgesSearchFailed
+                        : l10n.bridgesNoneOffered,
                     style: context.text.bodyMedium?.copyWith(
                       color: context.colors.onSurfaceVariant,
                     ),
@@ -206,12 +234,20 @@ class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
                 ],
               ),
             ),
-          for (final offer in list.take(ConnectMessengers.shown))
+          for (final offer in list.take(ConnectMessengers.shown)) ...[
             _OfferRow(
               network: offer.bridge.network,
               connected: _logins[offer.bridge.network]?.isNotEmpty ?? false,
               onConnect: () => unawaited(_connect(offer)),
             ),
+            if (_question == offer.bridge.network)
+              ConnectQuestion(
+                network: offer.bridge.network,
+                onRetry: () => unawaited(_connect(offer)),
+                onPrivacy: () => unawaited(showBridgePrivacy(context, ref)),
+                onClose: () => setState(() => _question = null),
+              ),
+          ],
           if (!offers.isLoading)
             TextButton(
               onPressed: () => unawaited(_all()),
@@ -238,6 +274,12 @@ class _OfferRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final large = MediaQuery.textScalerOf(context).scale(10) > 14;
+    final needs = connectNeeds(
+      l10n,
+      network,
+      onPhone: runsOnPhone,
+      browser: browserSignInAvailable,
+    );
     final state = connected
         ? _Connected(l10n.firstMessengersConnected)
         : Semantics(
@@ -261,13 +303,20 @@ class _OfferRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          NetworkGlyph(network: network, size: 28, semanticsLabel: ''),
+          NetworkGlyph(network: network, size: 36, semanticsLabel: ''),
           const SizedBox(width: WeftSpace.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(network.label, style: context.text.bodyLarge),
+                if (needs != null && !connected)
+                  Text(
+                    needs,
+                    style: context.text.bodyMedium?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
                 // Under the name once the two do not fit beside each other.
                 if (large) state,
               ],

@@ -11,6 +11,7 @@ import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft_attachments/weft_attachments.dart';
 
 import 'api_session.dart';
+import 'shrink.dart';
 
 /// Matrix's media upload endpoint.
 ///
@@ -765,6 +766,9 @@ RasterisedThumbnail? _rasterise(
   // the pixels. Skipping this produces sideways thumbnails above right-way-up
   // full-screen images, which reads as a bug in the app rather than in the file.
   final upright = img.bakeOrientation(decoded);
+  // The preview of a photo sent as the original must not carry the location a
+  // second time, and in a plain room for anyone to fetch.
+  dropMetadata(upright);
 
   // Fit inside the box, never past 1:1. The spec's box is square whenever the
   // header could not be probed, so scaling to it directly would stretch a

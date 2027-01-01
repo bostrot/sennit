@@ -92,6 +92,7 @@ void main() {
     );
     late List<MethodCall> calls;
     late bool opens;
+    late bool opensOnContainsKey;
     late Map<String, String?> entries;
 
     setUp(() {
@@ -99,12 +100,16 @@ void main() {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       calls = [];
       opens = true;
+      opensOnContainsKey = false;
       // Null stands for an entry that does not decrypt.
       entries = {};
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
             calls.add(call);
             final key = (call.arguments as Map)['key'] as String;
+            if (opensOnContainsKey && call.method == 'containsKey') {
+              opens = true;
+            }
             if (!opens) throw PlatformException(code: 'keystore');
             if (call.method == 'containsKey') return entries.containsKey(key);
             if (entries.containsKey(key) && entries[key] == null) {
@@ -145,6 +150,29 @@ void main() {
     );
 
     test(
+      'a keychain that opens a moment late has no damaged entries',
+      () async {
+        for (final (name, read) in [
+          (
+            SecretStore.calendarIcsUrl,
+            () => SecretStore().read(SecretStore.calendarIcsUrl),
+          ),
+          (
+            SecretStore.matrixDatabaseKey,
+            () => SecretStore().readMatrixDatabaseKey(),
+          ),
+        ]) {
+          entries[name] = 'kept';
+          // The read finds it busy; the question whether there is an entry is
+          // what opens it.
+          opens = false;
+          opensOnContainsKey = true;
+          expect(await read(), 'kept', reason: name);
+        }
+      },
+    );
+
+    test(
       'the database key: damaged reads as none, not opening throws',
       () async {
         entries[SecretStore.matrixDatabaseKey] = null;
@@ -158,10 +186,11 @@ void main() {
     );
   });
 
-  test('deleteAll forgets the credentials but never the database key, '
+  test('deleteAll forgets the credentials but never the database keys, '
       'not even for a moment', () async {
     final storage = _RecordingStorage({
       SecretStore.matrixDatabaseKey: 'database-key',
+      KeychainIndexKeys.entry: 'index-key',
       SecretStore.llmApiKey: 'llm',
       SecretStore.personMemory: 'notes',
       'app_lock.pin': 'pin',
@@ -172,8 +201,28 @@ void main() {
 
     expect(await storage.readAll(), {
       SecretStore.matrixDatabaseKey: 'database-key',
+      KeychainIndexKeys.entry: 'index-key',
     });
     expect(storage.databaseKeyPresentAfterEachChange, isNotEmpty);
+    expect(storage.databaseKeyPresentAfterEachChange, everyElement(isTrue));
+  });
+
+  test('deleteAll on a Mac is over at once, and keeps the database keys, '
+      'which the next databases take', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final storage = _RecordingStorage({
+      SecretStore.matrixDatabaseKey: 'database-key',
+      KeychainIndexKeys.entry: 'index-key',
+      SecretStore.llmApiKey: 'llm',
+    });
+    final secrets = SecretStore(storage: storage);
+
+    await secrets.deleteAll();
+
+    expect(await secrets.read(SecretStore.llmApiKey), isNull);
+    expect(await secrets.readMatrixDatabaseKey(), 'database-key');
+    expect(await secrets.indexKeys.read(), 'index-key');
     expect(storage.databaseKeyPresentAfterEachChange, everyElement(isTrue));
   });
 

@@ -45,10 +45,19 @@ Duration? _retryUnlessPhone(int count, Object error) =>
     ? null
     : ProviderContainer.defaultRetry(count, error);
 
+/// How [remoteRepositoryProvider] gets to the phone. Replaced in tests.
+final phoneConnectorProvider =
+    Provider<Future<RemoteChatRepository> Function()>((_) => connectToPhone);
+
 final remoteRepositoryProvider = FutureProvider<RemoteChatRepository>(
   retry: _retryUnlessPhone,
   (ref) async {
-    final repository = await connectToPhone();
+    final repository = await ref.read(phoneConnectorProvider)();
+    if (!ref.mounted) {
+      // Another try has begun meanwhile, and nobody waits for this one.
+      unawaited(repository.dispose());
+      return repository;
+    }
     ref.onDispose(() => unawaited(repository.dispose()));
     // Pictures come through the phone, which holds the homeserver credentials.
     weftAvatarImageOverride = (url) =>
@@ -56,6 +65,7 @@ final remoteRepositoryProvider = FutureProvider<RemoteChatRepository>(
     // The phone's preferences land in this tab's in-memory settings, so the
     // screens read them exactly as they would on the phone.
     final stores = await ref.read(storesBootstrapProvider.future);
+    if (!ref.mounted) return repository;
     // And what is answered here on the start tab goes back to the phone.
     final answers = NowAnswerMirror(stores.settings, repository.saveNowAnswers);
     void apply(Map<String, String?> changes) {
@@ -149,7 +159,10 @@ final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
     // widget has by its first frame. A build with no stores at all (a widget
     // test) must not have this start a real keychain open it never finishes.
     if (ref.exists(storesBootstrapProvider) && !_storesOpen(ref)) {
-      await _storesSettled(ref);
+      // A failure is the auth gate's to show, and no reason to go on: a
+      // session that begins without the stores starts notifications, sync and
+      // everything else that reads them, once, for nothing.
+      await storesOpened(ref);
     }
     final session = ref.watch(matrixSessionProvider);
     // Before the first sync, which would otherwise mark the user online.
@@ -163,17 +176,6 @@ final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
     return session.initialize();
   },
 );
-
-/// Completes once the stores have opened or failed to; a failure is the auth
-/// gate's to show. A listener rather than `.future`, which throws if the
-/// container goes away first.
-Future<void> _storesSettled(Ref ref) {
-  final settled = Completer<void>();
-  final subscription = ref.listen(storesBootstrapProvider, (_, next) {
-    if (!next.isLoading && !settled.isCompleted) settled.complete();
-  }, fireImmediately: true);
-  return settled.future.whenComplete(subscription.close);
-}
 
 /// Whether the stores can be read now: opened, or handed in by a test.
 bool _storesOpen(Ref ref) {
@@ -314,8 +316,8 @@ bool sessionBegins(WeftSessionState? before, WeftSessionState? now) =>
       _ => false,
     };
 
-/// Whether the steps after sign-in — verifying this device, first-start setup
-/// and the walkthrough — are behind the user and the inbox is on screen.
+/// Whether the steps after sign-in — verifying this device and first-start
+/// setup — are behind the user and the inbox is on screen.
 ///
 /// Set by the auth gate, which owns that sequence. Anything that wants to ask
 /// the user something of its own after sign-in waits for this, so that it

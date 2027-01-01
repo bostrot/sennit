@@ -40,8 +40,9 @@ class InboxParts {
   final Widget Function(List<Widget> before, {Set<String> except}) statusAfter;
 
   /// What holding someone with a status offers: the status, a look into the
-  /// chat, and hiding their statuses.
-  final void Function(Chat chat, StatusEntry status) statusMenu;
+  /// chat, and hiding their statuses. It opens at the given context's box.
+  final void Function(BuildContext at, Chat chat, StatusEntry status)
+  statusMenu;
 
   /// The quick filters and the labels.
   final Widget filters;
@@ -80,19 +81,17 @@ abstract class InboxLayout {
   /// without it places [InboxParts.networks].
   bool get rail => true;
 
-  /// Whether the app's places are in a floating bar, which then also holds
-  /// the button for a new chat.
-  bool get tabs => false;
+  /// The floating bar with the app's places and the button for a new chat.
+  /// Null for a layout without one. The user arranges what is in it; see
+  /// [homeBarProvider].
+  HomeBar? get bar => null;
 
-  /// The places in that bar beside the chats, where this device has them.
-  List<InboxShortcut> get places => const [
-    InboxShortcut.calendar,
-    InboxShortcut.todo,
-  ];
+  /// Whether there is a floating bar.
+  bool get tabs => bar != null;
 
-  /// The ids of features' places before the chats, in the bar or a Mac's
-  /// sidebar. The app starts on the first one this build has.
-  List<String> get leading => const [];
+  /// The ids of features' places before the chats, in a Mac's sidebar. The
+  /// app starts there.
+  List<String> get leading => bar?.features ?? const [];
 
   /// The row of quick filters from its [chips]: unread, groups, people and
   /// so on. A layout may add its own between them and has to keep them all.

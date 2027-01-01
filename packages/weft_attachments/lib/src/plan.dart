@@ -239,6 +239,8 @@ final class UploadRejection extends UploadDecision {
     required this.message,
     this.sizeBytes,
     this.limitBytes,
+    this.network,
+    this.canShrink = false,
   });
 
   final UploadRejectionReason reason;
@@ -254,6 +256,13 @@ final class UploadRejection extends UploadDecision {
 
   /// What the server would have accepted, for the same sentence.
   final int? limitBytes;
+
+  /// The messenger whose limit [limitBytes] is, or null for the server's own.
+  final ChatNetwork? network;
+
+  /// Whether a smaller version of the file would go through, so the app can
+  /// offer one instead of only saying no.
+  final bool canShrink;
 
   @override
   String toString() => 'UploadRejection(${reason.name}: $message)';
@@ -507,7 +516,11 @@ UploadDecision planUpload(
   }
 
   final mimeType = sniffMimeType(source);
-  final kind = messageKindFor(mimeType, isVoiceNote: isVoiceNote);
+  // As a file it is a document whatever is in it: an `m.image` is what the
+  // other messengers re-encode on their side.
+  final kind = source.asFile
+      ? MessageKind.file
+      : messageKindFor(mimeType, isVoiceNote: isVoiceNote);
 
   // `body` is the filename, and Matrix has no way to describe a file with no
   // name. This is the only non-size reason a real file is turned away.

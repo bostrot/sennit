@@ -166,8 +166,9 @@ class SmsChatRepository {
   /// thread loaded before contacts were allowed — every thread, on the run the
   /// permission is granted — is renamed by the same rebuild as a new one.
   void setContacts(ContactBook contacts) {
-    if (contacts == _contacts) return;
+    final sameNames = contacts.namesLike(_contacts);
     _contacts = contacts;
+    if (sameNames) return;
     // A snippet preview was named when it was built; build it again.
     for (final entry in _previews.entries.toList()) {
       final thread = _threads[entry.key];
@@ -363,6 +364,28 @@ class SmsChatRepository {
   /// The thread [roomId] names, or null when the provider has never shown it.
   SmsThread? threadFor(String roomId) => _threads[roomId];
 
+  /// The one-person thread with [address], however either side writes the
+  /// number, or null.
+  String? roomIdForAddress(String address) {
+    final wanted = _comparable(address);
+    if (wanted.isEmpty) return null;
+    for (final thread in _threads.values) {
+      if (thread.isGroup) continue;
+      final other = thread.addresses.firstOrNull;
+      if (other == null) continue;
+      if (_comparable(other) == wanted ||
+          _comparable(thread.normalizedAddress(other)) == wanted) {
+        return thread.roomId;
+      }
+    }
+    return null;
+  }
+
+  /// E.164 where the number can be read as one, else its digits as written.
+  String _comparable(String address) =>
+      _parser.parse(address)?.value ??
+      address.replaceAll(RegExp(r'[\s()/.\-]'), '').toLowerCase();
+
   /// One thread's history, as a merged-timeline source.
   ///
   /// Null when SMS is not available at all, which is what sends the caller down
@@ -398,7 +421,57 @@ class SmsChatRepository {
   ///
   /// Throws rather than returning a failure, matching the Matrix send path: a
   /// message that could not leave the composer has to reach the composer.
-  Future<void> send(String roomId, String body) async {
+  Future<void> send(String roomId, String body) => _send(roomId, body);
+
+  /// [send], and whether the message went out: what the phone says about it
+  /// within [_verdictWithin]. Without a word it counts as not sent.
+  Future<bool> sendConfirmed(String roomId, String body) async {
+    final said = <String, DeliveryState?>{};
+    final changed = StreamController<void>.broadcast();
+    // Listened to first: the answer may be there before the message is.
+    final updates = _gateway.statusUpdates.listen((message) {
+      said[message.id] = message.deliveryState;
+      changed.add(null);
+    });
+    try {
+      final sent = await _send(roomId, body);
+      DeliveryState? state() => said[sent.id] ?? sent.deliveryState;
+      final over = Stopwatch()..start();
+      while (state() == DeliveryState.sending) {
+        final left = _verdictWithin - over.elapsed;
+        if (left <= Duration.zero) return false;
+        await changed.stream.first.timeout(left, onTimeout: () {});
+      }
+      return state() != DeliveryState.failed;
+    } on StateError {
+      return false;
+    } finally {
+      await updates.cancel();
+      await changed.close();
+    }
+  }
+
+  static const Duration _verdictWithin = Duration(minutes: 1);
+
+  /// Whether [body] went out in the thread since [since].
+  Future<bool> sentLately(
+    String roomId,
+    String body, {
+    required DateTime since,
+  }) async {
+    final thread = _threads[roomId];
+    if (thread == null) return false;
+    return (await _gateway.messages(thread.id)).any(
+      (message) =>
+          message.isOutgoing &&
+          message.body == body &&
+          !message.timestamp.isBefore(since) &&
+          message.deliveryState != DeliveryState.sending &&
+          message.deliveryState != DeliveryState.failed,
+    );
+  }
+
+  Future<SmsMessage> _send(String roomId, String body) async {
     final thread = _threads[roomId];
     if (thread == null) {
       throw StateError('SMS thread $roomId is no longer in the provider');
@@ -419,6 +492,7 @@ class SmsChatRepository {
       throw StateError('The device would not accept that message');
     }
     _ingest(sent, incoming: false);
+    return sent;
   }
 
   /// Marks every message in a thread read, in the provider itself.
@@ -560,11 +634,13 @@ class SmsChatRepository {
     return title == null || title.isEmpty ? null : title;
   }
 
-  /// The address-book entry the one-person thread in [roomId] is with, or
-  /// null.
-  DeviceContact? contactForRoom(String roomId) {
+  /// The number the one-person thread in [roomId] is with, as Android knows
+  /// it and as it was sent.
+  Iterable<String> numbersOfRoom(String roomId) {
     final thread = _threads[roomId];
-    return thread == null ? null : _contactFor(thread);
+    final address = thread?.addresses.firstOrNull;
+    if (thread == null || thread.isGroup || address == null) return const [];
+    return [?thread.e164[address], address];
   }
 
   /// The address-book entry a one-person [thread] is with, or null.

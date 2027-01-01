@@ -14,15 +14,6 @@ List<String> inboxGreetings(AppL10n l10n) => [
   l10n.greetingEvening,
 ];
 
-/// The messages the rail counts.
-int _unreadMessages(WidgetRef ref) =>
-    ref.watch(companionUnreadProvider) +
-    ref.watch(
-      unreadByNetworkProvider.select(
-        (counts) => counts.values.fold(0, (sum, count) => sum + count),
-      ),
-    );
-
 /// The to-dos that are late or due soon.
 int _dueTodos(WidgetRef ref) {
   final now = ref.watch(clockProvider)();
@@ -44,7 +35,7 @@ int _dueTodos(WidgetRef ref) {
 
 /// How much waits: the messages, and the to-dos that are late or due soon.
 String inboxSummary(AppL10n l10n, WidgetRef ref) {
-  final unread = _unreadMessages(ref);
+  final unread = unreadMessageCount(ref);
   final due = _dueTodos(ref);
   if (unread == 0 && due == 0) return l10n.inboxHeaderNothing;
   return [
@@ -66,6 +57,21 @@ class _InboxHeader extends ConsumerWidget {
   static const _menuDestinations = [
     InboxShortcut.todo,
     InboxShortcut.calendar,
+    InboxShortcut.merge,
+    InboxShortcut.bridges,
+    InboxShortcut.appearance,
+    InboxShortcut.settings,
+  ];
+
+  /// The menu under a floating bar, where every door that is in neither bar
+  /// is in here.
+  static const _menuBesideBar = [
+    InboxShortcut.search,
+    InboxShortcut.todo,
+    InboxShortcut.calendar,
+    InboxShortcut.companion,
+    InboxShortcut.saved,
+    InboxShortcut.scheduled,
     InboxShortcut.merge,
     InboxShortcut.bridges,
     InboxShortcut.appearance,
@@ -121,17 +127,27 @@ class _InboxHeader extends ConsumerWidget {
     );
     final largeType = WeftHeroCard.largeType(context);
     final search = context.design.hero.search;
-    // What the design offers elsewhere on the screen has no second button.
-    final places = ref.watch(inboxLayoutProvider).tabs
-        ? {for (final tab in homeTabs(ref)) tab.id}
-        : const <String>{};
+    final bar = ref.watch(inboxLayoutProvider).bar;
+    final places = bar == null
+        ? const <String, HomeTab>{}
+        : {for (final tab in homeTabs(ref)) tab.id: tab};
     final pinned = [
-      for (final s in availableInboxShortcuts(ref))
-        if (!places.contains(s.id) &&
-            !((search == WeftHeroSearch.button || largeType != null) &&
-                s == InboxShortcut.search))
-          s,
+      for (final s
+          in bar == null
+              ? ref.watch(inboxShortcutsProvider)
+              : ref.watch(homeBarProvider(bar)).top)
+        if (s.availableIn(ref)) s,
     ];
+    // Large type has a round button of its own for search, at the end.
+    final roundSearch =
+        largeType != null &&
+        (bar == null || pinned.contains(InboxShortcut.search));
+    if (largeType != null) pinned.remove(InboxShortcut.search);
+    // Search is found where it was, however many icons are beside it.
+    final keepsSearch =
+        largeType == null &&
+        search == WeftHeroSearch.button &&
+        pinned.contains(InboxShortcut.search);
     final webShown = ref.watch(sennitWebIndicatorShownProvider);
     // The inbox draws from the local database the moment the app opens; until
     // the first sync of this run lands, what it shows is last run's state.
@@ -196,25 +212,37 @@ class _InboxHeader extends ConsumerWidget {
                   constraints.maxWidth * kInboxTitleMaxShare;
           final fit = inboxShortcutsThatFit(
             width: constraints.maxWidth,
-            count: pinned.length,
+            count: pinned.length - (keepsSearch ? 1 : 0),
             titleWidth: under
                 ? null
                 : greetings?.reduce(math.min) ?? titleWidth,
             reserved:
                 (webShown ? kInboxShortcutExtent : 0) +
-                (search == WeftHeroSearch.button ? kInboxShortcutExtent : 0) +
-                (largeType == null ? 0 : kInboxShortcutExtent + WeftSpace.xs),
+                (keepsSearch ? kInboxShortcutExtent : 0) +
+                (roundSearch ? kInboxShortcutExtent + WeftSpace.xs : 0),
           );
-          final shown = pinned.take(fit).toList();
-          final overflow = pinned.skip(fit).toList();
+          bool kept(InboxShortcut s) =>
+              keepsSearch && s == InboxShortcut.search;
+          final fitting = pinned.where((s) => !kept(s)).take(fit).toSet();
+          final shown = [
+            for (final s in pinned)
+              if (kept(s) || fitting.contains(s)) s,
+          ];
+          final destinations = bar == null ? _menuDestinations : _menuBesideBar;
+          bool inMenu(InboxShortcut s) =>
+              !shown.contains(s) &&
+              !places.containsKey(s.id) &&
+              !(roundSearch && s == InboxShortcut.search);
           final menuDoors = <InboxShortcut>[
-            for (final s in _menuDestinations)
-              if (!shown.contains(s) && s.availableIn(ref)) s,
-            for (final s in overflow)
-              if (!_menuDestinations.contains(s) && s != InboxShortcut.archived)
+            for (final s in destinations)
+              if (inMenu(s) && s.availableIn(ref)) s,
+            for (final s in pinned)
+              if (inMenu(s) &&
+                  !destinations.contains(s) &&
+                  s != InboxShortcut.archived)
                 s,
           ];
-          final archiveInMenu = !shown.contains(InboxShortcut.archived);
+          final archiveInMenu = inMenu(InboxShortcut.archived);
           final pending =
               (archiveInMenu &&
                   !ref.watch(showArchivedProvider) &&
@@ -251,13 +279,15 @@ class _InboxHeader extends ConsumerWidget {
                 const Spacer(),
               SennitWebIndicator(color: hero.ink),
               for (final s in shown)
-                InboxShortcutButton(shortcut: s, color: hero.ink),
-              if (search == WeftHeroSearch.button)
-                IconButton(
-                  tooltip: context.l10n.inboxSearchAll,
+                InboxShortcutButton(
+                  shortcut: s,
                   color: hero.ink,
-                  icon: const Icon(Icons.search_rounded),
-                  onPressed: () => InboxShortcut.search.open(context, ref),
+                  tooltip: kept(s) ? context.l10n.inboxSearchAll : null,
+                  // In both bars it is one place, not a page over it.
+                  onPressed: switch (places[s.id]) {
+                    final tab? => () => HomeTabs.open(context, ref, tab),
+                    null => null,
+                  },
                 ),
               InboxMoreMenu(
                 doors: menuDoors,
@@ -268,7 +298,7 @@ class _InboxHeader extends ConsumerWidget {
                   ref.read(signedOutNetworksProvider.notifier).checkAll(),
                 ),
               ),
-              if (largeType != null) ...[
+              if (roundSearch) ...[
                 const SizedBox(width: WeftSpace.xs),
                 _SearchField(hero: hero, round: true),
               ],
@@ -313,9 +343,17 @@ class _InboxHeader extends ConsumerWidget {
   }
 }
 
+/// The header as it is on the chat list, for the settings' picture of it.
+class InboxHeaderPreview extends StatelessWidget {
+  const InboxHeaderPreview({super.key});
+
+  @override
+  Widget build(BuildContext context) => const _InboxHeader(activeFilter: {});
+}
+
 /// The header's lines in large type: the first loud, the others quieter.
 List<String> _largeLines(AppL10n l10n, WidgetRef ref, {String? own}) {
-  final unread = _unreadMessages(ref);
+  final unread = unreadMessageCount(ref);
   final fresh = unread == 0
       ? l10n.inboxHeaderNothingNew
       : l10n.inboxHeaderNew(unread);

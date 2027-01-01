@@ -210,7 +210,6 @@ class WeftMenuStyle {
     this.groups = WeftMenuBreak.line,
     this.accentIcons = false,
     this.weight,
-    this.longAsSheet = true,
   });
 
   /// The popup's corners, those of the design's cards.
@@ -222,9 +221,6 @@ class WeftMenuStyle {
 
   /// The weight of an entry's name, or null for the body text's.
   final FontWeight? weight;
-
-  /// Whether a phone shows a long menu from below, in reach of the thumb.
-  final bool longAsSheet;
 }
 
 /// Suggested replies in a chat.

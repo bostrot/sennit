@@ -168,7 +168,9 @@ class _ScheduledMessageTile extends ConsumerWidget {
             ].join(' · '),
       dueAt: message.dueAt,
       body: message.body,
-      problem: !message.stuck
+      problem: message.separated
+          ? l10n.scheduledSeparated
+          : !message.stuck
           ? null
           : message.unsure
           ? l10n.scheduledUnsure

@@ -25,13 +25,13 @@ import 'remote_protocol.dart';
 class RemoteChatHost {
   RemoteChatHost(
     this._repo,
-    RemoteLink link, {
+    this._link, {
     Map<String, RpcHandler> extraHandlers = const {},
     Map<String, String> Function()? settings,
     Map<String, int> Function()? countedUnread,
   }) : _settings = settings,
        _countedUnread = countedUnread {
-    _peer = RpcPeer(link, handlers: {..._handlers(), ...extraHandlers});
+    _peer = RpcPeer(_link, handlers: {..._handlers(), ...extraHandlers});
     _chats = _repo.watchChats().listen((chats) {
       _lastChats = chats;
       _schedulePush();
@@ -46,6 +46,7 @@ class RemoteChatHost {
   }
 
   final ChatRepository _repo;
+  final RemoteLink _link;
   final Map<String, String> Function()? _settings;
   final Map<String, String> _sentSettings = {};
 
@@ -71,6 +72,10 @@ class RemoteChatHost {
   bool _disposed = false;
 
   Future<void> get done => _peer.done;
+
+  /// Asks the page something. An older page answers with an error.
+  Future<Object?> ask(String method, Map<String, Object?> params) =>
+      _peer.call(method, params);
 
   /// Pushes whatever changed outside the chat stream — a setting, a pairing.
   void refresh() => _schedulePush();
@@ -279,8 +284,13 @@ class RemoteChatHost {
         });
 
     return {
-      RemoteMethods.hello: (_) async {
+      RemoteMethods.ping: (_) async => true,
+      RemoteMethods.hello: (p) async {
         _ready = true;
+        // A page from before 1.0.54 would not put them together again.
+        if (p['pieces'] == true) {
+          if (_link case final SecureLink link) link.inPieces = true;
+        }
         // A browser reconnecting starts from nothing; so does this.
         _sentChats.clear();
         _sentOrder = const [];
@@ -307,9 +317,24 @@ class RemoteChatHost {
         final source = open.timeline.sources.firstWhere(
           (src) => src.roomId == room,
         );
-        final added = await source.loadMore(count: (p['count'] as int?) ?? 30);
+        var added = 0;
+        String? refused;
+        HistoryFailed? failed;
+        try {
+          added = await source.loadMore(count: (p['count'] as int?) ?? 30);
+        } on HistoryRefused catch (error) {
+          refused = error.reason;
+        } on HistoryFailed catch (error) {
+          failed = error;
+        }
         open.sent = open.encode();
-        return {'added': added, 'timeline': jsonDecode(open.sent!)};
+        return {
+          'added': added,
+          // A page that knows nothing of the second goes on without the room.
+          'refused': ?(refused ?? failed?.reason),
+          'failed': ?failed?.everyRoom,
+          'timeline': jsonDecode(open.sent!),
+        };
       }),
       RemoteMethods.timelineClose: (p) async {
         _timelines.remove(p['id']);
@@ -569,6 +594,7 @@ class _OpenTimeline {
         'net': source.network.id,
         'offset': source.clockOffset.inMilliseconds,
         'more': source.hasMore,
+        'reached': ?source.oldestLoadedTimestamp?.millisecondsSinceEpoch,
         'loaded': [for (final m in source.loaded) messageJson(m)],
       },
   });

@@ -1,10 +1,17 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
-import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
+import 'package:weft_store/weft_store.dart'
+    show
+        IndexKeyUnavailableException,
+        IndexUnreadableException,
+        SecretsUnavailable,
+        SettingsStore,
+        WeftSettings;
 import '../../app/localisation.dart';
 
 import '../../app/account_keys_setup.dart';
@@ -16,6 +23,7 @@ import '../whats_new/whats_new.dart';
 import '../../services/web/phone_connection_errors.dart';
 import 'connect_phone_screen.dart';
 import 'first_start_screen.dart';
+import 'index_screens.dart';
 import 'login_screen.dart';
 import 'verification_screen.dart';
 
@@ -42,6 +50,9 @@ class AuthGate extends ConsumerStatefulWidget {
 
 class _AuthGateState extends ConsumerState<AuthGate> {
   _Verification _verification = _Verification.notAsked;
+
+  /// When this start began to wait for the stores.
+  final DateTime _openingSince = clock.now();
 
   /// Whether a question left open by an earlier start was looked for. Once,
   /// at the start: one that turns up later waits for the next.
@@ -100,12 +111,59 @@ class _AuthGateState extends ConsumerState<AuthGate> {
     // Stores open before anything renders data: every provider below the gate
     // reads them synchronously.
     final stores = ref.watch(storesBootstrapProvider);
-    if (stores.isLoading) return const _Splash(key: ValueKey('splash'));
+    final storesError = stores.error;
+    if (storesError is IndexKeyUnavailableException) {
+      // Before the loading state: it asks again by itself, and the screen
+      // would flicker each time.
+      return IndexLockedScreen(
+        since: _openingSince,
+        waiting: const _Splash(),
+        debugLog: ref.watch(debugLogPageProvider),
+        onRetry: () => openStoresAgain(ref),
+      );
+    }
+    if (stores.isLoading) {
+      final progress = ref.watch(indexEncryptionProgressProvider);
+      return progress == null
+          ? const _Splash(key: ValueKey('splash'))
+          : IndexEncryptingScreen(progress: progress);
+    }
+    if (storesError is IndexUnreadableException) {
+      return IndexUnreadableScreen(
+        onStartNew: () async {
+          await ref.read(setIndexAsideProvider)();
+          ref.invalidate(storesBootstrapProvider);
+        },
+      );
+    }
     if (stores.hasError) {
       return _StartupError(
         key: const ValueKey('error'),
         error: stores.error!,
         onRetry: () => ref.invalidate(storesBootstrapProvider),
+      );
+    }
+    if (state.error is SecretsUnavailable) {
+      // The Matrix database's key is in the same place. Before the loading
+      // state, as above.
+      return IndexLockedScreen(
+        since: _openingSince,
+        waiting: const _Splash(),
+        debugLog: ref.watch(debugLogPageProvider),
+        onRetry: () => ref.invalidate(sessionBootstrapProvider),
+      );
+    }
+    if (state.error case PhoneConnectionException(
+      problem: final problem &&
+          (PhoneConnectionProblem.crowded ||
+              PhoneConnectionProblem.unreachable),
+    )) {
+      // Tries again by itself, as above.
+      return ConnectPhoneScreen(
+        key: const ValueKey('connect'),
+        problem: problem,
+        isTrying: state.isLoading,
+        onRetry: () => ref.invalidate(remoteRepositoryProvider),
       );
     }
 

@@ -5,7 +5,8 @@ import 'package:matrix/encryption.dart' as enc;
 import 'package:weft/app/device_unlock_providers.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/lost_sign_in_providers.dart';
-import 'package:weft/app/providers.dart' show archiveNoteCountProvider;
+import 'package:weft/app/providers.dart'
+    show archiveNoteCountProvider, nameMergesNoteProvider;
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/sync_providers.dart';
@@ -53,6 +54,7 @@ void main() {
             settingsSharedProvider.overrideWith((ref) => Stream.value(shared)),
             unlockWaitingProvider.overrideWith(() => _Waiting(waiting)),
             signInNoteProvider.overrideWithValue(null),
+            nameMergesNoteProvider.overrideWithValue(false),
             archiveNoteCountProvider.overrideWithValue(0),
             contactsNoteProvider.overrideWithValue(false),
             designNoteProvider.overrideWithValue(false),
@@ -163,7 +165,8 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      // A page that waits never settles.
+      await tester.pump(const Duration(seconds: 1));
       await tester.pumpWidget(const SizedBox());
       expect(verification.cancelled, cancels);
     });

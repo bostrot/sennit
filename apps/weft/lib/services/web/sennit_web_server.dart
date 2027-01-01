@@ -1,13 +1,18 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:path/path.dart' as p;
 import 'package:weft_remote/weft_remote.dart';
 
 import '../../data/chat_repository.dart';
 import '../remote/remote_chat_host.dart';
+import 'limited_socket.dart';
+import 'one_browser.dart';
 import 'pairing_registry.dart';
+import 'phone_connection_errors.dart';
 
 /// One browser connected right now.
 class WebSession {
@@ -29,7 +34,8 @@ class PairingPrompt {
     Future<void>? gone,
   }) : gone = gone ?? Completer<void>().future;
 
-  /// What the browser calls itself, e.g. "Firefox · Windows". Unverified.
+  /// What the browser calls itself, e.g. "Firefox · Windows", or nothing when
+  /// it is no name this app's page sends. Unverified.
   final String browserName;
 
   /// The browser's address on this network, when it came over the LAN.
@@ -74,7 +80,11 @@ class SennitWebServer {
     this.settings,
     this.countedUnread,
     this.askToPair,
-  });
+    this.patience = const Duration(seconds: 15),
+    PairingGuard? guard,
+    this.checkGap = const Duration(seconds: 10),
+    this.pingEvery = const Duration(minutes: 1),
+  }) : guard = guard ?? PairingGuard();
 
   /// The unpacked, verified bundle.
   final Directory bundle;
@@ -104,9 +114,69 @@ class SennitWebServer {
   /// How long the user has to answer on the phone.
   static const Duration pairingTimeout = Duration(minutes: 2);
 
+  /// How long a browser has for each step until the phone knows it.
+  final Duration patience;
+
+  /// How often browsers may ask to pair.
+  final PairingGuard guard;
+
+  /// What a browser may send, in bytes, for one request and before it proved
+  /// who it is. The page waits for the answer to its first message, which is
+  /// short, before it sends more.
+  static const int mostAtFirst = 16 * 1024;
+
+  /// How often connections with one key are compared; see [OneBrowserCheck].
+  final Duration checkGap;
+
+  /// How often a browser on this network that is in is asked whether it is
+  /// still there; see [LimitedWebSocket.watch].
+  final Duration pingEvery;
+
+  late final _oneBrowser = OneBrowserCheck(
+    gap: checkGap,
+    onApart: (browserKey) {
+      if (!registry.isPaired(browserKey)) return;
+      registry.noteTwoPlaces(browserKey);
+      _changes.add(null);
+    },
+  );
+
   bool _pairing = false;
 
+  /// Every open connection, and whether it came through the relay.
+  final Map<FrameSocket, bool> _open = {};
+
+  /// How many connections there are on this network, web requests and
+  /// browsers together. Some systems allow an app 256 open files, and a
+  /// connection is one: this is half of them, the app has the other half.
+  static const int mostConnections = 128;
+
+  /// How many of them are browsers that are in. The other places are for
+  /// pages that load and browsers that come back.
+  static const int mostBrowsers = 96;
+
+  /// How many of those that are not in come from one address: a browser with
+  /// 48 tabs, and what it loads its page with.
+  static const int mostFromOneAddress = 64;
+
+  /// How many of the bundle's files are open at the same time.
+  static const int mostOpenFiles = 8;
+
+  final _places = Places<Object>(
+    most: mostConnections,
+    mostFrom: mostFromOneAddress,
+    mostKept: mostBrowsers,
+  );
+
+  /// Those on the relay that have not proved who they are. They all look like
+  /// one address, and share the relay's one connection.
+  final _knockingOnRelay = Places<FrameSocket>(most: 96, mostFrom: 96);
+
+  final _files = _FileReader(mostOpenFiles);
+
   HttpServer? _server;
+  LimitedListener? _listener;
+  Timer? _heldUpTimer;
   final List<WebSession> _sessions = [];
   final _changes = StreamController<void>.broadcast();
 
@@ -123,13 +193,19 @@ class SennitWebServer {
   /// through [serveSocket] and [file].
   Future<void> start() async {
     if (_server != null) return;
-    final server = await HttpServer.bind(
+    final listener = await LimitedListener.bind(
       lan ? InternetAddress.anyIPv4 : InternetAddress.loopbackIPv4,
       port,
+      limit: mostAtFirst,
+      places: _places,
     );
-    server.listen((request) => unawaited(_handle(request)));
+    // A connection without a whole request for this long is ended.
+    final server = HttpServer.listenOn(listener)..idleTimeout = patience;
+    server.listen((request) => unawaited(_handle(request, listener)));
     _server = server;
-    _changes.add(null);
+    _listener = listener;
+    guard.allow();
+    _changed();
   }
 
   /// Closes the LAN listener and ends the sessions that came through it.
@@ -139,8 +215,10 @@ class SennitWebServer {
     for (final s in [..._sessions]) {
       if (!s.relayed) s.host.dispose();
     }
-    await server?.close(force: true);
-    _changes.add(null);
+    _hangUp((relayed) => !relayed);
+    guard.allow();
+    await _closeListener(server);
+    _changed();
   }
 
   /// Closes everything: the listener and every session, relayed or not.
@@ -151,9 +229,76 @@ class SennitWebServer {
       s.host.dispose();
     }
     _sessions.clear();
+    _hangUp((_) => true);
+    _heldUpTimer?.cancel();
+    await _closeListener(server);
+    _changed();
+  }
+
+  Future<void> _closeListener(HttpServer? server) async {
+    final listener = _listener;
+    _listener = null;
+    await listener?.close();
     await server?.close(force: true);
+  }
+
+  /// Whether browsers were lately told to wait because of many others.
+  bool get isHeldUp => guard.isHeldUp;
+
+  /// What [isHeldUp] was when the screen last heard from here.
+  bool _saidHeldUp = false;
+
+  void _changed() {
+    _saidHeldUp = isHeldUp;
+    if (!isHeldUp) _heldUpTimer?.cancel();
     _changes.add(null);
   }
+
+  /// Lets the screen say so, and take it back when it is over.
+  void _noteHeldUp() {
+    if (isHeldUp != _saidHeldUp) _changed();
+    if (!isHeldUp || (_heldUpTimer?.isActive ?? false)) return;
+    _heldUpTimer = Timer(
+      PairingGuard.heldUpFor + const Duration(seconds: 1),
+      _noteHeldUp,
+    );
+  }
+
+  /// Ends the connections of one kind, whatever they are in the middle of.
+  void _hangUp(bool Function(bool relayed) which) {
+    for (final MapEntry(key: socket, value: relayed) in [..._open.entries]) {
+      if (!which(relayed)) continue;
+      _forget(socket);
+      unawaited(socket.close());
+    }
+  }
+
+  void _forget(FrameSocket socket) {
+    _open.remove(socket);
+    _knockingOnRelay.leave(socket);
+    // A connection has its place until it has ended.
+    if (socket is LimitedWebSocket) {
+      _places.release(socket.connection);
+    } else {
+      _places.leave(socket);
+    }
+  }
+
+  /// [socket] stays from here on. False when there are too many.
+  bool _keep(FrameSocket socket) {
+    if (_open[socket] ?? false) {
+      _knockingOnRelay.leave(socket);
+      return true;
+    }
+    return _places.keep(
+      socket is LimitedWebSocket ? socket.connection : socket,
+    );
+  }
+
+  /// Too many browsers are in: the page says so and tries again.
+  void _turnAway(FrameSocket socket) => unawaited(
+    socket is LimitedWebSocket ? socket.close(kTryAgainLater) : socket.close(),
+  );
 
   /// Ends every live session of a browser whose pairing was just removed.
   void disconnect(String browserKey) {
@@ -175,15 +320,28 @@ class SennitWebServer {
     return out;
   }
 
-  Future<void> _handle(HttpRequest request) async {
+  Future<void> _handle(HttpRequest request, LimitedListener listener) async {
     try {
       if (request.uri.path == '/ws' &&
           WebSocketTransformer.isUpgradeRequest(request)) {
         final address = request.connectionInfo?.remoteAddress.address;
-        await serveSocket(
-          _IoSocket(await WebSocketTransformer.upgrade(request)),
-          address: address,
+        final mayAsk = isOwnPage(
+          host: request.headers.value('host'),
+          origin: request.headers.value('origin'),
         );
+        final socket = await upgradeWithLimit(request, listener);
+        // Switched off in the meantime.
+        if (!isRunning) return socket.connection.destroy();
+        await serveSocket(socket, address: address, mayAsk: mayAsk);
+        return;
+      }
+      // Answered once all of it is here. The page only asks for files this way;
+      // whatever a browser sends goes over its encrypted connection, however
+      // long that takes.
+      try {
+        await request.drain<void>().timeout(patience);
+      } on Object {
+        listener.connectionOf(request)?.destroy();
         return;
       }
       final response = request.response;
@@ -207,9 +365,24 @@ class SennitWebServer {
         request.response.statusCode = HttpStatus.internalServerError;
         await request.response.close();
       } on Object {
-        // The connection is already gone.
+        // The answer had begun, or the connection is gone.
+        listener.connectionOf(request)?.destroy();
       }
     }
+  }
+
+  /// Whether a connection comes from the page this server hands out, opened
+  /// under an address of this network: a number, or a name that means nothing
+  /// outside it. Only such a page may ask to pair by number; under any other
+  /// name the QR code is the way.
+  static bool isOwnPage({String? host, String? origin}) {
+    final page = Uri.tryParse(origin ?? '');
+    if (host == null || page == null || page.host.isEmpty) return false;
+    if (origin != '${page.scheme}://$host') return false;
+    final name = page.host.toLowerCase();
+    return InternetAddress.tryParse(name) != null ||
+        !name.contains('.') ||
+        const ['.local', '.lan', '.home.arpa', '.internal'].any(name.endsWith);
   }
 
   static const Map<String, String> _types = {
@@ -266,147 +439,229 @@ class SennitWebServer {
     };
     if (etag == tag) return WebFile(HttpStatus.notModified, headers);
     if (p.basename(file.path) == 'index.html') {
-      final html = (await file.readAsString()).replaceFirst(
-        RegExp(r'<base href="[^"]*">'),
-        '<base href="$base">',
-      );
+      final html = (await _files.text(
+        file,
+      )).replaceFirst(RegExp(r'<base href="[^"]*">'), '<base href="$base">');
       return WebFile(HttpStatus.ok, headers, Stream.value(utf8.encode(html)));
     }
-    return WebFile(HttpStatus.ok, headers, file.openRead());
+    return WebFile(HttpStatus.ok, headers, _files.read(file, stat.size));
   }
 
   /// Runs the handshake on a new browser socket — straight from the LAN
   /// listener or relayed — and, if the browser is let in, serves it.
   ///
   /// A first frame that asks to pair by number goes to [_pairByNumber]
-  /// instead.
+  /// instead; [mayAsk] says whether this page may do that.
   Future<void> serveSocket(
     FrameSocket socket, {
     bool relayed = false,
     String? address,
+    bool mayAsk = true,
   }) async {
-    final frames = StreamIterator(socket.incoming);
-    String? pairingFor;
-    try {
-      if (!await frames.moveNext().timeout(const Duration(seconds: 15)) ||
-          frames.current is! String) {
-        throw const HandshakeException(HandshakeFailure.protocol);
+    // A connection of the listener has its place already.
+    if (socket is! LimitedWebSocket) {
+      final leaves = relayed
+          ? _knockingOnRelay.take(socket, '')
+          : _places.take(socket, address ?? '');
+      switch (leaves) {
+        case final LimitedSocket other:
+          other.destroy();
+        case final FrameSocket other:
+          _forget(other);
+          unawaited(other.close());
       }
-      final hello = frames.current! as String;
+    }
+    _open[socket] = relayed;
+    final frames = StreamIterator(socket.incoming);
+    var letIn = false;
+    try {
+      final hello = await _nextText(frames);
       if (NumberPairing.isRequest(hello)) {
-        return await _pairByNumber(
+        await _pairByNumber(
           socket,
           frames,
           hello,
-          relayed: relayed,
+          mayAsk: mayAsk && !relayed,
           address: address,
         );
+      } else {
+        letIn = await _letIn(socket, frames, hello, relayed: relayed);
       }
-      final result = await HandshakeResponder(self: key, name: deviceName)
-          .respond(
-            hello,
-            admit: (browserKey, name, token) async {
-              if (registry.isPaired(browserKey)) return true;
-              if (registry.tokenMatches(token) ||
-                  registry.boundTokenMatches(token, browserKey)) {
-                pairingFor = name;
-                return true;
-              }
-              return false;
-            },
-          );
-      socket.add(result.reply);
-      final rest = StreamController<Object?>();
-      unawaited(() async {
-        while (await frames.moveNext()) {
-          rest.add(frames.current);
-        }
-        await rest.close();
-      }());
-      final link = SecureLink(socket, result.session, incoming: rest.stream);
-      // Paired only once the browser proved its key with a frame that opens.
-      unawaited(
-        link.authenticated.then((_) {
-          if (pairingFor != null) {
-            registry.pair(result.session.peerKey, pairingFor!);
-          } else {
-            registry.touch(result.session.peerKey);
-          }
-          _changes.add(null);
-        }),
-      );
-      final host = RemoteChatHost(
-        repository(),
-        link,
-        extraHandlers: extraHandlers,
-        settings: settings,
-        countedUnread: countedUnread,
-      );
-      final browser = PairedBrowser(
-        key: result.session.peerKey,
-        name: result.session.peerName,
-        pairedAt: DateTime.now(),
-      );
-      final session = WebSession(browser, host, relayed: relayed);
-      _sessions.add(session);
-      _changes.add(null);
-      unawaited(
-        host.done.then((_) {
-          _sessions.remove(session);
-          _changes.add(null);
-        }),
-      );
     } on HandshakeException catch (e) {
-      if (e.failure == HandshakeFailure.notPaired) {
+      // Another key than this phone's is a pairing with another phone, or
+      // with this one before it was set up anew.
+      if (e.failure != HandshakeFailure.protocol) {
         socket.add(HandshakeResponder.notPairedReply());
       }
-      await frames.cancel();
-      await socket.close();
-    } on TimeoutException {
-      await frames.cancel();
-      await socket.close();
+    } on Object {
+      // Too slow, gone, or not one of our pages.
+    } finally {
+      if (!letIn) {
+        _forget(socket);
+        unawaited(frames.cancel());
+        await socket.close();
+      }
     }
   }
 }
 
 extension on SennitWebServer {
+  Future<String> _nextText(StreamIterator<Object?> frames) async {
+    if (await frames.moveNext().timeout(patience)) {
+      if (frames.current case final String text
+          when text.length <= SennitWebServer.mostAtFirst) {
+        return text;
+      }
+    }
+    throw const PairingException(PairingFailure.protocol);
+  }
+
+  bool _tokenMatches(String? token, String browserKey) =>
+      registry.tokenMatches(token) ||
+      registry.boundTokenMatches(token, browserKey);
+
+  /// The handshake of a browser that is paired or brings a token. Whether it
+  /// was let in. Switching off, or removing the browser, ends it.
+  Future<bool> _letIn(
+    FrameSocket socket,
+    StreamIterator<Object?> frames,
+    String hello, {
+    required bool relayed,
+  }) async {
+    bool isWelcome(String browserKey, String? token) =>
+        registry.isPaired(browserKey) || _tokenMatches(token, browserKey);
+
+    final result = await HandshakeResponder(self: key, name: deviceName)
+        .respond(
+          hello,
+          admit: (browserKey, _, token) async => isWelcome(browserKey, token),
+        );
+    final browserKey = result.session.peerKey;
+    if (!_open.containsKey(socket) || !isWelcome(browserKey, result.token)) {
+      return false;
+    }
+    if (!relayed && _places.isFull) {
+      _turnAway(socket);
+      return false;
+    }
+    socket.add(result.reply);
+    final rest = StreamController<Object?>();
+    unawaited(() async {
+      while (await frames.moveNext()) {
+        rest.add(frames.current);
+      }
+      await rest.close();
+    }());
+
+    late final RemoteChatHost host;
+    // Paired only once the browser proved its key with a frame that opens.
+    var isProven = false;
+    bool prove() {
+      if (!_open.containsKey(socket) || !isWelcome(browserKey, result.token)) {
+        return false;
+      }
+      if (!_keep(socket)) {
+        _turnAway(socket);
+        return false;
+      }
+      isProven = true;
+      if (registry.isPaired(browserKey)) {
+        registry.touch(browserKey);
+      } else {
+        registry.pair(browserKey, result.session.peerName);
+        guard.allow();
+      }
+      _oneBrowser.add(browserKey, socket, (m, p) => host.ask(m, p));
+      if (socket is LimitedWebSocket) {
+        socket.connection.lift();
+        socket.watch(pingEvery);
+      }
+      _changed();
+      return true;
+    }
+
+    host = RemoteChatHost(
+      repository(),
+      SecureLink(
+        socket,
+        result.session,
+        incoming: rest.stream,
+        onProven: prove,
+      ),
+      extraHandlers: extraHandlers,
+      settings: settings,
+      countedUnread: countedUnread,
+    );
+    final browser = PairedBrowser(
+      key: browserKey,
+      name: result.session.peerName,
+      pairedAt: DateTime.now(),
+    );
+    final session = WebSession(browser, host, relayed: relayed);
+    _sessions.add(session);
+    _changed();
+    final silent = Timer(patience, () {
+      if (!isProven) host.dispose();
+    });
+    unawaited(
+      host.done.then((_) {
+        _oneBrowser.remove(browserKey, socket);
+        silent.cancel();
+        _forget(socket);
+        _sessions.remove(session);
+        _changed();
+      }),
+    );
+    return true;
+  }
+
   /// Number matching: agree on keys with the browser, ask the user to pick
   /// the code it shows, and hand it a token bound to its key if they do. The
   /// browser then reconnects with that token through the regular handshake.
   ///
-  /// One request at a time, only over this network — on the relay anyone
-  /// who knew the address could make the phone ask — and only when the app
-  /// has somewhere to ask.
+  /// One question at a time, with a pause after one that came to nothing,
+  /// only over this network — on the relay anyone who knew the address could
+  /// make the phone ask — and only when the app has somewhere to ask.
   Future<void> _pairByNumber(
     FrameSocket socket,
     StreamIterator<Object?> frames,
     String request, {
-    required bool relayed,
+    required bool mayAsk,
     String? address,
   }) async {
     final ask = askToPair;
-    if (ask == null || relayed) {
-      socket.add(NumberPairing.refusal(PairingFailure.unavailable));
-      await frames.cancel();
-      await socket.close();
+    final from = address ?? '';
+
+    /// Tells the browser why the phone cannot ask now, if it cannot.
+    bool isRefused() {
+      final pause = guard.pauseOf(from);
+      if (ask != null && mayAsk && pause == null && !_pairing) return false;
+      _noteHeldUp();
+      socket.add(
+        ask == null || !mayAsk
+            ? NumberPairing.refusal(PairingFailure.unavailable)
+            : NumberPairing.refusal(PairingFailure.busy, wait: pause),
+      );
+      return true;
+    }
+
+    if (isRefused()) return;
+    if (guard.start(from) case final pause?) {
+      _noteHeldUp();
+      socket.add(NumberPairing.refusal(PairingFailure.busy, wait: pause));
       return;
     }
-    if (_pairing) {
-      socket.add(NumberPairing.refusal(PairingFailure.busy));
-      await frames.cancel();
-      await socket.close();
-      return;
-    }
-    _pairing = true;
+    final responder = PairingResponder(self: key, name: deviceName);
     final gone = Completer<void>();
+    var isAsking = false;
     try {
-      final responder = PairingResponder(self: key, name: deviceName);
       socket.add(await responder.answer(request));
-      if (!await frames.moveNext().timeout(const Duration(seconds: 15)) ||
-          frames.current is! String) {
-        throw const PairingException(PairingFailure.protocol);
-      }
-      final code = await responder.verify(frames.current! as String);
+      final code = await responder.verify(await _nextText(frames));
+      // One question at a time.
+      if (!_open.containsKey(socket) || isRefused()) return;
+      _pairing = isAsking = true;
+      // There is only one of these, and it may take its time.
+      _keep(socket);
       // The browser sends nothing more; its socket ending means it left.
       unawaited(
         frames.moveNext().then<void>(
@@ -424,29 +679,88 @@ extension on SennitWebServer {
         choices: NumberPairing.choices(code),
         gone: gone.future,
       );
-      ask(prompt);
+      ask!(prompt);
       final chosen = await Future.any([
         prompt.answer,
         gone.future.then((_) => null),
       ]).timeout(SennitWebServer.pairingTimeout);
-      if (gone.isCompleted) return;
-      if (chosen == null) {
-        socket.add(NumberPairing.refusal(PairingFailure.declined));
-      } else if (chosen != code) {
-        socket.add(NumberPairing.refusal(PairingFailure.mismatch));
-      } else {
+      // Switched off: no fault of the browser.
+      if (!_open.containsKey(socket)) return;
+      if (chosen == code && !gone.isCompleted) {
         final token = registry.issueTokenFor(responder.browserKey);
-        socket.add(await responder.accept(chosen, token));
+        socket.add(await responder.accept(code, token));
+        return;
       }
+      guard.failed(
+        from,
+        wrongPick: chosen != code && prompt.choices.contains(chosen),
+      );
+      if (gone.isCompleted) return;
+      socket.add(
+        NumberPairing.refusal(
+          chosen == null ? PairingFailure.declined : PairingFailure.mismatch,
+        ),
+      );
     } on PairingException catch (e) {
       socket.add(NumberPairing.refusal(e.failure));
     } on TimeoutException {
+      if (isAsking) guard.failed(from);
       socket.add(NumberPairing.refusal(PairingFailure.timeout));
     } finally {
+      if (isAsking) _pairing = false;
       if (!gone.isCompleted) gone.complete();
-      _pairing = false;
-      await frames.cancel();
-      await socket.close();
+    }
+  }
+}
+
+/// Reads files piece by piece, each open only while a piece of it is read: a
+/// slow line holds none open.
+class _FileReader {
+  _FileReader(this.most);
+
+  /// So many are open at once; the others wait for their turn.
+  final int most;
+  int _open = 0;
+  final _waiting = Queue<Completer<void>>();
+
+  static const int _piece = 256 * 1024;
+
+  Future<T> _inTurn<T>(Future<T> Function() read) async {
+    if (_open < most) {
+      _open++;
+    } else {
+      final turn = Completer<void>();
+      _waiting.add(turn);
+      await turn.future;
+    }
+    try {
+      return await read();
+    } finally {
+      // The next one takes over.
+      if (_waiting.isEmpty) {
+        _open--;
+      } else {
+        _waiting.removeFirst().complete();
+      }
+    }
+  }
+
+  Future<String> text(File file) => _inTurn(file.readAsString);
+
+  Stream<List<int>> read(File file, int size) async* {
+    for (var at = 0; at < size;) {
+      final piece = await _inTurn(() async {
+        final open = await file.open();
+        try {
+          await open.setPosition(at);
+          return await open.read(min(_piece, size - at));
+        } finally {
+          await open.close();
+        }
+      });
+      if (piece.isEmpty) throw const FileSystemException('File got shorter');
+      at += piece.length;
+      yield piece;
     }
   }
 }
@@ -457,20 +771,4 @@ class WebFile {
   final int status;
   final Map<String, String> headers;
   final Stream<List<int>>? body;
-}
-
-class _IoSocket implements FrameSocket {
-  _IoSocket(this._socket);
-  final WebSocket _socket;
-
-  @override
-  Stream<Object?> get incoming => _socket;
-
-  @override
-  void add(Object frame) {
-    if (_socket.readyState == WebSocket.open) _socket.add(frame);
-  }
-
-  @override
-  Future<void> close() => _socket.close();
 }

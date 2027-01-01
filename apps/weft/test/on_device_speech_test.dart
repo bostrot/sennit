@@ -52,6 +52,44 @@ void main() {
     });
   });
 
+  group('the voice models on offer', () {
+    ModelSpec suggested(List<String> languages, {bool runtime = true}) =>
+        recommendedSpeechModel(
+          languages: languages,
+          cohereRuntimeAvailable: runtime,
+        );
+
+    List<ModelSpec> offered({
+      ModelSpec recommended = nano,
+      Set<ModelSpec> has = const {},
+      bool runtime = true,
+    }) => offeredSpeechModels(
+      recommended: recommended,
+      inUse: has.contains,
+      cohereRuntimeAvailable: runtime,
+    );
+
+    test('Nano is suggested where it knows every language spoken', () {
+      expect(suggested(['de', 'en']), same(nano));
+      expect(suggested(['hi']), same(small));
+      // The app in English on a phone in Turkish.
+      expect(suggested(['en', 'tr']), same(small));
+      expect(suggested(['de'], runtime: false), same(small));
+    });
+
+    test('the suggested one leads, and Whisper Base is not offered', () {
+      expect(offered(), [nano, small]);
+      expect(offered(recommended: small), [small, nano]);
+      expect(offered(recommended: small, runtime: false), [small]);
+    });
+
+    test('whoever has Whisper Base keeps it', () {
+      expect(offered(has: {base}), [nano, small, base]);
+      expect(ModelCatalog.byId(base.id), same(base));
+      expect(plan(base.id, {base, nano, small})!.primary, same(base));
+    });
+  });
+
   group('Cohere Nano languages', () {
     test('the 14 it was trained on, and not Hindi', () {
       expect(nano.languages, hasLength(14));
@@ -72,7 +110,7 @@ void main() {
 
     test('the download is pinned to a revision and a digest', () {
       final file = nano.files.single;
-      expect(file.url, contains('/resolve/e6ea048e'));
+      expect('${nano.urlOf(file)}', contains('/resolve/e6ea048e'));
       expect(file.sha256, hasLength(64));
       expect(file.sizeBytes, 338856000);
       expect(ModelCatalog.all, contains(nano));

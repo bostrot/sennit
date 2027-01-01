@@ -48,41 +48,55 @@ void main() {
       expect(ics, contains('DTEND;VALUE=DATE:20261225\r\n'));
     });
 
-    test('a REQUEST names its organizer and attendees', () {
+    test('a file for other people names nobody', () {
       final ics = buildIcsEvent(
         uid: 'u',
         title: 'Dinner',
         start: DateTime.utc(2026, 8, 22, 17),
-        method: 'REQUEST',
-        organizer: IcsPerson.matrix('@alice:example.org', name: 'Alice'),
-        attendees: [IcsPerson.matrix('@bob:example.org', name: 'Bob "B"')],
+        method: 'PUBLISH',
         stamp: stamp,
       );
-      final flat = unfold(ics);
-      expect(flat, contains('METHOD:REQUEST\r\n'));
-      expect(
-        flat,
-        contains('ORGANIZER;CN="Alice":matrix:u/alice:example.org\r\n'),
-      );
-      expect(
-        flat,
-        contains(
-          'ATTENDEE;CN="Bob \'B\'";ROLE=REQ-PARTICIPANT;'
-          'PARTSTAT=NEEDS-ACTION;RSVP=TRUE:matrix:u/bob:example.org\r\n',
-        ),
-      );
+      expect(ics, contains('METHOD:PUBLISH\r\n'));
+      expect(ics, isNot(contains('ORGANIZER')));
+      expect(ics, isNot(contains('ATTENDEE')));
+      expect(ics, isNot(contains('VALARM')));
+      expect(ics, isNot(contains('SEQUENCE')));
     });
 
-    test('a REQUEST without an organizer is refused', () {
-      expect(
-        () => buildIcsEvent(
-          uid: 'u',
-          title: 't',
-          start: DateTime.utc(2026),
-          method: 'REQUEST',
-        ),
-        throwsArgumentError,
+    test('a cancellation has the method, the status and the sequence', () {
+      final ics = buildIcsEvent(
+        uid: 'u',
+        title: 'Dinner',
+        start: DateTime.utc(2026, 8, 22, 17),
+        method: 'PUBLISH',
+        cancelled: true,
+        sequence: 90,
+        stamp: stamp,
       );
+      expect(ics, contains('METHOD:CANCEL\r\n'));
+      expect('METHOD'.allMatches(ics), hasLength(1));
+      expect(ics, contains('STATUS:CANCELLED\r\n'));
+      expect(ics, contains('SEQUENCE:90\r\n'));
+    });
+
+    test('an end that is not after the start is not written', () {
+      final start = DateTime.utc(2026, 8, 22, 17);
+      final timed = buildIcsEvent(
+        uid: 'u',
+        title: 't',
+        start: start,
+        end: start,
+      );
+      expect(timed, contains('DTEND:20260822T180000Z\r\n'));
+      final day = DateTime(2026, 12, 24);
+      final allDay = buildIcsEvent(
+        uid: 'u',
+        title: 't',
+        start: day,
+        end: day,
+        allDay: true,
+      );
+      expect(allDay, contains('DTEND;VALUE=DATE:20261225\r\n'));
     });
 
     test('text is escaped and long lines are folded at 75 octets', () {
@@ -106,6 +120,37 @@ void main() {
         contains(r'SUMMARY:Grillen\, bei Tom\; mit \\ Backslash\nund Zeile '),
       );
     });
+  });
+
+  test('place and description go in, and stay out when there are none', () {
+    final full = buildIcsEvent(
+      uid: 'u',
+      title: 'Dinner',
+      start: DateTime.utc(2026),
+      location: 'Main St 1, Springfield',
+      description: 'Bring salad;\nand bread',
+    );
+    expect(full, contains(r'LOCATION:Main St 1\, Springfield'));
+    expect(full, contains(r'DESCRIPTION:Bring salad\;\nand bread'));
+    final bare = buildIcsEvent(
+      uid: 'u',
+      title: 'Dinner',
+      start: DateTime.utc(2026),
+    );
+    expect(bare, isNot(contains('LOCATION')));
+    expect(bare, isNot(contains('DESCRIPTION')));
+  });
+
+  test('file names keep the title and lose what a path trips over', () {
+    expect(calendarFileName('Dinner'), 'Dinner.ics');
+    expect(
+      calendarFileName('Müllers Grillfest 🎉'),
+      'Müllers Grillfest 🎉.ics',
+    );
+    expect(calendarFileName('../a/b\\c:"d"\n?'), 'a b c d.ics');
+    expect(calendarFileName('invoice\u202Efdp'), 'invoice fdp.ics');
+    expect(calendarFileName(' ...  '), 'event.ics');
+    expect(calendarFileName('🎉' * 90), '${'🎉' * 60}.ics');
   });
 
   group('stableIcsUid', () {

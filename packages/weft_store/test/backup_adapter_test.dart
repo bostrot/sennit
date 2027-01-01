@@ -236,6 +236,9 @@ void main() {
           ..setInt(WeftSettings.firstStartPage, 2)
           ..setString(WeftSettings.firstStartEndedOn, '2026-05-04')
           ..setBool(WeftSettings.contactsOffered, value: true)
+          ..setString(WeftSettings.firstStepsSince, '2026-05-04')
+          ..setBool(WeftSettings.quietAppsOffered, value: true)
+          ..setBool(WeftSettings.quietAppsDone, value: true)
           ..setBool(WeftSettings.onboardingDone, value: true);
         expect(settings.getString(WeftSettings.designDefault), 'clean');
         await restore(await archive(source), target);
@@ -246,6 +249,9 @@ void main() {
         expect(there, isNot(contains(WeftSettings.firstStartPage)));
         expect(there, isNot(contains(WeftSettings.firstStartEndedOn)));
         expect(there, isNot(contains(WeftSettings.contactsOffered)));
+        expect(there, isNot(contains(WeftSettings.firstStepsSince)));
+        expect(there, isNot(contains(WeftSettings.quietAppsOffered)));
+        expect(there, isNot(contains(WeftSettings.quietAppsDone)));
       });
 
       test('a backup of somebody who never chose a design ends the one a new '

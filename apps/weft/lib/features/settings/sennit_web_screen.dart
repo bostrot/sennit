@@ -132,6 +132,10 @@ class _Serving extends ConsumerWidget {
               color: context.colors.onSurfaceVariant,
             ),
           ),
+          if (serving.heldUp) ...[
+            const SizedBox(height: WeftSpace.sm),
+            Text(l10n.sennitWebHeldUp, style: context.text.bodyMedium),
+          ],
           const SizedBox(height: WeftSpace.md),
           FilledButton.icon(
             icon: const Icon(Icons.qr_code_2_rounded, size: 18),
@@ -149,11 +153,15 @@ class _Serving extends ConsumerWidget {
           title: l10n.sennitWebPairedTitle,
           subtitle: paired.isEmpty ? l10n.sennitWebPairedNone : '',
         ),
-        for (final browser in paired)
+        for (final browser in paired) ...[
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.web_rounded),
-            title: Text(browser.name),
+            title: Text(
+              browser.name.isEmpty
+                  ? l10n.sennitWebPairPromptUnknown
+                  : browser.name,
+            ),
             subtitle: Text(
               l10n.sennitWebPairedSeen(
                 MaterialLocalizations.of(
@@ -167,6 +175,16 @@ class _Serving extends ConsumerWidget {
               onPressed: () => _revoke(ref, browser),
             ),
           ),
+          if (browser.twoPlaces case final at?)
+            _TwoPlaces(
+              at: at,
+              onUnpair: () => _revoke(ref, browser),
+              onKeep: () {
+                controller.clearTwoPlaces(browser.key);
+                ref.read(settingsRevisionProvider.notifier).bump();
+              },
+            ),
+        ],
       ],
     );
   }
@@ -217,6 +235,53 @@ class _Serving extends ConsumerWidget {
           FilledButton(
             onPressed: () => Navigator.of(context).pop(),
             child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Under a paired browser that was connected from two places at once: what
+/// that means, and the two things to do about it.
+class _TwoPlaces extends StatelessWidget {
+  const _TwoPlaces({
+    required this.at,
+    required this.onUnpair,
+    required this.onKeep,
+  });
+
+  final DateTime at;
+  final VoidCallback onUnpair;
+  final VoidCallback onKeep;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: WeftSpace.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.sennitWebTwoPlaces(
+              MaterialLocalizations.of(context).formatMediumDate(at),
+            ),
+            style: context.text.bodyMedium,
+          ),
+          const SizedBox(height: WeftSpace.xs),
+          Wrap(
+            spacing: WeftSpace.sm,
+            children: [
+              TextButton(
+                onPressed: onUnpair,
+                child: Text(l10n.sennitWebTwoPlacesUnpair),
+              ),
+              TextButton(
+                onPressed: onKeep,
+                child: Text(l10n.sennitWebTwoPlacesKeep),
+              ),
+            ],
           ),
         ],
       ),
@@ -372,9 +437,14 @@ class SennitWebIndicator extends ConsumerWidget {
     }
     return IconButton(
       tooltip: context.l10n.sennitWebServingBanner,
-      icon: Icon(
-        Icons.language_rounded,
-        color: color ?? context.colors.primary,
+      icon: Badge(
+        isLabelVisible: ref.watch(
+          sennitWebServerProvider.select((s) => s.twoPlaces),
+        ),
+        child: Icon(
+          Icons.language_rounded,
+          color: color ?? context.colors.primary,
+        ),
       ),
       onPressed: () => Navigator.of(
         context,

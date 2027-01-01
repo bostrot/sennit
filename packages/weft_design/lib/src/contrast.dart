@@ -137,6 +137,39 @@ abstract final class WeftContrast {
     return inkOn(background).withValues(alpha: color.a);
   }
 
+  /// [color] readable on [background] and on the same side of it as [ink],
+  /// the text it stands beside.
+  ///
+  /// On a mid-tone, black and white both clear 3:1, and [ensure] may take a
+  /// blue tick down to near black next to a white clock. The numbers are met
+  /// and nobody sees the tick: the eye has settled on light marks there.
+  /// [original] is what to start from when [color] is on the wrong side, for
+  /// one that has been corrected for other surfaces already.
+  static Color beside(
+    Color ink,
+    Color color,
+    Color background, {
+    Color? original,
+    double minRatio = uiComponent,
+  }) {
+    final ground = background.withValues(alpha: 1).computeLuminance();
+    final lighter = flatten(ink, background).computeLuminance() > ground;
+    bool fits(Color c) =>
+        (c.computeLuminance() > ground) == lighter &&
+        meets(c, background, minRatio: minRatio);
+    final ensured = ensure(color, background, minRatio: minRatio);
+    if (fits(ensured)) return ensured;
+    final hsl = HSLColor.fromColor(original ?? color);
+    if (fits(hsl.toColor())) return hsl.toColor();
+    for (var step = 1; step <= _steps; step++) {
+      final lightness = (hsl.lightness + (lighter ? step : -step) / _steps)
+          .clamp(0.0, 1.0);
+      final candidate = hsl.withLightness(lightness).toColor();
+      if (fits(candidate)) return candidate;
+    }
+    return ink;
+  }
+
   /// [ink] dimmed to [alpha] for visual hierarchy, then backed off toward
   /// opaque if that would drop it below [minRatio] against [background].
   ///

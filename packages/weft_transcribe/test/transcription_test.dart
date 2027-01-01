@@ -161,7 +161,191 @@ void main() {
     });
   });
 
+  group('OpenAI itself', () {
+    /// Answers like OpenAI: the plain format, with the languages it heard.
+    http.Response heard(List<String> codes) => http.Response(
+      jsonEncode({
+        'text': ' Bis Donnerstag ',
+        'languages': [
+          for (final code in codes) {'code': code},
+        ],
+        'usage': {'type': 'duration', 'seconds': 3},
+      }),
+      200,
+    );
+
+    /// The multipart fields of each request, by name.
+    Map<String, String> fieldsOf(String body) => {
+      for (final m in RegExp(
+        r'name="([^"]+)"\r\n\r\n([^\r]*)\r\n',
+      ).allMatches(body))
+        m.group(1)!: m.group(2)!,
+    };
+
+    Future<(Transcript, List<Map<String, String>>)> ask(
+      http.Response Function(Map<String, String> fields) answer, {
+      String url = 'https://api.openai.com/v1',
+      String model = '',
+      String? language,
+      int times = 1,
+    }) async {
+      final asked = <Map<String, String>>[];
+      final provider = OpenAiCompatibleTranscriptionProvider(
+        baseUrl: Uri.parse(url),
+        model: model,
+        httpClient: MockClient((r) async {
+          asked.add(fieldsOf(await _bodyOf(r)));
+          return answer(asked.last);
+        }),
+      );
+      late Transcript transcript;
+      for (var i = 0; i < times; i++) {
+        transcript = await provider.transcribe(
+          TranscriptionRequest(
+            audio: Uint8List(8),
+            filename: 'voice.ogg',
+            languageHint: language,
+          ),
+        );
+      }
+      return (transcript, asked);
+    }
+
+    test('no model named: gpt-transcribe, in the format it speaks', () async {
+      final (transcript, asked) = await ask((_) => heard(['de', 'en']));
+      expect(asked.single['model'], 'gpt-transcribe');
+      expect(asked.single['response_format'], 'json');
+      expect(asked.single, isNot(contains('language')));
+      expect(transcript.text, 'Bis Donnerstag');
+      expect(transcript.language, 'de');
+    });
+
+    test('no language heard is no language, not an error', () async {
+      final (transcript, _) = await ask((_) => heard([]));
+      expect(transcript.language, isNull);
+    });
+
+    test('the language goes out as the list gpt-transcribe takes', () async {
+      final (transcript, asked) = await ask(
+        (_) => heard(['de']),
+        language: 'de',
+      );
+      expect(asked.single['languages[]'], 'de');
+      expect(asked.single, isNot(contains('language')));
+      expect(transcript.language, 'de');
+    });
+
+    test('a saved whisper-1 is used for as long as OpenAI has it', () async {
+      final (transcript, asked) = await ask(
+        (_) => http.Response(
+          jsonEncode({'text': 'hello', 'language': 'english'}),
+          200,
+        ),
+        model: 'whisper-1',
+      );
+      expect(asked.single['model'], 'whisper-1');
+      expect(asked.single['response_format'], 'verbose_json');
+      expect(transcript.text, 'hello');
+    });
+
+    test('and once it is gone, gpt-transcribe takes over', () async {
+      final (transcript, asked) = await ask(
+        (fields) => fields['model'] == 'whisper-1'
+            ? http.Response(
+                jsonEncode({
+                  'error': {
+                    'message': 'The model `whisper-1` has been deprecated',
+                    'code': 'model_not_found',
+                  },
+                }),
+                404,
+              )
+            : heard(['de']),
+        model: 'whisper-1',
+        times: 2,
+      );
+      expect(transcript.text, 'Bis Donnerstag');
+      // The refusal is remembered: the second clip is uploaded once.
+      expect(
+        [for (final fields in asked) fields['model']],
+        ['whisper-1', 'gpt-transcribe', 'gpt-transcribe'],
+      );
+    });
+
+    test('a self-hosted server keeps whisper-1, gone or not', () async {
+      final (_, asked) = await ask(
+        (_) => http.Response(jsonEncode({'text': 'hello'}), 200),
+        url: 'http://localhost:9000/v1',
+        language: 'de',
+      );
+      expect(asked.single['model'], 'whisper-1');
+      expect(asked.single['language'], 'de');
+      await expectLater(
+        ask(
+          (_) => http.Response('{"error": {"code": "model_not_found"}}', 404),
+          url: 'http://localhost:9000/v1',
+        ),
+        throwsA(isA<TranscriptionException>()),
+      );
+    });
+
+    test('only OpenAI is OpenAI', () {
+      String of(String url) => defaultTranscriptionModel(Uri.tryParse(url));
+      expect(of('https://api.openai.com/v1'), 'gpt-transcribe');
+      expect(of('https://eu.api.openai.com/v1'), 'gpt-transcribe');
+      expect(of('https://api.openai.com.example.org/v1'), 'whisper-1');
+      expect(of('https://openai.example.org/v1'), 'whisper-1');
+      expect(of(''), 'whisper-1');
+    });
+  });
+
   group('Deepgram provider', () {
+    test('Nova-3 where it knows the language, Nova-2 elsewhere', () async {
+      Future<String?> modelFor(String? language, {String saved = ''}) async {
+        String? asked;
+        await buildTranscriptionProvider(
+          TranscriptionSettings(
+            enabled: true,
+            backend: TranscriptionBackend.deepgram,
+            model: saved,
+          ),
+          apiKey: 'k',
+          httpClient: MockClient((r) async {
+            asked = r.url.queryParameters['model'];
+            return http.Response(
+              jsonEncode({
+                'results': {
+                  'channels': [
+                    {
+                      'alternatives': [
+                        {'transcript': 'ok'},
+                      ],
+                    },
+                  ],
+                },
+              }),
+              200,
+            );
+          }),
+        )!.transcribe(
+          TranscriptionRequest(
+            audio: Uint8List(8),
+            filename: 'voice.ogg',
+            languageHint: language,
+          ),
+        );
+        return asked;
+      }
+
+      expect(await modelFor(null), 'nova-3');
+      expect(await modelFor('de-AT'), 'nova-3');
+      expect(await modelFor('hi'), 'nova-3');
+      expect(await modelFor('eo'), 'nova-2');
+      // What older versions saved for an untouched field, and a real choice.
+      expect(await modelFor('de', saved: 'whisper-1'), 'nova-3');
+      expect(await modelFor('de', saved: 'nova-2-meeting'), 'nova-2-meeting');
+    });
+
     test('posts a raw body and reads the nested transcript', () async {
       late http.BaseRequest captured;
       final client = MockClient((r) async {
