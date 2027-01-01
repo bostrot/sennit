@@ -352,6 +352,7 @@ class _AutoReplyRuleEditorState extends ConsumerState<AutoReplyRuleEditor> {
               label: l10n.autoReplyNameLabel,
               child: TextField(
                 controller: _name,
+                textCapitalization: TextCapitalization.sentences,
                 inputFormatters: const [TabMovesFocusFormatter()],
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
@@ -366,6 +367,7 @@ class _AutoReplyRuleEditorState extends ConsumerState<AutoReplyRuleEditor> {
               label: l10n.autoReplyPromptLabel,
               child: TextField(
                 controller: _prompt,
+                textCapitalization: TextCapitalization.sentences,
                 inputFormatters: const [TabMovesFocusFormatter()],
                 minLines: 4,
                 maxLines: 8,
