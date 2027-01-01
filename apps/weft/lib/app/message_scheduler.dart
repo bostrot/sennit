@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../data/name_merges.dart';
 import '../services/contacts/separated_chats.dart';
 import '../services/schedule/scheduled_actions.dart';
 import 'outgoing_delivery.dart';
@@ -94,12 +95,18 @@ class MessageScheduler extends Notifier<List<ScheduledMessage>>
 
   /// Lets go what was held back from [rooms], unless the user has seen to it.
   void _release(Set<String> rooms) {
+    final now = clock.now();
+    bool goes(ScheduledMessage before) => before.waiting.any(
+      (p) =>
+          rooms.contains(p.key) ||
+          before.dueAt.isAfter(now) &&
+              rooms.contains('${SeparatedChats.notYetDue}${p.key}'),
+    );
     state = [
       for (final m in state)
         switch (_heldBack[m.id]) {
           (final before, final since)
-              when identical(m, since) &&
-                  before.waiting.any((p) => rooms.contains(p.key)) =>
+              when identical(m, since) && goes(before) =>
             before,
           _ => m,
         },
@@ -196,6 +203,44 @@ class MessageScheduler extends Notifier<List<ScheduledMessage>>
     if (edit(id, dueAt: clock.now())) await tick();
   }
 
+  /// The chats the message with [id] was for when it was for [key]: those of
+  /// the contact that came apart.
+  List<Chat> choicesFor(String id, String key) {
+    final person = _find(id)?.everyone.where((p) => p.key == key).firstOrNull;
+    final settings = storesOrNull(ref)?.settings;
+    if (person == null || settings == null) return const [];
+    final rooms = {
+      ...?SeparatedChats(settings).former[person.chatId],
+      person.key,
+    };
+    return [
+      for (final chat in ref.read(chatsProvider).value ?? const <Chat>[])
+        if (chat.roomIds.any(rooms.contains)) chat,
+    ];
+  }
+
+  /// The user said that [chat] gets what was held back from [key]: at its
+  /// time, or now where that is over.
+  Future<void> sendTo(String id, String key, Chat chat) async {
+    final message = _find(id);
+    final own = chat.sources.where((s) => s.roomId == key).firstOrNull;
+    final person =
+        OutgoingPerson.of(chat, network: own?.network) ??
+        OutgoingPerson.of(chat);
+    if (message == null || person == null) return;
+    if (replace(message.givenTo(key, person))) await tick();
+  }
+
+  /// Whether nobody knows who of those in the merged chat [person] was of is
+  /// the contact now.
+  bool _isOpen(OutgoingPerson person) {
+    if (person.chatId == person.key) return false;
+    final repository = ref.read(chatRepositoryProvider);
+    if (repository is! SeparationAnswerer) return false;
+    final chat = repository.chatForRoom(person.chatId);
+    return chat == null || !chat.roomIds.contains(person.key);
+  }
+
   void _put(ScheduledMessage message) {
     state = [for (final m in state) m.id == message.id ? message : m];
     _persist();
@@ -257,6 +302,10 @@ class MessageScheduler extends Notifier<List<ScheduledMessage>>
         if (ref.mounted) _holdSeparated();
         final still = ref.mounted ? _find(id) : null;
         if (still == null || still.failed.contains(person.key)) return false;
+        if (_isOpen(person)) {
+          _put(still.heldBackFrom({person.key}));
+          return false;
+        }
         _put(still.leavingFor(person.key));
         return true;
       },

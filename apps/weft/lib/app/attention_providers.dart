@@ -20,6 +20,7 @@ import 'providers.dart';
 import 'review_providers.dart';
 import 'session_providers.dart';
 import 'stores.dart';
+import 'waiting_separations.dart';
 import 'sync_providers.dart';
 import 'tip_providers.dart';
 
@@ -112,6 +113,7 @@ class Attention extends Notifier<AttentionCard?> {
       somethingElse:
           ref.read(signInNoteProvider) != null ||
           ref.read(separatedChatsProvider).isNotEmpty ||
+          ref.read(waitingSeparationsProvider).isNotEmpty ||
           ref.read(nameMergesNoteProvider) ||
           ref.read(unlockWaitingProvider) ||
           ref.read(settingsOfferProvider) ||

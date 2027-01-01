@@ -66,6 +66,14 @@ class NameMergeUndo {
   }
 }
 
+/// A repository the user can tell who a contact is that came apart on a device
+/// that did not say.
+abstract interface class SeparationAnswerer {
+  /// The chat with [rooms] is the one the merged chat [mergedId] goes on as;
+  /// whoever else was in it has left.
+  void sayWhoStays(String mergedId, Set<String> rooms);
+}
+
 /// A repository that knows a separation by hand from taking back a merge.
 abstract interface class HandSeparator {
   /// The user says that [handleId] does not belong to its contact. What was

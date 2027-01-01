@@ -98,6 +98,7 @@ class MatrixChatRepository
         AutoReplyTransport,
         NameMergeSource,
         HandSeparator,
+        SeparationAnswerer,
         AttachmentPreparer,
         MediaSender,
         StoryReplyTransport,
@@ -133,6 +134,7 @@ class MatrixChatRepository
     void Function(List<Separation> separated)? onSeparatedHere,
     void Function(List<Separation> separated)? onSeparatedUnsure,
     void Function(Set<String> rooms)? onRestored,
+    void Function()? onOpen,
     bool settingsCurrent = true,
     BridgeCommandPrefixLookup? commandPrefixFor,
     ChatNicknames nicknames = const ChatNicknames(),
@@ -153,6 +155,7 @@ class MatrixChatRepository
        _onSeparatedHere = onSeparatedHere,
        _onSeparatedUnsure = onSeparatedUnsure,
        _onRestored = onRestored,
+       _onOpen = onOpen,
        _settingsCurrent = settingsCurrent,
        _commandPrefixFor = commandPrefixFor,
        _activity = RoomActivityLog(settings: settings),
@@ -272,6 +275,10 @@ class MatrixChatRepository
 
   /// Told the rooms of chats that were put back.
   final void Function(Set<String> rooms)? _onRestored;
+
+  /// Told when two came apart without a word about who left, or when that
+  /// word has come.
+  final void Function()? _onOpen;
 
   /// Whether the shared settings are what the other devices last made them.
   /// Before that, this one may be about to do again what another has done.
@@ -615,6 +622,20 @@ class MatrixChatRepository
             if (left.contains(h.id) == gone && _filed.contains(h.id) == filed)
               h.copyWith(unifiedContactId: _graph.contactIdOf(h.id)),
     ]);
+    // Merged again on another device: who left here once says nothing about
+    // the next time.
+    bool together(String pair) {
+      final [a, b] = [for (final id in pair.split('|')) _graph.contactIdOf(id)];
+      return a != null && a == b;
+    }
+
+    _leftHere.removeWhere((pair, _) => together(pair));
+    if (_settings case final settings?) {
+      final chats = SeparatedChats(settings);
+      if (chats.own.keys.any(together)) {
+        chats.own = {...chats.own}..removeWhere((pair, _) => together(pair));
+      }
+    }
     _sendNetworks
       ..clear()
       ..addAll(store.loadSendNetworks());
@@ -671,8 +692,11 @@ class MatrixChatRepository
 
   /// The rooms of merged chats that are listed under another id by now, by
   /// the id they had: verdicts from another device can put them in another
-  /// contact while a chat is open.
-  final Map<String, List<String>> _formerRooms = {};
+  /// contact while a chat is open. Kept over a restart.
+  late final Map<String, List<String>> _formerRooms = switch (_settings) {
+    final settings? => SeparatedChats(settings).former,
+    null => {},
+  };
 
   /// The chat [id] stands for when no merged chat is listed under it: the
   /// contact was put together with another, or came apart.
@@ -682,40 +706,103 @@ class MatrixChatRepository
   Chat? _chatForMergedId(String id) {
     if (!id.startsWith(_mergedPrefix)) return null;
     if (_chatById[id] case final chat?) return chat;
-    final holders = [
-      for (final handle in _graph.handlesInContact(
-        id.substring(_mergedPrefix.length),
-      ))
-        ?handle.roomId,
-    ];
-    final chats = {
-      for (final room in _formerRooms[id] ?? holders) ?_chatByRoomId[room],
-    };
-    if (chats.length < 2) return chats.firstOrNull;
-
-    final chatOf = <String, Chat>{};
-    for (final handle in _graph.handles) {
-      final chat = _chatByRoomId[handle.roomId];
-      if (chat != null && chats.contains(chat)) chatOf[handle.id] = chat;
+    final holders = _graph.handlesInContact(id.substring(_mergedPrefix.length));
+    final rooms = _formerRooms[id];
+    if (rooms == null) {
+      // From before the rooms were kept. Whoever has the id of the contact now
+      // need not be who had it then.
+      final chats = {for (final other in holders) ?_chatByRoomId[other.roomId]};
+      if (chats.length != 1) return null;
+      final ids = {for (final other in holders) other.id};
+      final doubt = _graph.decisions.any((decision) {
+        if (decision.verdict != MergeVerdict.rejected) return false;
+        final here = decision.pair.split('|').where(ids.contains).toSet();
+        if (here.isEmpty) return false;
+        final said = _saidOf(decision);
+        return said == null || !said.unsure && here.any(said.who.contains);
+      });
+      return doubt ? null : chats.single;
     }
-    final gone = <Chat>{};
+
+    final word = _wordOn(rooms);
+    if (word.open.isNotEmpty) return null;
+    bool stays(String room) => !word.gone.contains(room);
+    final left = {for (final room in rooms) ?_chatByRoomId[room]}
+      ..removeAll([for (final room in word.gone) ?_chatByRoomId[room]]);
+    // Nobody can say who it was, and one of them is not here any more.
+    if (word.unsure &&
+        rooms.any((room) => stays(room) && _chatByRoomId[room] == null)) {
+      return null;
+    }
+    if (left.length == 1) return left.single;
+    if (!word.unsure) return null;
+    return holders
+            .map((other) => _chatByRoomId[other.roomId])
+            .nonNulls
+            .firstOrNull ??
+        left.firstOrNull ??
+        rooms.map((room) => _chatByRoomId[room]).nonNulls.firstOrNull;
+  }
+
+  /// What is known of those who were in one merged chat with [rooms]: the
+  /// rooms of who left, the pairs that came apart without anybody saying who
+  /// that was, and whether the user could not say. Somebody whose chat is not
+  /// here any more counts as well.
+  ({Set<String> gone, Set<String> open, bool unsure}) _wordOn(
+    List<String> rooms,
+  ) {
+    final roomOf = {
+      for (final handle in _graph.handles)
+        if (handle.roomId case final room? when rooms.contains(room))
+          handle.id: room,
+    };
+    final gone = <String>{};
+    final silent = <String>{};
     var unsure = false;
     for (final decision in _graph.decisions) {
       if (decision.verdict != MergeVerdict.rejected) continue;
       final [a, b] = decision.pair.split('|');
-      if (chatOf[a] == null || chatOf[b] == null || chatOf[a] == chatOf[b]) {
-        continue;
+      final (roomA, roomB) = (roomOf[a], roomOf[b]);
+      if (roomA == null || roomB == null) continue;
+      final chat = _chatByRoomId[roomA];
+      if (chat != null && chat == _chatByRoomId[roomB]) continue;
+      switch (_saidOf(decision)) {
+        case null:
+          silent.add(decision.pair);
+        case (:final who, unsure: false):
+          gone.addAll(who.map((id) => roomOf[id]).nonNulls);
+        case _:
+          unsure = true;
       }
-      final said = _saidOf(decision);
-      if (said == null) continue;
-      unsure |= said.unsure;
-      if (!said.unsure) gone.addAll(said.who.map((who) => chatOf[who]!));
     }
-    final left = chats.difference(gone);
-    if (left.length == 1) return left.single;
-    if (!unsure) return null;
-    return holders.map((room) => _chatByRoomId[room]).nonNulls.firstOrNull ??
-        chats.first;
+    return (
+      gone: gone,
+      // One word about somebody who left is enough for all they were with.
+      open: {
+        for (final pair in silent)
+          if (!pair.split('|').any((id) => gone.contains(roomOf[id]))) pair,
+      },
+      unsure: unsure,
+    );
+  }
+
+  @override
+  void sayWhoStays(String mergedId, Set<String> rooms) {
+    final settings = _settings;
+    final former = _formerRooms[mergedId];
+    if (settings == null || former == null) return;
+    final stays = {
+      for (final handle in _graph.handles)
+        if (rooms.contains(handle.roomId)) handle.id,
+    };
+    final chats = SeparatedChats(settings);
+    chats.own = {
+      ...chats.own,
+      for (final pair in _wordOn(former).open)
+        pair: pair.split('|').toSet().difference(stays),
+    };
+    _separationsDirty = true;
+    _rebuild();
   }
 
   /// Who left when the pair of [decision] came apart; see
@@ -6590,7 +6677,16 @@ class MatrixChatRepository
     }
     for (final before in previous.values) {
       if (before.isMerged && !byId.containsKey(before.id)) {
+        if (setEquals(
+          _formerRooms[before.id]?.toSet(),
+          before.roomIds.toSet(),
+        )) {
+          continue;
+        }
         _formerRooms[before.id] = before.roomIds;
+        if (_settings case final settings?) {
+          SeparatedChats(settings).former = _formerRooms;
+        }
       }
     }
     _chats = chats;
@@ -7208,6 +7304,7 @@ class MatrixChatRepository
                 chats.leftBy(decision.pair) != null))
           decision.pair,
     };
+    final wasOpen = _reportOpen(chats);
     final before = chats.done;
     if (apart.isEmpty && before.isEmpty && own.isEmpty) return;
 
@@ -7221,6 +7318,20 @@ class MatrixChatRepository
       done.add(pair);
     }
     _handOver(separated, report);
+    // What was meant for one of them alone still goes to them: after a merge
+    // that was taken back, and where the user has chosen them since.
+    final alone = {
+      for (final MapEntry(key: pair, :value) in separated.entries)
+        if (wasOpen.contains(pair) ||
+            (chats.leftBy(pair)?.contains(SeparatedChats.undone) ?? false))
+          for (final chat in value) ...chat.rooms,
+    };
+    if (alone.isNotEmpty) {
+      chats.held = {
+        for (final room in chats.held)
+          alone.contains(room) ? '${SeparatedChats.onlyMerged}$room' : room,
+      };
+    }
     if (!setEquals(done, before)) chats.done = done;
 
     final reportHere = _onSeparatedHere;
@@ -7242,6 +7353,42 @@ class MatrixChatRepository
     _handOver(here, reportHere);
     if (_onSeparatedUnsure case final report?) _handOver(unsure, report);
     chats.own = waiting;
+  }
+
+  /// Holds back what is scheduled for two that came apart without a word about
+  /// who left, and lets go what is the contact's once it has come. Answers the
+  /// pairs nobody had said that about before.
+  Set<String> _reportOpen(SeparatedChats chats) {
+    final before = chats.open;
+    final rooms = {
+      for (final handle in _graph.handles) handle.id: ?handle.roomId,
+    };
+    final open = {
+      for (final former in _formerRooms.values)
+        for (final pair in _wordOn(former).open)
+          pair: [for (final id in pair.split('|')) ?rooms[id]],
+    };
+    final fresh = {...open}..removeWhere((pair, _) => before.containsKey(pair));
+    final settled = {...before}
+      ..removeWhere((pair, _) => open.containsKey(pair));
+    if (fresh.isEmpty && settled.isEmpty) return const {};
+    chats
+      ..open = open
+      ..held = {
+        ...chats.held,
+        for (final pair in fresh.values)
+          for (final room in pair) '${SeparatedChats.onlyMerged}$room',
+      }
+      ..released = {
+        ...chats.released,
+        for (final MapEntry(key: pair, :value) in settled.entries)
+          for (final room in value)
+            if (!(chats.saidOf(pair)?.who.any((id) => rooms[id] == room) ??
+                false))
+              '${SeparatedChats.notYetDue}$room',
+      };
+    _onOpen?.call();
+    return settled.keys.toSet();
   }
 
   /// Hands [found], by pair, to [report], and keeps what that changes for

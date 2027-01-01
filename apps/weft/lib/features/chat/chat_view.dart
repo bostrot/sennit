@@ -66,6 +66,7 @@ import '../../app/share_providers.dart';
 import '../../app/single_chat.dart';
 import '../../app/shortcuts.dart';
 import '../../app/stores.dart';
+import '../../app/waiting_separations.dart';
 import '../../app/transcription_service.dart';
 import '../../app/unverified_devices.dart';
 import '../../app/usage_stats_providers.dart';
@@ -602,7 +603,10 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     if (!_keepsDraft) return;
     final chatId = _chatId;
     _draftChatId = chatId;
-    final text = _drafts.draftFor({chatId, widget.chatId});
+    // Typed for a merged chat of which nobody knows yet who it is now: it
+    // waits for that, and is not for whoever is on screen here.
+    final waits = _carrier.waitsUnder(widget.chatId);
+    final text = _drafts.draftFor({chatId, if (!waits) widget.chatId});
     _savedText = '';
     if (text == null || composer.text.isNotEmpty) return;
     _showDraft(text);
@@ -875,24 +879,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       showMessage(context.l10n.chatChangedNotSent);
       return false;
     }
-    final send = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(context.l10n.chatChangedSendTitle(now.title)),
-        content: Text(context.l10n.chatChangedSendBody(now.title)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(context.l10n.commonCancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(context.l10n.commonSend),
-          ),
-        ],
-      ),
-    );
-    return (send ?? false) && mounted;
+    return await confirmSendTo(context, now.title) && mounted;
   }
 
   void _syncRefresh() {
@@ -4062,6 +4049,11 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   );
 
   Widget _unavailableScaffold(BuildContext context, String message) {
+    // It came apart, and nobody has said yet who of them it goes on as.
+    final waiting = ref
+        .watch(waitingSeparationsProvider)
+        .where((w) => w.id == widget.chatId)
+        .firstOrNull;
     return Scaffold(
       appBar: const WeftAppBar(),
       body: Center(
@@ -4076,15 +4068,28 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                 color: context.colors.onSurfaceVariant,
               ),
               const SizedBox(height: WeftSpace.lg),
-              Text(message, textAlign: TextAlign.center),
+              Text(
+                waiting == null ? message : context.l10n.separatedAskBody,
+                textAlign: TextAlign.center,
+              ),
               const SizedBox(height: WeftSpace.sm),
               Text(
-                _unavailableHint ?? context.l10n.chatUnavailableHint,
+                waiting != null
+                    ? waiting.text == null
+                          ? context.l10n.separatedAskRest
+                          : context.l10n.separatedAskText
+                    : _unavailableHint ?? context.l10n.chatUnavailableHint,
                 textAlign: TextAlign.center,
                 style: context.text.bodySmall?.copyWith(
                   color: context.colors.onSurfaceVariant,
                 ),
               ),
+              if (waiting != null)
+                TextButton(
+                  onPressed: () =>
+                      unawaited(askWhoStays(context, ref, waiting)),
+                  child: Text(context.l10n.separatedAskChoose),
+                ),
             ],
           ),
         ),

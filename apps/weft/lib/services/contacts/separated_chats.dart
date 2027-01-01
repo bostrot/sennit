@@ -117,6 +117,35 @@ class SeparatedChats {
     return (who: who, unsure: who.isEmpty || left.contains(unsure));
   }
 
+  /// The rooms each merged chat had that is not listed under its id any more,
+  /// by that id. What is still open under it, or a link to it, must not turn
+  /// into somebody else after a restart either.
+  Map<String, List<String>> get former => _lists(WeftSettings.separatedFormer);
+  set former(Map<String, List<String>> rooms) =>
+      _setLists(WeftSettings.separatedFormer, rooms);
+
+  /// The pairs that came apart without a word about who left, with the rooms
+  /// of both. Until it comes nothing goes to either by itself.
+  Map<String, List<String>> get open => _lists(WeftSettings.separatedOpen);
+  set open(Map<String, List<String>> pairs) =>
+      _setLists(WeftSettings.separatedOpen, pairs);
+
+  /// What waits under the id of a merged chat that came apart until somebody
+  /// says who of them the contact is, with the rooms it had.
+  Map<String, List<String>> get waiting =>
+      _lists(WeftSettings.separatedWaiting);
+  set waiting(Map<String, List<String>> chats) =>
+      _setLists(WeftSettings.separatedWaiting, chats);
+
+  Map<String, List<String>> _lists(String key) => {
+    for (final MapEntry(:key, :value)
+        in (_settings.getJson(key) ?? const {}).entries)
+      if (value is List) key: [...value.whereType<String>()],
+  };
+
+  void _setLists(String key, Map<String, List<String>> lists) =>
+      lists.isEmpty ? _settings.remove(key) : _settings.setJson(key, lists);
+
   /// The pairs whose chats this device has tidied up after for itself, by
   /// `pairKey`.
   Set<String> get done => _strings(WeftSettings.separatedDone);
@@ -128,6 +157,9 @@ class SeparatedChats {
   /// The rooms nothing scheduled may go to before the user says so again.
   Set<String> get held => _strings(WeftSettings.separatedHeld);
   set held(Set<String> rooms) => _set(WeftSettings.separatedHeld, rooms);
+
+  /// Before a room in [released]: not what was due meanwhile.
+  static const String notYetDue = '~';
 
   /// The rooms for which that was taken back.
   Set<String> get released => _strings(WeftSettings.separatedReleased);

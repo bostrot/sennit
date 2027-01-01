@@ -1322,7 +1322,10 @@ void main() {
           repository.restoreNameMerge(undo);
           expect(roomsOf(repository, telegramRoom), everywhere.toSet());
           expect(repository.nameMerges.merges, hasLength(1));
-          settings.remove('$nickname!somebody:example.org');
+          settings
+            ..remove('$nickname!somebody:example.org')
+            // Only says which rooms the contact had.
+            ..remove(WeftSettings.separatedFormer);
           expect(settings.all(), was);
 
           // And the next answer counts as the first did.

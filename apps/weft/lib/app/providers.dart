@@ -118,6 +118,7 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
       chats.released = {...chats.released, ...rooms};
       settingsChanged();
     },
+    onOpen: settingsChanged,
     settingsCurrent: ref.read(settingsCurrentProvider),
     commandPrefixFor: ref.watch(bridgeCommandPrefixProvider),
     nicknames: ref.read(chatNicknamesProvider),

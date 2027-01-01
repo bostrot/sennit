@@ -352,6 +352,31 @@
   "@settingsKeepArchivedSubtitle": {
     "description": "Subtitle under the 'Keep chats archived' switch: what it does when on, then what happens when it is off. 'Silent' means no notification. Two or three lines."
   },
+  "separatedAskText": "Who is your unsent text for?",
+  "@separatedAskText": {
+    "description": "Title of a note at the top of the inbox and of the question it opens. A merged chat was separated on another device, which did not say who of them the contact is, and there is unsent text typed for the merged chat. The note shows the text below.",
+    "maxLength": 60
+  },
+  "separatedAskRest": "Who keeps the labels and the sound?",
+  "@separatedAskRest": {
+    "description": "The same note and question when there is no unsent text, only labels, a sound or other settings of the merged chat.",
+    "maxLength": 60
+  },
+  "separatedAskBody": "These chats were separated on another device.",
+  "@separatedAskBody": {
+    "description": "Below separatedAskRest, and in the question above the chats to choose from.",
+    "maxLength": 90
+  },
+  "separatedAskChoose": "Choose",
+  "@separatedAskChoose": {
+    "description": "Button of that note: opens the question where the user taps one of the chats.",
+    "maxLength": 24
+  },
+  "separatedAskNobody": "Nobody, delete it",
+  "@separatedAskNobody": {
+    "description": "Button in that question: none of the chats gets the unsent text and the settings, and they are deleted.",
+    "maxLength": 32
+  },
   "separatedNoteTitle": "{count, plural, =1{1 chat is separate again} other{{count} chats are separate again}}",
   "@separatedNoteTitle": {
     "description": "Title of a note at the top of the inbox, shown once: this many chats had been merged into a contact automatically and are separate chats again. One line if possible.",
@@ -19410,6 +19435,11 @@
   "scheduledSeparated": "Not sent by itself: this chat is no longer part of the contact. Check who it is first.",
   "@scheduledSeparated": {
     "description": "In the list of scheduled messages: held back because the chat it goes to had been merged into a contact automatically and is a separate chat again. The user sends, moves or deletes it."
+  },
+  "scheduledChoosePerson": "Choose who gets it",
+  "@scheduledChoosePerson": {
+    "description": "Menu entry and title of a dialog in the list of scheduled messages: the message was for a merged chat that came apart, and the user picks the person it goes to.",
+    "maxLength": 40
   },
   "scheduledPartly": "{sent} of {total} sent",
   "@scheduledPartly": {

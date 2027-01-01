@@ -18,6 +18,7 @@ import '../services/ai/voice_transcripts.dart';
 import '../services/billing/entitlements.dart';
 import '../services/contacts/contact_book.dart';
 import '../services/contacts/device_contacts.dart';
+import '../services/contacts/separated_chats.dart';
 import '../services/occasions/birthday_people.dart';
 import '../services/occasions/occasion_notices.dart';
 import '../services/occasions/occasion_service.dart';
@@ -445,6 +446,10 @@ List<OccasionTarget> occasionTargets(
   };
   // Asked for by now, all that could be.
   final awaited = _finder(ref)?.numbersAwaited ?? false;
+  final apart = {
+    if (storesOrNull(ref)?.settings case final settings?)
+      for (final rooms in SeparatedChats(settings).open.values) ...rooms,
+  };
   final wait = waitsForNumbers?.call(awaited: awaited) ?? false;
   return [
     for (final chat in chats)
@@ -454,6 +459,7 @@ List<OccasionTarget> occasionTargets(
           people[chat.id],
           settings,
           answers,
+          apart: apart,
           wait: wait,
           numbersMissing: awaited && !wait,
         ),
@@ -466,25 +472,33 @@ OccasionTarget _target(
   BirthdayPerson? person,
   OccasionSettings settings,
   ContactGreetings answers, {
+  required Set<String> apart,
   required bool wait,
   required bool numbersMissing,
-}) => OccasionTarget(
-  chatId: chat.id,
-  birthday: person?.date,
-  holidays: settings.holidayChats.contains(chat.id),
-  autoSend: settings.sendsAutomatically(chat.id),
-  sendBirthday:
-      person != null &&
-      person.sendsAutomatically(settings) &&
-      person.maySend &&
-      (person.source == BirthdaySource.manual ||
-          (!numbersMissing && answers.of(person) == true)),
-  wait: wait && (person?.needsNumbers ?? false),
-  samePerson: {
-    if (person != null)
-      for (final same in person.everyChat) ...{same.id, ...same.roomIds},
-  },
-);
+}) {
+  final chats = [chat, ...?person?.everyChat];
+  // Nobody has said yet who of two that came apart is the contact: the user
+  // sends it, or nobody does.
+  final byItself = !chats.any((chat) => chat.roomIds.any(apart.contains));
+  return OccasionTarget(
+    chatId: chat.id,
+    birthday: person?.date,
+    holidays: settings.holidayChats.contains(chat.id),
+    autoSend: byItself && settings.sendsAutomatically(chat.id),
+    sendBirthday:
+        byItself &&
+        person != null &&
+        person.sendsAutomatically(settings) &&
+        person.maySend &&
+        (person.source == BirthdaySource.manual ||
+            (!numbersMissing && answers.of(person) == true)),
+    wait: wait && (person?.needsNumbers ?? false),
+    samePerson: {
+      if (person != null)
+        for (final same in person.everyChat) ...{same.id, ...same.roomIds},
+    },
+  );
+}
 
 /// The birthdays in the next two months, for the settings list.
 final upcomingBirthdaysProvider = Provider<List<UpcomingBirthday>>((ref) {

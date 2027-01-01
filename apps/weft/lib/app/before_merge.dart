@@ -48,6 +48,17 @@ class BeforeMerge {
       prefix: ?settings.getString('$prefix$room'),
   };
 
+  /// Whether both have a label, a sound, a calendar, a name or the way through
+  /// quiet hours that is the same. After a merge that looks like this under
+  /// every room, so it may be either's.
+  bool sharesWith(BeforeMerge other) =>
+      labels.any(other.labels.contains) ||
+      notifications.bypassQuietHours && other.notifications.bypassQuietHours ||
+      notifications.sound != null &&
+          notifications.sound == other.notifications.sound ||
+      calendarPin != null && calendarPin == other.calendarPin ||
+      names.entries.any((e) => other.names[e.key] == e.value);
+
   static String _key(String room) => '${WeftSettings.beforeMergePrefix}$room';
 
   /// Null where nobody has kept it.

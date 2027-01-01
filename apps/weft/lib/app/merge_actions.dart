@@ -258,10 +258,14 @@ class MergeActions {
     final carrier = _ref.read(chatStateCarrierProvider);
     final before = _statesOf([kept, added]);
     final addedRooms = {...?added.chat?.roomIds, ?added.handle.roomId};
-    // Kept from an earlier merge: what a chat on its own has now counts.
+    // What a chat on its own has now counts, and nothing kept from an earlier
+    // merge.
     carrier.keepOwnBefore({
       for (final side in [a, b])
-        if (!side.isMerged) ?side.handle.roomId: null,
+        if (!side.isMerged)
+          ?side.handle.roomId: side.chat == null
+              ? null
+              : carrier.ownNow(side.handle.roomId!),
     });
     // One of the two silenced on the server: the whole conversation is, and
     // shows it. Left alone, the row would say nothing about the network that

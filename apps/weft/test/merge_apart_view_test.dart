@@ -9,11 +9,15 @@ import 'package:weft/app/names_alike.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/data/chat_repository.dart';
 import 'package:weft/data/demo_repository.dart';
+import 'package:weft/data/name_merges.dart';
 import 'package:weft/features/chat/chat_view.dart';
 import 'package:weft/features/chat/chat_composer.dart';
 import 'package:weft/features/chat/voice_recording_bar.dart';
+import 'package:weft/features/inbox/inbox_shell.dart';
+import 'package:weft/features/inbox/waiting_separation_note.dart';
 import 'package:weft/features/merge/merge_sheet.dart';
 import 'package:weft/services/audio/voice_recorder.dart';
+import 'package:weft/services/contacts/separated_chats.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_domain/weft_domain.dart';
 
@@ -248,6 +252,126 @@ void main() {
     await leave(t);
   });
 
+  testWidgets('an answer to somebody who is not in the chat does not go', (
+    t,
+  ) async {
+    await open(t, 'ben_tg');
+    port(t).reply(message('mara_wa', ChatNetwork.whatsapp));
+    await t.pump();
+    await type(t, 'yes, Mara');
+    await t.tap(find.byTooltip('Send').last);
+    await t.pump(const Duration(milliseconds: 600));
+    expect(repository.sent, isEmpty);
+    expect(composer(t), 'yes, Mara');
+    expect(find.textContaining('just been separated or merged'), findsOne);
+    await leave(t);
+  });
+
+  group('nobody has said who left:', () {
+    const merged = 'merged:old';
+    const text = 'typed for Mara';
+    setUp(() {
+      repository = _Apart([wa, sg, tg]);
+      stores.settings.setString('${DraftsNotifier.prefix}$merged', text);
+      SeparatedChats(stores.settings).waiting = {
+        merged: [room('mara_wa'), room('ben_tg')],
+      };
+    });
+
+    testWidgets('the text is not shown in somebody’s chat', (t) async {
+      // Somebody the old id leads to all the same.
+      repository = _Guesses([wa, sg, tg], room('ben_tg'));
+      await pumpWeft(
+        t,
+        const ChatView(chatId: merged),
+        size: const Size(360, 780),
+        repository: repository,
+        stores: stores,
+      );
+      await t.pumpAndSettle();
+      expect(composer(t), isEmpty);
+      expect(
+        stores.settings.getString('${DraftsNotifier.prefix}$merged'),
+        text,
+      );
+      await leave(t);
+    });
+
+    testWidgets('the inbox shows it and asks whom it is for', (t) async {
+      await pumpWeft(
+        t,
+        const InboxShell(),
+        repository: repository,
+        stores: stores,
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Who is your unsent text for?'), findsOneWidget);
+      expect(find.text(text), findsOneWidget);
+      await t.tap(find.byKey(WaitingSeparationNote.chooseKey));
+      await t.pumpAndSettle();
+      final dialog = find.byType(AlertDialog);
+      // Told apart by more than the name.
+      for (final address in ['@mara_wa:example.org', '@ben_tg:example.org']) {
+        expect(
+          find.descendant(of: dialog, matching: find.textContaining(address)),
+          findsOneWidget,
+        );
+      }
+      await t.tap(
+        find.descendant(of: dialog, matching: find.text('Ben Muster')),
+      );
+      await t.pumpAndSettle();
+      expect((repository as _Apart).said, ['$merged ${room('ben_tg')}']);
+      await leave(t);
+    });
+
+    testWidgets('it can be for nobody, and put off', (t) async {
+      await pumpWeft(
+        t,
+        const InboxShell(),
+        repository: repository,
+        stores: stores,
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(WaitingSeparationNote.chooseKey));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(find.text(text), findsOneWidget);
+      await t.tap(find.byKey(WaitingSeparationNote.chooseKey));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Nobody, delete it'));
+      await t.pumpAndSettle();
+      expect(find.byType(WaitingSeparationNote), findsNothing);
+      expect(SeparatedChats(stores.settings).waiting, isEmpty);
+      expect(
+        stores.settings.getString('${DraftsNotifier.prefix}$merged'),
+        isNull,
+      );
+      expect((repository as _Apart).said, isEmpty);
+      await leave(t);
+    });
+
+    testWidgets('the open chat says so and asks as well', (t) async {
+      await pumpWeft(
+        t,
+        const ChatView(chatId: merged),
+        size: const Size(360, 780),
+        repository: repository,
+        stores: stores,
+      );
+      await t.pump(const Duration(seconds: 9));
+      await t.pumpAndSettle();
+      expect(find.text('Who is your unsent text for?'), findsOneWidget);
+      await t.tap(find.text('Choose'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Mara Lindt'));
+      await t.pumpAndSettle();
+      expect((repository as _Apart).said, ['$merged ${room('mara_wa')}']);
+      await leave(t);
+    });
+  });
+
   testWidgets('an edit ends with the chat its message is in', (t) async {
     final actions = await open(t, 'ben_tg');
     await type(t, 'for Ben only');
@@ -416,6 +540,28 @@ class ChatComposerPort {
   void edit(WeftMessage message) => _state.editMessage(message);
   // ignore: avoid_dynamic_calls
   ComposerContext? get composing => _state.composerContext as ComposerContext?;
+}
+
+/// Can be told who a contact is that came apart.
+class _Apart extends _Sent implements SeparationAnswerer {
+  _Apart(super.people);
+
+  final List<String> said = [];
+
+  @override
+  void sayWhoStays(String mergedId, Set<String> rooms) =>
+      said.add('$mergedId ${rooms.join(' ')}');
+}
+
+/// Takes the id of every merged chat that is gone for one person's.
+class _Guesses extends _Sent {
+  _Guesses(super.people, this._guess);
+
+  final String _guess;
+
+  @override
+  Chat? chatForRoom(String roomId) =>
+      super.chatForRoom(roomId.startsWith('merged:') ? _guess : roomId);
 }
 
 /// Notes the room everything leaves for.

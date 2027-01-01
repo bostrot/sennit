@@ -128,14 +128,41 @@ class ScheduledMessage {
   DateTime get dueAt => DateTime.fromMillisecondsSinceEpoch(dueAtMs);
 
   /// The same message with new words or a new time — what editing it in the
-  /// overview writes back. Whoever did not get it is tried again.
-  ScheduledMessage copyWith({String? body, DateTime? dueAt}) => _with(
-    body: body,
-    dueAtMs: dueAt?.millisecondsSinceEpoch,
-    failed: dueAt == null ? null : const {},
-    unsure: dueAt == null ? null : false,
-    separated: dueAt == null ? null : false,
-  );
+  /// overview writes back. Whoever did not get it is tried again, but not
+  /// somebody the user has yet to choose: see [givenTo].
+  ScheduledMessage copyWith({String? body, DateTime? dueAt}) {
+    final again = dueAt != null && !separated;
+    return _with(
+      body: body,
+      dueAtMs: dueAt?.millisecondsSinceEpoch,
+      failed: again ? const {} : null,
+      unsure: again ? false : null,
+    );
+  }
+
+  /// The same message, which goes to [person] instead of to [key], whose chat
+  /// is not part of the contact any more. The user has said so.
+  ScheduledMessage givenTo(String key, OutgoingPerson person) {
+    final left = {...failed}..remove(key);
+    return ScheduledMessage(
+      id: id,
+      chatId: isBroadcast ? chatId : person.chatId,
+      chatTitle: isBroadcast ? chatTitle : person.name,
+      body: body,
+      dueAtMs: dueAtMs,
+      networkId: isBroadcast ? networkId : person.network,
+      roomId: isBroadcast ? roomId : person.roomId,
+      people: [
+        for (final other in people)
+          if (other.key == key) person else if (other.key != person.key) other,
+      ],
+      done: done,
+      failed: left,
+      sending: sending,
+      unsure: unsure && left.isNotEmpty,
+      separated: left.isNotEmpty,
+    );
+  }
 
   ScheduledMessage _with({
     String? body,
