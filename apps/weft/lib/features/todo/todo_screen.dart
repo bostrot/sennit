@@ -357,7 +357,7 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
                       );
                       return order.movable
                           ? ReorderableDelayedDragStartListener(
-                              key: tile.key,
+                              key: ValueKey('todo-drag-${item.id}'),
                               index: index,
                               child: tile,
                             )
