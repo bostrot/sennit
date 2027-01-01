@@ -323,6 +323,8 @@ class TodoList extends Notifier<List<TodoItem>> {
           due: due,
           clearDue: due == null,
           difficulty: todoDifficultyFrom(difficulty),
+          // A place among to-dos of another day is not where it belongs now.
+          marks: due == item.due ? null : item.marks.withPin(null),
         ),
       ],
     );

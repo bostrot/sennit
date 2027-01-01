@@ -634,6 +634,36 @@ void main() {
       expect(phone.api.writes, isEmpty);
     });
 
+    test('one set there, or another day, ends the place in Sennit', () async {
+      final phone = device()..put('a', 'Water the plants');
+      await phone.sync.enable();
+      const pin = TodoPin(key: '5', level: TodoImportance.low);
+      void drag() {
+        final item = phone.todos.single;
+        TodoStore.put(
+          phone.stores.settings,
+          item.copyWith(marks: item.marks.withPin(pin)),
+        );
+      }
+
+      drag();
+      cloud.edit(only().id, title: 'Water the garden');
+      await phone.settle();
+      expect(phone.todos.single.title, 'Water the garden');
+      expect(phone.todos.single.marks.pin, pin);
+
+      cloud.edit(only().id, level: TodoImportance.high, setLevel: true);
+      await phone.settle();
+      expect(phone.todos.single.marks.level, TodoImportance.high);
+      expect(phone.todos.single.marks.pin, isNull);
+
+      drag();
+      cloud.edit(only().id, due: DateTime(2026, 12, 24), setDue: true);
+      await phone.settle();
+      expect(phone.todos.single.due, DateTime(2026, 12, 24));
+      expect(phone.todos.single.marks.pin, isNull);
+    });
+
     test('one Sennit worked out stays in Sennit', () async {
       final phone = device()
         ..put('a', 'Urgent: water the plants', due: DateTime(2026, 12, 20));

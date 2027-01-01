@@ -484,10 +484,10 @@ ListPlan planList({
     var next = todo;
     if (level != todo.marks.level) {
       next = todo.copyWith(
-        marks: todo.marks.withLevel(
-          level,
-          at: content.modifiedAt ?? todo.touchedAt,
-        ),
+        // As when it is set in Sennit: it leaves the place it was dragged to.
+        marks: todo.marks
+            .withLevel(level, at: content.modifiedAt ?? todo.touchedAt)
+            .withPin(null),
       );
     }
     if (title != _title(todo.title) ||
@@ -500,6 +500,7 @@ ListPlan planList({
         done: done,
         doneAt: content.doneAt ?? content.modifiedAt,
         changedAt: entryWins ? content.modifiedAt : todo.touchedAt,
+        marks: due == _day(todo.due) ? null : next.marks.withPin(null),
       );
     }
     if (!identical(next, todo)) putTodos.add(next);
