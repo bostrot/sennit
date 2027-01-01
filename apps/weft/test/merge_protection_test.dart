@@ -277,6 +277,37 @@ void main() {
       expect(tester.widget<ListTile>(row('Mia Asking')).onTap, isNull);
     });
 
+    testWidgets('of a group member opens no merge either', (tester) async {
+      final handle = repository.identityGraph.handles.firstWhere(
+        (h) => h.id == 'asking',
+      );
+      await pump(
+        tester,
+        Consumer(
+          builder: (context, ref, _) {
+            ref.watch(chatsProvider);
+            return Scaffold(
+              body: TextButton(
+                onPressed: () => openMergeSheet(
+                  context,
+                  anchor: MergeSide(
+                    handle: handle,
+                    title: 'Mia Asking',
+                    networks: [handle.network],
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            );
+          },
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Answer the request first'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+    });
+
     test('is no side of a merge and no suggestion', () {
       expect(mergeSideOf(repository, request), isNull);
       expect(obstacleOf(repository, request), MergeObstacle.request);

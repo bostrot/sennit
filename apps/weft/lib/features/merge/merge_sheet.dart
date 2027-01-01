@@ -34,6 +34,22 @@ Future<bool> openMergeSheet(
   // The bar outlives what opened the sheet: a selection bar goes with its
   // selection, and an open chat becomes another one.
   final host = Navigator.of(context, rootNavigator: true).context;
+  // Wherever it was opened from: somebody who is still asking, for one, is
+  // also a member of a group.
+  final container = ProviderScope.containerOf(context, listen: false);
+  final repository = container.read(chatRepositoryProvider);
+  final chats = container.read(chatsProvider).value ?? const <Chat>[];
+  for (final side in [?anchor, ?other]) {
+    final chat =
+        chats
+            .where((c) => c.roomIds.contains(side.handle.roomId))
+            .firstOrNull ??
+        side.chat;
+    final obstacle = chat == null ? null : obstacleOf(repository, chat);
+    if (obstacle == null) continue;
+    showWeftMessage(context, mergeObstacleLabel(context.l10n, obstacle));
+    return false;
+  }
   // A sheet opened over the keyboard keeps to the half screen it left.
   FocusManager.instance.primaryFocus?.unfocus();
   for (var i = 0; i < 20 && View.of(host).viewInsets.bottom > 0; i++) {

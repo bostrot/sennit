@@ -368,7 +368,8 @@ class _MemberSheet extends ConsumerWidget {
               unawaited(_message(repository, direct?.id));
             },
           ),
-          if (handle != null)
+          if (handle != null &&
+              (direct == null || obstacleOf(repository, direct) == null))
             ListTile(
               key: const ValueKey('group-member-merge'),
               leading: const Icon(Icons.merge_rounded),
