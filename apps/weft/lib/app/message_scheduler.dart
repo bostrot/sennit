@@ -215,7 +215,8 @@ class MessageScheduler extends Notifier<List<ScheduledMessage>>
     };
     return [
       for (final chat in ref.read(chatsProvider).value ?? const <Chat>[])
-        if (chat.roomIds.any(rooms.contains)) chat,
+        // With two chats left the contact still has the id it was for.
+        if (chat.id == person.chatId || chat.roomIds.any(rooms.contains)) chat,
     ];
   }
 

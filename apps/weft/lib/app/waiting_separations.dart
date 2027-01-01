@@ -68,7 +68,9 @@ Future<void> askWhoStays(
         ? l10n.separatedAskBody
         : '${l10n.separatedAskBody}\n\n${waiting.text}',
     chats: waiting.chats,
-    nobody: () => carrier.dropWaiting(waiting.id),
+    nobody: () => waiting.text == null
+        ? carrier.dropWaiting(waiting.id)
+        : carrier.dropWaitingText(waiting.id),
   );
   if (chat == null || !context.mounted) return;
   if (ref.read(chatRepositoryProvider) case final SeparationAnswerer source) {

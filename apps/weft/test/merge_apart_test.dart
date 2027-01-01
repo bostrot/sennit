@@ -381,7 +381,30 @@ void main() {
       });
     }
 
-    test('it is for nobody, and then nothing waits', () async {
+    test('the text is for nobody, labels and sound stay', () async {
+      final d = await device(source: MergeDecisionSource.user);
+      final (_, c, r) = d;
+      final merged = r.chatForRoom(maraSignalRoom)!.id;
+      final carrier = c.read(chatStateCarrierProvider)..write(merged, kept);
+      final rest = kept.withDraft(null);
+      for (final room in [maraSignalRoom, maraWhatsAppRoom]) {
+        carrier.write(room, rest);
+      }
+      await hears(d, 'rejected|user');
+      carrier.dropWaitingText(merged);
+      await BridgedGroup.settle();
+      for (final id in [merged, maraSignalRoom, maraWhatsAppRoom]) {
+        expect(of(c, id), rest);
+      }
+      expect(c.read(waitingSeparationsProvider).single.text, isNull);
+      // They still go to whoever it is, once that is said.
+      r.sayWhoStays(merged, {maraSignalRoom});
+      await BridgedGroup.settle();
+      expect(of(c, maraSignalRoom), rest);
+      expect(of(c, maraWhatsAppRoom), const ChatState());
+    });
+
+    test('labels and sound are for nobody, and then nothing waits', () async {
       final d = await device(source: MergeDecisionSource.user);
       final (_, c, r) = d;
       final merged = r.chatForRoom(maraSignalRoom)!.id;
@@ -415,6 +438,37 @@ void main() {
       expect(of(c, merged), kept);
       expect(c.read(waitingSeparationsProvider).single.chats, hasLength(1));
     });
+  });
+
+  test('with two chats left, a held message can go to the contact', () async {
+    final (_, c, r) = await device(
+      source: MergeDecisionSource.user,
+      people: const [
+        (maraSignal, ChatNetwork.signal, maraSignalRoom),
+        (maraWhatsApp, ChatNetwork.whatsapp, maraWhatsAppRoom),
+        (
+          '@telegram_424242:example.org',
+          ChatNetwork.telegram,
+          '!dm-telegram:example.org',
+        ),
+      ],
+    );
+    final merged = r.chatForRoom(maraSignalRoom)!;
+    expect(merged.roomIds, hasLength(3));
+    plan(c, merged, ahead: const Duration(hours: 1));
+    await c
+        .read(mergeActionsProvider)
+        .separate(r.identityGraph.handleFor(maraWhatsApp)!);
+    await BridgedGroup.settle();
+    await tick(c);
+    expect(planned(c).separated, isTrue);
+    expect(
+      c
+          .read(messageSchedulerProvider.notifier)
+          .choicesFor('one', maraWhatsAppRoom)
+          .map((chat) => chat.id),
+      unorderedEquals([merged.id, maraWhatsAppRoom]),
+    );
   });
 
   test('a chat that is open does not turn into the one taken out when the '

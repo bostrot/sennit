@@ -154,6 +154,25 @@ void main() {
     expect(given.dueAtMs, soon.millisecondsSinceEpoch);
   });
 
+  testWidgets('shows the address also where there is only one to choose', (
+    tester,
+  ) async {
+    final (:stores, :container, os: _) = await pump(tester);
+    container.listen(chatsProvider, (_, _) {});
+    SeparatedChats(stores.settings).held = const {'!a:x'};
+    container.read(settingsRevisionProvider.notifier).bump();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('More').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose who gets it'));
+    await tester.pumpAndSettle();
+    expect(find.text('Send to Alice?'), findsNothing);
+    expect(find.textContaining('@a:x'), findsOneWidget);
+    await tester.tap(find.text('Alice').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Send to Alice?'), findsOneWidget);
+  });
+
   testWidgets('edits the text of a scheduled message', (tester) async {
     final (:stores, :container, os: _) = await pump(tester);
     await tester.tap(find.byTooltip('More').first);

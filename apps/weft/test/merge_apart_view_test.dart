@@ -20,6 +20,7 @@ import 'package:weft/services/audio/voice_recorder.dart';
 import 'package:weft/services/contacts/separated_chats.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_store/weft_store.dart' show WeftSettings;
 
 import 'support/golden_harness.dart';
 
@@ -326,6 +327,12 @@ void main() {
     });
 
     testWidgets('it can be for nobody, and put off', (t) async {
+      const labels = {
+        'chats': {
+          merged: ['Family'],
+        },
+      };
+      stores.settings.setJson(WeftSettings.chatLabels, labels);
       await pumpWeft(
         t,
         const InboxShell(),
@@ -342,8 +349,10 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('Nobody, delete it'));
       await t.pumpAndSettle();
-      expect(find.byType(WaitingSeparationNote), findsNothing);
-      expect(SeparatedChats(stores.settings).waiting, isEmpty);
+      expect(find.text(text), findsNothing);
+      // Nobody was asked about the label, which is the next question.
+      expect(stores.settings.getJson(WeftSettings.chatLabels), labels);
+      expect(find.text('Who keeps the labels and the sound?'), findsOneWidget);
       expect(
         stores.settings.getString('${DraftsNotifier.prefix}$merged'),
         isNull,

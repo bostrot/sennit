@@ -374,7 +374,7 @@
   },
   "separatedAskNobody": "Nobody, delete it",
   "@separatedAskNobody": {
-    "description": "Button in that question: none of the chats gets the unsent text and the settings, and they are deleted.",
+    "description": "Button in that question: none of the chats gets what the title asks about, and that is deleted: the unsent text, or under separatedAskRest the labels and the sound.",
     "maxLength": 32
   },
   "separatedNoteTitle": "{count, plural, =1{1 chat is separate again} other{{count} chats are separate again}}",

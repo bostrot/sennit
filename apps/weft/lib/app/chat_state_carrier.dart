@@ -372,8 +372,15 @@ class ChatStateCarrier {
     null => false,
   };
 
-  /// None of those who were in [mergedId] gets what waits under it: the unsent
-  /// text goes, and each keeps only what it has of its own.
+  /// The unsent text that waits under [mergedId] is for nobody. The labels, the
+  /// sound and the rest go on waiting: the user was not asked about them.
+  void dropWaitingText(String mergedId) {
+    write(mergedId, read(mergedId).withDraft(null));
+    _tell();
+  }
+
+  /// None of those who were in [mergedId] gets the labels, the sound and the
+  /// rest that waits under it: each keeps only what it has of its own.
   void dropWaiting(String mergedId) {
     final settings = storesOrNull(_ref)?.settings;
     if (settings == null) return;

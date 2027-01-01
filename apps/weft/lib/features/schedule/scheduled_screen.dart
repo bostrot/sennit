@@ -138,16 +138,15 @@ class _ScheduledMessageTile extends ConsumerWidget {
         case _Action.choosePerson:
           for (final key in message.failed) {
             if (!context.mounted) return;
-            final choices = scheduler.choicesFor(message.id, key);
-            final chat = choices.length == 1
-                ? choices.single
-                : await pickSeparated(
-                    context,
-                    ref,
-                    title: context.l10n.scheduledChoosePerson,
-                    body: message.body,
-                    chats: choices,
-                  );
+            // Also a single one: only here it has its address, and the name
+            // may be that of two people.
+            final chat = await pickSeparated(
+              context,
+              ref,
+              title: context.l10n.scheduledChoosePerson,
+              body: message.body,
+              chats: scheduler.choicesFor(message.id, key),
+            );
             if (chat == null || !context.mounted) return;
             if (!await confirmSendTo(context, chat.title)) return;
             await scheduler.sendTo(message.id, key, chat);
