@@ -27,6 +27,9 @@ enum ChatNetwork {
   // (Signal, Messenger, Bluesky, LinkedIn). Only reachable through the
   // experimental bridge on a self-hosted server; see [isExperimental].
   simplex('simplex', 'SimpleX', 0xFF062D56),
+  // The slate blue of Steam's own pages. Its logo is black, which no dark
+  // theme can show.
+  steam('steam', 'Steam', 0xFF2A475E),
   // SMS has no brand to borrow a colour from, so this one is chosen rather
   // than copied. It used to be the same grey as [unknown], which made a chat
   // whose network could not be resolved and a chat that is genuinely SMS the
@@ -81,6 +84,8 @@ enum ChatNetwork {
     // The LINE bridge's own repository, `matrix-line-messenger`.
     'linemessenger': ChatNetwork.line,
     'simplexchat': ChatNetwork.simplex,
+    // The Steam bridge's own repository, `matrix-steam-bridge`.
+    'steambridge': ChatNetwork.steam,
   };
 
   /// Resolves a bridge protocol identifier to a network.
@@ -127,11 +132,18 @@ enum ChatNetwork {
   /// Whether contacts on this network may be merged with other networks'
   /// contacts automatically. SimpleX names are chosen per profile, often
   /// pseudonyms, and the bridged profile is a separate identity on purpose;
-  /// folding it into someone's WhatsApp contact would undo that.
-  bool get allowsAutoMerge => this != simplex;
+  /// folding it into someone's WhatsApp contact would undo that. A Steam name
+  /// is a nickname anybody can change to anybody else's at any time.
+  bool get allowsAutoMerge => this != simplex && this != steam;
 
   bool get supportsEdits => switch (this) {
-    sms || email || gmessages || twitter || bluesky || kleinanzeigen => false,
+    sms ||
+    email ||
+    gmessages ||
+    twitter ||
+    bluesky ||
+    kleinanzeigen ||
+    steam => false,
     _ => true,
   };
 }

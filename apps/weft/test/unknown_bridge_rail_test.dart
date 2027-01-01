@@ -141,6 +141,20 @@ void main() {
     expect(find.bySemanticsLabel('Kleinanzeigen'), findsOneWidget);
   });
 
+  testWidgets('the Steam chip draws its glyph and says its name', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: WeftTheme.build(),
+        home: const NetworkGlyph(network: ChatNetwork.steam),
+      ),
+    );
+    expect(find.byIcon(Icons.hub_rounded), findsNothing);
+    expect(find.text('St'), findsNothing);
+    expect(find.bySemanticsLabel('Steam'), findsOneWidget);
+  });
+
   testWidgets('a bridge with no picture shows the generic bridge glyph', (
     tester,
   ) async {

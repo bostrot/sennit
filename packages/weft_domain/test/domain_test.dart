@@ -242,6 +242,28 @@ void main() {
       expect(textLimitFor(ChatNetwork.simplex), 3800);
     });
 
+    test('Steam by its network id and bridge repository', () {
+      for (final raw in [
+        'steam',
+        'Steam',
+        'matrix-steam-bridge',
+        'github.com/jasonlaguidice/matrix-steam-bridge',
+        'go.shadowdrake.org/steam',
+      ]) {
+        expect(
+          ChatNetwork.fromBridgeProtocol(raw),
+          ChatNetwork.steam,
+          reason: raw,
+        );
+      }
+      expect(ChatNetwork.steam.allowsAutoMerge, isFalse);
+      expect(ChatNetwork.steam.supportsEdits, isFalse);
+      expect(ChatNetwork.steam.isExperimental, isFalse);
+      expect(textLimitFor(ChatNetwork.steam), 4096);
+      // 17 digits that are no phone number.
+      expect(phoneFromRemoteId(ChatNetwork.steam, '76561190000000001'), isNull);
+    });
+
     test('unknown protocols still surface rather than throwing', () {
       expect(
         ChatNetwork.fromBridgeProtocol('fancynewapp'),

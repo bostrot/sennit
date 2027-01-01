@@ -182,6 +182,7 @@ class NetworkGlyph extends StatelessWidget {
     ChatNetwork.matrix => SimpleIcons.matrix,
     ChatNetwork.mattermost => SimpleIcons.mattermost,
     ChatNetwork.simplex => SimpleIcons.simplex,
+    ChatNetwork.steam => SimpleIcons.steam,
     // SMS is no brand, so no brand glyph: the message bubble every phone's
     // texting app is drawn as. The lettermark "Sm" read as a typo.
     ChatNetwork.sms => Icons.sms_rounded,
@@ -216,6 +217,7 @@ class NetworkGlyph extends StatelessWidget {
     ChatNetwork.mattermost => 'Mm',
     ChatNetwork.kleinanzeigen => 'Ka',
     ChatNetwork.simplex => 'Sx',
+    ChatNetwork.steam => 'St',
     ChatNetwork.whatsapp => 'W',
     ChatNetwork.discord => 'D',
     ChatNetwork.bluesky => 'B',

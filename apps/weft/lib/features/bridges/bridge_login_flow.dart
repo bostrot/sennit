@@ -1664,16 +1664,18 @@ class _WaitStepState extends State<_WaitStep> {
         ],
         if (isQr) ...[
           Center(child: QrCard.data(data, size: 240, semanticsLabel: title)),
-          const SizedBox(height: WeftSpace.md),
-          Text(
-            widget.refreshes > 0
-                ? l10n.bridgeFlowRefreshed
-                : l10n.bridgeFlowRefreshes,
-            textAlign: TextAlign.center,
-            style: context.text.bodyMedium?.copyWith(
-              color: context.colors.onSurfaceVariant,
+          if (qrRenewsItself(widget.network)) ...[
+            const SizedBox(height: WeftSpace.md),
+            Text(
+              widget.refreshes > 0
+                  ? l10n.bridgeFlowRefreshed
+                  : l10n.bridgeFlowRefreshes,
+              textAlign: TextAlign.center,
+              style: context.text.bodyMedium?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
             ),
-          ),
+          ],
         ],
         if (data != null && type == 'code')
           _BigCode(

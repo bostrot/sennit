@@ -356,6 +356,19 @@ void main() {
       expect(session.status, BridgeLoginStatus.failed);
       expect(session.errorCode, 'FI.MAU.WHATSAPP.LOGIN_TIMEOUT');
     });
+
+    test('the Steam bridge\'s two ways to run out of time are one', () {
+      for (final message in [
+        'Login failed: QR code expired',
+        'Login failed: QR authentication timed out',
+      ]) {
+        expect(
+          BridgeCommandClient.knownErrorCode(message),
+          'FI.MAU.BRIDGE.LOGIN_TIMED_OUT',
+          reason: message,
+        );
+      }
+    });
   });
 
   group('WhatsApp pairing code through the chat', () {
