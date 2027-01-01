@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/data/demo_repository.dart';
 import 'package:weft/features/whats_new/whats_new.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
@@ -31,10 +33,13 @@ void main() {
     String version = '1.0.12',
     WeftSurface surface = WeftSurface.touch,
   }) async {
+    // The chat list is up, so the pages before it are behind the user.
+    stores.settings.setBool(WeftSettings.onboardingDone, value: true);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           storesProvider.overrideWithValue(stores),
+          chatRepositoryProvider.overrideWithValue(DemoChatRepository()),
           appVersionProvider.overrideWithValue(version),
           releaseNotesProvider.overrideWith((_) async => bundled),
         ],
@@ -70,6 +75,26 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await pump(tester);
     expect(sheet(), findsNothing);
+  });
+
+  testWidgets('waits when something was shown lately, and is still owed', (
+    tester,
+  ) async {
+    final lately = DateTime.now().subtract(const Duration(days: 6));
+    stores.settings
+      ..setString(WeftSettings.whatsNewLastVersion, '1.0.11')
+      ..setInt(WeftSettings.attentionLastMs, lately.millisecondsSinceEpoch);
+    recordLaunchVersion(stores.settings, '1.0.12');
+    await pump(tester);
+    expect(sheet(), findsNothing);
+
+    stores.settings.setInt(
+      WeftSettings.attentionLastMs,
+      lately.subtract(const Duration(days: 1)).millisecondsSinceEpoch,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester);
+    expect(sheet(), findsOneWidget);
   });
 
   testWidgets('a fresh install records its version and shows nothing', (
@@ -138,7 +163,10 @@ void main() {
       tester.view
         ..devicePixelRatio = 1
         ..physicalSize = size;
-      stores.settings.setString(WeftSettings.whatsNewLastVersion, '1.0.11');
+      stores.settings
+        ..setString(WeftSettings.whatsNewLastVersion, '1.0.11')
+        ..remove(WeftSettings.attentionLastMs)
+        ..remove(WeftSettings.attentionWhatsNewMs);
       recordLaunchVersion(stores.settings, '1.0.12');
       await tester.pumpWidget(const SizedBox());
       await pump(tester, surface: surface);

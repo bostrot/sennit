@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_search/weft_search.dart';
 import 'package:weft_store/weft_store.dart';
@@ -55,6 +56,126 @@ void main() {
       final version = db.schemaVersion;
       expect(migrate(db.raw), version);
     });
+  });
+
+  test("texts already indexed lose Google Messages' mark", () async {
+    final old = sqlite3.openInMemory();
+    addTearDown(old.close);
+    migrate(old, migrations: weftMigrations.sublist(0, 7));
+    const mark =
+        'proto:CjoKImNvbS5nb29nbGUuYW5kcm9pZC5hcHBzLm1lc3NhZ2luZy4SFCIAKhAB';
+    void add(String id, String room, String body) => old.execute(
+      'INSERT INTO search_message (event_id, room_id, chat_id, network, '
+      "sender_id, timestamp, kind, body) VALUES (?, ?, 'c', 'sms', 's', 1, "
+      "'text', ?)",
+      [id, room, body],
+    );
+    add('marked', 'sms:thread:7', '$mark\nComing on Friday?\nNora');
+    add('only', 'sms:thread:7', '$mark\n');
+    add('subject', 'sms:thread:7', 'Weekend\nproto:CjoKImNvbS5nb29nbGUu');
+    add('typed', 'sms:thread:7', 'proto: the first drawings\nsee below');
+    add('matrix', '!room:example.org', '$mark\nquoted');
+    old.execute(
+      'INSERT INTO search_embedding (message_rowid, model, dimensions, vector) '
+      "VALUES (1, 'm', 1, x'00000000'), (4, 'm', 1, x'00000000')",
+    );
+
+    migrate(old);
+
+    expect(
+      {
+        for (final row in old.select(
+          'SELECT event_id, body FROM search_message',
+        ))
+          row['event_id']: row['body'],
+      },
+      {
+        'marked': 'Coming on Friday?\nNora',
+        'subject': 'Weekend\nproto:CjoKImNvbS5nb29nbGUu',
+        'typed': 'proto: the first drawings\nsee below',
+        'matrix': '$mark\nquoted',
+      },
+    );
+    List<Object?> column(String sql) => [
+      for (final row in old.select(sql)) row.values.first,
+    ];
+    expect(
+      column("SELECT rowid FROM search_fts WHERE search_fts MATCH 'proto'"),
+      [3, 4, 5],
+    );
+    expect(
+      column("SELECT rowid FROM search_fts WHERE search_fts MATCH 'friday'"),
+      [1],
+    );
+    expect(column('SELECT message_rowid FROM search_embedding'), [4]);
+    expect(column('SELECT message_rowid FROM embedding_queue'), [1]);
+  });
+
+  test('looking the marked texts up by their key changes nothing else', () {
+    // As the step was before its helper table had a key.
+    final keyed = weftMigrations[7];
+    final start = keyed.indexOf('  CREATE TEMP TABLE marked_text');
+    final end = keyed.indexOf('    FROM search_message');
+    final plain = keyed.replaceRange(
+      start,
+      end,
+      '  CREATE TEMP TABLE marked_text AS\n'
+      '    SELECT rowid AS id, '
+      'instr(body || char(10), char(10)) AS mark_end\n',
+    );
+    expect(keyed.substring(start, end), contains('INTEGER PRIMARY KEY'));
+
+    List<List<List<Object?>>> after(String step) {
+      final old = sqlite3.openInMemory();
+      try {
+        migrate(old, migrations: weftMigrations.sublist(0, 7));
+        for (var i = 0; i < 400; i++) {
+          final mark = 'proto:${'Cj0K' * (3 + i % 5)}';
+          old.execute(
+            'INSERT INTO search_message (event_id, room_id, chat_id, network, '
+            "sender_id, timestamp, kind, body) VALUES (?, ?, 'c', 'sms', 's', "
+            "?, 'text', ?)",
+            [
+              'e$i',
+              i % 7 == 0 ? '!room:example.org' : 'sms:thread:${i % 9}',
+              i,
+              switch (i % 4) {
+                0 => 'plain $i',
+                1 => mark,
+                2 => '$mark\n',
+                _ => '$mark\nword$i\nsecond line',
+              },
+            ],
+          );
+          old.execute(
+            'INSERT INTO search_embedding (message_rowid, model, dimensions, '
+            "vector) VALUES (?, 'm', 1, x'00000000')",
+            [i + 1],
+          );
+        }
+        // Gaps, as deleted messages leave them.
+        old.execute('DELETE FROM search_message WHERE rowid % 11 = 0');
+        migrate(old, migrations: [...weftMigrations.sublist(0, 7), step]);
+        return [
+          for (final sql in [
+            'SELECT rowid, event_id, body FROM search_message ORDER BY rowid',
+            'SELECT message_rowid FROM search_embedding ORDER BY 1',
+            'SELECT message_rowid FROM embedding_queue ORDER BY 1',
+            "SELECT rowid FROM search_fts WHERE search_fts MATCH 'proto' "
+                'ORDER BY 1',
+            "SELECT rowid FROM search_fts WHERE search_fts MATCH 'second' "
+                'ORDER BY 1',
+          ])
+            [for (final row in old.select(sql)) row.values],
+        ];
+      } finally {
+        old.close();
+      }
+    }
+
+    final result = after(keyed);
+    expect(result, everyElement(isNotEmpty));
+    expect(result, after(plain));
   });
 
   group('indexing', () {

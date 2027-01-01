@@ -148,10 +148,13 @@ List<KnownPhone> _phonesOf(
   ];
 }
 
-/// A number out of the address book's cache, which files it without its plus.
-/// Eleven digits that do not start with a zero have their country in front.
+/// A number out of the address book's cache, which older versions filed
+/// without its plus.
+/// Twelve digits that do not start with a zero have their country in front.
 String _asWritten(String number) =>
-    number.startsWith('0') || number.length < 11 ? number : '+$number';
+    number.startsWith(RegExp('[+0]')) || number.length < 12
+    ? number
+    : '+$number';
 
 /// Those of the address book's [numbers] that [query] is, by the rule of
 /// [phoneMatchesProvider].
@@ -195,28 +198,12 @@ bool _isFullName(String name) {
       (key.contains(' ') || _chineseName.hasMatch(key));
 }
 
-/// The digits of the number [handle] is known by on its network, or null.
-///
-/// Only from an id that is a number. `NetworkHandle.phoneE164` is also filled
-/// from ids that merely have enough digits in them (an account number, a
-/// uuid), and those must not be shown as somebody's phone number.
-String? handlePhone(NetworkHandle handle) {
-  final id = handle.remoteId.replaceFirst('=2b', '+');
-  final digits = id.startsWith('+') ? id.substring(1) : id;
-  if (!_wholeNumber.hasMatch(digits)) return null;
-  return id.startsWith('+') || _numberedNetworks.contains(handle.network)
-      ? digits
-      : null;
-}
-
-final RegExp _wholeNumber = RegExp(r'^[1-9]\d{6,14}$');
-
-/// Networks whose accounts are phone numbers, written with their country.
-const Set<ChatNetwork> _numberedNetworks = {
-  ChatNetwork.whatsapp,
-  ChatNetwork.sms,
-  ChatNetwork.imessage,
-};
+/// The digits of the number [handle] is known by, or null.
+String? handlePhone(NetworkHandle handle) => checkedPhone(
+  handle.network,
+  handle.remoteId,
+  handle.phoneE164,
+)?.replaceFirst('+', '');
 
 /// [phone] as a line of its own or part of one: isolated, so the plus stays
 /// in front where the text runs right to left.

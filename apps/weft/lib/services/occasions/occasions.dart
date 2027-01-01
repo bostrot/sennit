@@ -337,7 +337,10 @@ class OccasionTarget {
     this.birthday,
     this.holidays = false,
     this.autoSend = false,
-  });
+    bool? sendBirthday,
+    this.samePerson = const {},
+    this.wait = false,
+  }) : sendBirthday = sendBirthday ?? autoSend;
 
   final String chatId;
 
@@ -349,6 +352,18 @@ class OccasionTarget {
 
   /// Whether its greetings are sent by themselves.
   final bool autoSend;
+
+  /// Whether the greeting for [birthday] is. Not for one out of the address
+  /// book until the user said so: it is then prepared as a draft.
+  final bool sendBirthday;
+
+  /// Ids of other chats, and of rooms, with the same person. Whoever was
+  /// greeted on their birthday in one of them was greeted.
+  final Set<String> samePerson;
+
+  /// Whether to leave a birthday greeting for later, as long as it could still
+  /// be sent then: it is not certain yet whose it is.
+  final bool wait;
 }
 
 /// A greeting due for one chat on one day.
@@ -411,6 +426,10 @@ CalendarDay? occasionKeyDay(String key) {
   return CalendarDay(year, date.month, date.day);
 }
 
+/// How long a birthday greeting counts as this year's: well over the time a
+/// birthday can move by, well under a year.
+const int kBirthdayGreetedDays = 300;
+
 /// What the planner decided at one moment.
 @immutable
 class OccasionPlan {
@@ -435,7 +454,9 @@ class OccasionPlan {
 /// on later: a greeting for yesterday is late, and a late one is not prepared,
 /// let alone sent. Today, once the set time has passed, it is due once —
 /// [handled] holds the keys of those already prepared — and may be sent by
-/// itself only within [kOccasionAutoSendGrace] of the set time.
+/// itself only within [kOccasionAutoSendGrace] of the set time. Nobody gets a
+/// second birthday greeting by itself within [kBirthdayGreetedDays], also when
+/// the birthday or the chat is another one by then.
 OccasionPlan planOccasions({
   required DateTime now,
   required OccasionSettings settings,
@@ -463,10 +484,17 @@ OccasionPlan planOccasions({
           chatId: target.chatId,
           kind: OccasionKind.birthday,
           day: today,
-          send: target.autoSend && onTime,
+          send:
+              target.sendBirthday &&
+              onTime &&
+              !_greeted(target, today, handled),
           age: birthday.ageIn(today.year),
         );
-        if (!handled.contains(occasion.key)) due.add(occasion);
+        final done = [target.chatId, ...target.samePerson].any(
+          (chat) =>
+              handled.contains(occasionKey(chat, OccasionKind.birthday, today)),
+        );
+        if (!done && !(onTime && target.wait)) due.add(occasion);
       }
       if (!target.holidays) continue;
       for (final holiday in holidaysToday) {
@@ -498,6 +526,22 @@ OccasionPlan planOccasions({
         ? null
         : (day: nextDay, minuteOfDay: settings.minuteOfDay),
   );
+}
+
+/// Whether [target] had a birthday greeting in the last
+/// [kBirthdayGreetedDays].
+bool _greeted(OccasionTarget target, CalendarDay today, Set<String> handled) {
+  final ends = [
+    for (final chat in [target.chatId, ...target.samePerson]) '|$chat',
+  ];
+  return handled.any((key) {
+    if (!key.startsWith('${OccasionKind.birthday.name}|') ||
+        !ends.any(key.endsWith)) {
+      return false;
+    }
+    final day = occasionKeyDay(key);
+    return day != null && day.daysUntil(today).abs() < kBirthdayGreetedDays;
+  });
 }
 
 bool _fallsOn(YearlyDate date, CalendarDay day) {

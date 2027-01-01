@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -93,7 +94,11 @@ void main() {
     );
 
     await expectLater(
-      WeftStores.open(directoryOverride: ':memory:', secretStore: failing),
+      WeftStores.open(
+        directoryOverride: ':memory:',
+        secretStore: failing,
+        mayStartOver: true,
+      ),
       throwsA(isA<StateError>()),
     );
     // The refusal did not stop the others being asked, which is what makes it
@@ -112,8 +117,14 @@ void main() {
     });
     tearDown(() => directory.deleteSync(recursive: true));
 
-    Future<WeftStores> start(_RecordingSecrets keychain) =>
-        WeftStores.open(directoryOverride: database, secretStore: keychain);
+    Future<WeftStores> start(
+      _RecordingSecrets keychain, {
+      bool background = false,
+    }) => WeftStores.open(
+      directoryOverride: database,
+      secretStore: keychain,
+      mayStartOver: !background,
+    );
 
     test('links stored by an older version are read and noted', () async {
       // As every version since 1.0.6 left them: one entry, no list of names.
@@ -188,6 +199,88 @@ void main() {
       expect(stores.calendarIcsUrl, isNull);
     });
 
+    test('a silent keychain is a wait, never a refusal', () async {
+      final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link})
+        ..silent = true;
+      for (var i = 0; i < 4; i++) {
+        await expectLater(
+          WeftStores.open(
+            directoryOverride: database,
+            secretStore: keychain,
+            patience: const Duration(milliseconds: 20),
+          ),
+          throwsA(isA<IndexKeyUnavailableException>()),
+        );
+      }
+      expect(keychain.startedOver, 0);
+      keychain.silent = false;
+      final stores = await start(keychain);
+      addTearDown(stores.dispose);
+      expect(stores.calendarIcsUrl, link);
+      expect(stores.settings.getJson('secrets.failed_opens'), isNull);
+    });
+
+    test('a locked keyring or a held file is a wait as well', () async {
+      final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link});
+      (await start(keychain)).dispose();
+      keychain.unavailable = const SecretsBusy();
+      for (var i = 0; i < 4; i++) {
+        await expectLater(
+          start(keychain),
+          throwsA(isA<IndexKeyUnavailableException>()),
+        );
+      }
+      expect(keychain.startedOver, 0);
+      keychain.unavailable = null;
+      final stores = await start(keychain);
+      addTearDown(stores.dispose);
+      expect(stores.calendarIcsUrl, link);
+      expect(stores.lostSecrets, isEmpty);
+      expect(stores.settings.getJson('secrets.failed_opens'), isNull);
+    });
+
+    test('without a secret service the app opens', () async {
+      final keychain = _RecordingSecrets({})
+        ..unavailable = const SecretServiceMissing();
+      final stores = await start(keychain);
+      addTearDown(stores.dispose);
+      expect(stores.llmApiKey, isNull);
+      expect(stores.lostSecrets, isEmpty);
+    });
+
+    test('what a missing secret service kept is not taken for removed, and is '
+        'there again with it', () async {
+      final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link});
+      (await start(keychain)).dispose();
+      keychain.unavailable = const SecretServiceMissing();
+      for (var i = 0; i < 2; i++) {
+        final without = await start(keychain);
+        expect(without.calendarIcsUrl, isNull);
+        // Which is what keeps device sync from passing on a removal.
+        expect(without.lostSecrets, {SecretStore.calendarIcsUrl});
+        without.dispose();
+      }
+      keychain.unavailable = null;
+      final stores = await start(keychain);
+      addTearDown(stores.dispose);
+      expect(stores.calendarIcsUrl, link);
+      expect(stores.lostSecrets, isEmpty);
+    });
+
+    test('an index that takes no writes is closed again', () async {
+      final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link});
+      final other = WeftDatabase.openAt(database);
+      other.raw.execute('BEGIN IMMEDIATE');
+      await expectLater(
+        start(keychain, background: true),
+        throwsA(isA<Exception>()),
+      );
+      other.raw.execute('ROLLBACK');
+      other.dispose();
+      // SQLite takes its log away with the last connection.
+      expect(File('$database-wal').existsSync(), isFalse);
+    });
+
     test('a keychain that refuses is only started over when it keeps refusing '
         'for a while', () async {
       final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link})
@@ -206,6 +299,17 @@ void main() {
         'count': 5,
       });
       db.dispose();
+      // Never by a background start, which counts as nothing either.
+      for (var i = 0; i < 3; i++) {
+        await expectLater(
+          start(keychain, background: true),
+          throwsA(isA<IndexKeyUnavailableException>()),
+        );
+      }
+      expect(keychain.startedOver, 0);
+      final after = WeftDatabase.openAt(database);
+      expect(SettingsStore(after).getJson('secrets.failed_opens')?['count'], 5);
+      after.dispose();
       await expectLater(start(keychain), throwsStateError);
       expect(keychain.startedOver, 1);
     });
@@ -219,6 +323,8 @@ class _RecordingSecrets extends SecretStore {
   final Map<String, String> values;
   final Set<String> damaged = {};
   bool dropWrites = false;
+  bool silent = false;
+  SecretsUnavailable? unavailable;
   int startedOver = 0;
 
   /// The key whose read throws, standing in for a locked or broken keychain.
@@ -232,6 +338,8 @@ class _RecordingSecrets extends SecretStore {
   @override
   Future<String?> read(String key) async {
     reads.add(key);
+    if (silent) return Completer<String?>().future;
+    if (unavailable case final unavailable?) throw unavailable;
     _inFlight++;
     if (_inFlight > peakInFlight) peakInFlight = _inFlight;
     await Future<void>.delayed(const Duration(milliseconds: 20));

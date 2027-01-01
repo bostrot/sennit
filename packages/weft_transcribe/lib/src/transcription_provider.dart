@@ -187,6 +187,26 @@ const Map<String, String> _extensionForType = {
   'video/mp4': 'mp4',
 };
 
+/// OpenAI's model for recorded speech. It replaces `whisper-1` there, which
+/// OpenAI switches off on 26 February 2027.
+const String openAiTranscriptionModel = 'gpt-transcribe';
+
+/// The name self-hosted servers answer to for OpenAI's transcription API,
+/// whatever model they run.
+const String selfHostedTranscriptionModel = 'whisper-1';
+
+/// Whether [baseUrl] is OpenAI itself, its regional hosts included, and not a
+/// server that speaks the same API.
+bool isOpenAiHost(Uri? baseUrl) {
+  final host = baseUrl?.host.toLowerCase() ?? '';
+  return host == 'api.openai.com' || host.endsWith('.api.openai.com');
+}
+
+/// The model asked for when the user named none.
+String defaultTranscriptionModel(Uri? baseUrl) => isOpenAiHost(baseUrl)
+    ? openAiTranscriptionModel
+    : selfHostedTranscriptionModel;
+
 /// Talks to any endpoint implementing OpenAI's `/v1/audio/transcriptions`.
 ///
 /// That covers OpenAI Whisper, faster-whisper's server, whisper.cpp's server,
@@ -195,7 +215,7 @@ const Map<String, String> _extensionForType = {
 class OpenAiCompatibleTranscriptionProvider implements TranscriptionProvider {
   OpenAiCompatibleTranscriptionProvider({
     required this.baseUrl,
-    this.model = 'whisper-1',
+    this.model = '',
     this.apiKey,
     this.timeout = const Duration(minutes: 3),
     http.Client? httpClient,
@@ -204,6 +224,8 @@ class OpenAiCompatibleTranscriptionProvider implements TranscriptionProvider {
 
   /// Endpoint root, e.g. `https://api.openai.com/v1` or `http://localhost:9000/v1`.
   final Uri baseUrl;
+
+  /// The model's name; empty asks for [defaultTranscriptionModel].
   final String model;
   final String? apiKey;
   final Duration timeout;
@@ -229,13 +251,18 @@ class OpenAiCompatibleTranscriptionProvider implements TranscriptionProvider {
 
   @override
   Future<Transcript> transcribe(TranscriptionRequest request) async {
-    var response = await _post(request, format: 'verbose_json');
-    // verbose_json is the one that names the language, but not every server
-    // speaks it: one that refuses the format gets the plain one instead of
-    // failing every voice message.
-    if (const {400, 415, 422}.contains(response.statusCode) &&
-        _mentionsFormat(response)) {
-      response = await _post(request, format: 'json');
+    var name = model.trim();
+    if (name.isEmpty || _whisperIsGone) {
+      name = defaultTranscriptionModel(baseUrl);
+    }
+    var response = await _ask(request, name);
+    // A saved `whisper-1` is used for as long as OpenAI has it. Once it is
+    // switched off, its successor takes the voice message.
+    if (name == selfHostedTranscriptionModel &&
+        isOpenAiHost(baseUrl) &&
+        _saysModelIsGone(response)) {
+      _whisperIsGone = true;
+      response = await _ask(request, openAiTranscriptionModel);
     }
 
     if (response.statusCode != 200) {
@@ -273,23 +300,62 @@ class OpenAiCompatibleTranscriptionProvider implements TranscriptionProvider {
       provider: id,
       // The language asked for, when one was: some models cannot detect one
       // and report English for whatever they were given.
-      language: request.languageHint ?? decoded['language'] as String?,
+      language: request.languageHint ?? _languageOf(decoded),
       durationMs: decoded['duration'] is num
           ? ((decoded['duration'] as num) * 1000).round()
           : null,
     );
   }
 
+  /// Whether OpenAI refused a saved `whisper-1` as a model it does not have.
+  bool _whisperIsGone = false;
+
+  static bool _saysModelIsGone(http.Response response) {
+    if (!const {400, 404, 410}.contains(response.statusCode)) return false;
+    final body = utf8.decode(response.bodyBytes, allowMalformed: true);
+    return body.contains('model_not_found') ||
+        body.contains('model_deprecated') ||
+        body.contains(selfHostedTranscriptionModel);
+  }
+
+  /// The language the server detected: `language` in Whisper's answer, the
+  /// first of `languages` in `gpt-transcribe`'s, which is empty when it could
+  /// not tell.
+  static String? _languageOf(Map<Object?, Object?> decoded) {
+    if (decoded['language'] case final String language) return language;
+    if (decoded['languages'] case [{'code': final String code}, ...]) {
+      return code;
+    }
+    return null;
+  }
+
+  Future<http.Response> _ask(TranscriptionRequest request, String model) async {
+    // verbose_json is the one in which Whisper names the language, but
+    // `gpt-transcribe` only knows the plain one and names it there.
+    if (_isGptTranscribe(model)) {
+      return _post(request, model: model, format: 'json');
+    }
+    final response = await _post(request, model: model, format: 'verbose_json');
+    // Not every server speaks verbose_json: one that refuses the format gets
+    // the plain one instead of failing every voice message.
+    if (const {400, 415, 422}.contains(response.statusCode) &&
+        _mentionsFormat(response)) {
+      return _post(request, model: model, format: 'json');
+    }
+    return response;
+  }
+
+  /// `gpt-transcribe`, also behind a proxy that prefixes the provider.
+  static bool _isGptTranscribe(String model) =>
+      model.split('/').last == openAiTranscriptionModel;
+
   Future<http.Response> _post(
     TranscriptionRequest request, {
+    required String model,
     required String format,
   }) async {
     final multipart = http.MultipartRequest('POST', endpoint)
-      // An empty model field is refused by every server; the setting can be
-      // cleared, so the long-standing default stands in for it.
-      ..fields['model'] = model.trim().isEmpty ? 'whisper-1' : model.trim()
-      // verbose_json carries the detected language, which the UI needs in
-      // order to offer "re-transcribe in the right language".
+      ..fields['model'] = model
       ..fields['response_format'] = format
       ..files.add(
         http.MultipartFile.fromBytes(
@@ -301,8 +367,10 @@ class OpenAiCompatibleTranscriptionProvider implements TranscriptionProvider {
         ),
       );
 
-    if (request.languageHint != null) {
-      multipart.fields['language'] = request.languageHint!;
+    if (request.languageHint case final language?) {
+      // `gpt-transcribe` takes a list, and refuses the single field.
+      multipart.fields[_isGptTranscribe(model) ? 'languages[]' : 'language'] =
+          language;
     }
     if (request.prompt != null) multipart.fields['prompt'] = request.prompt!;
     if (apiKey != null && apiKey!.isNotEmpty) {
@@ -372,7 +440,7 @@ class DeepgramTranscriptionProvider implements TranscriptionProvider {
   DeepgramTranscriptionProvider({
     required this.apiKey,
     Uri? baseUrl,
-    this.model = 'nova-2',
+    this.model,
     this.timeout = const Duration(minutes: 3),
     http.Client? httpClient,
   }) : baseUrl = baseUrl ?? Uri.parse('https://api.deepgram.com/v1/listen'),
@@ -381,7 +449,10 @@ class DeepgramTranscriptionProvider implements TranscriptionProvider {
 
   final Uri baseUrl;
   final String apiKey;
-  final String model;
+
+  /// The model's name, or null to take the best one for each clip's language:
+  /// see [defaultModelFor].
+  final String? model;
   final Duration timeout;
 
   final http.Client _http;
@@ -393,11 +464,33 @@ class DeepgramTranscriptionProvider implements TranscriptionProvider {
   @override
   String get displayName => 'Deepgram';
 
+  /// Nova-3 for the languages it knows, Nova-2 for any other. Without a
+  /// language Deepgram detects it, and takes the next best model by itself
+  /// when Nova-3 does not know the one it found.
+  static String defaultModelFor(String? language) {
+    if (language == null || language.isEmpty) return 'nova-3';
+    final code = language.toLowerCase().split(RegExp('[-_]')).first;
+    return _nova3Languages.contains(code) ? 'nova-3' : 'nova-2';
+  }
+
+  /// From Deepgram's models and languages overview, 28 December 2026.
+  static const Set<String> _nova3Languages = {
+    'ab', 'ady', 'af', 'ak', 'am', 'ar', 'as', 'az', 'be', 'bg', 'bn', //
+    'brx', 'bs', 'ca', 'ckb', 'cs', 'cy', 'da', 'dav', 'de', 'dv', 'el',
+    'en', 'es', 'et', 'eu', 'fa', 'fi', 'fr', 'fy', 'gl', 'gu', 'ha', 'he',
+    'hi', 'hr', 'hu', 'hy', 'id', 'is', 'it', 'ja', 'ka', 'kab', 'kbd',
+    'kk', 'kln', 'kmr', 'kn', 'ko', 'kok', 'ks', 'ky', 'lg', 'lt', 'luo',
+    'lv', 'mhr', 'mk', 'ml', 'mn', 'mr', 'ms', 'ne', 'nl', 'no', 'nr', 'or',
+    'pa', 'pl', 'ps', 'pt', 'ro', 'ru', 'rw', 'sat', 'sd', 'si', 'sk', 'sl',
+    'sq', 'sr', 'sv', 'sw', 'ta', 'te', 'th', 'tl', 'tn', 'tr', 'ug', 'uk',
+    'ur', 'uz', 've', 'vi', 'xh', 'yo', 'zh', 'zu',
+  };
+
   @override
   Future<Transcript> transcribe(TranscriptionRequest request) async {
     final uri = baseUrl.replace(
       queryParameters: {
-        'model': model,
+        'model': model ?? defaultModelFor(request.languageHint),
         'smart_format': 'true',
         if (request.languageHint != null) 'language': request.languageHint!,
         if (request.languageHint == null) 'detect_language': 'true',

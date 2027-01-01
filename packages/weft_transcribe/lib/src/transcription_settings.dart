@@ -32,7 +32,7 @@ class TranscriptionSettings {
     this.enabled = false,
     this.backend = TranscriptionBackend.openAiCompatible,
     this.baseUrl,
-    this.model = 'whisper-1',
+    this.model = '',
     this.languageHint,
     this.autoTranscribe = false,
     this.excludedNetworks = const {},
@@ -49,6 +49,8 @@ class TranscriptionSettings {
   /// Deepgram has a fixed default.
   final String? baseUrl;
 
+  /// The model name typed in Settings, or empty for the backend's default:
+  /// see [defaultTranscriptionModel].
   final String model;
 
   /// Null means auto-detect.
@@ -128,7 +130,12 @@ TranscriptionProvider? buildTranscriptionProvider(
       if (apiKey == null || apiKey.isEmpty) return null;
       return DeepgramTranscriptionProvider(
         apiKey: apiKey,
-        model: settings.model == 'whisper-1' ? 'nova-2' : settings.model,
+        // `whisper-1` is what older versions saved for an untouched field;
+        // Deepgram has no model of that name.
+        model: switch (settings.model.trim()) {
+          '' || 'whisper-1' => null,
+          final model => model,
+        },
         httpClient: httpClient,
       );
   }

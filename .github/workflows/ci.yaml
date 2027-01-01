@@ -29,11 +29,16 @@ env:
 # particular host. The golden, route-walk and integration suites run once the
 # change is on a branch of this repository, where a maintainer has read it.
 
+# Every job has a `timeout-minutes`, so that a hang ends there and not at
+# GitHub's six hours. They are over twice the slowest normal run, and leave
+# room for a package mirror having a bad day (`apt-get` once took 38 minutes).
+
 jobs:
   fork-pr:
     name: Analyze & unit tests (fork)
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -71,6 +76,7 @@ jobs:
     # Never a fork's pull request: see the note above `jobs:`.
     if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-flutter
@@ -125,6 +131,7 @@ jobs:
     # Never a fork's pull request: see the note above `jobs:`.
     if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-flutter
@@ -143,6 +150,7 @@ jobs:
     # Never a fork's pull request: see the note above `jobs:`.
     if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-flutter
@@ -173,6 +181,7 @@ jobs:
     # What decides which build goes public each week: see
     # tooling/store/promote.py. Python and git, no Flutter.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -190,6 +199,7 @@ jobs:
     name: Sennit Web relay tests (Node)
     # tooling/relay: the Worker that passes a browser through to a phone.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -210,6 +220,7 @@ jobs:
     # Never a fork's pull request: see the note above `jobs:`.
     if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
     container: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
     strategy:
       fail-fast: false
@@ -270,6 +281,7 @@ jobs:
     # Never a fork's pull request: see the note above `jobs:`.
     if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
     container: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
     steps:
       # The container is a bare Ubuntu: the checkout wants git (without it
@@ -334,6 +346,7 @@ jobs:
     # Never a fork's pull request: see the note above `jobs:`.
     if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-flutter
@@ -369,6 +382,7 @@ jobs:
           export "$(dbus-launch)"
           echo -n "" | gnome-keyring-daemon --unlock --replace --components=secrets || true
           pulseaudio --start --exit-idle-time=-1 || true
+          timeout --verbose --kill-after=30s 30m \
           xvfb-run -a flutter test integration_test/route_walk_test.dart \
             -d linux --dart-define=WEFT_DEMO=true \
             --dart-define=WEFT_SHOT_DIR="$WEFT_SHOT_DIR"
@@ -390,6 +404,7 @@ jobs:
     # Never a fork's pull request: see the note above `jobs:`.
     if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-flutter
@@ -490,7 +505,9 @@ jobs:
         # test harness ever connects ("log reader never started").
         run: |
           export "$(dbus-launch)"
-          echo -n "" | gnome-keyring-daemon --unlock --replace --components=secrets || true
+          # The newline is the empty password. Without it the daemon makes no
+          # keyring and nothing can be stored.
+          echo "" | gnome-keyring-daemon --unlock --replace --components=secrets || true
           pulseaudio --start --exit-idle-time=-1 || true
           # One flutter test invocation per file, each with its own XDG tree
           # and no survivor processes: a leftover app from the previous file
@@ -503,8 +520,12 @@ jobs:
             echo "::group::$f"
             pkill -f 'bundle/weft' 2>/dev/null || true
             scratch="$(mktemp -d)"
+            # A frozen app stops the timers inside the test as well, so the
+            # limit has to come from out here. A file takes one to four
+            # minutes, its build included.
             if ! XDG_DATA_HOME="$scratch/data" XDG_CONFIG_HOME="$scratch/config" \
                 XDG_CACHE_HOME="$scratch/cache" \
+                timeout --verbose --kill-after=30s 15m \
                 xvfb-run -a flutter test "$f" -d linux --dart-define=WEFT_DEMO=true \
                   --dart-define=WEFT_MAS_HOMESERVER=localhost:8018; then
               fail=1

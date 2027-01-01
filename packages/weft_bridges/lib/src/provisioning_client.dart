@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:weft_domain/weft_domain.dart';
 
 import 'backend.dart';
+import 'media_recovery.dart';
 import 'models.dart';
 import 'profile_picture.dart';
 
@@ -213,6 +214,36 @@ class BridgeProvisioningClient
       'avatar': ?avatar,
       'name': ?name,
     });
+  }
+
+  /// Asks for a new address for the media of the message [eventId], which the
+  /// homeserver no longer has. Nothing is sent to the chat.
+  ///
+  /// [failedUrl] is the address from the last answer when it did not work.
+  /// Throws a [BridgeException] with [mediaRecoveryUnsupported] when the
+  /// bridge has no such route or cannot ask for this message.
+  Future<MediaRecoveryAnswer> recoverMedia(
+    String eventId, {
+    String? failedUrl,
+  }) async => MediaRecoveryAnswer.fromJson(
+    await _post(_v3('/recover_media/${Uri.encodeComponent(eventId)}'), {
+      'failed_url': ?failedUrl,
+    }),
+  );
+
+  /// Whether this bridge has [recoverMedia].
+  ///
+  /// Asked with an event that cannot exist: a bridge with the route says it
+  /// does not know the message, one without says it does not know the route.
+  Future<bool> supportsMediaRecovery() async {
+    try {
+      await recoverMedia(r'$none');
+      return true;
+    } on BridgeException catch (e) {
+      if (e.errorCode == 'M_NOT_FOUND') return true;
+      if (e.mediaRecoveryUnsupported) return false;
+      rethrow;
+    }
   }
 
   @override

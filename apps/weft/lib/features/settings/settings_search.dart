@@ -317,6 +317,8 @@ List<SettingsSearchEntry> nestedSettingsEntries(
         (l10n.aiPromptsSectionTitle, l10n.aiPromptsSectionIntro),
       ],
     ),
+    // Discover.
+    ...fromFeatures(SettingsSection.about, [l10n.settingsSectionAbout]),
     // The companion.
     ...fromFeatures(SettingsSection.aiFeatures, [...ai, l10n.aiFeaturesTitle]),
     ...under(

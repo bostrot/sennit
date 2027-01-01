@@ -14,6 +14,7 @@ import 'reply_reminder_providers.dart';
 import 'retention_providers.dart';
 import 'snooze.dart';
 import 'stores.dart';
+import 'taken_out.dart';
 
 /// Everything Sennit itself keeps about one conversation, by its chat id.
 ///
@@ -153,10 +154,18 @@ class ChatState {
 /// A merged chat's id differs from device to device, its rooms do not. So the
 /// combined state is also written under the rooms, where another device that
 /// makes the same merge finds it.
+///
+/// A chat that Sennit took out of a contact again, because nothing but a name
+/// had put it there, gets nothing: what the contact has is not for somebody
+/// who only goes by that name (see [takenOutProvider]).
 class ChatStateCarrier {
   ChatStateCarrier(this._ref);
 
   final Ref _ref;
+
+  /// The room the user is separating by hand right now: what is unsent stays
+  /// with the others.
+  String? leaving;
 
   /// Counts the times a merge was undone and what each chat had was put back,
   /// for the composer that shows one of them.
@@ -193,12 +202,14 @@ class ChatStateCarrier {
     // network and gain one in a single step.
     final writes = <String, ChatState>{};
     final gone = <String>{};
+    final takenOut = _ref.read(takenOutProvider);
     for (final MapEntry(key: id, value: rooms) in merged.entries) {
       final from = {
         if (before.containsKey(id)) id,
         for (final room in rooms) ?beforeOfRoom[room],
       };
       if (from.isEmpty || (from.length == 1 && from.single == id)) continue;
+      if (!before.containsKey(id) && rooms.every(takenOut.contains)) continue;
       final state = ChatState.combine([
         for (final old in from) read(old),
         // Combined on another device, and here before the merge was.
@@ -221,7 +232,9 @@ class ChatStateCarrier {
       final apart = [
         for (final room in rooms)
           if (chatOfRoom[room] case final now?
-              when now != id && !merged.containsKey(now))
+              when now != id &&
+                  !merged.containsKey(now) &&
+                  !takenOut.contains(room))
             now,
       ];
       if (apart.isEmpty) continue;
@@ -233,8 +246,11 @@ class ChatStateCarrier {
         );
       }
       if (merged.containsKey(id)) continue;
-      // The unsent text goes to one of them, not to both.
-      writes[apart.first] = writes[apart.first]!._with(state.draft);
+      // The unsent text goes to one of them, not to both. It may be there
+      // already: whoever took a chat out moved it on with the contact.
+      final heir =
+          apart.where((chat) => chat != leaving).firstOrNull ?? apart.first;
+      writes[heir] = writes[heir]!._with(state.draft ?? read(heir).draft);
       gone.add(id);
     }
     writes.forEach(write);

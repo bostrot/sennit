@@ -96,8 +96,11 @@ final deviceSyncRunnerProvider = Provider<DeviceSyncRunner?>((ref) {
     ),
     report: (outcome) =>
         ref.read(deviceSyncStatusProvider.notifier).report(outcome),
+    onCaughtUp: () => ref.read(settingsCurrentProvider.notifier).caughtUp(),
   );
   runner.start(channel.changes);
+  final heard = client.onSync.stream.listen((_) => runner.heardFromServer());
+  ref.onDispose(heard.cancel);
   // A setting written here — including by sync itself, which is harmless: the
   // round finds nothing new — is shared a few seconds later.
   ref.listen(settingsRevisionProvider, (_, _) => runner.soon());
@@ -128,10 +131,16 @@ String _deviceId(SettingsStore settings) {
 
 /// Schedules [DeviceSync] rounds.
 class DeviceSyncRunner {
-  DeviceSyncRunner(this._sync, {required this.report});
+  DeviceSyncRunner(this._sync, {required this.report, this.onCaughtUp});
 
   final DeviceSync _sync;
   final void Function(SyncOutcome) report;
+
+  /// Called once, when this device has what the others shared before it
+  /// started, or will not get it: see [heardFromServer].
+  final void Function()? onCaughtUp;
+  bool _heard = false;
+  bool _caughtUp = false;
   StreamSubscription<void>? _changes;
   Timer? _periodic;
   Timer? _debounce;
@@ -140,6 +149,15 @@ class DeviceSyncRunner {
   void start(Stream<void> changes) {
     _changes = changes.listen((_) => soon());
     _periodic = Timer.periodic(const Duration(minutes: 1), (_) => now());
+    unawaited(now());
+  }
+
+  /// The homeserver has said what is new. What the shared document held at
+  /// the start may have been from the last run, so only a round from here on
+  /// says that this device is up to date.
+  void heardFromServer() {
+    if (_heard) return;
+    _heard = true;
     unawaited(now());
   }
 
@@ -154,8 +172,17 @@ class DeviceSyncRunner {
   /// do not fit together right away instead of after a grace period: what
   /// "Sync now" asks for, so the button always gets sync further.
   Future<SyncOutcome> now({bool replace = false, bool repair = false}) async {
+    final current = _heard;
     final outcome = await _sync.run(replace: replace, repair: repair);
-    if (!_disposed) report(outcome);
+    if (_disposed) return outcome;
+    report(outcome);
+    if (current &&
+        !_caughtUp &&
+        outcome != SyncOutcome.failed &&
+        outcome != SyncOutcome.waiting) {
+      _caughtUp = true;
+      onCaughtUp?.call();
+    }
     return outcome;
   }
 

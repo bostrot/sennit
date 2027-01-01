@@ -38,7 +38,7 @@ void main() {
 
     expect(find.text('Suggestions'), findsOneWidget);
     expect(find.text('Konrad Majewski'), findsOneWidget);
-    expect(find.text('Identical name'), findsOneWidget);
+    expect(find.text('Same number'), findsOneWidget);
     expect(find.text('Anna Maven'), findsOneWidget);
     expect(find.text('Michael Johnson'), findsOneWidget);
     expect(find.text('Separate'), findsNothing, reason: 'on their own page');
@@ -49,7 +49,7 @@ void main() {
   ) async {
     final repository = await pump(tester);
 
-    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.tap(find.text('Not the same person'));
     await tester.pumpAndSettle();
 
     expect(find.text('Konrad Majewski'), findsNothing);
@@ -139,7 +139,7 @@ void main() {
       await tester.tap(find.text('Isabella Garcia'));
       await tester.pumpAndSettle();
       expect(find.text('Daraus wird ein Chat'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Zusammenführen'));
+      await tester.tap(find.byKey(const ValueKey('merge-confirm')));
       await tester.pumpAndSettle();
       expect(find.textContaining('ist jetzt ein Chat'), findsOneWidget);
       expect(find.text('Rückgängig'), findsOneWidget);
@@ -147,7 +147,7 @@ void main() {
 
     testWidgets('rejecting a suggestion says so', (tester) async {
       await pump(tester, locale: german);
-      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.tap(find.text('Nicht dieselbe Person'));
       await tester.pump();
       expect(
         find.textContaining(

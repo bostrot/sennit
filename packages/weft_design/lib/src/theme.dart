@@ -182,11 +182,24 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
   /// hue is preserved wherever it can be — this is the one colour in the app
   /// that is learned rather than derived, and a read tick that stopped being
   /// blue would stop being recognisable.
-  Color readReceiptOn(Color background) => WeftContrast.ensure(
-    readReceipt,
-    background,
-    minRatio: WeftContrast.uiComponent,
-  );
+  ///
+  /// [ink] is the clock beside it, which it has to be as light or as dark as;
+  /// see [WeftContrast.beside].
+  Color readReceiptOn(Color background, {Color? ink}) => ink == null
+      ? WeftContrast.ensure(
+          readReceipt,
+          background,
+          minRatio: WeftContrast.uiComponent,
+        )
+      : WeftContrast.beside(
+          ink,
+          readReceipt,
+          background,
+          original: readReceiptBlue,
+        );
+
+  /// The tick blue of every messenger, which is the point of it.
+  static const Color readReceiptBlue = Color(0xFF34B7F1);
 
   @override
   WeftPalette copyWith({
@@ -722,9 +735,6 @@ abstract final class WeftTheme {
     // and the call fills stay put with corrected ink instead.
     const brandGreen = Color(0xFF2ECC71);
     const brandRed = Color(0xFFE5484D);
-    // WhatsApp's tick blue, which is the point of it: this mark means the same
-    // thing in every messenger anyone has used.
-    const brandBlue = Color(0xFF34B7F1);
 
     // The "Merged" pill tints its own background with the accent at 16% and
     // then puts the same accent on top, so one of the backgrounds this has to
@@ -801,7 +811,7 @@ abstract final class WeftTheme {
       // the own bubble's fill is one of the backgrounds it has to clear. A
       // 13dp tick is a graphic that carries meaning, not body text.
       readReceipt: _ensureOn(
-        brandBlue,
+        WeftPalette.readReceiptBlue,
         (_) => [...backgrounds, ownBubble],
         WeftContrast.uiComponent,
       ),

@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import 'network.dart';
+import 'phone_id.dart';
 
 /// One person as they exist on one network.
 ///
@@ -43,7 +44,8 @@ class NetworkHandle {
   final String? avatarUrl;
 
   /// Phone number normalised to E.164 (`+4915112345678`), when known. The
-  /// single strongest merge signal.
+  /// single strongest merge signal. Never made from an account id that is not
+  /// a number; see [phoneFromRemoteId].
   final String? phoneE164;
 
   final String? email;

@@ -32,6 +32,7 @@
 		5F40000000000000000000F3 /* WatchProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F40000000000000000000E3 /* WatchProtocol.swift */; };
 		5F40000000000000000000F4 /* WatchChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F40000000000000000000E4 /* WatchChannel.swift */; };
 		5F7000000000000000000A02 /* TextRecognitionChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F7000000000000000000A01 /* TextRecognitionChannel.swift */; };
+		5F7000000000000000001C02 /* MediaShrinkChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F7000000000000000001C01 /* MediaShrinkChannel.swift */; };
 		5F7000000000000000000B02 /* RemindersChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F7000000000000000000B01 /* RemindersChannel.swift */; };
 		5F9000000000000000000F02 /* NotificationRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F9000000000000000000F01 /* NotificationRouter.swift */; };
 		5F9000000000000000001A02 /* PushActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F9000000000000000001A01 /* PushActions.swift */; };
@@ -232,6 +233,7 @@
 		5F40000000000000000000E3 /* WatchProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchProtocol.swift; sourceTree = "<group>"; };
 		5F40000000000000000000E4 /* WatchChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchChannel.swift; sourceTree = "<group>"; };
 		5F7000000000000000000A01 /* TextRecognitionChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextRecognitionChannel.swift; sourceTree = "<group>"; };
+		5F7000000000000000001C01 /* MediaShrinkChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaShrinkChannel.swift; sourceTree = "<group>"; };
 		5F7000000000000000000B01 /* RemindersChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemindersChannel.swift; sourceTree = "<group>"; };
 		5F9000000000000000000F01 /* NotificationRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationRouter.swift; sourceTree = "<group>"; };
 		5F9000000000000000001A01 /* PushActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushActions.swift; sourceTree = "<group>"; };
@@ -581,6 +583,7 @@
 				5F40000000000000000000E4 /* WatchChannel.swift */,
 				5F40000000000000000000E2 /* SnapshotChannel.swift */,
 				5F7000000000000000000A01 /* TextRecognitionChannel.swift */,
+				5F7000000000000000001C01 /* MediaShrinkChannel.swift */,
 				5F7000000000000000000B01 /* RemindersChannel.swift */,
 				5F9000000000000000000F01 /* NotificationRouter.swift */,
 				5F9000000000000000001A01 /* PushActions.swift */,
@@ -1228,6 +1231,7 @@
 				5F40000000000000000000F2 /* SnapshotChannel.swift in Sources */,
 				5F40000000000000000000F4 /* WatchChannel.swift in Sources */,
 				5F7000000000000000000A02 /* TextRecognitionChannel.swift in Sources */,
+				5F7000000000000000001C02 /* MediaShrinkChannel.swift in Sources */,
 				5F7000000000000000000B02 /* RemindersChannel.swift in Sources */,
 				5F9000000000000000000F02 /* NotificationRouter.swift in Sources */,
 				5F9000000000000000001A02 /* PushActions.swift in Sources */,
@@ -1411,6 +1415,7 @@
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1431,6 +1436,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.bostrot.weft.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1449,6 +1455,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.bostrot.weft.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1465,6 +1472,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.bostrot.weft.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -1484,6 +1492,7 @@
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1511,6 +1520,7 @@
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1536,6 +1546,7 @@
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1561,6 +1572,7 @@
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = NotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1588,6 +1600,7 @@
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = NotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1613,6 +1626,7 @@
 				ENABLE_BITCODE = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = NotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -2033,6 +2047,7 @@
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -2062,6 +2077,7 @@
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

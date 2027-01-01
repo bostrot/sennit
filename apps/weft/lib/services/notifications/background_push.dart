@@ -52,8 +52,11 @@ import 'notification_channels.dart' show WeftNotificationActions;
 import 'notification_images.dart';
 import 'notification_service.dart';
 import 'notification_sounds.dart';
+import 'reply_not_sent.dart';
 import 'reply_reminders.dart';
 import 'reply_suggester.dart';
+import 'shared_opening.dart';
+import 'waiting_pushes.dart';
 import '../schedule/scheduled_actions.dart';
 import '../backup/backup_service.dart' show kSennitVersion;
 import '../diagnostics/debug_log.dart';
@@ -102,11 +105,51 @@ Future<void> runFirebaseBackgroundPush(RemoteMessage message) async {
   if (data.isEmpty) return;
   if (await forwardPush(data)) return;
   DebugLog.install(DebugLogRole.push, version: kSennitVersion);
+  await _busyWith(() => _handlePushHere(data));
+}
 
-  final service = await _service();
-  if (service == null) return;
+Future<void> _handlePushHere(Map<String, Object?> data) async {
+  // Another process has the client, and waiting for it can outlast this one.
+  final noted =
+      headlessClientElsewhere(_headlessLease) &&
+      await _keepForLater(data, quietly: true);
+  // That process, or one after it, took it off the list and showed it.
+  Future<bool> shownElsewhere() async =>
+      noted && !_settledHere.contains(_eventOf(data)) && !await _waits(data);
+
+  final service = await bootWhenKeyAnswers(
+    _service,
+    silent: () => _indexSilent,
+    within: const Duration(seconds: 15),
+    // Asked again for as long as a wake-up lasts, with the push written down
+    // and announced without a name in the meantime.
+    onSilence: () async {
+      if (!await shownElsewhere()) await _keepForLater(data);
+    },
+  );
+  if (service == null) {
+    if (_indexSilent || await shownElsewhere()) return;
+    // Whoever has the client may take it by now.
+    final taken = await forwardPush(
+      data,
+      acceptWithin: const Duration(seconds: 10),
+    );
+    // Without a failure this device is signed out.
+    if (taken || _bootFailure == null) {
+      if (noted) await _forget(data);
+    } else if (!await shownElsewhere()) {
+      await _keepForLater(data);
+    }
+    return;
+  }
+  if (await shownElsewhere()) return;
   await _handleBootedPush(service, data);
+  // Posting runs through the service's queue and several plugin calls; give
+  // it a beat before the platform decides the wake-up is over.
   await Future<void>.delayed(const Duration(seconds: 3));
+  // Then the chips: the notification is already up, and this process is
+  // reaped once the handler returns. The service gives up on them after its
+  // own cap, so this is bounded by it.
   await service.chipsSettled();
 }
 
@@ -127,7 +170,10 @@ Future<void> _handleBootedPush(
   final signIns = _bootedSignIns;
   await handlePushAndRing(
     data,
-    handle: service.handlePush,
+    handle: (push) async {
+      await service.handlePush(push);
+      await _settleWaiting(service);
+    },
     load: client == null
         ? null
         : (roomId, eventId) async =>
@@ -241,16 +287,66 @@ Future<bool> forwardPush(
 /// then on; there is nothing more to do than stay alive. The `stop` method
 /// is the handover: the activity is starting a real client against the same
 /// database, so this one closes first.
-Future<void> runSyncDaemon() async {
+///
+/// No push wakes this one, so a boot that failed is repeated from here, with
+/// growing pauses, until one succeeds or the app takes over. While another
+/// client is open an attempt ends before it opens anything.
+Future<void> runSyncDaemon({
+  @visibleForTesting Duration firstPause = const Duration(seconds: 15),
+}) async {
+  _isDaemon = true;
+  final booting = KeepTrying(
+    () async => (await _tryBoot()).up,
+    first: firstPause,
+    // A slow key store, not a phone that is still locked: the service only
+    // starts after the first unlock. It answers soon, as a rule.
+    most: () =>
+        _indexSilent ? const Duration(minutes: 1) : const Duration(minutes: 5),
+  );
   const channel = MethodChannel('com.bostrot.weft/daemon');
   channel.setMethodCallHandler((call) async {
     if (call.method != 'stop') return null;
-    await _releaseBootedClient();
+    booting.stop();
+    await _releaseBootedStores();
     return true;
   });
-  await _service();
+  // Messages that come meanwhile are brought by the first sync.
+  await booting.run();
   // Alive until the platform destroys the engine.
   await Completer<void>().future;
+}
+
+/// Whether this process is the daemon's, which keeps its client for good. All
+/// others open one for a message or an action, and are done with it after.
+bool _isDaemon = false;
+
+/// The actions and pushes this process is busy with. A reply among them is
+/// lost, or sent again by whoever finds it, when the client closes under it.
+int _busy = 0;
+Completer<void>? _idle;
+
+Future<T> _busyWith<T>(Future<T> Function() work) async {
+  _busy++;
+  try {
+    return await work();
+  } finally {
+    if (--_busy == 0) {
+      _idle?.complete();
+      _idle = null;
+    }
+  }
+}
+
+/// Another headless process wants the client: it gets it when nothing is
+/// going on here any more. The daemon keeps its own, and takes the action or
+/// the push the other has.
+Future<bool> _giveWay() async {
+  if (_isDaemon) return !await _boot.isOpen;
+  while (_busy > 0) {
+    await (_idle ??= Completer<void>()).future;
+  }
+  await _releaseBootedClient();
+  return true;
 }
 
 /// A notification action that arrived with no UI to deliver it to.
@@ -290,7 +386,10 @@ Future<void> runBackgroundNotificationAction(
   }
 }
 
-Future<void> _performAction(NotificationActivation activation) async {
+Future<void> _performAction(NotificationActivation activation) =>
+    _busyWith(() => _performActionHere(activation));
+
+Future<void> _performActionHere(NotificationActivation activation) async {
   if (await forwardNotificationAction(activation) != null) return;
 
   // Stopping a reply reminder needs no session: the ledger and the queue are
@@ -299,7 +398,7 @@ Future<void> _performAction(NotificationActivation activation) async {
   if (activation.actionId == WeftNotificationActions.stopReplyReminder) {
     final result = await stopReplyReminderHeadless(
       activation,
-      store: () async => (await _openStores()).settings,
+      store: () async => (await _stores()).settings,
     );
     debugPrint('weft: background notification action: ${result.name}');
     return;
@@ -307,32 +406,52 @@ Future<void> _performAction(NotificationActivation activation) async {
   if (activation.actionId == WeftNotificationActions.neverRemindChat) {
     final result = await neverRemindChatHeadless(
       activation,
-      store: () async => (await _openStores()).settings,
+      store: () async => (await _stores()).settings,
     );
     debugPrint('weft: background notification action: ${result.name}');
     return;
   }
 
-  await _service();
+  await bootWhenKeyAnswers(
+    _service,
+    silent: () => _indexSilent,
+    within: const Duration(seconds: 45),
+  );
   final actions = _bootedActions;
   if (actions == null) {
-    // The app's client is open but did not take the action in time. Handed
-    // over once more and waited on longer, rather than performed on a second
-    // client beside it.
+    // Another client is open but did not take the action in time, or was
+    // still starting. Handed over once more and waited on longer, rather than
+    // performed on a second client beside it.
     final result = await forwardNotificationAction(
       activation,
       acceptWithin: const Duration(seconds: 10),
     );
     debugPrint('weft: background notification action: ${result?.name}');
+    // Nobody took it, so it is certain that it did not go.
+    if (result == null) await tellReplyNotSent(activation);
     return;
   }
   final result = await actions.handle(activation);
   debugPrint('weft: background notification action: ${result.name}');
 }
 
+/// [showReplyNotSent] in the app's language.
+Future<void> tellReplyNotSent(NotificationActivation activation) {
+  final l10n = weftPlatformL10n();
+  return showReplyNotSent(activation, (
+    title: l10n.replyNotSentNoticeTitle,
+    body: l10n.replyNotSentNoticeBody,
+    channel: l10n.notificationChannelOutgoing,
+    channelDescription: l10n.notificationChannelOutgoingDescription,
+  ));
+}
+
 /// The session the current background process opened, for the daemon's
 /// graceful stop.
 WeftMatrixSession? _bootedSession;
+
+/// The chats over it.
+MatrixChatRepository? _bootedRepository;
 
 /// The action handler over the booted stack's client; null until it is up.
 NotificationActionHandler? _bootedActions;
@@ -345,14 +464,10 @@ ReceivePort? _bootedPushPort;
 /// Closes the booted stack's client, for the app that is about to open its
 /// own (see [kHeadlessClientPortName]) or the daemon's graceful stop. The next
 /// poke this process receives boots afresh, or goes to the app.
-Future<void> _releaseBootedClient() async {
-  final boot = _boot;
-  _boot = null;
-  try {
-    await boot;
-  } on Object {
-    // A boot that failed has no client to close.
-  }
+Future<void> _releaseBootedClient() => _boot.release();
+
+/// Closes whatever [_boot] has open, all of it or as far as it got.
+Future<void> _closeBooted() async {
   final session = _bootedSession;
   _bootedSession = null;
   _bootedActions = null;
@@ -373,40 +488,164 @@ Future<void> _releaseBootedClient() async {
     port.close();
   }
   _bootedPushPort = null;
+  final repository = _bootedRepository;
+  _bootedRepository = null;
+  // Before the client and the index it writes to: left alone it goes on
+  // saving to an index that is closed, or that the app has open by now.
+  try {
+    await repository?.dispose();
+  } on Object catch (error) {
+    debugPrint(
+      'weft: headless chats did not close cleanly: ${error.runtimeType}',
+    );
+  }
+  try {
+    if (session?.isInitialized ?? false) await session!.client.dispose();
+  } on Object catch (error) {
+    debugPrint(
+      'weft: headless client did not close cleanly: ${error.runtimeType}',
+    );
+  }
   _headlessLease?.close();
   _headlessLease = null;
+}
+
+/// The stores, opened once per background process.
+final _stores = SharedOpening<WeftStores>(
+  open: () {
+    DartPluginRegistrant.ensureInitialized();
+    _storesLease = serveHeadlessStores(_releaseBootedStores);
+    return WeftStores.open();
+  },
+  close: (stores) async {
+    _storesLease?.close();
+    _storesLease = null;
+    stores?.dispose();
+  },
+);
+
+ClientLease? _storesLease;
+
+/// What the last boot failed on; null when it did not.
+Object? _bootFailure;
+
+/// Whether the last boot ended at a key store that does not answer.
+bool get _indexSilent => _bootFailure is IndexKeyUnavailableException;
+
+final _waitingPushes = WaitingPushes(
+  words: () => weftPlatformL10n().notificationHiddenPreview,
+);
+
+/// The events of the waiting pushes this process has shown.
+final _settledHere = <String?>{};
+
+String? _eventOf(Map<String, Object?> data) =>
+    MatrixPushPayload.fromJson(data)?.eventId;
+
+/// Writes [data] down for the next boot that comes up; true when it is.
+Future<bool> _keepForLater(
+  Map<String, Object?> data, {
+  bool quietly = false,
+}) async {
   try {
-    await session?.client.dispose();
+    return await _waitingPushes.add(data, quietly: quietly);
   } on Object catch (error) {
-    debugPrint('weft: headless client did not close cleanly: $error');
+    debugPrint('weft: a push was not kept: ${error.runtimeType}');
+    return false;
   }
 }
 
-/// The stack, booted once per background process and shared by every message
-/// the process lives long enough to receive.
-Future<WeftNotificationService?>? _boot;
-
-/// The stores, opened once per background process.
-Future<WeftStores>? _stores;
-
-Future<WeftStores> _openStores() => _stores ??= () {
-  DartPluginRegistrant.ensureInitialized();
-  return WeftStores.open();
-}();
-
-Future<WeftNotificationService?> _service() => _boot ??= () async {
+Future<bool> _waits(Map<String, Object?> data) async {
   try {
+    return await _waitingPushes.holds(data);
+  } on Object {
+    // Better shown twice than not at all.
+    return true;
+  }
+}
+
+Future<void> _forget(Map<String, Object?> data) async {
+  try {
+    await _waitingPushes.remove(data);
+  } on Object catch (error) {
+    debugPrint('weft: a push was not taken off: ${error.runtimeType}');
+  }
+}
+
+Future<void> _settleWaiting(WeftNotificationService service) =>
+    _waitingPushes.settle((push) {
+      _settledHere.add(_eventOf(push));
+      return service.handlePush(push);
+    });
+
+/// Closes the stores, and the client that reads them, for the app that needs
+/// the message index to itself (see [releaseHeadlessStores]). The next poke
+/// opens both again.
+Future<void> _releaseBootedStores() async {
+  await _releaseBootedClient();
+  await _stores.release();
+}
+
+/// [_boot], with null for one that failed.
+Future<WeftNotificationService?> _service() async => (await _tryBoot()).service;
+
+/// [_boot], with whether it is up. A device that is signed out is, without a
+/// service: there is nothing to try again.
+Future<({bool up, WeftNotificationService? service})> _tryBoot() async {
+  try {
+    final service = await _boot();
+    _bootFailure = null;
+    return (up: true, service: service);
+  } on _ClientElsewhere catch (error) {
+    _bootFailure = error;
+  } on Object catch (error) {
+    _bootFailure = error;
+    // Its kind only: a database error can quote what was being written.
+    debugPrint(
+      _indexSilent
+          ? 'weft: background push boot: the key store does not answer'
+          : 'weft: background push boot failed: ${error.runtimeType}',
+    );
+  }
+  return (up: false, service: null);
+}
+
+/// Makes the Matrix session of a background start in a test, which has no
+/// native encryption library, from what the real one is given.
+@visibleForTesting
+WeftMatrixSession Function({
+  required MatrixDatabaseKeyStore databaseKeys,
+  required bool mayStartOver,
+})?
+debugBackgroundSession;
+
+/// The app's client is open, or another headless one that stays, so there is
+/// nothing to boot.
+class _ClientElsewhere implements Exception {
+  const _ClientElsewhere();
+}
+
+/// The stack, booted once per background process and shared by every message
+/// the process lives long enough to receive. One that did not come up is
+/// booted again by the next message.
+final _boot = SharedOpening<WeftNotificationService?>(
+  open: () async {
     // Never a second client beside the app's: see [kAppClientPortName].
-    if (await appClientAlive()) {
-      _boot = null;
-      return null;
-    }
+    if (await appClientAlive()) throw const _ClientElsewhere();
     // Claimed before the client opens, so an app starting while this one is
     // still opening waits for it to close rather than opening beside it.
-    _headlessLease ??= serveHeadlessClient(_releaseBootedClient);
-    final stores = await _openStores();
-    final session = WeftMatrixSession(
+    // Nor a second one beside another headless process's.
+    _headlessLease = await claimHeadlessClient(
+      _releaseBootedClient,
+      giveWay: _giveWay,
+    );
+    if (_headlessLease == null) throw const _ClientElsewhere();
+    // That may have taken a while.
+    if (await appClientAlive()) throw const _ClientElsewhere();
+    final stores = await _stores();
+    final session = (debugBackgroundSession ?? WeftMatrixSession.new)(
       databaseKeys: KeychainMatrixDatabaseKeys(stores.secrets),
+      mayStartOver: false,
     );
     // A sync to post a notification is not the user opening Sennit.
     session.syncPresence = ownPresenceFor(
@@ -425,7 +664,7 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
 
     // No search store on purpose: a process that exists to post one
     // notification has no business running the embedding queue.
-    final repository = MatrixChatRepository(
+    final repository = _bootedRepository = MatrixChatRepository(
       session,
       store: stores.identity,
       settings: stores.settings,
@@ -549,10 +788,15 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
         );
         ReminderList.record(stores.settings, reminder);
       },
+      handOver: _performAction,
     );
     _bootedActions = actions;
-    _bootedActionServer = NotificationActionServer.serve(actions.handle);
-    _bootedPushPort = servePushes((data) => _handleBootedPush(service, data));
+    _bootedActionServer = NotificationActionServer.serve(
+      (activation) => _busyWith(() => actions.handle(activation)),
+    );
+    _bootedPushPort = servePushes(
+      (data) => _busyWith(() => _handleBootedPush(service, data)),
+    );
     if (defaultTargetPlatform == TargetPlatform.android) {
       _startCallRinger(session, stores.settings, repository);
     }
@@ -574,12 +818,11 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
         .listen((_) => unawaited(lost.sessionEnded()));
     unawaited(lost.resume());
     await service.start();
+    await _settleWaiting(service);
     return service;
-  } on Object catch (error) {
-    debugPrint('weft: background push boot failed: $error');
-    return null;
-  }
-}();
+  },
+  close: (_) => _closeBooted(),
+);
 
 /// Starts [_bootedCallRinger] on the booted client.
 void _startCallRinger(
@@ -644,16 +887,5 @@ Future<void> _onMessage(PushMessage message, String _) async {
   } on Object {
     // Not JSON. Nothing below can act on it.
   }
-  if (data == null) return;
-
-  final service = await _service();
-  if (service == null) return;
-  await _handleBootedPush(service, data);
-  // Posting runs through the service's queue and several plugin calls; give
-  // it a beat before the platform decides the wake-up is over.
-  await Future<void>.delayed(const Duration(seconds: 3));
-  // Then the chips: the notification is already up, and this process is
-  // reaped once the handler returns. The service gives up on them after its
-  // own cap, so this is bounded by it.
-  await service.chipsSettled();
+  if (data case final data?) await _busyWith(() => _handlePushHere(data));
 }

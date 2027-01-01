@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 
+import 'media_shrinker.dart';
+
 /// Images on the system clipboard.
 ///
 /// Flutter's `Clipboard` is text only: `getData` takes a format and the only
@@ -89,8 +91,9 @@ class ClipboardImages {
   /// about a second kind of source.
   Future<File?> _spool(Uint8List bytes, String name) async {
     try {
-      final dir = Directory('${(await _tempRoot()).path}/pasted')
-        ..createSync(recursive: true);
+      // Among everything on its way out, so it is deleted once sent, and in
+      // a folder of its own: two pastes are both called the same.
+      final dir = await MediaShrinker(temporaryFolder: _tempRoot).newFolder();
       final file = File('${dir.path}/$name');
       await file.writeAsBytes(bytes, flush: true);
       return file;

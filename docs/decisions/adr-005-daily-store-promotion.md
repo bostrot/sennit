@@ -77,7 +77,12 @@ public, provided something new did reach them that day.
   reuses the one open version and renames it, attaches the build, sets
   `releaseType` to `AFTER_APPROVAL` and "What's New" (en-US, from
   `release_notes.py`; Apple has none on an app's first version, so the
-  script leaves it out there). It answers export compliance and submits
+  script leaves it out there). Since 2026-12-28 it then sets description,
+  keywords, promotional text and links from `tooling/store/listings`, with
+  `listings.py`'s code, in the languages the version has; name, subtitle and
+  screenshots stay. A dry run lists the fields that would change and how they
+  differ from the version on sale. If setting them fails, nothing is
+  submitted. It answers export compliance and submits
   through `reviewSubmissions`: it creates the submission, adds the version as
   an item, and sets `submitted`. A submission left unsubmitted by an earlier
   run is reused.

@@ -80,6 +80,57 @@ class LoginBackdrop extends StatelessWidget {
   }
 }
 
+/// The pages on the colours, one after the other. The colours stay; only what
+/// is on them changes.
+class LoginPages extends StatelessWidget {
+  const LoginPages({
+    super.key,
+    required this.page,
+    required this.onBack,
+    required this.builder,
+  });
+
+  /// Which page it is: another one fades in.
+  final Object page;
+
+  /// To the page before; the system's back does the same.
+  final VoidCallback? onBack;
+
+  /// Called below the theme of these pages.
+  final WidgetBuilder builder;
+
+  @override
+  Widget build(BuildContext context) => LoginBackdrop(
+    child: PopScope(
+      canPop: onBack == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) onBack?.call();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Builder(
+          builder: (context) => AnimatedSwitcher(
+            duration: context.motion.slow,
+            switchInCurve: WeftMotion.enter,
+            switchOutCurve: WeftMotion.enter.flipped,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween(
+                  begin: const Offset(0, 0.04),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: KeyedSubtree(key: ValueKey(page), child: builder(context)),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Lets [children] scroll once they need more than the window has, and fills
 /// it otherwise.
 class _Filling extends StatelessWidget {
@@ -118,10 +169,10 @@ class LoginWelcome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final page = _Filling(
-      children: [
-        const SizedBox(height: WeftSpace.xl),
-        Row(
+    return LoginPicturePage(
+      top: Padding(
+        padding: const EdgeInsets.only(top: WeftSpace.xl),
+        child: Row(
           children: [
             const ExcludeSemantics(
               child: BrandMark(size: 34, background: false),
@@ -140,26 +191,11 @@ class LoginWelcome extends StatelessWidget {
             ),
           ],
         ),
-        const Expanded(
-          child: _Yielding(
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: WeftSpace.xl),
-              child: _Chats(),
-            ),
-          ),
-        ),
-        LoginTitle(l10n.firstWelcomeTitle),
-        const SizedBox(height: WeftSpace.xxl),
-        FilledButton(
-          style: _pill(
-            context,
-            background: Colors.white,
-            foreground: const Color(0xFF2E2690),
-          ),
-          onPressed: onCreate,
-          child: Text(l10n.loginCreateAccount, textAlign: TextAlign.center),
-        ),
-        const SizedBox(height: WeftSpace.md),
+      ),
+      picture: const LoginChats(),
+      title: l10n.firstWelcomeTitle,
+      actions: [
+        LoginLightButton(l10n.loginCreateAccount, onPressed: onCreate),
         FilledButton(
           style: _pill(
             context,
@@ -169,22 +205,176 @@ class LoginWelcome extends StatelessWidget {
           onPressed: onSignIn,
           child: Text(l10n.loginSignIn, textAlign: TextAlign.center),
         ),
-        const SizedBox(height: WeftSpace.xl),
       ],
     );
-    return SafeArea(
-      minimum: const EdgeInsets.symmetric(horizontal: WeftSpace.xl),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: LoginBackdrop.width,
-            maxHeight: LoginBackdrop.wide(context) ? 760 : double.infinity,
-          ),
-          child: page,
+  }
+}
+
+/// A picture, a title and the ways on, all on the colours. The picture takes
+/// the room the words and the buttons leave.
+class LoginPicturePage extends StatelessWidget {
+  const LoginPicturePage({
+    super.key,
+    required this.top,
+    required this.picture,
+    required this.title,
+    required this.actions,
+    this.lead,
+    this.foot,
+  });
+
+  final Widget top;
+  final Widget picture;
+  final String title;
+
+  /// Under the title, in one sentence.
+  final String? lead;
+
+  /// The one main button first.
+  final List<Widget> actions;
+
+  /// Under the buttons, for what is seldom needed.
+  final Widget? foot;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    minimum: const EdgeInsets.symmetric(horizontal: WeftSpace.xl),
+    child: Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: LoginBackdrop.width,
+          maxHeight: LoginBackdrop.wide(context) ? 760 : double.infinity,
+        ),
+        child: _Filling(
+          children: [
+            top,
+            Expanded(
+              child: _Yielding(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    vertical: lead == null ? WeftSpace.xl : WeftSpace.md,
+                  ),
+                  child: picture,
+                ),
+              ),
+            ),
+            LoginTitle(title),
+            if (lead case final lead?) ...[
+              const SizedBox(height: WeftSpace.md),
+              Text(
+                lead,
+                style: context.text.bodyLarge?.copyWith(
+                  color: Colors.white,
+                  height: 1.4,
+                ),
+              ),
+            ],
+            SizedBox(height: lead == null ? WeftSpace.xxl : WeftSpace.xl),
+            for (final (i, action) in actions.indexed) ...[
+              if (i > 0) const SizedBox(height: WeftSpace.md),
+              action,
+            ],
+            if (foot case final foot?) ...[
+              const SizedBox(height: WeftSpace.xs),
+              foot,
+              const SizedBox(height: WeftSpace.xs),
+            ] else
+              const SizedBox(height: WeftSpace.xl),
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
+}
+
+/// The main button on the colours.
+class LoginLightButton extends StatelessWidget {
+  const LoginLightButton(
+    this.label, {
+    super.key,
+    required this.onPressed,
+    this.busy = false,
+  });
+
+  final String label;
+
+  /// Whether it is at work, which a spinner says instead of the words.
+  final bool busy;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    style: _pill(context, background: Colors.white, foreground: _onLight)
+        .copyWith(
+          // White while it works, too, instead of fading into the colours.
+          backgroundColor: const WidgetStatePropertyAll(Colors.white),
+          foregroundColor: const WidgetStatePropertyAll(_onLight),
+        ),
+    onPressed: onPressed,
+    child: busy
+        ? SizedBox.square(
+            dimension: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: _onLight,
+              semanticsLabel: context.l10n.loginWorking,
+            ),
+          )
+        : Text(label, textAlign: TextAlign.center),
+  );
+
+  static const _onLight = Color(0xFF2E2690);
+}
+
+/// The quieter button on the colours: only an outline, so that its words
+/// stand on the colours themselves.
+class LoginOutlineButton extends StatelessWidget {
+  const LoginOutlineButton(this.label, {super.key, required this.onPressed});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+    style: OutlinedButton.styleFrom(
+      minimumSize: Size(0, _height(context)),
+      shape: const StadiumBorder(),
+      side: const BorderSide(color: Colors.white, width: 1.5),
+      padding: const EdgeInsets.symmetric(
+        horizontal: WeftSpace.lg,
+        vertical: WeftSpace.md,
+      ),
+      textStyle: _buttonText(context),
+      foregroundColor: Colors.white,
+    ),
+    onPressed: onPressed,
+    child: Text(label, textAlign: TextAlign.center),
+  );
+}
+
+/// The way back above a page, or its empty place.
+class LoginTopBar extends StatelessWidget {
+  const LoginTopBar({super.key, required this.onBack, this.start = 0});
+
+  final VoidCallback? onBack;
+  final double start;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 56,
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: onBack == null
+          ? null
+          : Padding(
+              // Past the window's own buttons on a Mac.
+              padding: EdgeInsetsDirectional.only(
+                start: start + WeftAppBar.insetFor(context),
+              ),
+              child: BackButton(color: Colors.white, onPressed: onBack),
+            ),
+    ),
+  );
 }
 
 /// The large words on the colours.
@@ -266,10 +456,7 @@ class LoginFormPage extends StatelessWidget {
         ),
         child: Center(
           heightFactor: wide ? 1 : null,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: LoginBackdrop.width),
-            child: content,
-          ),
+          child: _Narrowed(child: content),
         ),
       ),
     );
@@ -278,21 +465,7 @@ class LoginFormPage extends StatelessWidget {
       bottom: false,
       child: Column(
         children: [
-          SizedBox(
-            height: 56,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: onBack == null
-                  ? null
-                  : Padding(
-                      // Past the window's own buttons on a Mac.
-                      padding: EdgeInsetsDirectional.only(
-                        start: WeftSpace.xs + WeftAppBar.insetFor(context),
-                      ),
-                      child: BackButton(color: Colors.white, onPressed: onBack),
-                    ),
-            ),
-          ),
+          LoginTopBar(onBack: onBack, start: WeftSpace.xs),
           Expanded(
             child: wide
                 ? Center(
@@ -511,8 +684,13 @@ class _InsideLabelBorder extends OutlineInputBorder {
 /// Three chats out of three messengers, arriving one after the other. A
 /// picture: it keeps its size whatever the text size, and a screen reader
 /// passes over it.
-class _Chats extends StatelessWidget {
-  const _Chats();
+class LoginChats extends StatelessWidget {
+  const LoginChats({super.key}) : unlocked = null;
+
+  /// The same chats with a lock over them, or a tick once they are open.
+  const LoginChats.locked({super.key, required bool this.unlocked});
+
+  final bool? unlocked;
 
   static const Size _size = Size(360, 268);
 
@@ -548,7 +726,19 @@ class _Chats extends StatelessWidget {
                         child: _ChatCard(
                           network: network,
                           name: name,
-                          words: words,
+                          words: unlocked == false ? null : words,
+                        ),
+                      ),
+                    ),
+                  if (unlocked case final unlocked?)
+                    // At the end of the chat in the middle, beside its name.
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Transform.scale(
+                        scale: lerpDouble(0.7, 1, _shown(t, 2)),
+                        child: Opacity(
+                          opacity: _shown(t, 2),
+                          child: _Seal(unlocked: unlocked),
                         ),
                       ),
                     ),
@@ -567,6 +757,42 @@ class _Chats extends StatelessWidget {
   static double _rise(double t, int i) => lerpDouble(22, 0, _shown(t, i))!;
 }
 
+/// The round sign in the middle of the picture.
+class _Seal extends StatelessWidget {
+  const _Seal({required this.unlocked});
+
+  final bool unlocked;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 88,
+    height: 88,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      border: Border.all(color: Colors.white, width: 5),
+      gradient: LinearGradient(
+        begin: AlignmentDirectional.topStart,
+        end: AlignmentDirectional.bottomEnd,
+        colors: unlocked
+            ? const [Color(0xFF12907F), Color(0xFF0B6C66)]
+            : const [Color(0xFF5145DE), Color(0xFF2C6FC0)],
+      ),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x40000000),
+          blurRadius: 26,
+          offset: Offset(0, 10),
+        ),
+      ],
+    ),
+    child: Icon(
+      unlocked ? Icons.check_rounded : Icons.lock_rounded,
+      size: 42,
+      color: Colors.white,
+    ),
+  );
+}
+
 class _ChatCard extends StatelessWidget {
   const _ChatCard({
     required this.network,
@@ -576,7 +802,9 @@ class _ChatCard extends StatelessWidget {
 
   final ChatNetwork network;
   final String name;
-  final String words;
+
+  /// Null for a message that cannot be read yet.
+  final String? words;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -608,14 +836,25 @@ class _ChatCard extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              Text(
-                words,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.text.bodyMedium?.copyWith(
-                  color: context.colors.onSurfaceVariant,
+              if (words case final words?)
+                Text(
+                  words,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.text.bodyMedium?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                )
+              else
+                Container(
+                  width: 132,
+                  height: 10,
+                  margin: const EdgeInsets.symmetric(vertical: 5),
+                  decoration: BoxDecoration(
+                    color: context.colors.surfaceContainerHighest,
+                    borderRadius: WeftRadius.allMd,
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -639,4 +878,31 @@ class _RenderYielding extends RenderProxyBox {
 
   @override
   double computeMaxIntrinsicHeight(double width) => 0;
+}
+
+/// No wider than the pages before signing in are, also when it is asked how
+/// high it would be: a [ConstrainedBox] answers that for the whole width of
+/// the window, and words that then wrap run over the end of the page.
+class _Narrowed extends SingleChildRenderObjectWidget {
+  const _Narrowed({required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderNarrowed();
+}
+
+class _RenderNarrowed extends RenderConstrainedBox {
+  _RenderNarrowed()
+    : super(
+        additionalConstraints: const BoxConstraints(
+          maxWidth: LoginBackdrop.width,
+        ),
+      );
+
+  @override
+  double computeMinIntrinsicHeight(double width) => super
+      .computeMinIntrinsicHeight(additionalConstraints.constrainWidth(width));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => super
+      .computeMaxIntrinsicHeight(additionalConstraints.constrainWidth(width));
 }

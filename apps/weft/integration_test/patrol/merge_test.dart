@@ -10,20 +10,14 @@ import 'support/support.dart';
 ///
 /// Merging is the feature Weft is named for and the one with the worst failure
 /// mode: a wrong merge silently mixes two people's conversations, and nobody
-/// reads a thread wondering whether half of it is from someone else. So the
-/// screen never merges anything on its own — it proposes, with its evidence
-/// written out — and every scenario here goes through that proposal rather than
-/// through `mergeHandles`.
+/// reads a thread wondering whether half of it is from someone else. So nothing
+/// merges on its own here, and every scenario goes through the picker and its
+/// preview rather than through `mergeHandles`.
 ///
-/// **What produces a suggestion on a bare Synapse.** `MergeScorer` has six
-/// signals and five of them need a bridge: a phone number in a ghost's
-/// localpart, an email, an avatar hash that has been fetched, shared groups. On
-/// a homeserver with no bridges the only one available is the name, which is
-/// exactly the situation `MergeSignal.nameExact` is weighted at 0.62 for
-/// (`merge_scorer.dart:14-23`) — one point above the 0.55 bar, on purpose,
-/// because otherwise suggestions were mathematically impossible. Each scenario
-/// therefore makes two peers who share a display name, which is a real bridged
-/// contact's situation reproduced with the one signal this homeserver can carry.
+/// **Why nothing is suggested on a bare Synapse.** A suggestion takes one phone
+/// number or one address book entry, and both need a bridge. All that two peers
+/// can share here is the display name, which anybody can take on: the picker
+/// calls that a similar name, and the preview says to check it.
 ///
 /// **Why the peers are registered rather than seeded.** A decision is recorded
 /// against a pair of handle ids, a Matrix handle's id is the peer's user id, and
@@ -32,38 +26,29 @@ import 'support/support.dart';
 /// file — see [TestAccount.freshPeer].
 void main() {
   patrolTest(
-    'a suggestion names both handles and shows the evidence behind it',
+    'a shared name is no suggestion, and the preview says to check it',
     ($) async {
       final world = await _MergeWorld.start($);
+      await _awaitInboxRow($, world.first.room.title);
+      await _awaitInboxRow($, world.second.room.title);
       await _openMergeScreen($);
-      await world.awaitSuggestion($);
-
-      // The evidence, verbatim from the scorer. It is in the row
-      // rather than a tooltip precisely so that this is assertable at all.
+      await world.pickBoth($);
       expect(
-        showing(
-          find.descendant(
-            of: world.suggestionRow,
-            matching: find.text('Identical name'),
-          ),
-        ),
+        showing(find.textContaining('Anyone can use this name.')),
         isTrue,
-        reason:
-            'the row has to say why it thinks these two are the same person; '
-            'a suggestion the user cannot understand is one they will not trust',
+        reason: 'only the name says that these two are one person',
       );
-
-      // Named in the *button*, which is the half a screen reader gets. Four
-      // suggestions with four buttons reading "Merge" are four ways to merge
-      // the wrong two people.
-      expect(showing(find.byTooltip(world.acceptLabel)), isTrue);
+      // Which two, by what nobody else has.
+      for (final leg in [world.first, world.second]) {
+        expect(showing(find.textContaining(leg.peer.userId)), isTrue);
+      }
     },
     config: kWeftPatrolConfig,
     timeout: kScenarioTimeout,
   );
 
   patrolTest(
-    'accepting a suggestion collapses both chats into one ordered thread',
+    'merging collapses both chats into one ordered thread',
     ($) async {
       final world = await _MergeWorld.start($);
 
@@ -72,8 +57,7 @@ void main() {
       await _awaitInboxRow($, world.second.room.title);
 
       await _openMergeScreen($);
-      await world.awaitSuggestion($);
-      await world.acceptSuggestion($);
+      await world.merge($);
       await leaveSettingsScreen($);
 
       await pumpUntil(
@@ -112,9 +96,10 @@ void main() {
     'unmerging gives both conversations back',
     ($) async {
       final world = await _MergeWorld.start($);
+      await _awaitInboxRow($, world.first.room.title);
+      await _awaitInboxRow($, world.second.room.title);
       await _openMergeScreen($);
-      await world.awaitSuggestion($);
-      await world.acceptSuggestion($);
+      await world.merge($);
 
       // On the person's own page: one button per network, each naming its own.
       await $.tap(find.text(world.sharedName).first);
@@ -145,49 +130,6 @@ void main() {
             !showing(find.text(world.sharedName)),
         within: kSyncDeadline,
         reason: 'both source conversations to come back as their own rows',
-      );
-    },
-    config: kWeftPatrolConfig,
-    timeout: kScenarioTimeout,
-  );
-
-  patrolTest(
-    '"Not the same person" retires a suggestion for good',
-    ($) async {
-      final world = await _MergeWorld.start($);
-      await _openMergeScreen($);
-      await world.awaitSuggestion($);
-
-      await $.tap(
-        find.byTooltip(
-          'Not the same person: keep ${world.sharedName} on Matrix and '
-          '${world.sharedName} on Matrix separate',
-        ),
-      );
-      await pumpUntil(
-        $,
-        () => !showing(find.byTooltip(world.acceptLabel)),
-        within: kUiDeadline,
-        reason: 'the dismissed suggestion to leave the screen',
-      );
-
-      // Sticky is the whole claim. A dismissal that the scorer forgets on its
-      // next pass is a dismissal that did nothing, and the next pass is one
-      // sync away — so the screen is left and re-entered, which rebuilds the
-      // suggestions from the graph rather than from this screen's state.
-      await leaveSettingsScreen($);
-      await _openMergeScreen($);
-      await pumpUntil(
-        $,
-        () => showing(find.text('Merged chats')),
-        within: kUiDeadline,
-        reason: 'the merge screen again',
-      );
-      await $.pump(const Duration(seconds: 2));
-      expect(
-        showing(find.byTooltip(world.acceptLabel)),
-        isFalse,
-        reason: 'a rejected pair must not be proposed again',
       );
     },
     config: kWeftPatrolConfig,
@@ -263,47 +205,40 @@ class _MergeWorld {
   final _Leg first;
   final _Leg second;
 
-  /// The button that accepts *this* scenario's pair.
-  ///
-  /// Named rather than taken as "the only suggestion": the identity store
-  /// keeps handles from earlier scenarios whose rooms are long forgotten, and
-  /// two of those can still score against each other.
-  String get acceptLabel =>
-      'Merge $sharedName on Matrix with $sharedName on Matrix into one '
-      'conversation';
-
-  Finder get suggestionRow => find
-      .ancestor(
-        of: find.byTooltip(acceptLabel),
-        matching: find.byType(ListTile),
-      )
-      .first;
-
-  Future<void> awaitSuggestion(PatrolIntegrationTester $) => pumpUntil(
-    $,
-    () => showing(find.byTooltip(acceptLabel)),
-    within: kSyncDeadline,
-    reason:
-        'the merge suggestion for "$sharedName" — which needs both rooms, both '
-        'member events and both display names to have reached the app',
-  );
-
-  /// The suggestion, then the button of the preview it opens.
-  Future<void> acceptSuggestion(PatrolIntegrationTester $) async {
-    await $.tap(find.byTooltip(acceptLabel));
-    final confirm = find.byKey(const ValueKey('merge-confirm'));
+  /// Both conversations, one after the other, up to the preview.
+  Future<void> pickBoth(PatrolIntegrationTester $) async {
+    // In the bar once somebody is merged, and on the empty page before.
+    final add = find.byTooltip('Merge two chats');
+    await $.tap(showing(add) ? add : find.text('Merge two chats'));
+    for (final leg in [first, second]) {
+      final row = find.widgetWithText(ListTile, leg.room.title);
+      await pumpUntil(
+        $,
+        () => showing(row),
+        within: kSyncDeadline,
+        reason: '"${leg.room.title}" to be offered',
+      );
+      expect(showing(find.text('Probably the same person')), isFalse);
+      await $.tap(row);
+    }
     await pumpUntil(
       $,
-      () => showing(confirm),
+      () => showing(_confirm),
       within: kUiDeadline,
       reason: 'the preview of the merged chat',
     );
-    await $.tap(confirm);
+  }
+
+  static final _confirm = find.byKey(const ValueKey('merge-confirm'));
+
+  Future<void> merge(PatrolIntegrationTester $) async {
+    await pickBoth($);
+    await $.tap(_confirm);
     await pumpUntil(
       $,
-      () => showing(find.text(sharedName)) && !showing(confirm),
+      () => showing(find.text(sharedName)) && !showing(_confirm),
       within: kSyncDeadline,
-      reason: 'the accepted pair to be listed as merged',
+      reason: 'the pair to be listed as merged',
     );
   }
 }

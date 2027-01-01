@@ -25,8 +25,10 @@ import 'package:weft_richtext/weft_richtext.dart';
 import '../../app/a11y.dart';
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
+import '../../app/media_recovery.dart';
 import '../../app/providers.dart';
 import '../../app/text_size.dart';
+import '../../services/messenger_link/messenger_opener.dart';
 import '../../services/attachments/attachment_byte_cache.dart';
 import '../../services/attachments/local_media_storage.dart';
 import '../../services/attachments/media_exporter.dart';
@@ -36,6 +38,7 @@ import '../../services/attachments/video_surface.dart';
 import '../../services/audio/voice_player.dart';
 import '../../services/models/model_transport.dart';
 import 'media_save_failure.dart';
+import 'missing_media.dart';
 import 'rich_text_view.dart';
 import 'voice_playback_problem.dart';
 
@@ -468,7 +471,31 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
       _failed = bytes == null;
       _videoPending = wantsVideo;
     });
-    if (wantsVideo) await _loadVideo();
+    if (wantsVideo) {
+      await _loadVideo();
+    } else if (bytes == null && _shouldHaveBytes) {
+      _checkMissing();
+    }
+  }
+
+  /// Whether nothing to show means that something is wrong. A video too large
+  /// to fetch for its poster and a sticker that is a film are left out of the
+  /// timeline on purpose.
+  bool get _shouldHaveBytes => switch (widget.message.kind) {
+    MessageKind.video => previewDownloadsVideo(widget.message),
+    MessageKind.sticker =>
+      widget.message.mediaMimeType?.startsWith('image/') ?? true,
+    _ => true,
+  };
+
+  void _checkMissing() =>
+      unawaited(ref.read(mediaRecoveryProvider.notifier).check(widget.message));
+
+  /// The file is back: load it like any other.
+  void _loadRecovered() {
+    if (_bytes != null) return;
+    setState(() => _failed = false);
+    unawaited(_load());
   }
 
   Future<void> _loadVideo() async {
@@ -489,6 +516,7 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
         _failed = false;
       }
     });
+    if (preview == null && _bytes == null) _checkMissing();
   }
 
   @override
@@ -496,6 +524,17 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
     final caption = attachmentCaption(widget.message);
     final isVideo = widget.message.kind == MessageKind.video;
     final isSticker = widget.message.kind == MessageKind.sticker;
+    final recoveryOf = mediaRecoveryProvider.select(
+      (phases) => phases[MediaRecovery.keyOf(widget.message)],
+    );
+    ref.listen(recoveryOf, (_, phase) {
+      if (phase == MediaRecoveryPhase.ready) _loadRecovered();
+    });
+    // Why there is nothing to show, once the server said it has no such file.
+    final missing = _failed && !_videoPending && _bytes == null
+        ? ref.watch(recoveryOf)
+        : null;
+    final route = watchMessengerRoute(ref, widget.message, missing);
     final video = _video;
     final loops = video != null && widget.message.loopsInline && _moves;
     // A GIF or animated sticker held on its first frame: a play badge over it,
@@ -522,7 +561,10 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
     // gating the tap on it left every WhatsApp video in the timeline unplayable.
     // A photo with no bytes has nothing to open.
     final openable =
-        !_onDemand && widget.onOpen != null && (_bytes != null || isVideo);
+        !_onDemand &&
+        missing == null &&
+        widget.onOpen != null &&
+        (_bytes != null || isVideo);
 
     // One node for the whole picture: what it is, what the sender wrote under
     // it, and whether there is anything there yet. A photo previously announced
@@ -533,9 +575,20 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
         : context.l10n.attachmentPauseGif;
     return WeftFocusable(
       image: true,
-      button: openable || _onDemand || heldStill,
+      button:
+          openable ||
+          _onDemand ||
+          (missing?.canLoad ?? (missing == null && heldStill)),
       onTap: _onDemand
           ? _loadOnDemand
+          : missing != null
+          ? (missing.canLoad
+                ? () => unawaited(
+                    ref
+                        .read(mediaRecoveryProvider.notifier)
+                        .load(widget.message),
+                  )
+                : null)
           : heldStill
           ? _play
           : (openable ? widget.onOpen : null),
@@ -544,17 +597,37 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
         caption,
         if (_onDemand)
           context.l10n.attachmentTapToLoad
-        else if (heldStill)
+        else if (missing != null) ...[
+          missingMediaText(
+            context.l10n,
+            missing,
+            widget.message.network,
+            retryAt: ref
+                .read(mediaRecoveryProvider.notifier)
+                .retryAtOf(widget.message),
+          ),
+          missingMediaAction(context.l10n, missing, widget.message.network),
+          if (route != null)
+            messengerReachNote(context.l10n, route, widget.message.timestamp),
+        ] else if (heldStill)
           context.l10n.attachmentTapToPlay
         else if (_failed && !_videoPending)
           context.l10n.attachmentCouldNotLoad
         else if (_bytes == null)
           context.l10n.attachmentLoading,
       ]),
-      // The pause button below is inside this node's excluded subtree, so a
-      // screen reader gets it here, as an action on the picture itself.
+      // The pause and "Open in…" buttons below are inside this node's excluded
+      // subtree, so a screen reader gets them here, as actions on the picture
+      // itself.
       customSemanticsActions: pausable
           ? {CustomSemanticsAction(label: pauseLabel): _pause}
+          : route != null
+          ? {
+              CustomSemanticsAction(
+                label: context.l10n.attachmentOpenIn(route.network.label),
+              ): () =>
+                  unawaited(openInMessenger(context, ref, route)),
+            }
           : null,
       borderRadius: WeftRadius.allSm,
       child: Column(
@@ -621,7 +694,12 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
                     ),
                     (_, final broken) => _loopOver(
                       loops ? video : null,
-                      _placeholder(context, broken: broken),
+                      _placeholder(
+                        context,
+                        broken: broken,
+                        missing: missing,
+                        route: route,
+                      ),
                     ),
                   },
                   // Over the picture rather than under it: a poster with a
@@ -629,7 +707,8 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
                   // still at a glance, which is the one thing the badge exists to
                   // prevent. A GIF that is already moving needs no badge to say
                   // so, and every bridge flags it `hide_controls` besides.
-                  if ((isVideo && !loops && !_onDemand) || heldStill)
+                  if (missing == null &&
+                      ((isVideo && !loops && !_onDemand) || heldStill))
                     const PlayBadge(),
                   // Its own button, so a tap on it pauses while a tap anywhere
                   // else on the picture still opens the viewer, and Tab can
@@ -684,7 +763,12 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
   /// [WeftMessage.mediaAspectRatio] is used when the sender announced one, so an
   /// encrypted photo does not lay out as a squat grey box and then reflow the
   /// whole timeline under the reader's thumb when it decodes.
-  Widget _placeholder(BuildContext context, {required bool broken}) {
+  Widget _placeholder(
+    BuildContext context, {
+    required bool broken,
+    MediaRecoveryPhase? missing,
+    MessengerRoute? route,
+  }) {
     // A video whose event carried no thumbnail has nothing to show and nothing
     // wrong with it: the sender's client simply did not make one, which is
     // ordinary on several bridges. A broken-image glyph says the opposite —
@@ -711,6 +795,18 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
       child: switch ((broken, missingByDesign, isVideo)) {
         _ when _onDemand => _DownloadPrompt(
           sizeBytes: widget.message.mediaSizeBytes,
+        ),
+        _ when missing != null => MissingMediaView(
+          phase: missing,
+          network: widget.message.network,
+          retryAt: ref
+              .read(mediaRecoveryProvider.notifier)
+              .retryAtOf(widget.message),
+          route: route,
+          sentAt: widget.message.timestamp,
+          onOpen: route == null
+              ? null
+              : () => unawaited(openInMessenger(context, ref, route)),
         ),
         // Nothing at all: the caller draws a play control over this, dead
         // centre, and a film glyph behind it is two symbols stacked on the
@@ -1371,21 +1467,27 @@ class _FileAttachmentState extends ConsumerState<_FileAttachment> {
   void _download({bool automatic = false}) {
     _stopped = false;
     final attempt = Object();
-    final staging = ref
-        .read(mediaFileStoreProvider)
-        .stage(
-          widget.message,
-          repository: ref.read(chatRepositoryProvider),
-          // An automatic fetch is small by rule, and must not raise a system
-          // download notification for every document scrolled past.
-          viaRepository: automatic,
-          onBytes: (received) {
-            if (mounted && _attempt == attempt) {
-              setState(() => _received = received);
-            }
-          },
-          shouldContinue: () async => !_stopped,
-        );
+    final store = ref.read(mediaFileStoreProvider);
+    final repository = ref.read(chatRepositoryProvider);
+    Future<File> stage() => store.stage(
+      widget.message,
+      repository: repository,
+      // An automatic fetch is small by rule, and must not raise a system
+      // download notification for every document scrolled past.
+      viaRepository: automatic,
+      onBytes: (received) {
+        if (mounted && _attempt == attempt) {
+          setState(() => _received = received);
+        }
+      },
+      shouldContinue: () async => !_stopped,
+    );
+    // Only a tap asks the messenger for a file the server no longer has.
+    final staging = automatic
+        ? stage()
+        : ref
+              .read(mediaRecoveryProvider.notifier)
+              .staged(widget.message, stage);
     unawaited(_follow(staging, attempt, automatic: automatic));
   }
 
@@ -1430,9 +1532,11 @@ class _FileAttachmentState extends ConsumerState<_FileAttachment> {
     final message = widget.message;
     final File file;
     try {
+      final store = ref.read(mediaFileStoreProvider);
+      final repository = ref.read(chatRepositoryProvider);
       file = await ref
-          .read(mediaFileStoreProvider)
-          .stage(message, repository: ref.read(chatRepositoryProvider));
+          .read(mediaRecoveryProvider.notifier)
+          .staged(message, () => store.stage(message, repository: repository));
     } on Object catch (error) {
       _saveFailed(l10n, error, staging: true);
       return;
@@ -1495,8 +1599,24 @@ class _FileAttachmentState extends ConsumerState<_FileAttachment> {
     // No size line at all when the sender omitted `info.size` and nothing is
     // moving: an invented "0 B" reads as a broken file rather than as a
     // missing field.
+    final missing = ref.watch(
+      mediaRecoveryProvider.select(
+        (phases) => phases[MediaRecovery.keyOf(message)],
+      ),
+    );
     final detail = switch (_status) {
+      _FileStatus.failed when missing != null => missingMediaText(
+        l10n,
+        missing,
+        message.network,
+        retryAt: ref.read(mediaRecoveryProvider.notifier).retryAtOf(message),
+      ),
       _FileStatus.failed => l10n.fileDownloadFailed,
+      _FileStatus.downloading when missing?.asking ?? false => missingMediaText(
+        l10n,
+        missing!,
+        message.network,
+      ),
       _FileStatus.downloading when progress != null && size != null =>
         l10n.uploadProgress(l10n.uploadPercent((progress * 100).round()), size),
       _FileStatus.downloading when _received > 0 => l10n.fileSize(_received),
@@ -1567,7 +1687,8 @@ class _FileAttachmentState extends ConsumerState<_FileAttachment> {
                             if (detail != null)
                               Text(
                                 detail,
-                                maxLines: 1,
+                                // The time to try again is at the end.
+                                maxLines: _status == _FileStatus.failed ? 3 : 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: context.text.labelSmall?.copyWith(
                                   color: _status == _FileStatus.failed
@@ -1960,6 +2081,7 @@ class UploadProgressBubble extends StatelessWidget {
     required this.own,
     required this.onCancel,
     required this.onRetry,
+    this.onResend,
   });
 
   final UploadTask task;
@@ -1974,11 +2096,23 @@ class UploadProgressBubble extends StatelessWidget {
   /// the task can actually be retried.
   final VoidCallback onRetry;
 
+  /// Sends the same file another way: smaller, when it was too large to go,
+  /// or at full size, when it could not be made smaller. Null where uploads
+  /// cannot do that.
+  final void Function({required bool smaller})? onResend;
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final onBubble = own ? palette.ownBubbleText : palette.peerBubbleText;
     final bubble = own ? palette.ownBubble : palette.peerBubble;
+    // What there is to do about a failure, besides trying the same again.
+    final resendSmaller = switch (task) {
+      _ when onResend == null => null,
+      UploadTask(rejection: UploadRejection(canShrink: true)) => true,
+      UploadTask(shrinkFailed: true) => false,
+      _ => null,
+    };
     final failed = task.state == UploadState.failed;
     final plan = task.plan;
 
@@ -2060,12 +2194,12 @@ class UploadProgressBubble extends StatelessWidget {
           // reads for exactly this.
           child: Semantics(
             value: context.l10n.uploadPercent(
-              (task.progress.clamp(0.0, 1.0) * 100).round(),
+              (task.overallProgress.clamp(0.0, 1.0) * 100).round(),
             ),
             child: ClipRRect(
               borderRadius: WeftRadius.pill,
               child: LinearProgressIndicator(
-                value: task.progress.clamp(0.0, 1.0),
+                value: task.overallProgress.clamp(0.0, 1.0),
                 minHeight: 4,
                 // The unfilled track behind the bar, not a foreground.
                 backgroundColor: onBubble.withValues(alpha: 0.15),
@@ -2087,7 +2221,24 @@ class UploadProgressBubble extends StatelessWidget {
           ),
         // Not for a file that cannot go at all: trying again would only be
         // refused again.
-        if (task.canRetry && task.rejection == null)
+        if (resendSmaller != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => onResend!(smaller: resendSmaller),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 28),
+              ),
+              icon: const Icon(Icons.send_rounded, size: 14),
+              label: Text(
+                resendSmaller
+                    ? context.l10n.attachmentSendSmaller
+                    : context.l10n.attachmentSendFullSize,
+              ),
+            ),
+          )
+        else if (task.canRetry && task.rejection == null)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
@@ -2114,6 +2265,9 @@ class UploadProgressBubble extends StatelessWidget {
     final size = l10n.fileSize(task.plan.sizeBytes);
     return switch (task.state) {
       UploadState.queued => l10n.uploadWaiting(size),
+      UploadState.hashing when task.shrinking => l10n.uploadShrinking(
+        l10n.uploadPercent((task.progress * 100).round()),
+      ),
       UploadState.hashing => l10n.uploadPreparing(size),
       UploadState.uploading => l10n.uploadProgress(
         l10n.uploadPercent((task.progress * 100).round()),
@@ -2126,6 +2280,7 @@ class UploadProgressBubble extends StatelessWidget {
         UploadTask(rejection: final rejection?) => l10n.attachmentRejection(
           rejection,
         ),
+        UploadTask(shrinkFailed: true) => l10n.uploadShrinkFailed,
         // Refused for its token even after renewing it: really signed out.
         UploadTask(failureStatusCode: 401) => l10n.uploadFailedSignedOut,
         _ => task.failure ?? l10n.uploadFailed,

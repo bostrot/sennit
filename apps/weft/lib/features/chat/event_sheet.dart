@@ -281,8 +281,14 @@ class _EventSheetState extends ConsumerState<EventSheet> {
         start: _start,
         end: _end,
         allDay: _allDay,
-        uid: messageEventUid(widget.message),
+        // The same for the same message, without naming it: a calendar file
+        // can end up anywhere.
+        uid: stableIcsUid(
+          messageEventUid(widget.message),
+          widget.message.timestamp,
+        ),
         location: _placeText,
+        chooserTitle: l10n.eventSheetOpenApp,
       );
       if (mounted) Navigator.of(context).pop(true);
     } on Object catch (error) {

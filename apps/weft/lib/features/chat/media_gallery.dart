@@ -6,17 +6,21 @@
 /// tile — and that is the shape a reader expects when they scroll past one.
 library;
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/localisation.dart';
+import '../../app/media_recovery.dart';
 import '../../app/providers.dart';
 import '../../services/attachments/attachment_byte_cache.dart';
 import 'attachment_bubble.dart';
+import 'missing_media.dart';
 
 /// How many photos in a row it takes to make an album.
 ///
@@ -288,6 +292,18 @@ class _MediaTileState extends ConsumerState<MediaTile> {
       _bytes = bytes;
       _failed = bytes == null;
     });
+    if (bytes == null &&
+        (widget.message.kind != MessageKind.video ||
+            previewDownloadsVideo(widget.message))) {
+      unawaited(ref.read(mediaRecoveryProvider.notifier).check(widget.message));
+    }
+  }
+
+  /// The file is back: load it like any other.
+  void _loadRecovered() {
+    if (_bytes != null) return;
+    setState(() => _failed = false);
+    unawaited(_load());
   }
 
   @override
@@ -297,16 +313,51 @@ class _MediaTileState extends ConsumerState<MediaTile> {
     final isVideo = widget.message.kind == MessageKind.video;
     // A video with no poster still plays: the poster is the sender's client's
     // courtesy, not the video. A photo with no bytes has nothing to open.
-    final openable = _bytes != null || (isVideo && _failed);
+    final recoveryOf = mediaRecoveryProvider.select(
+      (phases) => phases[MediaRecovery.keyOf(widget.message)],
+    );
+    ref.listen(recoveryOf, (_, phase) {
+      if (phase == MediaRecoveryPhase.ready) _loadRecovered();
+    });
+    final missing = _failed ? ref.watch(recoveryOf) : null;
+    final route = watchMessengerRoute(ref, widget.message, missing);
+    final openable = _bytes != null || (isVideo && _failed && missing == null);
     final tile = WeftFocusable(
       image: true,
-      button: openable && widget.onOpen != null,
-      onTap: openable ? widget.onOpen : null,
+      button:
+          (openable && widget.onOpen != null) || (missing?.canLoad ?? false),
+      onTap: openable
+          ? widget.onOpen
+          : missing != null && missing.canLoad
+          ? () => unawaited(
+              ref.read(mediaRecoveryProvider.notifier).load(widget.message),
+            )
+          : null,
       onLongPress: widget.onActions,
+      customSemanticsActions: route == null
+          ? null
+          : {
+              CustomSemanticsAction(
+                label: l10n.attachmentOpenIn(route.network.label),
+              ): () =>
+                  unawaited(openInMessenger(context, ref, route)),
+            },
       label: semanticsSentence([
         widget.label,
         if (widget.more > 0) l10n.chatGalleryMore(widget.more),
-        if (_failed && !isVideo)
+        if (missing != null) ...[
+          missingMediaText(
+            l10n,
+            missing,
+            widget.message.network,
+            retryAt: ref
+                .read(mediaRecoveryProvider.notifier)
+                .retryAtOf(widget.message),
+          ),
+          missingMediaAction(l10n, missing, widget.message.network),
+          if (route != null)
+            messengerReachNote(l10n, route, widget.message.timestamp),
+        ] else if (_failed && !isVideo)
           l10n.attachmentCouldNotLoad
         else if (!_failed && _bytes == null)
           l10n.attachmentLoading,
@@ -332,12 +383,31 @@ class _MediaTileState extends ConsumerState<MediaTile> {
                     errorBuilder: (_, _, _) => _placeholder(broken: true),
                   ),
                 ),
+                (_, true) when missing != null => ColoredBox(
+                  color: context.colors.surfaceContainerHighest,
+                  child: Center(
+                    child: MissingMediaView(
+                      phase: missing,
+                      retryAt: ref
+                          .read(mediaRecoveryProvider.notifier)
+                          .retryAtOf(widget.message),
+                      network: widget.message.network,
+                      compact: size < 180,
+                      route: route,
+                      sentAt: widget.message.timestamp,
+                      onOpen: route == null
+                          ? null
+                          : () =>
+                                unawaited(openInMessenger(context, ref, route)),
+                    ),
+                  ),
+                ),
                 (_, true) => _placeholder(broken: !isVideo),
                 _ => _placeholder(broken: false, loading: true),
               },
               // Not while the spinner is up: two marks dead centre on one
               // tile read as neither.
-              if (isVideo && (_bytes != null || _failed))
+              if (isVideo && missing == null && (_bytes != null || _failed))
                 Center(child: PlayBadge(size: (size * 0.36).clamp(24, 48))),
               if (widget.more > 0)
                 IgnorePointer(

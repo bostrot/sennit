@@ -10,20 +10,28 @@ import 'package:weft_store/weft_store.dart';
 
 import '../../app/a11y.dart';
 import '../../app/billing_providers.dart';
+import '../../app/bridge_endpoints.dart';
+import '../../app/first_start_page.dart';
+import '../../app/first_steps.dart' show runsOnPhone;
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
-import '../../app/usage_stats_providers.dart';
 import '../auth/matrix_server_sheet.dart'
-    show BridgePrivacyNote, isCommunityServerUser;
+    show isCommunityServerUser, showServerPrivacySheet;
 import '../chat/chat_view.dart';
-import 'bridge_guides.dart' show phoneNumberOf;
+import 'bridge_browser_sign_in.dart' show browserSignInAvailable;
+import 'bridge_guides.dart' show connectNeeds, phoneNumberOf;
 import 'bridge_login_flow.dart';
+import 'connect_flow.dart';
+import 'connect_messengers.dart' show ConnectMessengers;
+import 'connect_question.dart';
 import 'matrix_bot_channel.dart';
 import 'network_connection.dart';
 import 'simplex_address_sheet.dart';
+
+export '../../app/bridge_endpoints.dart';
 
 /// One configured bridge, as stored in settings.
 typedef _StoredBridge = ({String id, String url, String networkId});
@@ -101,6 +109,19 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
   final Map<String, _NetworkStatus> _status = {};
 
   bool _refreshing = false;
+
+  /// Whether the look for messengers begun on open is still running.
+  bool _searching = true;
+
+  /// Whether the last look could not ask the server.
+  bool _searchFailed = false;
+
+  /// Whether the messengers after the best known ones are listed too.
+  bool _showAll = false;
+
+  /// The row that asks what stopped the person from connecting it: a
+  /// [DetectedBridge.key] or the id of a bridge added by hand.
+  String? _question;
 
   @override
   void initState() {
@@ -194,10 +215,22 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
   /// Failures are silent — a server that will not answer profile lookups for
   /// strangers, or publishes no bridges, is not an error to report.
   Future<void> _discover({bool fresh = false}) async {
+    var failed = false;
+    Future<T> look<T>(Future<T> answer, T none) async {
+      try {
+        return await answer;
+      } on BridgeSearchFailed {
+        failed = true;
+        return none;
+      }
+    }
+
+    Future<Map<String, Uri>> lookAfresh() =>
+        look(ref.read(freshBridgeEndpointsProvider.future), const {});
     final endpoints = fresh
-        ? ref.read(freshBridgeEndpointsProvider.future)
+        ? lookAfresh()
         : ref.read(bridgeEndpointsProvider.future);
-    final probed = _probeBots();
+    final probed = look(_probeBots(), const <DetectedBridge>[]);
     final invitedTo = _invitedNetworks();
     var (found, bots, invited) = await (endpoints, probed, invitedTo).wait;
     if (!mounted) return;
@@ -217,14 +250,16 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     // A server that publishes its bridges but not one whose bot answers has
     // most likely just added it, after the copy here was cached. Without the
     // fresh copy that bridge would go through its bot's chat, which cannot
-    // do a sign-in in the browser.
+    // do a sign-in in the browser. Nothing found at all is asked for afresh
+    // too, before saying that there is nothing.
     final published = {
       for (final key in found.keys) ?_endpointBridge(key)?.key,
     };
     if (!fresh &&
-        found.isNotEmpty &&
-        bots.any((bot) => !published.contains(bot.key))) {
-      final fresh = await ref.read(freshBridgeEndpointsProvider.future);
+        (found.isEmpty
+            ? bots.isEmpty && _networks.isEmpty
+            : bots.any((bot) => !published.contains(bot.key)))) {
+      final fresh = await lookAfresh();
       if (!mounted) return;
       if (fresh.isNotEmpty) {
         found = {
@@ -244,6 +279,8 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
         };
       }
       if (bots.isNotEmpty || !fresh) _probed = bots;
+      _searching = false;
+      _searchFailed = failed;
       _detect();
     });
     await Future.wait(_networks.map(_check));
@@ -329,34 +366,70 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     );
   }
 
+  /// Asks under [row] what stopped the person, if it is time to.
+  void _askWhatStopped(String row, ChatNetwork network, BridgeWhoami? whoami) {
+    if (!takeConnectQuestion(
+      context,
+      ref,
+      network,
+      connected: whoami?.logins.isNotEmpty ?? false,
+    )) {
+      return;
+    }
+    setState(() => _question = row);
+  }
+
+  Widget _questionFor(ChatNetwork network, VoidCallback onRetry) =>
+      ConnectQuestion(
+        network: network,
+        onRetry: onRetry,
+        onPrivacy: () => unawaited(showBridgePrivacy(context, ref)),
+        onClose: () => setState(() => _question = null),
+      );
+
   /// Signs in to [found], or back in to [relogin].
   Future<void> _connect(DetectedBridge found, {BridgeLogin? relogin}) async {
     final backend = _backendFor(found);
     if (backend == null) return;
+    setState(() => _question = null);
+    ConnectOutcome? outcome;
     final botUserId = found.botUserId ?? _status[found.key]?.whoami?.botUserId;
-    final connected = await Navigator.of(context).push(
-      MaterialPageRoute<bool>(
-        builder: (flowContext) => BridgeLoginFlowScreen(
-          client: backend,
-          network: found.network,
-          bridgeLabel: found.bridge?.name,
-          reloginId: relogin?.id,
-          reloginPhone: phoneNumberOf(relogin),
-          onUseAdminRoom: botUserId == null
-              ? null
-              : () {
-                  Navigator.of(flowContext).pop(false);
-                  unawaited(_openBotChat(botUserId));
-                },
-        ),
-      ),
-    );
-    backend.dispose();
-    // A first connection, not a reconnection.
-    if ((connected ?? false) && relogin == null) {
-      ref.read(usageStatsProvider).bridgeConnected(found.network);
+    void openChat(NavigatorState flow) {
+      flow.pop(false);
+      unawaited(_openBotChat(botUserId!));
     }
+
+    if (relogin == null) {
+      outcome = await connectMessenger(
+        context,
+        ref,
+        backend: backend,
+        network: found.network,
+        bridgeLabel: found.bridge?.name,
+        onUseAdminRoom: botUserId == null ? null : openChat,
+      );
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<bool>(
+          builder: (flowContext) => BridgeLoginFlowScreen(
+            client: backend,
+            network: found.network,
+            bridgeLabel: found.bridge?.name,
+            reloginId: relogin.id,
+            reloginPhone: phoneNumberOf(relogin),
+            onUseAdminRoom: botUserId == null
+                ? null
+                : () => openChat(Navigator.of(flowContext)),
+          ),
+        ),
+      );
+    }
+    backend.dispose();
     if (mounted) await _check(found);
+    // After the check: it may have worked after all.
+    if (mounted && outcome == ConnectOutcome.left) {
+      _askWhatStopped(found.key, found.network, _status[found.key]?.whoami);
+    }
   }
 
   Future<void> _disconnect(DetectedBridge found, BridgeLogin login) async {
@@ -401,18 +474,6 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
       ),
     );
     return answer ?? false;
-  }
-
-  /// The account lives on the community server, whose bridges we run.
-  bool get _onCommunityServer {
-    // A widget test and the demo pump this screen without a session.
-    try {
-      final session = ref.read(matrixSessionProvider);
-      return session.isInitialized &&
-          isCommunityServerUser(session.client.userID);
-    } on Object {
-      return false;
-    }
   }
 
   BridgeProvisioningClient _clientFor(_StoredBridge bridge) {
@@ -598,6 +659,8 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
   Future<void> _startLogin(_StoredBridge bridge, {BridgeLogin? relogin}) async {
     final client = _clientFor(bridge);
     final network = ChatNetwork.fromId(bridge.networkId);
+    setState(() => _question = null);
+    ConnectOutcome? outcome;
     final botUserId =
         _health[bridge.id]?.botUserId ??
         _detected
@@ -605,31 +668,45 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
             .map((d) => d.botUserId)
             .firstWhere((id) => id != null, orElse: () => null);
 
-    final connected = await Navigator.of(context).push(
-      MaterialPageRoute<bool>(
-        builder: (flowContext) => BridgeLoginFlowScreen(
-          client: client,
-          network: network,
-          flows: (_health[bridge.id]?.flows.isEmpty ?? true)
-              ? null
-              : _health[bridge.id]!.flows,
-          bridgeLabel: _health[bridge.id]?.networkName,
-          reloginId: relogin?.id,
-          reloginPhone: phoneNumberOf(relogin),
-          onUseAdminRoom: botUserId == null
-              ? null
-              : () {
-                  Navigator.of(flowContext).pop(false);
-                  unawaited(_openBotChat(botUserId));
-                },
-        ),
-      ),
-    );
-    client.dispose();
-    if ((connected ?? false) && relogin == null) {
-      ref.read(usageStatsProvider).bridgeConnected(network);
+    final known = _health[bridge.id]?.flows ?? const <BridgeLoginFlow>[];
+    final flows = known.isEmpty ? null : known;
+    void openChat(NavigatorState flow) {
+      flow.pop(false);
+      unawaited(_openBotChat(botUserId!));
     }
+
+    if (relogin == null) {
+      outcome = await connectMessenger(
+        context,
+        ref,
+        backend: client,
+        network: network,
+        flows: flows,
+        bridgeLabel: _health[bridge.id]?.networkName,
+        onUseAdminRoom: botUserId == null ? null : openChat,
+      );
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<bool>(
+          builder: (flowContext) => BridgeLoginFlowScreen(
+            client: client,
+            network: network,
+            flows: flows,
+            bridgeLabel: _health[bridge.id]?.networkName,
+            reloginId: relogin.id,
+            reloginPhone: phoneNumberOf(relogin),
+            onUseAdminRoom: botUserId == null
+                ? null
+                : () => openChat(Navigator.of(flowContext)),
+          ),
+        ),
+      );
+    }
+    client.dispose();
     if (mounted) await _probe(bridge);
+    if (mounted && outcome == ConnectOutcome.left) {
+      _askWhatStopped(bridge.id, network, _health[bridge.id]);
+    }
   }
 
   Future<void> _logoutStored(_StoredBridge bridge, BridgeLogin login) async {
@@ -684,84 +761,165 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Padding(
                   padding: const EdgeInsets.all(WeftSpace.xl),
-                  child: Text(
-                    context.l10n.bridgesNoneOffered,
-                    textAlign: TextAlign.center,
-                    style: context.text.bodyMedium?.copyWith(
-                      color: context.colors.onSurfaceVariant,
-                    ),
-                  ),
+                  child: _searching || _refreshing
+                      ? const MessengersSearching()
+                      : Text(
+                          _searchFailed
+                              ? context.l10n.bridgesSearchFailed
+                              : context.l10n.bridgesNoneOffered,
+                          textAlign: TextAlign.center,
+                          style: context.text.bodyMedium?.copyWith(
+                            color: context.colors.onSurfaceVariant,
+                          ),
+                        ),
                 ),
               ),
             )
           : WeftReadingPane(
               child: ListView(
-                padding: const EdgeInsets.all(WeftSpace.md),
-                children: [
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(
-                      WeftSpace.sm,
-                      WeftSpace.xs,
-                      WeftSpace.sm,
-                      WeftSpace.md,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          context.l10n.bridgesIntro,
-                          style: context.text.bodyMedium?.copyWith(
-                            color: context.colors.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: WeftSpace.sm),
-                        BridgePrivacyNote(community: _onCommunityServer),
-                      ],
-                    ),
-                  ),
-                  if (networks.isNotEmpty)
-                    _NetworkGroup(
-                      children: [
-                        for (final found in networks)
-                          _NetworkRow(
-                            found: found,
-                            bridge: _bridgeOf(found),
-                            imageHeaders: ref.watch(mediaHeadersProvider),
-                            status: _status[found.key],
-                            canConnect:
-                                found.botUserId != null ||
-                                _endpoints.containsKey(found.key),
-                            onConnect: () => _connect(found),
-                            onReconnect: (login) =>
-                                _connect(found, relogin: login),
-                            onDisconnect: (login) => _disconnect(found, login),
-                            onRetry: () => _check(found),
-                            onOpenChat: found.botUserId == null
-                                ? null
-                                : () => _openBotChat(found.botUserId!),
-                            onAddUrl: _addBridge,
-                          ),
-                      ],
-                    ),
-                  if (_bridges.isNotEmpty && networks.isNotEmpty)
-                    const Divider(height: WeftSpace.xl),
-                  for (final bridge in _bridges)
-                    _BridgeCard(
-                      bridge: bridge,
-                      whoami: _health[bridge.id],
-                      error: _errors[bridge.id],
-                      onLogin: () => _startLogin(bridge),
-                      onReconnect: (login) =>
-                          _startLogin(bridge, relogin: login),
-                      onRemove: () => _removeBridge(bridge),
-                      onLogout: (login) => _logoutStored(bridge, login),
-                    ),
-                ],
+                padding: const EdgeInsets.all(WeftSpace.lg),
+                children: _content(networks),
               ),
             ),
     );
   }
+
+  /// Whether [found] belongs to the ones in use, over those on offer: an
+  /// account is on it, or was, and its chats are here.
+  bool _inUse(DetectedBridge found) {
+    final whoami = _status[found.key]?.whoami;
+    return whoami == null ? found.roomCount > 0 : whoami.logins.isNotEmpty;
+  }
+
+  List<Widget> _content(List<DetectedBridge> networks) {
+    final l10n = context.l10n;
+    final used = networks.where(_inUse).toList();
+    // Best known first; a bridge Sennit has no network for comes last.
+    int rank(DetectedBridge found) => found.network == ChatNetwork.unknown
+        ? ChatNetwork.values.length
+        : found.network.index;
+    final offered = networks.where((found) => !_inUse(found)).toList()
+      ..sort((a, b) => rank(a).compareTo(rank(b)));
+    const shown = ConnectMessengers.shown;
+    final listed = _showAll ? offered : offered.take(shown).toList();
+    final community = _onCommunityServer(ref);
+
+    Widget row(DetectedBridge found) => _NetworkRow(
+      key: ValueKey(found.key),
+      found: found,
+      bridge: _bridgeOf(found),
+      imageHeaders: ref.watch(mediaHeadersProvider),
+      status: _status[found.key],
+      canConnect: found.botUserId != null || _endpoints.containsKey(found.key),
+      onConnect: () => _connect(found),
+      onReconnect: (login) => _connect(found, relogin: login),
+      onDisconnect: (login) => _disconnect(found, login),
+      onRetry: () => _check(found),
+      onOpenChat: found.botUserId == null
+          ? null
+          : () => _openBotChat(found.botUserId!),
+      onAddUrl: _addBridge,
+    );
+
+    return [
+      if (used.isNotEmpty) ...[
+        _NetworkGroup(
+          children: [
+            for (final found in used) ...[
+              row(found),
+              if (_question == found.key)
+                _questionFor(found.network, () => _connect(found)),
+            ],
+          ],
+        ),
+        const SizedBox(height: WeftSpace.lg),
+      ],
+      if (offered.isNotEmpty) ...[
+        Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: WeftSpace.xs,
+            bottom: WeftSpace.md,
+          ),
+          child: used.isEmpty
+              ? Text(
+                  l10n.bridgesPick,
+                  style: context.text.bodyLarge?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                )
+              : Semantics(
+                  header: true,
+                  child: Text(
+                    l10n.bridgesPickNext,
+                    style: context.text.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+        ),
+        _NetworkGroup(
+          children: [
+            for (final found in listed) ...[
+              row(found),
+              if (_question == found.key)
+                _questionFor(found.network, () => _connect(found)),
+            ],
+            if (listed.length < offered.length)
+              TextButton(
+                onPressed: () => setState(() => _showAll = true),
+                child: Text(l10n.firstMessengersAll),
+              ),
+          ],
+        ),
+        const SizedBox(height: WeftSpace.md),
+      ],
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: WeftSpace.xs),
+        child: FirstStartNote(
+          icon: Icons.lock_outline_rounded,
+          text: community
+              ? l10n.bridgesServerReadsCommunity
+              : l10n.bridgesServerReadsOwn,
+          link: l10n.bridgePrivacyLearnMore,
+          onLink: () => showBridgePrivacy(context, ref),
+        ),
+      ),
+      if (_bridges.isNotEmpty) const Divider(height: WeftSpace.xl),
+      for (final bridge in _bridges) ...[
+        _BridgeCard(
+          bridge: bridge,
+          whoami: _health[bridge.id],
+          error: _errors[bridge.id],
+          onLogin: () => _startLogin(bridge),
+          onReconnect: (login) => _startLogin(bridge, relogin: login),
+          onRemove: () => _removeBridge(bridge),
+          onLogout: (login) => _logoutStored(bridge, login),
+        ),
+        if (_question == bridge.id)
+          _questionFor(
+            ChatNetwork.fromId(bridge.networkId),
+            () => _startLogin(bridge),
+          ),
+      ],
+    ];
+  }
 }
+
+/// The account lives on the community server, whose bridges we run.
+bool _onCommunityServer(WidgetRef ref) {
+  // A widget test and the demo pump this screen without a session.
+  try {
+    final session = ref.read(matrixSessionProvider);
+    return session.isInitialized &&
+        isCommunityServerUser(session.client.userID);
+  } on Object {
+    return false;
+  }
+}
+
+/// Who can read the chats a connected messenger brings.
+Future<void> showBridgePrivacy(BuildContext context, WidgetRef ref) =>
+    showServerPrivacySheet(context, community: _onCommunityServer(ref));
 
 /// The sentence under a network's name.
 String _statusLine(AppL10n l10n, DetectedBridge found, _NetworkStatus? status) {
@@ -856,69 +1014,33 @@ const List<DetectedBridge> _demoDetected = [
   DetectedBridge(network: ChatNetwork.slack, roomCount: 7),
 ];
 
-/// Provisioning APIs the homeserver publishes in its well-known, keyed by the
-/// network id it names them under.
-///
-/// Empty on a server that publishes none, which is every server today but the
-/// ones set up for Sennit — and then every network goes through its bot's
-/// chat instead, which works everywhere.
-///
-/// Only an answer with something in it is kept. An empty one is as likely a
-/// request that failed, and kept it would say "no messengers" until a restart.
-final bridgeEndpointsProvider = FutureProvider.autoDispose<Map<String, Uri>>((
-  ref,
-) async {
-  final kept = ref.keepAlive();
-  final found = await ref.read(bridgeWellKnownProvider)(
-    const Duration(hours: 1),
+/// Says that Sennit is still asking the server which messengers it offers.
+class MessengersSearching extends StatelessWidget {
+  const MessengersSearching({super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const SizedBox.square(
+        dimension: 24,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+      const SizedBox(height: WeftSpace.md),
+      Text(
+        context.l10n.bridgesSearching,
+        textAlign: TextAlign.center,
+        style: context.text.bodyMedium?.copyWith(
+          color: context.colors.onSurfaceVariant,
+        ),
+      ),
+    ],
   );
-  if (found.isEmpty) kept.close();
-  return found;
-});
-
-/// [bridgeEndpointsProvider] read past the cache, for when a bridge bot
-/// answers that the cached copy does not list: the server has just added it.
-final freshBridgeEndpointsProvider =
-    FutureProvider.autoDispose<Map<String, Uri>>((ref) async {
-      final kept = ref.keepAlive();
-      try {
-        return await ref.read(bridgeWellKnownProvider)(Duration.zero);
-      } finally {
-        kept.close();
-      }
-    });
-
-/// Reads the server's well-known, no older than asked for. A provider so tests
-/// can answer for the server; empty when it does not.
-final bridgeWellKnownProvider =
-    Provider<Future<Map<String, Uri>> Function(Duration maxAge)>(
-      (ref) =>
-          (maxAge) => _fetchBridgeEndpoints(ref, maxAge),
-    );
-
-Future<Map<String, Uri>> _fetchBridgeEndpoints(
-  Ref ref,
-  Duration cacheLifetime,
-) async {
-  if (kDemoMode) return const {};
-  try {
-    final session = ref.read(matrixSessionProvider);
-    if (!session.isInitialized) return const {};
-    final client = session.client;
-    final homeserver = client.homeserver;
-    if (homeserver == null) return const {};
-    // An hour, not the SDK's three days: a server that starts publishing its
-    // bridges should reach people who signed in last week the same day. A
-    // failed refresh still falls back to the cached copy.
-    final wellKnown = await client.getWellknown(cacheLifetime: cacheLifetime);
-    return parseBridgeWellKnown(wellKnown.toJson(), homeserver: homeserver);
-  } on Object {
-    return const {};
-  }
 }
 
 /// Asks the server which bridge bots exist, skipping the networks already
-/// known. A provider so tests can hand the screen bots of their own.
+/// known. A provider so tests can hand the screen bots of their own. Throws
+/// [BridgeSearchFailed] when the server could not be asked.
 final bridgeBotProbeProvider =
     Provider<Future<List<DetectedBridge>> Function(Set<ChatNetwork> skip)>((
       ref,
@@ -939,6 +1061,8 @@ final bridgeBotProbeProvider =
             accessToken: client.accessToken,
             skip: skip,
           );
+        } on BridgeSearchFailed {
+          rethrow;
         } on Object {
           return const [];
         }
@@ -987,47 +1111,22 @@ final bridgeBackendFactoryProvider = Provider<BridgeBackendFactory>((ref) {
 /// which register any new chat with them, stay bare.
 const _commandPrefixes = {ChatNetwork.discord: '!discord'};
 
-/// The networks as one grouped list.
-///
-/// A box with hairlines between its rows rather than separate cards with
-/// gaps: that is how every desktop draws a list of like things — macOS System
-/// Settings, GNOME's boxed lists, Windows' settings cards — and five floating
-/// panels for five rows of the same shape reads as five unrelated objects.
+/// The networks as one list on a card.
 class _NetworkGroup extends StatelessWidget {
   const _NetworkGroup({required this.children});
 
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: WeftSpace.sm),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: context.colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(
-          context.isDesktop ? 10 : WeftRadius.md.x,
-        ),
-        border: Border.all(color: context.palette.border, width: 0.5),
-      ),
-      child: Column(
-        children: [
-          for (final (index, child) in children.indexed) ...[
-            if (index > 0)
-              Divider(
-                height: 0.5,
-                thickness: 0.5,
-                // Indented past the glyph, so the rule separates the text
-                // rather than cutting the row in half.
-                indent: 52,
-                color: context.palette.divider,
-              ),
-            child,
-          ],
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      color: context.colors.surfaceContainerLow,
+      borderRadius: WeftRadius.allLg,
+    ),
+    child: Column(children: children),
+  );
 }
 
 /// One messenger: whether it is connected, and the one obvious next step.
@@ -1038,6 +1137,7 @@ class _NetworkGroup extends StatelessWidget {
 /// wait in the row's menu.
 class _NetworkRow extends StatelessWidget {
   const _NetworkRow({
+    super.key,
     required this.found,
     required this.status,
     required this.canConnect,
@@ -1076,6 +1176,22 @@ class _NetworkRow extends StatelessWidget {
     final checking = status?.checking ?? false;
     final failed = status?.error != null;
 
+    // Beside each other a name and a button no longer fit in large text.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 14;
+
+    // What it takes to connect says more than that it is not connected.
+    final idle = !failed && logins.isEmpty && (canConnect || status != null);
+    final line =
+        (idle && (status?.whoami != null || found.roomCount == 0)
+            ? connectNeeds(
+                l10n,
+                found.network,
+                onPhone: runsOnPhone,
+                browser: browserSignInAvailable,
+              )
+            : null) ??
+        _statusLine(l10n, found, status);
+
     final openApp = logins.any((l) => l.phoneAway)
         ? networkAppOpener(context, found.network)
         : null;
@@ -1099,9 +1215,21 @@ class _NetworkRow extends StatelessWidget {
         child: Text(l10n.bridgesReconnect),
       );
     } else if (logins.isEmpty) {
-      primary = FilledButton.tonal(
-        onPressed: onConnect,
-        child: Text(l10n.bridgesConnect),
+      // Named after its messenger: read out of the list, a dozen buttons
+      // that all say "Connect" are one.
+      primary = Semantics(
+        label: l10n.firstMessengersConnectTo(name),
+        button: true,
+        excludeSemantics: true,
+        onTap: onConnect,
+        child: FilledButton.tonal(
+          style: FilledButton.styleFrom(
+            backgroundColor: context.colors.primary.withValues(alpha: 0.12),
+            foregroundColor: context.colors.primary,
+          ),
+          onPressed: onConnect,
+          child: Text(l10n.bridgesConnect),
+        ),
       );
     } else {
       primary = null;
@@ -1154,7 +1282,7 @@ class _NetworkRow extends StatelessWidget {
             network: found.network,
             bridge: bridge,
             imageHeaders: imageHeaders,
-            size: 28,
+            size: 36,
             semanticsLabel: '',
           ),
           const SizedBox(width: WeftSpace.md),
@@ -1173,12 +1301,12 @@ class _NetworkRow extends StatelessWidget {
                           spacing: WeftSpace.xs,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Text(name, style: context.text.titleSmall),
+                            Text(name, style: context.text.bodyLarge),
                             const ExperimentalTag(),
                           ],
                         )
                       else
-                        Text(name, style: context.text.titleSmall),
+                        Text(name, style: context.text.bodyLarge),
                       const SizedBox(height: 2),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1200,7 +1328,7 @@ class _NetworkRow extends StatelessWidget {
                           ],
                           Flexible(
                             child: Text(
-                              _statusLine(l10n, found, status),
+                              line,
                               style: context.text.bodySmall?.copyWith(
                                 color: failed || broken != null
                                     ? context.colors.error
@@ -1221,6 +1349,11 @@ class _NetworkRow extends StatelessWidget {
                       onPressed: openApp,
                       child: Text(l10n.phoneAwayAction(name)),
                     ),
+                  ),
+                if (large && primary != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: WeftSpace.xs),
+                    child: primary,
                   ),
                 // SimpleX has no user names: the address is how anyone
                 // reaches the bridged profile, so it stays one tap away.
@@ -1261,7 +1394,7 @@ class _NetworkRow extends StatelessWidget {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             ),
-          ?primary,
+          if (!large) ?primary,
           if (menu.isNotEmpty)
             PopupMenuButton<void>(
               tooltip: l10n.bridgesMoreActions(name),

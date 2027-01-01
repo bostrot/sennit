@@ -16,6 +16,9 @@ import '../../app/merge_actions.dart';
 import '../../app/phone_search.dart';
 import '../../app/providers.dart';
 import '../../app/retention_providers.dart';
+import '../../app/single_chat.dart';
+import '../../data/name_merges.dart';
+import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 
 /// Merges [anchor] with a conversation the user picks, or with [other] when
 /// that is settled, and offers to undo it. Answers whether they merged.
@@ -228,7 +231,7 @@ class _MergePickerState extends ConsumerState<_MergePicker> {
   /// the same ones: that is a comparison of names per chat, this builds on
   /// every key typed, and a message coming in must not move the row under a
   /// finger.
-  ({List<MergeOffer> likely, List<MergeOffer> others})? _offers;
+  MergeOffers? _offers;
   Set<String>? _offersOf;
 
   @override
@@ -253,17 +256,22 @@ class _MergePickerState extends ConsumerState<_MergePicker> {
 
     // What cannot be merged takes no room in the list; somebody who looks for
     // it by name is told why.
-    final likely = [
-      for (final offer in offers.likely)
+    List<MergeOffer> shown(List<MergeOffer> group) => [
+      for (final offer in group)
         if (found(offer.side.chat!) && !blocked(offer)) offer,
     ];
-    final others = [
-      for (final offer in offers.others)
-        if (found(offer.side.chat!) && !blocked(offer)) offer,
-    ];
+    final groups = [
+      (l10n.mergeLikely, shown(offers.likely)),
+      (l10n.mergeSimilarName, shown(offers.similar)),
+      (l10n.mergeRecent, shown(offers.others)),
+    ].where((group) => group.$2.isNotEmpty).toList();
     final barred = <(Chat, MergeObstacle)>[
       if (searching) ...[
-        for (final offer in [...offers.likely, ...offers.others])
+        for (final offer in [
+          ...offers.likely,
+          ...offers.similar,
+          ...offers.others,
+        ])
           if (blocked(offer) && found(offer.side.chat!))
             (offer.side.chat!, MergeObstacle.alreadyMerged),
         for (final chat in chats)
@@ -276,13 +284,15 @@ class _MergePickerState extends ConsumerState<_MergePicker> {
     ];
 
     final rows = <Widget>[
-      if (likely.isNotEmpty) _ListTitle(l10n.mergeLikely),
-      for (final offer in likely) _offerRow(offer, phones[offer.side.chat!.id]),
-      if (likely.isNotEmpty && others.isNotEmpty) _ListTitle(l10n.mergeRecent),
-      for (final offer in others) _offerRow(offer, phones[offer.side.chat!.id]),
+      for (final (title, offers) in groups) ...[
+        // Alone, the recent ones are simply the list.
+        if (groups.length > 1 || title != l10n.mergeRecent) _ListTitle(title),
+        for (final offer in offers)
+          _offerRow(offer, phones[offer.side.chat!.id]),
+      ],
       for (final (chat, obstacle) in barred)
         _ChatRow(chat: chat, detail: mergeObstacleLabel(l10n, obstacle)),
-      if (likely.isEmpty && others.isEmpty && barred.isEmpty)
+      if (groups.isEmpty && barred.isEmpty)
         Padding(
           padding: const EdgeInsets.all(WeftSpace.xl),
           child: Text(
@@ -355,6 +365,7 @@ class _MergePickerState extends ConsumerState<_MergePicker> {
   Widget _offerRow(MergeOffer offer, KnownPhone? phone) {
     final l10n = context.l10n;
     final chat = offer.side.chat!;
+    final proven = offer.reasons.contains(MergeSignal.phoneExact);
     return _ChatRow(
       chat: chat,
       detail: [
@@ -363,6 +374,14 @@ class _MergePickerState extends ConsumerState<_MergePicker> {
         if (offer.reasons.firstOrNull case final reason?)
           l10n.mergeSignal(reason),
       ].join(' · '),
+      // Two of one name are told apart by this, and by nothing else. A merged
+      // chat has several; the preview lists them all.
+      address: offer.reasons.isEmpty || proven || chat.isMerged
+          ? null
+          : accountAddress(
+              offer.side.handle,
+              ownId: ref.watch(ownUserIdProvider),
+            ),
       onTap: () => widget.onPick(offer.side),
     );
   }
@@ -393,10 +412,18 @@ class _ListTitle extends StatelessWidget {
 
 /// A conversation to pick, or without [onTap] one that cannot be picked.
 class _ChatRow extends ConsumerWidget {
-  const _ChatRow({required this.chat, required this.detail, this.onTap});
+  const _ChatRow({
+    required this.chat,
+    required this.detail,
+    this.address,
+    this.onTap,
+  });
 
   final Chat chat;
   final String detail;
+
+  /// Their number or id, whole.
+  final String? address;
   final VoidCallback? onTap;
 
   @override
@@ -415,11 +442,11 @@ class _ChatRow extends ConsumerWidget {
       ),
     ),
     title: Text(chat.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-    subtitle: detail.isEmpty
+    subtitle: detail.isEmpty && address == null
         ? null
         : Text(
-            detail,
-            maxLines: 2,
+            [if (detail.isNotEmpty) detail, ?address].join('\n'),
+            maxLines: address == null ? 2 : 4,
             overflow: TextOverflow.ellipsis,
             // Why it cannot be picked is there to be read.
             style: TextStyle(color: context.colors.onSurfaceVariant),
@@ -447,11 +474,22 @@ class _MergePreview extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final outcome = mergeOutcome(ref, a, b);
+    final repository = ref.watch(chatRepositoryProvider);
+    // Whether somebody was renamed or never answered is looked up once asked.
+    ref.watch(chatsProvider);
+    final ownId = ref.watch(ownUserIdProvider);
+    List<NetworkHandle> accountsOf(MergeSide side) =>
+        repository.identityGraph.handlesInContact(
+          repository.identityGraph.contactIdOf(side.handle.id) ?? '',
+        );
+    final accounts = [accountsOf(a), accountsOf(b)];
+    final proven = isMoreThanName(repository, accounts.first, accounts.last);
     final chats = [?a.chat, ?b.chat];
     final mutes = {for (final chat in chats) isChatMuted(ref, chat)};
     final policies = ref.watch(retentionPoliciesProvider);
     final retentions = {for (final chat in chats) policies.forChat(chat.id)};
     final notes = [
+      if (!proven) (Icons.person_search_outlined, l10n.mergePreviewUnproven),
       if (mutes.length > 1)
         (Icons.notifications_off_outlined, l10n.mergePreviewMuted),
       if (retentions.length > 1)
@@ -494,29 +532,16 @@ class _MergePreview extends ConsumerWidget {
                   ),
                   const SizedBox(height: WeftSpace.lg),
                   // Which two these are: the names alone are often the same.
-                  for (final side in [a, b])
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: WeftSpace.sm),
-                      child: MergeSemantics(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final network in side.networks) ...[
-                              NetworkGlyph(network: network, size: 20),
-                              const SizedBox(width: WeftSpace.xs),
-                            ],
-                            const SizedBox(width: WeftSpace.xs),
-                            Flexible(
-                              child: Text(
-                                side.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.text.bodyLarge,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                  for (final (index, side) in [a, b].indexed)
+                    _SideRow(
+                      side: side,
+                      accounts: accounts[index],
+                      ownId: ownId,
+                      doubts: [
+                        if (repository case final NameMergeSource source)
+                          for (final account in accounts[index])
+                            source.doubtsAbout(account),
+                      ],
                     ),
                   for (final (icon, note) in notes)
                     Padding(
@@ -557,6 +582,90 @@ class _MergePreview extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One of the two that become one chat, with every number or id it has: the
+/// names alone are often the same, and anybody can choose theirs.
+class _SideRow extends StatelessWidget {
+  const _SideRow({
+    required this.side,
+    required this.accounts,
+    required this.ownId,
+    required this.doubts,
+  });
+
+  final MergeSide side;
+  final List<NetworkHandle> accounts;
+  final String? ownId;
+  final List<NameDoubts> doubts;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final quiet = context.text.bodyMedium?.copyWith(
+      color: context.colors.onSurfaceVariant,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: WeftSpace.md),
+      child: MergeSemantics(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: NetworkGlyph(network: side.networks.first, size: 20),
+            ),
+            const SizedBox(width: WeftSpace.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    side.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.text.bodyLarge,
+                  ),
+                  for (final account in accounts)
+                    Text(
+                      networkAddress(
+                        account.network,
+                        accountAddress(account, ownId: ownId),
+                      ),
+                      style: quiet,
+                    ),
+                  for (final doubt in doubts) ...[
+                    if (doubt.renamedFrom case final before?)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.warning_amber_rounded,
+                            size: 20,
+                            color: context.colors.error,
+                          ),
+                          const SizedBox(width: WeftSpace.xs),
+                          Expanded(
+                            child: Text(
+                              l10n.nameMergesRenamed(before),
+                              style: quiet?.copyWith(
+                                color: context.colors.error,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    if (doubt.unanswered)
+                      Text(l10n.nameMergesNeverAnswered, style: quiet),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

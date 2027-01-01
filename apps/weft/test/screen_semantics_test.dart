@@ -58,7 +58,7 @@ void main() {
       ).firstWhere((label) => label.contains('may be the same person'));
       expect(proposal, contains('Konrad Majewski on WhatsApp'));
       expect(proposal, contains('Konrad Majewski on Signal'));
-      expect(proposal, contains('Identical name'));
+      expect(proposal, contains('Same number'));
       handle.dispose();
     });
 
@@ -72,7 +72,7 @@ void main() {
         'Merge Konrad',
         'Not the same person: keep Konrad',
       ]) {
-        expect(find.byTooltip(RegExp('^$start')), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp('^$start')), findsOneWidget);
       }
       // Three networks would otherwise be three buttons saying "Separate".
       await tester.tap(find.text('Anna Maven'));
@@ -113,7 +113,7 @@ void main() {
       await pumpMerge(tester);
       final announced = watchAnnouncements(tester);
 
-      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.tap(find.text('Not the same person'));
       await tester.pumpAndSettle();
 
       expect(announced.single, contains('kept separate'));

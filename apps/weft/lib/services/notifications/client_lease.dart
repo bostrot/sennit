@@ -22,7 +22,9 @@ import 'dart:ui' show IsolateNameServer;
 ///   stays out of the way while the answer is yes.
 /// - [kHeadlessClientPortName] is held by a headless boot from the moment it
 ///   starts opening. The app calls [releaseHeadlessClient] before it opens its
-///   own, and the headless one closes first.
+///   own, and the headless one closes first. Another headless boot takes the
+///   name with [claimHeadlessClient], which cuts nobody off: a reply that is
+///   being sent goes out first.
 const String kAppClientPortName = 'weft.matrix_client.app';
 
 /// See [kAppClientPortName].
@@ -30,8 +32,10 @@ const String kHeadlessClientPortName = 'weft.matrix_client.headless';
 
 const String _ping = 'ping';
 const String _release = 'release';
+const String _giveWay = 'give way';
 const String _accepted = 'accepted';
 const String _done = 'done';
+const String _staying = 'staying';
 
 /// One side's hold on a name; [close] gives it up.
 class ClientLease {
@@ -50,10 +54,22 @@ class ClientLease {
   }
 }
 
-ClientLease _serve(String name, Future<void> Function(String request) answer) {
-  final port = ReceivePort();
+/// [answer] gives false for a request it does not follow.
+ClientLease _serve(String name, Future<bool> Function(String request) answer) {
   IsolateNameServer.removePortNameMapping(name);
-  IsolateNameServer.registerPortWithName(port.sendPort, name);
+  return _serveIfFree(name, answer)!;
+}
+
+/// [_serve], or null while the name is taken.
+ClientLease? _serveIfFree(
+  String name,
+  Future<bool> Function(String request) answer,
+) {
+  final port = ReceivePort();
+  if (!IsolateNameServer.registerPortWithName(port.sendPort, name)) {
+    port.close();
+    return null;
+  }
   port.listen((message) {
     if (message is! List || message.length != 2) return;
     final request = message[0];
@@ -64,7 +80,7 @@ ClientLease _serve(String name, Future<void> Function(String request) answer) {
     reply.send(_accepted);
     unawaited(
       answer(request).then(
-        (_) => reply.send(_done),
+        (followed) => reply.send(followed ? _done : _staying),
         // Done all the same: the asker is waiting to open its own client, and
         // one that failed to close cleanly is still not using it.
         onError: (Object _) => reply.send(_done),
@@ -74,9 +90,17 @@ ClientLease _serve(String name, Future<void> Function(String request) answer) {
   return ClientLease._(name, port);
 }
 
-/// Asks whoever serves [name] for [request]. False when nobody accepts within
-/// [acceptWithin], which is also what a registration left by a dead isolate
-/// gives, or when the work is not done within [doneWithin].
+enum _Answer {
+  /// Nobody accepted in time, which is also what a registration left by a dead
+  /// isolate gives.
+  nobody,
+  done,
+
+  /// Refused, or not done in time.
+  staying,
+}
+
+/// Asks whoever serves [name] for [request]; true when it was done.
 Future<bool> _ask(
   String name,
   String request, {
@@ -85,6 +109,21 @@ Future<bool> _ask(
 }) async {
   final target = IsolateNameServer.lookupPortByName(name);
   if (target == null) return false;
+  final answer = await _askPort(
+    target,
+    request,
+    acceptWithin: acceptWithin,
+    doneWithin: doneWithin,
+  );
+  return answer == _Answer.done;
+}
+
+Future<_Answer> _askPort(
+  SendPort target,
+  String request, {
+  required Duration acceptWithin,
+  required Duration doneWithin,
+}) async {
   final replies = ReceivePort();
   final answers = StreamIterator<Object?>(replies);
   try {
@@ -93,12 +132,12 @@ Future<bool> _ask(
       acceptWithin,
       onTimeout: () => false,
     );
-    if (!accepted || answers.current != _accepted) return false;
+    if (!accepted || answers.current != _accepted) return _Answer.nobody;
     final done = await answers.moveNext().timeout(
       doneWithin,
       onTimeout: () => false,
     );
-    return done && answers.current == _done;
+    return done && answers.current == _done ? _Answer.done : _Answer.staying;
   } finally {
     replies.close();
     unawaited(answers.cancel());
@@ -107,7 +146,7 @@ Future<bool> _ask(
 
 /// The app's claim, taken before its client opens.
 ClientLease claimAppClient({String name = kAppClientPortName}) =>
-    _serve(name, (_) async {});
+    _serve(name, (_) async => true);
 
 /// Whether the app's client is open in this process.
 Future<bool> appClientAlive({
@@ -116,12 +155,69 @@ Future<bool> appClientAlive({
 }) => _ask(name, _ping, acceptWithin: within, doneWithin: within);
 
 /// A headless boot's claim: [release] closes its client when the app asks.
+///
+/// [giveWay] is for another headless boot that asks. It closes the client once
+/// nothing is going on, or gives false to keep it; [release] by default.
 ClientLease serveHeadlessClient(
   Future<void> Function() release, {
+  Future<bool> Function()? giveWay,
   String name = kHeadlessClientPortName,
-}) => _serve(name, (request) async {
-  if (request == _release) await release();
-});
+}) => _serve(name, _headless(release, giveWay));
+
+Future<bool> Function(String) _headless(
+  Future<void> Function() release,
+  Future<bool> Function()? giveWay,
+) => (request) async {
+  if (request == _giveWay && giveWay != null) return giveWay();
+  if (request == _release || request == _giveWay) await release();
+  return true;
+};
+
+/// Whether a headless client other than [own] has the name, so that a boot
+/// would have to wait for it.
+bool headlessClientElsewhere(
+  ClientLease? own, {
+  String name = kHeadlessClientPortName,
+}) {
+  final holder = IsolateNameServer.lookupPortByName(name);
+  return holder != null && holder != own?._port.sendPort;
+}
+
+/// [serveHeadlessClient] once no other headless client is open. Null when one
+/// stays, or has not closed [within] the limit: then none may be opened here.
+///
+/// [acceptWithin] is longer than a live holder can be deaf: opening an index
+/// another process has locked blocks its isolate for about five seconds. One
+/// that has not answered by then counts as dead.
+Future<ClientLease?> claimHeadlessClient(
+  Future<void> Function() release, {
+  Future<bool> Function()? giveWay,
+  String name = kHeadlessClientPortName,
+  Duration acceptWithin = const Duration(seconds: 10),
+  Duration within = const Duration(seconds: 60),
+}) async {
+  final waited = Stopwatch()..start();
+  while (true) {
+    // Taken in one step, so of two that waited for the same one only one gets
+    // it.
+    final lease = _serveIfFree(name, _headless(release, giveWay));
+    if (lease != null) return lease;
+    final other = IsolateNameServer.lookupPortByName(name);
+    if (other == null) continue;
+    final left = within - waited.elapsed;
+    if (left <= Duration.zero) return null;
+    final answer = await _askPort(
+      other,
+      _giveWay,
+      acceptWithin: acceptWithin,
+      doneWithin: left,
+    );
+    if (answer == _Answer.staying) return null;
+    if (IsolateNameServer.lookupPortByName(name) == other) {
+      IsolateNameServer.removePortNameMapping(name);
+    }
+  }
+}
 
 /// Asks a headless client in this process to close, and waits until it has;
 /// true when one did.
@@ -133,3 +229,23 @@ Future<bool> releaseHeadlessClient({
   Duration acceptWithin = const Duration(seconds: 1),
   Duration doneWithin = const Duration(seconds: 10),
 }) => _ask(name, _release, acceptWithin: acceptWithin, doneWithin: doneWithin);
+
+/// The name a background start holds while it has the message index open.
+const String kHeadlessStoresPortName = 'weft.stores.headless';
+
+/// A background start's claim on the index: [release] closes it when the app
+/// asks.
+ClientLease serveHeadlessStores(
+  Future<void> Function() release, {
+  String name = kHeadlessStoresPortName,
+}) => _serve(name, _headless(release, null));
+
+/// Asks a background start in this process to close the message index, which
+/// the app needs to itself while it encrypts one from before encryption.
+Future<void> releaseHeadlessStores({String name = kHeadlessStoresPortName}) =>
+    _ask(
+      name,
+      _release,
+      acceptWithin: const Duration(seconds: 1),
+      doneWithin: const Duration(seconds: 5),
+    );

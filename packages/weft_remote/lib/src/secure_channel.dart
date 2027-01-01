@@ -49,11 +49,23 @@ Future<(List<int>, List<int>)> _mix(List<int> ck, List<int> ikm) async {
   return (bytes.sublist(0, 32), bytes.sublist(32));
 }
 
-Future<List<int>> _dh(SimpleKeyPair mine, List<int> theirs) async =>
-    (await _x25519.sharedSecretKey(
+Future<List<int>> _dh(SimpleKeyPair mine, List<int> theirs) async {
+  final List<int> secret;
+  try {
+    secret = await (await _x25519.sharedSecretKey(
       keyPair: mine,
       remotePublicKey: SimplePublicKey(theirs, type: KeyPairType.x25519),
     )).extractBytes();
+  } on Object {
+    // WebCrypto refuses such a key by itself.
+    throw const HandshakeException(HandshakeFailure.crypto);
+  }
+  // The other key was not valid.
+  if (secret.every((byte) => byte == 0)) {
+    throw const HandshakeException(HandshakeFailure.crypto);
+  }
+  return secret;
+}
 
 Future<List<int>> _seal(List<int> key, List<int> plain, List<int> ad) async {
   final box = await _aead.encrypt(
@@ -76,6 +88,34 @@ Future<List<int>> _open(List<int> key, List<int> sealed, List<int> ad) async {
 
 String _b64(List<int> b) => base64Url.encode(b).replaceAll('=', '');
 List<int> _unb64(String s) => base64Url.decode(base64Url.normalize(s));
+
+/// A key as the other end sent it: 32 bytes, base64url.
+List<int> _keyOf(Object? sent) {
+  try {
+    if (sent is String) {
+      final bytes = _unb64(sent);
+      if (bytes.length == 32) return bytes;
+    }
+  } on FormatException {
+    // Falls through.
+  }
+  throw const HandshakeException(HandshakeFailure.protocol);
+}
+
+/// What a browser calls itself, as far as the phone repeats it: the names this
+/// app's own page sends, and nothing for any other.
+String browserNameOf(Object? sent) {
+  const browsers = {'Firefox', 'Edge', 'Chrome', 'Safari', 'Browser'};
+  const systems = {'macOS', 'Windows', 'Android', 'Linux', 'iOS'};
+  if (sent is! String) return '';
+  return switch (sent.split(' · ')) {
+    [final browser] when browsers.contains(browser) => sent,
+    [final browser, final system]
+        when browsers.contains(browser) && systems.contains(system) =>
+      sent,
+    _ => '',
+  };
+}
 
 /// A static X25519 key, as stored: the phone's, or a browser's.
 class StaticKey {
@@ -240,17 +280,16 @@ class HandshakeInitiator {
     if (e is! String || c is! String) {
       throw const HandshakeException(HandshakeFailure.protocol);
     }
-    final pe = _unb64(e);
+    final pe = _keyOf(e);
     final (ck3, _) = await _mix(_ck, await _dh(_e, pe));
     final (ck4, k2) = await _mix(ck3, await _dh(self.pair, pe));
-    final List<int> plain;
+    final Map<String, Object?> answer;
     try {
-      plain = await _open(k2, _unb64(c), _h);
-    } on SecretBoxAuthenticationError {
+      answer = (jsonDecode(utf8.decode(await _open(k2, _unb64(c), _h))) as Map)
+          .cast<String, Object?>();
+    } on Object {
       throw const HandshakeException(HandshakeFailure.crypto);
     }
-    final answer = (jsonDecode(utf8.decode(plain)) as Map)
-        .cast<String, Object?>();
     final (c2s, s2c) = await _mix(ck4, const []);
     return SecureSession._(
       c2s,
@@ -301,30 +340,34 @@ class HandshakeResponder {
     if (json['v'] != SecureChannel.version || e is! String || c is! String) {
       throw const HandshakeException(HandshakeFailure.protocol);
     }
-    final ce = _unb64(e);
+    final ce = _keyOf(e);
     var h = await _hash(utf8.encode(SecureChannel.protocolName), [
       ...self.publicKey,
       ...ce,
     ]);
     final (ck1, k1) = await _mix(h, await _dh(self.pair, ce));
-    final sealed = _unb64(c);
+    final List<int> sealed;
     final Map<String, Object?> payload;
     try {
+      sealed = _unb64(c);
       payload = (jsonDecode(utf8.decode(await _open(k1, sealed, h))) as Map)
           .cast<String, Object?>();
-    } on SecretBoxAuthenticationError {
+    } on Object {
       throw const HandshakeException(HandshakeFailure.crypto);
     }
     final browserKey = payload['s'];
+    final bs = _keyOf(browserKey);
     if (browserKey is! String) {
       throw const HandshakeException(HandshakeFailure.protocol);
     }
-    final token = payload['token'] as String?;
-    final browserName = (payload['name'] as String?) ?? '';
+    final token = switch (payload['token']) {
+      final String token => token,
+      _ => null,
+    };
+    final browserName = browserNameOf(payload['name']);
     if (!await admit(browserKey, browserName, token)) {
       throw const HandshakeException(HandshakeFailure.notPaired);
     }
-    final bs = _unb64(browserKey);
     final (ck2, _) = await _mix(ck1, await _dh(self.pair, bs));
     h = await _hash(h, sealed);
     final pe = await _x25519.newKeyPair();
@@ -358,16 +401,58 @@ abstract interface class FrameSocket {
 /// A [RemoteLink] over an established [SecureSession]: every frame is sealed
 /// on the way out and opened on the way in. A frame that does not open closes
 /// the link — there is no "skip the bad one" in a counter-nonce stream.
+///
+/// With [inPieces] a large frame goes out in pieces, so that the other end
+/// hears something while it is on its way; it gets `{t: piece}` for each. A
+/// piece counts as a sign of life before anything in it is checked. Nothing
+/// false can be shown because of that: the frame is sealed as a whole, and
+/// opens only when all of its pieces are right.
+///
+/// Pieces are taken only up to [mostInPieces] bytes for one frame, and by
+/// default not at all: only the page asks for them, so the phone hangs up on
+/// the first one. The page passes [mostForPage].
+///
+/// [onProven] is asked once, with the first frame that opens and before
+/// anybody sees it: false closes the link instead.
 class SecureLink implements RemoteLink {
-  SecureLink(this._socket, this._session, {Stream<Object?>? incoming}) {
-    _sub = (incoming ?? _socket.incoming).listen((data) async {
-      if (data is! List<int>) return;
+  SecureLink(
+    this._socket,
+    this._session, {
+    Stream<Object?>? incoming,
+    bool Function()? onProven,
+    this.mostInPieces = 0,
+  }) {
+    _sub = (incoming ?? _socket.incoming).listen((message) async {
+      if (message == _more) {
+        if (mostInPieces == 0) return await close();
+        _isPiece = true;
+      }
+      if (message is! List<int>) return;
+      if ((_isPiece || _pieces.isNotEmpty) &&
+          _pieces.length + message.length > mostInPieces) {
+        return await close();
+      }
+      if (_isPiece) {
+        _isPiece = false;
+        _pieces.add(message);
+        if (_authenticated.isCompleted && !_in.isClosed) {
+          _in.add(const {'t': 'piece'});
+        }
+        return;
+      }
+      final data = _pieces.isEmpty
+          ? message
+          : (_pieces..add(message)).takeBytes();
       // Decryption is async and the counter must advance in order.
       _queue = _queue.then((_) async {
         try {
           final frame = await _session.decrypt(data);
-          if (!_in.isClosed) _in.add(frame);
-          if (!_authenticated.isCompleted) _authenticated.complete();
+          if (_in.isClosed) return;
+          if (!_authenticated.isCompleted) {
+            if (onProven != null && !onProven()) return await close();
+            _authenticated.complete();
+          }
+          _in.add(frame);
         } on Object {
           await close();
         }
@@ -380,6 +465,25 @@ class SecureLink implements RemoteLink {
   late final StreamSubscription<Object?> _sub;
   final _in = StreamController<Map<String, Object?>>();
   final _authenticated = Completer<void>();
+
+  /// Says that the next message is a piece, and that more follow.
+  static const String _more = 'more';
+
+  /// The most bytes in one piece.
+  static const int pieceSize = 32 * 1024;
+
+  /// What the page takes for one frame. A file comes as one, whatever its size,
+  /// so this only has to be more than a browser can show.
+  static const int mostForPage = 512 * 1024 * 1024;
+
+  /// The most bytes of one frame that comes in pieces; 0 for no pieces.
+  final int mostInPieces;
+
+  /// Only for another end that puts the pieces together again.
+  bool inPieces = false;
+
+  final _pieces = BytesBuilder(copy: false);
+  bool _isPiece = false;
   Future<void> _queue = Future.value();
   Future<void> _sendQueue = Future.value();
 
@@ -395,15 +499,25 @@ class SecureLink implements RemoteLink {
   void send(Map<String, Object?> frame) {
     _sendQueue = _sendQueue.then((_) async {
       if (_in.isClosed) return;
-      _socket.add(await _session.encrypt(frame));
+      final sealed = await _session.encrypt(frame);
+      var sent = 0;
+      if (inPieces) {
+        for (; sealed.length - sent > pieceSize; sent += pieceSize) {
+          _socket
+            ..add(_more)
+            ..add(Uint8List.sublistView(sealed, sent, sent + pieceSize));
+        }
+      }
+      _socket.add(Uint8List.sublistView(sealed, sent));
     });
   }
 
   @override
   Future<void> close() async {
     if (_in.isClosed) return;
-    await _sub.cancel();
-    await _in.close();
+    unawaited(_in.close());
+    unawaited(_sub.cancel());
+    _pieces.clear();
     await _socket.close();
   }
 }

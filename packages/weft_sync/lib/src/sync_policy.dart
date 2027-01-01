@@ -63,6 +63,10 @@ abstract final class SyncPolicy {
     // Who was put off or put away on the Now start tab, one row per question:
     // ids and times, no names and no words.
     'now.mark.',
+    // Which tips were shown and answered, and whether there are any. What
+    // speaks for one (`tip_signs.`) and the queue (`attention.`) are the
+    // device's own.
+    'tips.',
   ];
 
   static const Set<String> _localPrefixes = {
@@ -103,6 +107,8 @@ abstract final class SyncPolicy {
     // Occasion reminders this device queued with its OS. Which greetings were
     // prepared is synced, so a second device does not prepare them again.
     'notify.occasions_queued',
+    // Greetings this device is just sending.
+    'notify.occasions_sending',
     // What this device saw of the user's own reactions; the reactions
     // themselves sync through Matrix.
     'notify.own_reactions',

@@ -16,6 +16,8 @@ import '../../services/billing/entitlements.dart';
 import '../../services/billing/license_client.dart';
 import 'license_devices_sheet.dart';
 
+export '../../app/pro_badge.dart';
+
 /// Opens [ProScreen]; [preferYearly] puts Sennit AI's yearly plan first,
 /// as the button to press.
 void pushProScreen(BuildContext context, {bool preferYearly = false}) {
@@ -24,33 +26,6 @@ void pushProScreen(BuildContext context, {bool preferYearly = false}) {
       builder: (_) => ProScreen(preferYearly: preferYearly),
     ),
   );
-}
-
-/// The small "Pro" mark a locked settings row carries instead of its chevron.
-class ProBadge extends StatelessWidget {
-  const ProBadge({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: WeftSpace.sm,
-        vertical: WeftSpace.xxs,
-      ),
-      decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: BorderRadius.circular(WeftSpace.sm),
-      ),
-      child: Text(
-        context.l10n.proBadge,
-        style: context.text.labelSmall?.copyWith(
-          color: colors.onPrimaryContainer,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
 }
 
 /// What Sennit Pro unlocks, what it costs, and the buttons to buy or restore.

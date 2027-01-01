@@ -18,6 +18,7 @@ import '../../app/companion_row.dart';
 import '../../app/phone_search.dart';
 import '../../app/providers.dart';
 import '../../app/search_providers.dart';
+import '../../app/tip_providers.dart' show tipSignsProvider;
 import '../chat/chat_view.dart';
 import '../chat/saved_messages_screen.dart';
 import '../settings/endpoints_screen.dart';
@@ -107,7 +108,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       _searching = false;
       _searchedOnce = true;
     });
+    _noteFoundNothing(text);
   }
+
+  /// Counts a search that found neither a message nor a chat, once each time
+  /// the screen is open: every further letter would find nothing either.
+  void _noteFoundNothing(String text) {
+    if (_foundNothing ||
+        text != _controller.text ||
+        text.trim().length < 3 ||
+        _results.isNotEmpty ||
+        _chatMatches().isNotEmpty ||
+        _companionMatch() != null) {
+      return;
+    }
+    _foundNothing = true;
+    ref.read(tipSignsProvider)?.searchedInVain();
+  }
+
+  bool _foundNothing = false;
 
   /// Chats whose *name* matches the query — a person, a group, a merged
   /// contact. Message search cannot answer this: a chat with no indexed

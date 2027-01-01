@@ -1,6 +1,12 @@
-Your chats ask things of you all day. Sennit keeps track.
+All your chats in one inbox, with an assistant that keeps track.
 
-Sennit is a messenger with a personal assistant built in, for all your chats at once: WhatsApp, Signal, Telegram, Google Messages, SMS, Matrix and more arrive in one inbox through Matrix bridges, on your own server or on our community server.
+Sennit brings WhatsApp, Signal, Telegram, Google Messages, SMS, Matrix and more together in one app, through Matrix bridges. One person on three networks can be one chat.
+
+EASY START
+No server of your own needed: our community server is already filled in. Pick a name and a password, then connect your messengers. It is free, with no guarantees.
+
+ONE PERSON, ONE THREAD
+The same person on three networks becomes one conversation. Replies go out on the network their last message came from, or the one you pick. Only exact matches merge on their own; everything else is a suggestion you decide on.
 
 YOUR ASSISTANT (SENNIT PRO)
 • A to-do list that keeps itself: what people ask of you and what you promise lands on it, with a link to the chat
@@ -14,11 +20,9 @@ YOUR ASSISTANT (SENNIT PRO)
 • Runs on your own model: on your phone, or on any OpenAI-compatible server such as Ollama or llama.cpp. Or use Sennit AI, our optional hosted service in the EU.
 • Search by meaning, an MCP server for your own agents, and Home Assistant, paperless-ngx and shared-calendar integrations
 
-ONE PERSON, ONE THREAD
-The same person on three networks becomes one conversation. Replies go out on the network their last message came from, or the one you pick. Only exact matches merge on their own; everything else is a suggestion you decide on.
-
 PRIVATE BY DESIGN
-• End-to-end encryption via Matrix, with device verification, cross-signing and key backup
+• End-to-end encryption for chats between Matrix users, with device verification, cross-signing and key backup
+• A bridge to another messenger has to read messages to pass them on. On the community server, we run it
 • Disappearing messages, set per conversation
 • Read receipts, typing indicators and online status, each with its own switch
 • No tracking, no ads; anonymous usage statistics only if you opt in
@@ -32,15 +36,15 @@ EVERYDAY MESSAGING, FREE
 • Home screen widgets, a watch app and a two-pane tablet layout
 • Encrypted backups
 
-YOUR SERVER, YOUR BRIDGES
-Sennit is the app; you bring a Matrix homeserver and bridges for the networks you use (mautrix bridges are the reference setup). Sennit finds your bridges and walks you through connecting each network, QR code logins included. Running a homeserver takes some technical comfort, and that independence is the whole point.
+YOUR OWN SERVER, IF YOU LIKE
+Use your own Matrix server and bridges instead; Sennit finds them. Connecting a messenger takes a code or a sign-in, and some codes need a second screen.
 
 Messaging is free. Sennit Pro is a single in-app purchase, not a subscription, and unlocks the AI features, semantic search, transcription, the MCP server and the integrations. It is yours for good and does not include an AI model: you use one you host, or one that runs on your device.
 
 Sennit AI is an optional monthly or yearly subscription for people who don't run a model of their own. Requests are processed on servers in the EU; your prompts and the AI's replies are not stored or logged, and only usage counts are kept for your monthly limit. While it is active, everything in Sennit Pro is included.
 
-Sennit is not affiliated with the networks reachable through bridges. Bridging automates your own accounts; whether a network's terms allow that is between you and the network.
+Sennit is not affiliated with the networks reachable through bridges. Some messengers do not allow connections like this in their terms. Accounts are rarely blocked, but it can happen.
 
-Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+[appstore] Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
 Sennit AI terms: https://erictrenkel.com/apps/sennit/terms.html
 Privacy policy: https://erictrenkel.com/apps/sennit/privacy.html

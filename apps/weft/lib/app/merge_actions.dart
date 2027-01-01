@@ -1,17 +1,20 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
 
 import '../data/chat_repository.dart';
+import '../data/name_merges.dart';
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
 import 'chat_state_carrier.dart';
 import 'localisation.dart';
 import 'nickname_providers.dart';
 import 'phone_search.dart';
 import 'providers.dart';
+import 'taken_out.dart';
 
 /// One side of a merge: a conversation, or somebody from a group who has none
 /// with the user yet.
@@ -51,6 +54,10 @@ enum MergeObstacle {
   /// A bridge's own account, or the statuses of a network: nobody.
   notAPerson,
 
+  /// Nobody the user has answered yet. Merging would accept them, and under a
+  /// contact's name.
+  request,
+
   /// Both sides are already several chats in one. Which of them would then be
   /// the same person is a question for a separation first.
   alreadyMerged,
@@ -72,19 +79,105 @@ MergeObstacle? obstacleOf(ChatRepository repository, Chat chat) {
       isStatusBroadcastChat(chat)) {
     return MergeObstacle.notAPerson;
   }
-  return chat.isGroup ? MergeObstacle.group : null;
+  if (chat.isGroup) return MergeObstacle.group;
+  return chat.isPendingRequest ? MergeObstacle.request : null;
+}
+
+/// Whether more than a name says that somebody of [a] and somebody of [b] are
+/// one person: one number, or one entry of the address book.
+///
+/// Anybody can take on a name, a nickname or a picture, so only this may be
+/// called "the same person", on any way to a merge.
+bool isMoreThanName(
+  ChatRepository repository,
+  Iterable<NetworkHandle> a,
+  Iterable<NetworkHandle> b,
+) => a.any(
+  (mine) => b.any(
+    (theirs) => switch (repository) {
+      final NameMergeSource source => source.isMoreThanName(mine, theirs),
+      _ =>
+        repository.identityGraph
+            .resemblances(mine, theirs)
+            .contains(MergeSignal.phoneExact),
+    },
+  ),
+);
+
+/// Two conversations Sennit says may be one person's.
+typedef MergeSuggestion = ({
+  MergeCandidate candidate,
+  MergeSide a,
+  MergeSide b,
+});
+
+/// The merges to suggest without being asked: only what more than a name
+/// speaks for, and only where a merge is possible. [among] are the graph's
+/// own, for whoever has them already.
+List<MergeSuggestion> mergeSuggestions(
+  ChatRepository repository,
+  List<Chat> chats, {
+  List<MergeCandidate>? among,
+}) {
+  final candidates = among ?? repository.identityGraph.suggestions();
+  if (candidates.isEmpty) return const [];
+  final chatOfRoom = {
+    for (final chat in chats)
+      for (final room in chat.roomIds) room: chat,
+  };
+  MergeSide? sideOf(NetworkHandle handle) {
+    final chat = chatOfRoom[handle.roomId];
+    if (chat == null) {
+      return MergeSide(
+        handle: handle,
+        title: handle.displayName ?? handle.remoteId,
+        networks: [handle.network],
+        avatarUrl: handle.avatarUrl,
+      );
+    }
+    return obstacleOf(repository, chat) == null
+        ? MergeSide.ofChat(chat, handle)
+        : null;
+  }
+
+  return [
+    for (final candidate in candidates)
+      if (isMoreThanName(repository, [candidate.a], [candidate.b]))
+        if ((sideOf(candidate.a), sideOf(candidate.b)) case (
+          final a?,
+          final b?,
+        ) when obstacleBetween(a, b) == null)
+          (candidate: candidate, a: a, b: b),
+  ];
 }
 
 /// A conversation offered to be merged with another, and why it could be the
 /// same person.
 typedef MergeOffer = ({MergeSide side, List<MergeSignal> reasons});
 
-/// The conversations [anchor] could be merged with: [likely] first, the best
-/// reason on top, and the [others] by their last activity.
+/// The conversations [anchor] could be merged with.
+///
+/// First the [likely] ones, which more than a name speaks for. Then those with
+/// a [similar] name, which is no proof of anything and is not called one. Both
+/// with the best reason on top, and the [others] by their last activity.
 ///
 /// Requests are left out until they are answered, and so is what has no
 /// account behind it to record a merge against.
-({List<MergeOffer> likely, List<MergeOffer> others}) mergeOffers(
+typedef MergeOffers = ({
+  List<MergeOffer> likely,
+  List<MergeOffer> similar,
+  List<MergeOffer> others,
+});
+
+const _nameSignals = {
+  MergeSignal.nameExact,
+  MergeSignal.nameMiddleDropped,
+  MergeSignal.nameSimilar,
+  MergeSignal.nameShared,
+};
+
+/// See [MergeOffers].
+MergeOffers mergeOffers(
   ChatRepository repository,
   List<Chat> chats, {
   MergeSide? anchor,
@@ -97,9 +190,10 @@ typedef MergeOffer = ({MergeSide side, List<MergeSignal> reasons});
       : graph.handlesInContact(own);
 
   final likely = <MergeOffer>[];
+  final similar = <MergeOffer>[];
   final others = <MergeOffer>[];
   for (final chat in chats) {
-    if (chat.isNoteToSelf || chat.isPendingRequest) continue;
+    if (chat.isNoteToSelf) continue;
     if (obstacleOf(repository, chat) != null) continue;
     final handles = [for (final room in chat.roomIds) ?byRoom[room]];
     if (handles.isEmpty) continue;
@@ -108,21 +202,25 @@ typedef MergeOffer = ({MergeSide side, List<MergeSignal> reasons});
       for (final mine in ownHandles)
         for (final theirs in handles) ...graph.resemblances(mine, theirs),
     }.toList()..sort((a, b) => b.weight.compareTo(a.weight));
-    (reasons.isEmpty ? others : likely).add((
-      side: MergeSide.ofChat(chat, handles.first),
-      reasons: reasons,
-    ));
+    final group = isMoreThanName(repository, ownHandles, handles)
+        ? likely
+        : reasons.any(_nameSignals.contains)
+        ? similar
+        : others;
+    group.add((side: MergeSide.ofChat(chat, handles.first), reasons: reasons));
   }
   int byActivity(MergeOffer a, MergeOffer b) =>
       Chat.byActivity(a.side.chat!, b.side.chat!);
   double weight(MergeOffer offer) =>
       offer.reasons.fold(0, (sum, reason) => sum + reason.weight);
   others.sort(byActivity);
-  likely.sort((a, b) {
-    final order = weight(b).compareTo(weight(a));
-    return order != 0 ? order : byActivity(a, b);
-  });
-  return (likely: likely, others: others);
+  for (final group in [likely, similar]) {
+    group.sort((a, b) {
+      final order = weight(b).compareTo(weight(a));
+      return order != 0 ? order : byActivity(a, b);
+    });
+  }
+  return (likely: likely, similar: similar, others: others);
 }
 
 /// Why these two cannot be merged with each other, although each could be.
@@ -134,6 +232,7 @@ String mergeObstacleLabel(AppL10n l10n, MergeObstacle obstacle) =>
     switch (obstacle) {
       MergeObstacle.group => l10n.mergeObstacleGroup,
       MergeObstacle.notAPerson => l10n.mergeObstacleNotAPerson,
+      MergeObstacle.request => l10n.mergeObstacleRequest,
       MergeObstacle.alreadyMerged => l10n.mergeObstacleMerged,
     };
 
@@ -163,6 +262,10 @@ class MergeActions {
     ];
     final mute = loud.length == 1 && a.chat != null && b.chat != null;
 
+    // The user's word goes before what Sennit once thought of them.
+    _ref.read(takenOutProvider).remove([
+      for (final side in [a, b]) ...?side.chat?.roomIds,
+    ]);
     await repository.mergeHandles(kept.handle.id, added.handle.id);
     final merged = await _chatWith({kept.handle.roomId, added.handle.roomId});
     if (mute && merged != null) {
@@ -190,9 +293,9 @@ class MergeActions {
   Future<MergeUndo> separate(NetworkHandle handle) async {
     final repository = _ref.read(chatRepositoryProvider);
     final graph = repository.identityGraph;
-    final other = graph
-        .handlesInContact(graph.contactIdOf(handle.id)!)
-        .firstWhere((h) => h.id != handle.id);
+    final contact = graph.handlesInContact(graph.contactIdOf(handle.id)!);
+    final other = contact.firstWhere((h) => h.id != handle.id);
+    final verdicts = _verdictsAmong(contact);
     final chat = _chatOf(handle.roomId);
     final before = chat == null
         ? const <(Set<String>, ChatState)>[]
@@ -202,13 +305,57 @@ class MergeActions {
               _ref.read(chatStateCarrierProvider).read(chat.id),
             ),
           ];
-    await repository.unmergeHandle(handle.id);
-    await _chatWith({handle.roomId}, apartFrom: other.roomId);
+    final carrier = _ref.read(chatStateCarrierProvider);
+    carrier.leaving = handle.roomId;
+    try {
+      await repository.unmergeHandle(handle.id);
+      await _chatWith({handle.roomId}, apartFrom: other.roomId);
+    } finally {
+      carrier.leaving = null;
+    }
     return () async {
-      await _ref.read(chatRepositoryProvider).mergeHandles(other.id, handle.id);
+      switch (_ref.read(chatRepositoryProvider)) {
+        // As it was before: a merge nobody was asked about does not become the
+        // user's word by taking back a separation.
+        case final NameMergeSource source:
+          source.restoreNameMerge(NameMergeUndo(verdicts));
+        case final repository:
+          await repository.mergeHandles(other.id, handle.id);
+      }
       await _chatWith({other.roomId, handle.roomId});
       _restore(before);
     };
+  }
+
+  /// What holds [contact] together, for [NameMergeSource.restoreNameMerge].
+  ///
+  /// Two that were only merged by way of a third have no verdict of their own.
+  /// They get one, or the separation's would stand; the user's only where
+  /// nothing in the contact was merged without asking.
+  List<MergeDecision> _verdictsAmong(List<NetworkHandle> contact) {
+    final graph = _ref.read(chatRepositoryProvider).identityGraph;
+    final known = {for (final d in graph.decisions) d.pair: d};
+    final pairs = [
+      for (final (i, a) in contact.indexed)
+        for (final b in contact.skip(i + 1)) pairKey(a.id, b.id),
+    ];
+    final asked = !pairs.any(
+      (pair) =>
+          known[pair]?.source == MergeDecisionSource.auto &&
+          known[pair]?.verdict == MergeVerdict.merged,
+    );
+    return [
+      for (final pair in pairs)
+        known[pair] ??
+            MergeDecision(
+              pair: pair,
+              verdict: MergeVerdict.merged,
+              source: asked
+                  ? MergeDecisionSource.user
+                  : MergeDecisionSource.auto,
+              decidedAt: clock.now(),
+            ),
+    ];
   }
 
   List<(Set<String>, ChatState)> _statesOf(List<MergeSide> sides) {

@@ -30,8 +30,12 @@ class RemoteChatRepository
         CountedUnread,
         FormattedTextSender,
         NoteToSelfOpener {
-  RemoteChatRepository(RemoteLink link) {
-    _peer = RpcPeer(link, onEvent: _onEvent);
+  /// [handlers] answer what the phone asks this page.
+  RemoteChatRepository(
+    RemoteLink link, {
+    Map<String, RpcHandler> handlers = const {},
+  }) {
+    _peer = RpcPeer(link, handlers: handlers, onEvent: _onEvent);
   }
 
   late final RpcPeer _peer;
@@ -72,15 +76,41 @@ class RemoteChatRepository
   /// Completes when the link to the phone closes.
   Future<void> get done => _peer.done;
 
+  /// For how long nothing at all may come while [connect] waits. There is no
+  /// limit for all of it: over a slow line the chats take their time.
+  static const Duration longestSilence = Duration(seconds: 30);
+
   /// Says hello and waits for the first snapshot, so the inbox draws whole.
+  /// Hangs up after [longestSilence].
   Future<void> connect() async {
-    final hello = await _peer.call(RemoteMethods.hello);
+    final connected = _connect();
+    _peer.closeWhenSilent(longestSilence, until: connected);
+    await connected;
+  }
+
+  Future<void> _connect() async {
+    final hello = await _peer.call(RemoteMethods.hello, const {'pieces': true});
     final version = (hello as Map?)?['protocol'];
     if (version != kRemoteProtocolVersion) {
       throw RemoteException('protocol', 'phone speaks $version');
     }
-    await _firstState.future;
+    await Future.any([
+      _firstState.future,
+      done.then<void>(
+        (_) => throw const RemoteException(RemoteException.disconnected),
+      ),
+    ]);
   }
+
+  /// Whether the phone still answers. It has longer when something else is on
+  /// its way, since the answer comes after that.
+  Future<bool> isPhoneThere() => _peer.isThere(
+    RemoteMethods.ping,
+    Duration(seconds: _peer.isWaiting ? 30 : 10),
+  );
+
+  /// Ends the connection; [done] completes.
+  Future<void> hangUp() => _peer.close();
 
   Future<void> dispose() async {
     await _peer.close();
@@ -826,6 +856,10 @@ class _RemoteTimeline {
       );
       source
         .._hasMore = j['more'] == true
+        .._reached = switch (j['reached']) {
+          final int at => DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
+          _ => null,
+        }
         .._loaded = [
           for (final m in j['loaded']! as List)
             DomainCodec.messageFrom((m! as Map).cast<String, Object?>()),
@@ -836,6 +870,12 @@ class _RemoteTimeline {
   Future<int> loadMore(String room, int count) async {
     final result = (await _repo._more(id, room, count))! as Map;
     apply((result['timeline']! as Map).cast<String, Object?>());
+    if (result['refused'] case final String reason) {
+      throw switch (result['failed']) {
+        final bool everyRoom => HistoryFailed(reason, everyRoom: everyRoom),
+        _ => HistoryRefused(reason),
+      };
+    }
     return result['added']! as int;
   }
 }
@@ -860,6 +900,12 @@ class _RemoteSource extends TimelineSource {
 
   List<WeftMessage> _loaded = const [];
   bool _hasMore = false;
+  DateTime? _reached;
+
+  /// As the phone has it; an older one does not say.
+  @override
+  DateTime? get oldestLoadedTimestamp =>
+      _reached ?? super.oldestLoadedTimestamp;
 
   @override
   Duration get clockOffset => _clockOffset;

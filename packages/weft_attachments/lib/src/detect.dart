@@ -4,6 +4,9 @@ import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import 'metadata.dart';
+import 'quality.dart';
+
 /// A file the user is trying to send, described by everything that can be known
 /// about it without reading the whole thing.
 ///
@@ -18,6 +21,8 @@ class AttachmentSource {
     required this.sizeBytes,
     required this.header,
     this.declaredMimeType,
+    this.quality,
+    this.asFile = false,
   });
 
   /// Display name including extension. May carry path separators when it came
@@ -36,6 +41,26 @@ class AttachmentSource {
   /// Leading bytes of the file. Anything from zero bytes upward is legal; every
   /// probe in this library degrades to null rather than assuming a minimum.
   final Uint8List header;
+
+  /// How much of this photo or video goes out, chosen for this one message.
+  /// Null follows the setting.
+  final MediaQuality? quality;
+
+  /// Sent as a file: byte for byte what it is on disk, and shown on the other
+  /// side as a document rather than as a picture a messenger may re-encode.
+  final bool asFile;
+
+  /// This file with another choice of how it is sent. A new object, so an
+  /// upload started for the old choice is never mistaken for this one's.
+  AttachmentSource sentAs({MediaQuality? quality, bool asFile = false}) =>
+      AttachmentSource(
+        filename: filename,
+        sizeBytes: sizeBytes,
+        header: header,
+        declaredMimeType: declaredMimeType,
+        quality: quality,
+        asFile: asFile,
+      );
 
   /// [filename] with any leading path removed.
   ///
@@ -185,7 +210,8 @@ MessageKind messageKindFor(String mimeType, {bool isVoiceNote = false}) {
   return MessageKind.file;
 }
 
-/// Width and height of a still image, read from [header] alone.
+/// Width and height of a still image as it is shown, read from [header]
+/// alone.
 ///
 /// Understands PNG, JPEG, GIF and all three WebP chunk flavours. Returns null —
 /// never throws — for an unrecognised format, a truncated header, or a
@@ -193,7 +219,13 @@ MessageKind messageKindFor(String mimeType, {bool isVoiceNote = false}) {
 /// full item-properties tree and are deliberately not attempted.
 MediaDimensions? probeImageDimensions(Uint8List header) {
   if (_startsWith(header, _pngSignature)) return _probePng(header);
-  if (_startsWith(header, const [0xFF, 0xD8])) return _probeJpeg(header);
+  if (_startsWith(header, const [0xFF, 0xD8])) {
+    final stored = _probeJpeg(header);
+    // From 5 up the picture is stored lying on its side.
+    return stored != null && jpegOrientation(header) >= 5
+        ? MediaDimensions(stored.height, stored.width)
+        : stored;
+  }
   if (_startsWithAscii(header, 'GIF8')) return _probeGif(header);
   if (_isRiff(header, 'WEBP')) return _probeWebp(header);
   return null;
@@ -309,6 +341,29 @@ const Map<String, String> _ftypBrands = {
   '3gp5': 'video/3gpp',
   '3g2a': 'video/3gpp2',
 };
+
+/// Whether [header] opens a picture that moves: an animated WebP or PNG.
+///
+/// A GIF is taken to move without being asked. Re-encoding any of them would
+/// send the first frame and lose the rest.
+bool isAnimatedImage(Uint8List header) {
+  if (_startsWithAscii(header, 'GIF8')) return true;
+  if (_isRiff(header, 'WEBP')) {
+    return _asciiAt(header, 12, 'VP8X') &&
+        header.length > 20 &&
+        (header[20] & 0x02) != 0;
+  }
+  if (!_startsWith(header, _pngSignature)) return false;
+  // `acTL` stands before the first `IDAT` in an animated PNG.
+  var offset = 8;
+  while (true) {
+    final length = _u32be(header, offset);
+    final type = _ascii(header, offset + 4, 4);
+    if (length == null || type == null || type == 'IDAT') return false;
+    if (type == 'acTL') return true;
+    offset += 12 + length;
+  }
+}
 
 String? _sniffFromBytes(Uint8List b) {
   if (b.isEmpty) return null;

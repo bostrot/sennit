@@ -431,6 +431,162 @@ String? methodSubtitle(AppL10n l10n, ChatNetwork network, LoginMethod method) =>
       LoginMethodKind.other => method.flow.description,
     };
 
+/// What connecting [network] will ask for, said before the first tap: a code,
+/// a second screen, a password. Null for a network this table does not know.
+///
+/// From the way that leads ([NetworkLoginGuide]). [browser] is whether this
+/// device can open a sign-in page.
+String? connectNeeds(
+  AppL10n l10n,
+  ChatNetwork network, {
+  required bool onPhone,
+  required bool browser,
+}) {
+  // Its bridge has one way, a name and a password.
+  if (network == ChatNetwork.bluesky) return l10n.connectNeedsPassword;
+  return switch (_leadingKind(network, onPhone: onPhone)) {
+    LoginMethodKind.pairingCode => l10n.connectNeedsSennitCode,
+    LoginMethodKind.phone => l10n.connectNeedsNetworkCode(network.label),
+    LoginMethodKind.qr =>
+      onPhone ? l10n.connectNeedsSecondScreen : l10n.connectNeedsScan,
+    LoginMethodKind.browser when browser => l10n.connectNeedsPage,
+    LoginMethodKind.password => l10n.connectNeedsPassword,
+    LoginMethodKind.newProfile => l10n.connectNeedsProfile,
+    _ => null,
+  };
+}
+
+/// The kind of way that leads for [network], or null for one
+/// [networkLoginGuides] does not know.
+LoginMethodKind? _leadingKind(ChatNetwork network, {required bool onPhone}) {
+  final guide = networkLoginGuides[network];
+  final lead =
+      ((onPhone ? guide?.phoneOrder : null) ?? guide?.order)?.firstOrNull;
+  if (guide == null || lead == null) return null;
+  return guide.kinds[lead] ??
+      classifyFlow(BridgeLoginFlow(id: lead, name: lead));
+}
+
+/// What [signInWay] shows for the way that leads for [network], `code` or
+/// `qr`, or null when it takes neither.
+String? leadingDisplayType(ChatNetwork network, {required bool onPhone}) =>
+    switch (_leadingKind(network, onPhone: onPhone)) {
+      LoginMethodKind.pairingCode => 'code',
+      LoginMethodKind.qr => 'qr',
+      _ => null,
+    };
+
+/// What is drawn beside a step in the network's own app.
+enum WaySketch {
+  /// The three dots in the top corner.
+  menu,
+
+  /// The last of the tabs at the bottom.
+  tab,
+
+  /// The person's own picture in the top corner.
+  profile,
+
+  /// One row of a list.
+  row,
+
+  /// A button under a picture of two devices.
+  devices,
+
+  /// A link under a QR code.
+  code,
+}
+
+/// A step in the network's own app: what to tap, and a drawing of it with
+/// [label], the button's own words there.
+typedef WayStep = ({String text, WaySketch sketch, String? label});
+
+/// Whether [network]'s own app has its menus elsewhere on an iPhone.
+bool wayDependsOnPhone(ChatNetwork network) => network == ChatNetwork.whatsapp;
+
+/// The way through [network]'s own app to where it takes a code or scans one,
+/// or null where nobody has written it down.
+///
+/// Drawings of our own, no pictures of the other app: those age, and they are
+/// not ours. Compare the steps with the apps before a release.
+List<WayStep>? signInWay(
+  AppL10n l10n,
+  ChatNetwork network,
+  String displayType, {
+  required bool iphone,
+}) {
+  WayStep tap(String label, WaySketch sketch) =>
+      (text: l10n.connectWayTap(label), sketch: sketch, label: label);
+  switch ((network, displayType)) {
+    case (ChatNetwork.whatsapp, 'code' || 'qr'):
+      return [
+        if (iphone)
+          (text: l10n.connectWaySettings, sketch: WaySketch.tab, label: null)
+        else
+          (text: l10n.connectWayMenu, sketch: WaySketch.menu, label: null),
+        tap(l10n.connectLabelWhatsappDevices, WaySketch.row),
+        if (displayType == 'code') ...[
+          tap(l10n.connectLabelWhatsappLink, WaySketch.devices),
+          tap(l10n.connectLabelWhatsappNumber, WaySketch.code),
+        ] else
+          (
+            text: l10n.bridgeStepWhatsappScan,
+            sketch: WaySketch.devices,
+            label: l10n.connectLabelWhatsappLink,
+          ),
+      ];
+    case (ChatNetwork.signal, 'qr'):
+      return [
+        (
+          text: l10n.bridgeStepSignalLinkedDevices,
+          sketch: WaySketch.profile,
+          label: l10n.connectLabelSignalDevices,
+        ),
+        (
+          text: l10n.bridgeStepSignalScan,
+          sketch: WaySketch.devices,
+          label: l10n.connectLabelSignalLink,
+        ),
+      ];
+    case (ChatNetwork.telegram, 'qr'):
+      return [
+        (
+          text: l10n.bridgeStepTelegramDevices,
+          sketch: WaySketch.row,
+          label: l10n.connectLabelTelegramDevices,
+        ),
+        (
+          text: l10n.bridgeStepTelegramScan,
+          sketch: WaySketch.devices,
+          label: l10n.connectLabelTelegramLink,
+        ),
+      ];
+    case (ChatNetwork.gmessages, 'qr'):
+      return [
+        (
+          text: l10n.bridgeStepGmessagesPairing,
+          sketch: WaySketch.profile,
+          label: l10n.connectLabelGmessagesPairing,
+        ),
+        (
+          text: l10n.bridgeStepGmessagesScan,
+          sketch: WaySketch.code,
+          label: l10n.connectLabelGmessagesScanner,
+        ),
+      ];
+    case (ChatNetwork.discord, 'qr'):
+      return [
+        (
+          text: l10n.bridgeStepDiscordScan,
+          sketch: WaySketch.row,
+          label: l10n.connectLabelDiscordScan,
+        ),
+      ];
+    case _:
+      return null;
+  }
+}
+
 /// What to do on the phone while a code is on screen, one line per step.
 ///
 /// Null for a network this table does not know, and the screen then shows
@@ -447,10 +603,11 @@ List<String>? phoneSteps(
       l10n.bridgeStepWhatsappLinkedDevices,
       l10n.bridgeStepWhatsappScan,
     ],
+    // Its own notification leads straight to the field for the code;
+    // [signInWay] is for when it did not come.
     (ChatNetwork.whatsapp, 'code') => [
       l10n.bridgeStepWhatsappOpen,
-      l10n.bridgeStepWhatsappLinkedDevices,
-      l10n.bridgeStepWhatsappLinkWithPhone,
+      l10n.connectCodeNotification,
       l10n.bridgeStepTypeCode,
     ],
     (ChatNetwork.signal, 'qr') => [
@@ -492,6 +649,8 @@ List<String>? phoneSteps(
 /// registers it with the `send` host, which opens the app all the same.
 Uri? phoneAppUri(ChatNetwork network, {required bool ios}) => switch (network) {
   ChatNetwork.whatsapp => Uri.parse(ios ? 'whatsapp://' : 'whatsapp://send'),
+  // It sends its sign-in code into its own app.
+  ChatNetwork.telegram => Uri.parse('tg://'),
   _ => null,
 };
 

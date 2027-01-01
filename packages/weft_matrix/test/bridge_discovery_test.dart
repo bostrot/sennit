@@ -319,13 +319,33 @@ void main() {
       );
     });
 
-    test('a server that answers nothing is not an error', () async {
+    test('a server that cannot be asked is not one without bridges', () async {
+      for (final client in [
+        MockClient((_) async => throw const SocketException('no')),
+        MockClient((_) async => http.Response('Bad Gateway', 502)),
+      ]) {
+        await expectLater(
+          probeBridgeBots(
+            homeserver: Uri.parse('https://example.org'),
+            ownUserId: '@me:example.org',
+            httpClient: client,
+          ),
+          throwsA(isA<BridgeSearchFailed>()),
+        );
+      }
+    });
+
+    test('one lookup that fails takes nothing from what was found', () async {
       final found = await probeBridgeBots(
         homeserver: Uri.parse('https://example.org'),
         ownUserId: '@me:example.org',
-        httpClient: MockClient((_) async => throw const SocketException('no')),
+        httpClient: MockClient(
+          (request) async => request.url.path.contains('signalbot')
+              ? http.Response('{}', 200)
+              : throw const SocketException('no'),
+        ),
       );
-      expect(found, isEmpty);
+      expect(found.single.network, ChatNetwork.signal);
     });
   });
 

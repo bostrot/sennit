@@ -5,6 +5,7 @@ import 'package:weft/app/localisation.dart';
 import 'package:weft/app/message_scheduler.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/schedule/scheduled_screen.dart';
+import 'package:weft/services/contacts/separated_chats.dart';
 import 'package:weft/services/schedule/scheduled_actions.dart';
 import 'package:weft_design/weft_design.dart';
 
@@ -93,6 +94,20 @@ void main() {
     expect(find.text('Happy birthday!'), findsOneWidget);
     expect(find.text('Bob'), findsOneWidget);
     expect(find.text('Bring the keys'), findsOneWidget);
+  });
+
+  testWidgets('asks before a message goes to a chat that left the contact', (
+    tester,
+  ) async {
+    final (:stores, :container, os: _) = await pump(tester);
+    SeparatedChats(stores.settings).held = const {'!a:x'};
+    container.read(settingsRevisionProvider.notifier).bump();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('no longer part of the contact'), findsOne);
+    await tester.tap(find.byTooltip('More').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Send again'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
   });
 
   testWidgets('edits the text of a scheduled message', (tester) async {

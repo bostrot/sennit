@@ -28,6 +28,7 @@ class ScheduledMessage {
     this.failed = const {},
     this.sending,
     this.unsure = false,
+    this.separated = false,
   });
 
   /// To one person.
@@ -96,6 +97,10 @@ class ScheduledMessage {
   /// One of [failed] may have got it after all.
   final bool unsure;
 
+  /// One of [failed] is a chat that was taken out of the contact this was
+  /// meant for. It waits until the user has looked who that is.
+  final bool separated;
+
   bool get isBroadcast => people.isNotEmpty;
 
   /// Everybody it goes to.
@@ -128,6 +133,7 @@ class ScheduledMessage {
     dueAtMs: dueAt?.millisecondsSinceEpoch,
     failed: dueAt == null ? null : const {},
     unsure: dueAt == null ? null : false,
+    separated: dueAt == null ? null : false,
   );
 
   ScheduledMessage _with({
@@ -137,6 +143,7 @@ class ScheduledMessage {
     Set<String>? failed,
     String? Function()? sending,
     bool? unsure,
+    bool? separated,
   }) => ScheduledMessage(
     id: id,
     chatId: chatId,
@@ -150,7 +157,19 @@ class ScheduledMessage {
     failed: failed ?? this.failed,
     sending: sending == null ? this.sending : sending(),
     unsure: unsure ?? this.unsure,
+    separated: separated ?? this.separated,
   );
+
+  /// The same message, which goes to none of [rooms] by itself any more.
+  ScheduledMessage heldBackFrom(Set<String> rooms) {
+    final held = {
+      for (final person in waiting)
+        if (rooms.contains(person.key)) person.key,
+    };
+    return held.isEmpty
+        ? this
+        : _with(failed: {...failed, ...held}, separated: true);
+  }
 
   /// About to go to [key].
   ScheduledMessage leavingFor(String key) => _with(sending: () => key);
@@ -192,6 +211,7 @@ class ScheduledMessage {
     if (failed.isNotEmpty) 'failed': failed.toList(),
     'sending': ?sending,
     if (unsure) 'unsure': true,
+    if (separated) 'separated': true,
   };
 
   static ScheduledMessage? fromJson(Object? raw) {
@@ -222,6 +242,7 @@ class ScheduledMessage {
       failed: keys(raw['failed']),
       sending: raw['sending'] as String?,
       unsure: raw['unsure'] == true,
+      separated: raw['separated'] == true,
     );
   }
 }

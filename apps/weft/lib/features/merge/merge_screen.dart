@@ -10,20 +10,32 @@ import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../app/merge_actions.dart';
 import '../../app/providers.dart';
+import '../../app/single_chat.dart';
+import '../../services/account/account_deletion.dart' show ownUserIdProvider;
+import 'merge_look.dart';
 import 'merged_person_screen.dart';
+import 'name_merges_screen.dart';
 import 'person_networks.dart';
 
 export 'merge_sheet.dart' show openMergeSheet;
 export 'person_networks.dart' show PersonNetworks, handleLabel;
 
-/// The people who are one chat across several networks, and who else might
-/// be.
+/// The people who are one chat across several networks, each on a card of
+/// their own, and who else is.
 ///
 /// A suggestion says why it is one, because a merge the user can't understand
-/// is a merge they won't trust. Nothing merges without the button of the
-/// preview; what was turned down or separated is not suggested again.
+/// is a merge they won't trust, and it takes more than a name to be one (see
+/// [mergeSuggestions]). Nothing merges without the button of the preview; what
+/// was turned down or separated is not suggested again.
 class MergeScreen extends ConsumerStatefulWidget {
   const MergeScreen({super.key});
+
+  static const nameMergesKey = ValueKey('merge-name-merges');
+
+  /// Opens the contacts merged by name alone, for the user to look through.
+  static void openNameMerges(BuildContext context) => Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => const NameMergesScreen()));
 
   @override
   ConsumerState<MergeScreen> createState() => _MergeScreenState();
@@ -31,6 +43,9 @@ class MergeScreen extends ConsumerStatefulWidget {
 
 /// From this many people on, the page can be searched.
 const _searchFrom = 9;
+
+/// From this width on, two cards stand side by side.
+const _twoFrom = 620.0;
 
 class _MergeScreenState extends ConsumerState<MergeScreen> {
   String _query = '';
@@ -68,45 +83,32 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
       for (final chat in chats)
         for (final room in chat.roomIds) room: chat,
     };
-    Chat? chatOf(NetworkHandle handle) => chatOfRoom[handle.roomId];
-    MergeSide sideOf(NetworkHandle handle) => switch (chatOf(handle)) {
-      final chat? => MergeSide.ofChat(chat, handle),
-      null => MergeSide(
-        handle: handle,
-        title: handle.displayName ?? handle.remoteId,
-        networks: [handle.network],
-        avatarUrl: handle.avatarUrl,
-      ),
-    };
-
-    final suggestions = [
-      for (final candidate in repository.identityGraph.suggestions())
-        if ((sideOf(candidate.a), sideOf(candidate.b)) case (
-          final a,
-          final b,
-        ) when obstacleBetween(a, b) == null)
-          (candidate: candidate, a: a, b: b),
-    ];
+    final nameMerges = ref.watch(nameMergesProvider).merges;
+    final suggestions = mergeSuggestions(repository, chats);
     // By the name the inbox has for them, which is the one being looked for.
-    final people =
-        [
-            for (final contact in repository.identityGraph.contacts())
-              if (contact.isMerged)
-                (
-                  contact: contact,
-                  chat: contact.handles.map(chatOf).nonNulls.firstOrNull,
-                ),
-          ].map((p) {
-            final name = p.chat?.title ?? p.contact.displayName;
-            return (contact: p.contact, chat: p.chat, name: name);
-          }).toList()
-          ..sort(
-            (a, b) => foldForSearch(a.name).compareTo(foldForSearch(b.name)),
-          );
+    final people = [
+      for (final contact in repository.identityGraph.contacts())
+        if (contact.isMerged)
+          switch (contact.handles
+              .map((handle) => chatOfRoom[handle.roomId])
+              .nonNulls
+              .firstOrNull) {
+            final chat => (
+              contact: contact,
+              name: chat?.title ?? contact.displayName,
+              avatarUrl: chat?.avatarUrl ?? contact.avatarUrl,
+            ),
+          },
+    ]..sort((a, b) => foldForSearch(a.name).compareTo(foldForSearch(b.name)));
+    // Before searching: a card keeps its colour while others go.
+    final hues = mergeHues(context, [
+      for (final person in people) person.contact.networks.toList(),
+    ]);
+
     final searchable = people.length >= _searchFrom;
     final wanted = searchable ? foldForSearch(_query) : '';
-    final shown = [
-      for (final person in people)
+    final cards = [
+      for (final (index, person) in people.indexed)
         if (wanted
             .split(' ')
             .every(
@@ -122,11 +124,46 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
                 ].join('\n'),
               ).contains,
             ))
-          person,
+          _PersonCard(
+            key: ValueKey('merged-${person.contact.id}'),
+            name: person.name,
+            avatarUrl: person.avatarUrl,
+            networks: person.contact.networks.toList(),
+            hue: hues[index],
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => MergedPersonScreen(
+                  contactId: person.contact.id,
+                  hue: hues[index],
+                ),
+              ),
+            ),
+          ),
     ];
 
     void add() => ref.read(mergeStarterProvider)(context);
-    final bare = people.isEmpty && suggestions.isEmpty;
+    final bare = people.isEmpty && suggestions.isEmpty && nameMerges.isEmpty;
+    final asked = [
+      if (nameMerges.isNotEmpty) _NameMergesCard(count: nameMerges.length),
+      if (suggestions.isNotEmpty) ...[
+        _SectionTitle(l10n.mergeSuggestions),
+        for (final (index, suggestion) in suggestions.indexed)
+          _SuggestionCard(
+            suggestion: suggestion,
+            // Counted from the other end, away from the first person's.
+            hue: (index: 2 + index, hue: context.colors.primary),
+            onMerge: () => ref.read(mergeStarterProvider)(
+              context,
+              anchor: suggestion.a,
+              other: suggestion.b,
+            ),
+            onReject: () => _reject(suggestion.candidate),
+          ),
+      ],
+      if (people.isNotEmpty &&
+          (suggestions.isNotEmpty || nameMerges.isNotEmpty))
+        _SectionTitle(l10n.commonMergedChats),
+    ];
 
     return Scaffold(
       appBar: WeftAppBar(
@@ -143,162 +180,331 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
         ],
       ),
       body: WeftReadingPane(
-        maxWidth: 640,
+        maxWidth: 880,
         child: bare
             ? _NothingMerged(onAdd: add)
-            : ListView(
-                padding: EdgeInsets.only(
-                  bottom: MediaQuery.paddingOf(context).bottom + WeftSpace.xl,
-                ),
-                children: [
-                  if (searchable)
-                    Padding(
-                      padding: const EdgeInsets.all(WeftSpace.lg),
-                      child: Semantics(
-                        label: l10n.mergeSearchLabel,
-                        child: TextField(
-                          inputFormatters: const [TabMovesFocusFormatter()],
-                          onChanged: (value) => setState(() => _query = value),
-                          textInputAction: TextInputAction.search,
-                          decoration: InputDecoration(
-                            isDense: true,
-                            hintText: l10n.mergeSearchHint,
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              size: 20,
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final across = constraints.maxWidth >= _twoFrom ? 2 : 1;
+                  return ListView(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      WeftSpace.lg,
+                      WeftSpace.sm,
+                      WeftSpace.lg,
+                      MediaQuery.paddingOf(context).bottom + WeftSpace.xl,
+                    ),
+                    children: [
+                      if (searchable)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            top: WeftSpace.sm,
+                            bottom: WeftSpace.md,
+                          ),
+                          child: _SearchField(
+                            onChanged: (value) =>
+                                setState(() => _query = value),
+                          ),
+                        ),
+                      if (wanted.isEmpty) ...asked,
+                      for (var i = 0; i < cards.length; i += across)
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var j = i; j < i + across; j++) ...[
+                                if (j > i) const SizedBox(width: WeftSpace.md),
+                                Expanded(
+                                  child: j < cards.length
+                                      ? Padding(
+                                          padding: const EdgeInsets.only(
+                                            bottom: WeftSpace.md,
+                                          ),
+                                          child: cards[j],
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      if (cards.isEmpty && wanted.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(WeftSpace.xl),
+                          child: Text(
+                            l10n.settingsChatsNoMatch,
+                            textAlign: TextAlign.center,
+                            style: context.text.bodyMedium?.copyWith(
+                              color: context.colors.onSurfaceVariant,
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  if (suggestions.isNotEmpty && wanted.isEmpty) ...[
-                    _SectionTitle(l10n.mergeSuggestions),
-                    for (final (:candidate, :a, :b) in suggestions)
-                      _SuggestionRow(
-                        candidate: candidate,
-                        a: a,
-                        b: b,
-                        onMerge: () => ref.read(mergeStarterProvider)(
-                          context,
-                          anchor: a,
-                          other: b,
-                        ),
-                        onReject: () => _reject(candidate),
-                      ),
-                    if (people.isNotEmpty)
-                      _SectionTitle(l10n.commonMergedChats),
-                  ],
-                  for (final person in shown)
-                    ListTile(
-                      key: ValueKey('merged-${person.contact.id}'),
-                      leading: WeftAvatar(
-                        label: person.name,
-                        imageUrl:
-                            person.chat?.avatarUrl ?? person.contact.avatarUrl,
-                        imageHeaders: ref.watch(mediaHeadersProvider),
-                        size: 44,
-                        semanticsLabel: '',
-                      ),
-                      title: Text(
-                        person.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: ConstrainedBox(
-                        // Somebody on every network must not push the name
-                        // out of the row.
-                        constraints: const BoxConstraints(maxWidth: 132),
-                        child: NetworkGlyphs(person.contact.networks.toList()),
-                      ),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              MergedPersonScreen(contactId: person.contact.id),
-                        ),
-                      ),
-                    ),
-                  if (shown.isEmpty && wanted.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(WeftSpace.xl),
-                      child: Text(
-                        l10n.settingsChatsNoMatch,
-                        textAlign: TextAlign.center,
-                        style: context.text.bodyMedium?.copyWith(
-                          color: context.colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                ],
+                    ],
+                  );
+                },
               ),
       ),
     );
   }
 }
 
-/// Two chats that may be one person, and why.
-class _SuggestionRow extends ConsumerWidget {
-  const _SuggestionRow({
-    required this.candidate,
-    required this.a,
-    required this.b,
+class _SearchField extends StatelessWidget {
+  const _SearchField({required this.onChanged});
+
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: context.l10n.mergeSearchLabel,
+    child: TextField(
+      inputFormatters: const [TabMovesFocusFormatter()],
+      onChanged: onChanged,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: context.l10n.mergeSearchHint,
+        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+      ),
+    ),
+  );
+}
+
+/// Somebody who is one chat on several networks.
+class _PersonCard extends ConsumerWidget {
+  const _PersonCard({
+    super.key,
+    required this.name,
+    required this.avatarUrl,
+    required this.networks,
+    required this.hue,
+    required this.onTap,
+  });
+
+  final String name;
+  final String? avatarUrl;
+  final List<ChatNetwork> networks;
+  final MergeHue hue;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tone = mergeTone(context, hue);
+    return MergeCard(
+      tone: tone,
+      onTap: onTap,
+      child: Row(
+        children: [
+          WeftAvatar(
+            label: name,
+            imageUrl: avatarUrl,
+            imageHeaders: ref.watch(mediaHeadersProvider),
+            size: 56,
+            fill: tone.strong,
+            ink: tone.onStrong,
+            semanticsLabel: '',
+          ),
+          const SizedBox(width: WeftSpace.lg),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.text.titleMedium?.copyWith(
+                    color: tone.ink,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: WeftSpace.sm),
+                NetworkGlyphs(networks),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The way to those merged by name alone.
+class _NameMergesCard extends StatelessWidget {
+  const _NameMergesCard({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final tone = mergeTone(context, (index: 1, hue: context.colors.tertiary));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: WeftSpace.md),
+      child: MergeCard(
+        key: MergeScreen.nameMergesKey,
+        tone: tone,
+        onTap: () => MergeScreen.openNameMerges(context),
+        child: Row(
+          children: [
+            Icon(Icons.people_outline_rounded, size: 32, color: tone.strong),
+            const SizedBox(width: WeftSpace.lg),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.nameMergesTitle,
+                    style: context.text.titleMedium?.copyWith(
+                      color: tone.ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    l10n.nameMergesCount(count),
+                    style: context.text.bodyMedium?.copyWith(
+                      color: tone.mutedInk,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: WeftSpace.sm),
+            Icon(Icons.chevron_right_rounded, color: tone.ink),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Two chats that are one person's, by more than the name, and why.
+class _SuggestionCard extends ConsumerWidget {
+  const _SuggestionCard({
+    required this.suggestion,
+    required this.hue,
     required this.onMerge,
     required this.onReject,
   });
 
-  final MergeCandidate candidate;
-  final MergeSide a;
-  final MergeSide b;
+  final MergeSuggestion suggestion;
+  final MergeHue hue;
   final VoidCallback onMerge;
   final VoidCallback onReject;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final (:candidate, :a, :b) = suggestion;
+    final tone = mergeTone(context, hue);
+    final ownId = ref.watch(ownUserIdProvider);
     final first = handleLabel(l10n, candidate.a);
     final second = handleLabel(l10n, candidate.b);
     final reason = candidate.signals.isEmpty
         ? null
         : l10n.mergeSignal(candidate.signals.first);
-    return ListTile(
-      onTap: onMerge,
-      leading: WeftAvatar(
-        label: a.title,
-        imageUrl: a.avatarUrl ?? b.avatarUrl,
-        imageHeaders: ref.watch(mediaHeadersProvider),
-        size: 44,
-        semanticsLabel: '',
-      ),
-      title: Text(
-        {a.title, b.title}.join(l10n.listSeparator),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        semanticsLabel: l10n.mergeSuggestionSemantics(first, second),
-      ),
-      subtitle: Row(
-        children: [
-          NetworkGlyphs([...a.networks, ...b.networks]),
-          if (reason != null) ...[
-            const SizedBox(width: WeftSpace.sm),
-            Flexible(
-              child: Text(reason, maxLines: 1, overflow: TextOverflow.ellipsis),
+    final quiet = context.text.bodyMedium?.copyWith(color: tone.mutedInk);
+    final addresses = [
+      for (final handle in [candidate.a, candidate.b])
+        networkAddress(handle.network, accountAddress(handle, ownId: ownId)),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: WeftSpace.md),
+      child: MergeCard(
+        tone: tone,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // One statement, not seven nodes, and the buttons act on all of
+            // it.
+            Semantics(
+              container: true,
+              excludeSemantics: true,
+              label: semanticsSentence([
+                l10n.mergeSuggestionSemantics(first, second),
+                ?reason,
+                ...addresses,
+              ]),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  WeftAvatar(
+                    label: a.title,
+                    imageUrl: a.avatarUrl ?? b.avatarUrl,
+                    imageHeaders: ref.watch(mediaHeadersProvider),
+                    size: 56,
+                    fill: tone.strong,
+                    ink: tone.onStrong,
+                    semanticsLabel: '',
+                  ),
+                  const SizedBox(width: WeftSpace.lg),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          {a.title, b.title}.join(l10n.listSeparator),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.text.titleMedium?.copyWith(
+                            color: tone.ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (reason != null)
+                          Text(
+                            reason,
+                            style: context.text.bodyMedium?.copyWith(
+                              color: tone.ink,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        // Whole, on as many lines as it takes: the end is what
+                        // tells one server from another.
+                        for (final address in addresses)
+                          Text(address, style: quiet),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: WeftSpace.md),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: WeftSpace.sm,
+              runSpacing: WeftSpace.xs,
+              children: [
+                // Both name whom they act on: with four suggestions, four
+                // buttons reading "Merge" are four ways to merge the wrong two.
+                NamedButton(
+                  label: l10n.mergeRejectSemantics(first, second),
+                  onPressed: onReject,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: tone.ink,
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: onReject,
+                    child: Text(l10n.mergeNotSamePerson),
+                  ),
+                ),
+                NamedButton(
+                  label: l10n.mergeAcceptSemantics(first, second),
+                  onPressed: onMerge,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: tone.strong,
+                      foregroundColor: tone.onStrong,
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: onMerge,
+                    child: Text(l10n.mergeAccept),
+                  ),
+                ),
+              ],
             ),
           ],
-        ],
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            tooltip: l10n.mergeRejectSemantics(first, second),
-            icon: const Icon(Icons.close_rounded),
-            onPressed: onReject,
-          ),
-          IconButton.filledTonal(
-            tooltip: l10n.mergeAcceptSemantics(first, second),
-            icon: const Icon(Icons.merge_rounded),
-            onPressed: onMerge,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -355,12 +561,7 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     header: true,
     child: Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        WeftSpace.lg,
-        WeftSpace.lg,
-        WeftSpace.lg,
-        WeftSpace.xs,
-      ),
+      padding: const EdgeInsets.only(top: WeftSpace.md, bottom: WeftSpace.sm),
       child: Text(
         title,
         style: context.text.labelLarge?.copyWith(color: context.colors.primary),

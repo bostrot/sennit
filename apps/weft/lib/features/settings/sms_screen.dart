@@ -4,6 +4,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import 'package:weft_sms/weft_sms.dart';
+import '../../app/contacts_access.dart';
 import '../../app/localisation.dart';
 
 import '../../app/providers.dart';
@@ -239,6 +240,7 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
           RcsStanding.withGoogleMessages => l10n.smsRcsWithGoogleMessages,
           RcsStanding.offForSennit => l10n.smsRcsOffForSennit,
           RcsStanding.offForOther => l10n.smsRcsOffForOther(holder),
+          RcsStanding.unknown => l10n.smsRcsUnknown,
           RcsStanding.unavailable => '',
         },
       ),
@@ -300,6 +302,11 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
   String _explain(AppL10n l10n, SmsPlatformStatus status) =>
       switch (status.availability) {
         SmsAvailability.ready => l10n.smsStateReady,
+        _ when status.missing == SmsMissing.iphone => l10n.smsNeedsIphone,
+        _ when status.missing == SmsMissing.system => l10n.smsNeedsIos(
+          status.systemVersion ?? '',
+        ),
+        _ when status.missing == SmsMissing.account => l10n.smsNeedsEuAccount,
         // Named rather than spelled as a package id where the id is one
         // anybody ships: "Google Messages" is the app the user chose in a
         // settings screen, and `com.google.android.apps.messaging` is not.

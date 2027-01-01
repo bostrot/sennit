@@ -8,9 +8,11 @@ import 'package:weft/data/remote_chat_repository.dart';
 import 'package:weft/data/send_queue_source.dart';
 import 'package:weft/services/remote/remote_chat_host.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_remote/weft_remote.dart';
 import 'package:weft_richtext/weft_richtext.dart' show FormattedText;
 
+import 'support/paged_chat.dart';
 import 'support/recording_repository.dart';
 
 /// The demo repository with a send queue the test fills.
@@ -148,6 +150,40 @@ void main() {
     final before = source.loaded.length;
     final added = await source.loadMore(count: 5);
     expect(source.loaded.length, before + added);
+  });
+
+  test('the browser hears why older messages did not come', () async {
+    final source = PagedSource(ChatNetwork.signal, [
+      [pagedMessage(ChatNetwork.signal, 1)],
+      [pagedMessage(ChatNetwork.signal, 2)],
+    ]);
+    final link = linkedPair();
+    final paged = RemoteChatHost(PagedChat([source]), link.a);
+    final tab = RemoteChatRepository(link.b);
+    addTearDown(() async {
+      await tab.dispose();
+      paged.dispose();
+    });
+    await tab.connect();
+    final remote = (await tab.timelineFor(PagedChat.id)).sources.single;
+    for (final error in const [
+      HistoryFailed('M_UNKNOWN'),
+      HistoryFailed('M_LIMIT_EXCEEDED', everyRoom: true),
+    ]) {
+      source.error = error;
+      await expectLater(
+        remote.loadMore(),
+        throwsA(
+          isA<HistoryFailed>()
+              .having((e) => e.reason, 'reason', error.reason)
+              .having((e) => e.everyRoom, 'everyRoom', error.everyRoom),
+        ),
+      );
+    }
+    source.error = const HistoryRefused('M_FORBIDDEN');
+    await expectLater(remote.loadMore(), throwsA(isA<HistoryRefused>()));
+    source.error = null;
+    expect(await remote.loadMore(), 1);
   });
 
   test('sending from the browser reaches the phone and comes back', () async {

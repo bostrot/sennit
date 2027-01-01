@@ -352,6 +352,165 @@
   "@settingsKeepArchivedSubtitle": {
     "description": "Subtitle under the 'Keep chats archived' switch: what it does when on, then what happens when it is off. 'Silent' means no notification. Two or three lines."
   },
+  "separatedNoteTitle": "{count, plural, =1{1 chat is separate again} other{{count} chats are separate again}}",
+  "@separatedNoteTitle": {
+    "description": "Title of a note at the top of the inbox, shown once: this many chats had been merged into a contact automatically and are separate chats again. One line if possible.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "separatedNoteBody": "Were merged automatically: {chats}. Check who it is before you answer. They are no longer on your broadcast lists, and a nickname may have to be set again. You can merge them again yourself.",
+  "@separatedNoteBody": {
+    "description": "Under 'N chats are separate again': which chats, by name and Matrix address, and that the user should look who it is before answering. {chats} is a list such as 'Anna Maven (@anna:example.org)'. The button below opens the merged-chats screen, where they can be merged by hand. The chats were taken off the broadcast lists the contact is on, and lost a nickname the user had given the contact.",
+    "placeholders": {
+      "chats": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesTitle": "Check chats",
+  "@nameMergesTitle": {
+    "description": "Title of the screen, and of the entry in Merged chats that opens it, listing contacts whose chats Sennit merged on its own because the names were equal. Short: it sits in an app bar.",
+    "maxLength": 18
+  },
+  "nameMergesIntro": "These chats were merged by name alone. Keep those that belong to one person.",
+  "@nameMergesIntro": {
+    "description": "One or two short sentences at the top of that screen: why these are listed and what to do."
+  },
+  "nameMergesCount": "{count, plural, =1{1 contact merged by name alone} other{{count} contacts merged by name alone}}",
+  "@nameMergesCount": {
+    "description": "How many contacts that is: title of a note at the top of the inbox, and second line of the entry in Merged chats.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nameMergesNoteBody": "Make sure each of them is one person. You will also find this under Merged chats.",
+  "@nameMergesNoteBody": {
+    "description": "Under it in the inbox note. 'Merged chats' is the screen named by commonMergedChats."
+  },
+  "nameMergesCheck": "Check",
+  "@nameMergesCheck": {
+    "description": "Button of the inbox note; opens the screen. One word.",
+    "maxLength": 16
+  },
+  "nameMergesKeep": "Keep",
+  "@nameMergesKeep": {
+    "description": "Button on a contact: the chats belong to one person and stay merged. One word.",
+    "maxLength": 16
+  },
+  "nameMergesSeparate": "Separate",
+  "@nameMergesSeparate": {
+    "description": "Button on a contact: they are different people; take the chats apart. One word.",
+    "maxLength": 16
+  },
+  "nameMergesKeepSemantics": "Keep the chats with {name} merged",
+  "@nameMergesKeepSemantics": {
+    "description": "What a screen reader says for the Keep button.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesSeparateSemantics": "Separate the chats with {name}",
+  "@nameMergesSeparateSemantics": {
+    "description": "What a screen reader says for the Separate button.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesLater": "Later",
+  "@nameMergesLater": {
+    "description": "Button at the bottom of the screen: leave without deciding about the rest. One word.",
+    "maxLength": 16
+  },
+  "nameMergesLaterHint": "You will find this under Merged chats.",
+  "@nameMergesLaterHint": {
+    "description": "Shown for a moment after Later. 'Merged chats' is the screen named by commonMergedChats."
+  },
+  "nameMergesNeverAnswered": "You never answered this chat.",
+  "@nameMergesNeverAnswered": {
+    "description": "On one chat of a contact in the list of merged chats to check: the user has never written in it. One short line."
+  },
+  "nameMergesRenamed": "Renamed: was “{name}” when you first answered.",
+  "@nameMergesRenamed": {
+    "description": "On a chat whose account has another name now than when the user first answered it. {name} is the earlier name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesKept": "{name} stays one contact.",
+  "@nameMergesKept": {
+    "description": "Shown for a moment after Keep, with Undo.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesSeparated": "The chats with {name} are separate again.",
+  "@nameMergesSeparated": {
+    "description": "Shown for a moment after Separate, with Undo.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesUndo": "Undo",
+  "@nameMergesUndo": {
+    "description": "Takes back Keep or Separate. One word."
+  },
+  "nameMergesUnchecked": "Some could not be checked yet.",
+  "@nameMergesUnchecked": {
+    "description": "In place of the list when nothing is left on it, but the server has not yet answered about some of them. Not 'everything is checked'."
+  },
+  "nameMergesWhich": "Which chat does not belong to {name}?",
+  "@nameMergesWhich": {
+    "description": "Heading of the question after Separate. The chats to pick from follow. {name} is the contact.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesWhichHint": "Pick one or more. At least one chat stays.",
+  "@nameMergesWhichHint": {
+    "description": "Under that heading. Picking all of them is not possible. Two short sentences."
+  },
+  "nameMergesUnsure": "I am not sure",
+  "@nameMergesUnsure": {
+    "description": "Second button of that question: the user cannot say which chat it is. Short.",
+    "maxLength": 28
+  },
+  "nameMergesUnsureHint": "Takes all of them apart and removes nothing. Scheduled messages and broadcast lists wait for you.",
+  "@nameMergesUnsureHint": {
+    "description": "Under that button: what it does. 'Scheduled messages' are the ones to send later; 'broadcast lists' as in broadcastListsTitle."
+  },
+  "nameMergesTakenOut": "{count, plural, =1{1 chat no longer belongs to {name}.} other{{count} chats no longer belong to {name}.}}",
+  "@nameMergesTakenOut": {
+    "description": "Shown for a moment after picking those chats, with Undo.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesDone": "Everything is checked.",
+  "@nameMergesDone": {
+    "description": "In place of the list when nothing is left on it."
+  },
   "archiveNoteTitle": "{count, plural, =1{1 chat moved to the archive} other{{count} chats moved to the archive}}",
   "@archiveNoteTitle": {
     "description": "Title of a note at the top of the inbox, shown once after an update: this many chats left the inbox because they had been archived earlier. One line if possible.",
@@ -443,40 +602,10 @@
   "@settingsSendOnEnterHardwareTitle": {
     "description": "Title of the switch row on phones and tablets about what Return does on an attached hardware (physical) keyboard. Keep under ~36 chars."
   },
-  "settingsMediaQualityTitle": "Photo quality",
+  "settingsMediaQualityTitle": "Photo and video quality",
   "@settingsMediaQualityTitle": {
     "description": "Settings row that opens the choice of how large sent photos are. Keep under ~24 chars.",
     "maxLength": 32
-  },
-  "mediaQualityOriginal": "Original",
-  "@mediaQualityOriginal": {
-    "description": "Photo quality choice: send the file as it is. Keep under ~16 chars.",
-    "maxLength": 20
-  },
-  "mediaQualityOriginalHint": "Full size, scaled only to fit a network",
-  "@mediaQualityOriginalHint": {
-    "description": "One line under the 'Original' photo quality choice. Keep under ~50 chars.",
-    "maxLength": 60
-  },
-  "mediaQualityHigh": "High",
-  "@mediaQualityHigh": {
-    "description": "Photo quality choice: scaled to a large but smaller size. Keep under ~16 chars.",
-    "maxLength": 20
-  },
-  "mediaQualityHighHint": "Up to 2560 px, much smaller files",
-  "@mediaQualityHighHint": {
-    "description": "One line under the 'High' photo quality choice. Keep under ~50 chars.",
-    "maxLength": 60
-  },
-  "mediaQualityDataSaver": "Data saver",
-  "@mediaQualityDataSaver": {
-    "description": "Photo quality choice: smallest files, for a metered connection. Keep under ~16 chars.",
-    "maxLength": 20
-  },
-  "mediaQualityDataSaverHint": "Up to 1280 px, uses the least data",
-  "@mediaQualityDataSaverHint": {
-    "description": "One line under the 'Data saver' photo quality choice. Keep under ~50 chars.",
-    "maxLength": 60
   },
   "settingsAgendaTitle": "Detect appointments",
   "@settingsAgendaTitle": {
@@ -732,6 +861,58 @@
   "todoEditTitle": "Edit to-do",
   "@todoEditTitle": {
     "description": "Tooltip of a to-do's edit button, and title of the edit dialog."
+  },
+  "todoSendTitle": "Share to-dos",
+  "@todoSendTitle": {
+    "description": "Title of the sheet that sends one or several to-dos to a chat or another app."
+  },
+  "todoSendHeading": "To-dos:",
+  "@todoSendHeading": {
+    "description": "First line of the message sent when several to-dos are shared; the to-dos follow, one per line. The other person reads it."
+  },
+  "todoSendDue": "{title} (by {date})",
+  "@todoSendDue": {
+    "description": "One to-do in a shared message with the day it is due, such as 'Return the books (by Fri, Jan 1)'. The other person reads it.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "example": "Return the books"
+      },
+      "date": {
+        "type": "String",
+        "example": "Fri, Jan 1"
+      }
+    }
+  },
+  "todoSendOnlyThis": "Only this text is sent.",
+  "@todoSendOnlyThis": {
+    "description": "Under the preview of the message with the shared to-dos: nothing else is sent, such as the chat a to-do came from."
+  },
+  "todoSendFromChat": "The assistant wrote this from a chat. Check it for names.",
+  "@todoSendFromChat": {
+    "description": "Note under the preview when a shared to-do was written by the assistant from a chat, so it may mention somebody."
+  },
+  "todoSendMore": "Add to-dos",
+  "@todoSendMore": {
+    "description": "Button that unfolds the other open to-dos, to put them into the same message."
+  },
+  "todoSendShowMore": "Show {count} more",
+  "@todoSendShowMore": {
+    "description": "Button under the first to-dos offered: shows the others, with how many there are.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "todoSendChooseChat": "Choose chat",
+  "@todoSendChooseChat": {
+    "description": "Main button: goes on to the list of chats the to-dos can be sent to."
+  },
+  "todoSendOtherApp": "Other app",
+  "@todoSendOtherApp": {
+    "description": "Button that opens the phone's own share sheet with the to-dos."
   },
   "todoTitleField": "To-do",
   "@todoTitleField": {
@@ -1502,6 +1683,20 @@
   "@broadcastListAddPeople": {
     "description": "Button and screen title: choose chats to put on a broadcast list. Keep under ~18 chars.",
     "maxLength": 24
+  },
+  "broadcastListPickChat": "Pick the right chat",
+  "@broadcastListPickChat": {
+    "description": "Under a person on a broadcast list whose chats came apart, and title of what opens with a tap: the user picks which of them is that person's. Keep under ~28 chars.",
+    "maxLength": 32
+  },
+  "broadcastListUndecidedMembers": "{count, plural, =1{1 person is left out until you pick the right chat} other{{count} people are left out until you pick the right chats}}",
+  "@broadcastListUndecidedMembers": {
+    "description": "Toast after picking a broadcast list on which some people wait for broadcastListPickChat.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "broadcastListMemberMissing": "Not found on this device",
   "@broadcastListMemberMissing": {
@@ -2522,6 +2717,124 @@
   "@attachmentLoading": {
     "description": "Screen-reader-only clause appended to a picture bubble's label while the image is still downloading. Lower case, no full stop — one clause in a comma-joined sentence."
   },
+  "attachmentMissing": "No longer on the server",
+  "@attachmentMissing": {
+    "description": "Short line in place of a picture, video or file that the server deleted. Also shown as the final state when the messenger cannot be asked for it. Up to two short lines in a box about 220 px wide. No full stop."
+  },
+  "attachmentLoadFrom": "Load from {network}",
+  "@attachmentLoadFrom": {
+    "description": "Action under \"No longer on the server\": asks the messenger, or the user's phone, for the picture or file again. {network} is a messenger's name. Keep short.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentLoadingFrom": "Loading from {network}…",
+  "@attachmentLoadingFrom": {
+    "description": "Shown with a spinner while the messenger or the user's phone is asked for an old picture or file. Can take a minute. {network} is a messenger's name.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentGoneFrom": "{network} no longer has it",
+  "@attachmentGoneFrom": {
+    "description": "Final line in place of a picture or file that neither the server nor the messenger has any more. {network} is a messenger's name. No full stop.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentPhoneNoAnswer": "Your phone didn’t answer",
+  "@attachmentPhoneNoAnswer": {
+    "description": "Line in place of an old picture or file when the user's phone, which still has it, did not answer. A retry action is shown under it. No full stop."
+  },
+  "attachmentRecoverLater": "Too many at once, try later",
+  "@attachmentRecoverLater": {
+    "description": "Line in place of an old picture or file when too many were asked for in a short time. A retry action is shown under it. No full stop."
+  },
+  "attachmentRecoverFailed": "Couldn’t load from {network}",
+  "@attachmentRecoverFailed": {
+    "description": "Line in place of an old picture or file when asking the messenger for it failed. A retry action is shown under it. {network} is a messenger's name. No full stop.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentWaitingForPhone": "Waiting for your phone…",
+  "@attachmentWaitingForPhone": {
+    "description": "Shown with a spinner in place of an old picture or file after the user's phone was asked to send it again. Can take some minutes. Keep short."
+  },
+  "attachmentPhoneNoAnswerUntil": "Your phone didn’t answer. Try again after {time}",
+  "@attachmentPhoneNoAnswerUntil": {
+    "description": "Line in place of an old picture or file when the user's phone did not answer and asking is paused. {time} is a time of day such as 14:35, with a short weekday if it is not today. Up to three short lines in a box about 200 px wide. No full stop at the end.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentRecoverLaterUntil": "Too many at once. Try again after {time}",
+  "@attachmentRecoverLaterUntil": {
+    "description": "Line in place of an old picture or file when too many were asked for. {time} as in attachmentPhoneNoAnswerUntil. No full stop at the end.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentOpenIn": "Open in {network}",
+  "@attachmentOpenIn": {
+    "description": "Button under \"No longer on the server\" and entry in a message's menu: opens the messenger the picture came from. {network} is a messenger's name. Keep short.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentOpensChat": "Opens the chat\nSent {when}",
+  "@attachmentOpensChat": {
+    "description": "Line above \"Open in …\" when that opens the chat but not the message itself, so that the picture can be found by its time. {when} is a date with time. Two short lines, split by \\n, in a box about 200 px wide. No full stops.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentOpensApp": "Opens only the app\nSent {when}",
+  "@attachmentOpensApp": {
+    "description": "As attachmentOpensChat, when only the messenger opens and not the chat.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentOpenFailed": "Could not open {network}",
+  "@attachmentOpenFailed": {
+    "description": "Toast after a tap on \"Open in {network}\" when nothing opened. {network} is a messenger's name. No full stop.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "mediaRecoveryNoteTitle": "Your server can see this file",
+  "@mediaRecoveryNoteTitle": {
+    "description": "Title of a dialog shown once, before the first old picture or file from an encrypted chat is loaded again from the messenger."
+  },
+  "mediaRecoveryNoteBody": "This chat is encrypted. To bring back an old picture or file, your server passes it on to you and can see it while it does. It may keep a copy for a few days.",
+  "@mediaRecoveryNoteBody": {
+    "description": "Body of that dialog. Plain and calm: the server passes the file on unlocked, so it can see it, and may keep a copy for a few days."
+  },
+  "mediaRecoveryNoteAction": "Load",
+  "@mediaRecoveryNoteAction": {
+    "description": "Button of that dialog that goes on and loads the file. One word."
+  },
   "attachmentTapToLoad": "not downloaded, tap to load",
   "@attachmentTapToLoad": {
     "description": "Screen-reader-only clause appended to a picture bubble's label when automatic media download is off and the picture waits for a tap. Lower case, no full stop — one clause in a comma-joined sentence."
@@ -3393,6 +3706,23 @@
   "chatBeginningOfConversation": "Beginning of the conversation",
   "@chatBeginningOfConversation": {
     "description": "Shown at the top of the timeline once there is no more history to fetch. Keep under ~34 chars."
+  },
+  "chatBeginningBridged": "The messages in Sennit begin here. Older ones may still be in the other app.",
+  "@chatBeginningBridged": {
+    "description": "At the top of a chat from another network (WhatsApp, Signal...) once there is no more history to fetch. That network's own app can hold older messages, which Sennit cannot get. Up to three short lines."
+  },
+  "chatOlderFailed": "Older messages could not be loaded.",
+  "@chatOlderFailed": {
+    "description": "One plain line at the top of the timeline when older messages did not load, over a 'Try again' button (settingsTryAgain)."
+  },
+  "chatMessagesMissing": "Some {network} messages are missing here.",
+  "@chatMessagesMissing": {
+    "description": "One plain line between two messages of a chat merged from several networks, where the messages of one network could not be loaded, over a 'Try again' button (settingsTryAgain). {network} is a name such as WhatsApp.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
   },
   "chatTranscriptionFailed": "Transcription failed: {error}",
   "@chatTranscriptionFailed": {
@@ -4551,6 +4881,10 @@
       }
     }
   },
+  "smsRcsUnknown": "Sennit can’t tell whether RCS is on: Android doesn’t say which app is your SMS app. If you use RCS chats in Google Messages, they may stop when you make Sennit your SMS app.",
+  "@smsRcsUnknown": {
+    "description": "Subtitle under 'RCS' when Android does not say which app holds the messaging role, so Sennit cannot tell whether RCS is on. 'Sennit' and 'Google Messages' are product names."
+  },
   "smsAnotherApp": "Another app",
   "@smsAnotherApp": {
     "description": "Stands in for the name of whichever app holds the messaging role when Android will not say which it is. Appears at the start of a sentence."
@@ -4601,9 +4935,28 @@
     "description": "The confirming button of the RCS warning dialog. Deliberately says the cost rather than just 'Continue'. Keep under ~34 chars.",
     "maxLength": 55
   },
-  "smsStateChooseInSettings": "Sennit is not your messaging app, so the SMS network is absent from your inbox. On an iPhone with iOS 26 or later in the EU, you can choose Sennit in Settings under Default Apps.",
+  "smsStateChooseInSettings": "Sennit is not your messaging app, so the SMS network is absent from your inbox. Choose Sennit in Settings > Apps > Default Apps > Messaging, under Text Messaging App. If that section is missing, iOS does not offer the choice: it needs an Apple account from an EU country, on an iPhone that is in the EU.",
   "@smsStateChooseInSettings": {
-    "description": "The sentence under the SMS screen's first heading on an iPhone where Sennit is not the default messaging app. iOS has no dialog for this; the user picks the app in Settings under Default Apps (use the name iOS uses for that Settings section in this language). 'Sennit' is the app's name and is never translated."
+    "description": "The sentence under the SMS screen's first heading on an iPhone where Sennit is not the default messaging app. iOS has no dialog for this; the user picks the app in Settings. Every step of the path must be the exact name iOS 26 and 27 use in this language: Settings, Apps, Default Apps, Messaging, and the section Text Messaging App. 'Sennit' is the app's name and is never translated."
+  },
+  "smsNeedsIos": "Sennit can carry SMS on an iPhone from iOS 26, in the EU. This iPhone has iOS {version}.",
+  "@smsNeedsIos": {
+    "description": "The sentence under the SMS screen's first heading on an iPhone whose iOS is too old for this. 'Sennit' and 'iOS' are never translated.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "description": "The iOS version of this iPhone.",
+        "example": "18.6"
+      }
+    }
+  },
+  "smsNeedsIphone": "iOS lets another app carry SMS only on an iPhone, from iOS 26 and in the EU. On this device the SMS network stays out of your inbox.",
+  "@smsNeedsIphone": {
+    "description": "The sentence under the SMS screen's first heading on an iPad, which can never carry SMS."
+  },
+  "smsNeedsEuAccount": "The App Store country of your Apple account is not in the EU. iOS lets another app carry SMS only with an account from an EU country, on an iPhone that is in the EU.",
+  "@smsNeedsEuAccount": {
+    "description": "The sentence under the SMS screen's first heading on an iPhone whose Apple account is from a country outside the EU."
   },
   "smsRoleSubtitleIos": "iOS hands the default messaging app every SMS, MMS and RCS message sent to the number of this iPhone. Sennit keeps them on this iPhone only (not on a server, not on a bridge, not in a backup) and sends your replies through your carrier. Messages already in another app stay there. Your carrier may charge for messages.",
   "@smsRoleSubtitleIos": {
@@ -4935,6 +5288,14 @@
   "modelsCohereNanoDescription": "Transcribes voice messages on this device. More accurate than Whisper in 14 languages; for others, an installed Whisper model takes over.",
   "@modelsCohereNanoDescription": {
     "description": "Description on the Cohere Nano model card in Local models. 'Cohere Nano' and 'Whisper' are model names and are never translated. Keep under ~140 chars."
+  },
+  "modelsWhisperSmallDescription": "Transcribes voice messages on this device in nearly every language, including those Cohere Nano does not know.",
+  "@modelsWhisperSmallDescription": {
+    "description": "Description on the Whisper Small model card in Local models. 'Cohere Nano' is a model name and is never translated. Keep under ~140 chars."
+  },
+  "modelsRecommended": "Recommended",
+  "@modelsRecommended": {
+    "description": "Small badge on the speech model card that suits the reader's language best. Under ~14 chars."
   },
   "modelsUseForSearchTitle": "Use for search",
   "@modelsUseForSearchTitle": {
@@ -6326,7 +6687,7 @@
   },
   "matrixInfoButton": "What is a Matrix server?",
   "@matrixInfoButton": {
-    "description": "Small text button under the server field on the sign-in screen and on the first walkthrough page; also the title of the explainer it opens. 'Matrix' is the protocol name and is never translated."
+    "description": "Small text button under the server field on the sign-in screen; also the title of the explainer it opens. 'Matrix' is the protocol name and is never translated."
   },
   "matrixInfoBody": "Matrix is an open, decentralised chat network. No single company runs it: independent servers talk to each other, the way email providers do. Your account lives on one of them, your homeserver, and from there you can reach people on any other.",
   "@matrixInfoBody": {
@@ -6400,6 +6761,10 @@
   "matrixInfoSelfHostBody": "Running your own homeserver keeps your account and your data under your control. Good places to start:",
   "@matrixInfoSelfHostBody": {
     "description": "Under matrixInfoSelfHostTitle, followed by a list of links."
+  },
+  "matrixInfoLinkSennit": "Sennit’s server setup, bridges included (Docker)",
+  "@matrixInfoLinkSennit": {
+    "description": "First link under matrixInfoSelfHostBody: Sennit's own guide for setting up a server with its bridges in Docker. 'Sennit' and 'Docker' are product names."
   },
   "matrixInfoLinkServers": "Overview of Matrix server software",
   "@matrixInfoLinkServers": {
@@ -6480,10 +6845,6 @@
     "description": "The confirming button of the address-book step. Keep under ~24 chars.",
     "maxLength": 44
   },
-  "verifyThisDeviceTitle": "Verify this device",
-  "@verifyThisDeviceTitle": {
-    "description": "Heading of the verification screen when it is about the device in the reader's hand. Keep under ~26 chars."
-  },
   "verifyNamedDeviceTitle": "Verify {device}",
   "@verifyNamedDeviceTitle": {
     "description": "Heading of the verification screen when it is about a named session from the devices list.",
@@ -6495,7 +6856,7 @@
       }
     }
   },
-  "verifyOtherDeviceBody": "Compare the emoji below on both devices. Once they match, each trusts the other and your encrypted chats stop warning about it.",
+  "verifyOtherDeviceBody": "Compare a few emoji on both devices. If they match, the two trust each other, and your encrypted chats stop warning about it.",
   "@verifyOtherDeviceBody": {
     "description": "The explanation when verifying somebody else's session from the devices list: comparing emoji makes each trust the other."
   },
@@ -6508,15 +6869,15 @@
   "@verifyWaitingAccept": {
     "description": "Shown while the other device has been asked to start verifying and has not answered."
   },
-  "verifyAskAccept": "Your other device wants to verify this one.",
+  "verifyAskAccept": "Another device wants to be confirmed with this one. Only accept if you just started this yourself.",
   "@verifyAskAccept": {
     "description": "Shown when the other device started the verification and this one has to agree."
   },
-  "verifyQrSuccess": "That code checked out. Tell your other device you scanned it successfully.",
+  "verifyQrSuccess": "The code is right. Now confirm it on your other device.",
   "@verifyQrSuccess": {
     "description": "Shown after this device scanned the other's code and it checked out. The other side still has to confirm, which is what stops a code photographed over somebody's shoulder from verifying itself."
   },
-  "verifyConfirmQrScan": "Your other device says it scanned this code. Is it now showing that this device is verified?",
+  "verifyConfirmQrScan": "Does your other device say that the code is right?",
   "@verifyConfirmQrScan": {
     "description": "Shown after the other device scanned this one's code. Names what to look at rather than asking for a bare yes, because the answer is a statement about the physical world."
   },
@@ -6525,11 +6886,11 @@
     "description": "The confirming answer to 'Is it now showing that this device is verified?'. Keep under ~18 chars.",
     "maxLength": 36
   },
-  "verifyDone": "This device is verified. Your history is unlocking now.",
+  "verifyDone": "This device is confirmed. Your older messages are loading now.",
   "@verifyDone": {
     "description": "Shown when verification succeeded. The second sentence explains why history is about to appear."
   },
-  "verifyFailed": "Verification failed or was cancelled.",
+  "verifyFailed": "Something went wrong on the way. Nothing was confirmed.",
   "@verifyFailed": {
     "description": "Shown when verification ended without succeeding — either side may have cancelled. Keep it neutral: cancelling is a normal outcome."
   },
@@ -6586,11 +6947,11 @@
     "description": "The refusing answer to 'Is it now showing that this device is verified?', next to `verifyYesItIs`. Cancels the verification. Keep under ~18 chars.",
     "maxLength": 36
   },
-  "verifyCancelled": "Verification was cancelled on one of the devices.",
+  "verifyCancelled": "It was cancelled on one of the devices.",
   "@verifyCancelled": {
     "description": "Shown when the verification was cancelled by the user on either device, or another device answered the request first."
   },
-  "verifyTimedOut": "The other device did not answer in time.",
+  "verifyTimedOut": "Open the app on your other device, then try again.",
   "@verifyTimedOut": {
     "description": "Shown when the verification request expired without an answer. A Retry button sits below it."
   },
@@ -6598,7 +6959,7 @@
   "@verifyMismatch": {
     "description": "Shown when the emoji or the scanned code did not match. Says plainly that nothing was verified and what to check, since it can mean someone else's device answered."
   },
-  "verifyUnlockBody": "Enter your recovery key to unlock this account''s signing keys. Without them this device can be checked but not vouched for.",
+  "verifyUnlockBody": "Your recovery key completes this. Without it, only these two devices trust each other, and other people may still see one as unconfirmed.",
   "@verifyUnlockBody": {
     "description": "Shown when cross-signing exists but its secrets are not on this device yet. 'Vouched for' means signed into the account's chain of trust."
   },
@@ -6685,25 +7046,10 @@
   "@bridgeFlowConfirmOnOther": {
     "description": "The fallback instruction for a pairing step when the bridge sent none of its own. Keep under ~40 chars."
   },
-  "bridgeFlowCodeCopied": "Pairing code copied.",
-  "@bridgeFlowCodeCopied": {
-    "description": "Toast confirming the pairing code is on the clipboard."
-  },
   "bridgeFlowCopyCode": "Copy code",
   "@bridgeFlowCopyCode": {
     "description": "Button that copies the pairing code. Keep under ~20 chars.",
     "maxLength": 40
-  },
-  "bridgeFlowCopyAndOpen": "Copy code & open {network}",
-  "@bridgeFlowCopyAndOpen": {
-    "description": "Button under a pairing code that copies it and opens the network's app on this phone, where the code is typed in. {network} is the network's name, e.g. WhatsApp. Keep short.",
-    "maxLength": 48,
-    "placeholders": {
-      "network": {
-        "type": "String",
-        "example": "WhatsApp"
-      }
-    }
   },
   "bridgeFlowStartOver": "Start over",
   "@bridgeFlowStartOver": {
@@ -7104,10 +7450,6 @@
   "@bridgeStepWhatsappScan": {
     "description": "Numbered instruction. Use WhatsApp's own wording for 'Link a device'."
   },
-  "bridgeStepWhatsappLinkWithPhone": "Tap Link a device, then Link with phone number instead",
-  "@bridgeStepWhatsappLinkWithPhone": {
-    "description": "Numbered instruction for the pairing-code method. Use WhatsApp's own wording."
-  },
   "bridgeStepTypeCode": "Type in the code shown here",
   "@bridgeStepTypeCode": {
     "description": "Numbered instruction: type the code shown on this screen into the phone."
@@ -7309,10 +7651,6 @@
   "bridgeFlowEmojiTitle": "Tap this emoji on your phone",
   "@bridgeFlowEmojiTitle": {
     "description": "Heading above an emoji the user must tap on their phone."
-  },
-  "bridgeFlowOnYourPhone": "On your phone",
-  "@bridgeFlowOnYourPhone": {
-    "description": "Small label above the numbered phone instructions. Under ~24 chars."
   },
   "bridgeFlowRefreshes": "The code renews itself — just keep this screen open.",
   "@bridgeFlowRefreshes": {
@@ -7547,10 +7885,6 @@
       }
     }
   },
-  "bridgesIntro": "Connect your other messengers to read and answer everything here.",
-  "@bridgesIntro": {
-    "description": "Intro line at the top of the screen listing messengers to connect."
-  },
   "bridgesStatusConnectedAs": "Connected as {account}",
   "@bridgesStatusConnectedAs": {
     "description": "Status line of a connected messenger. {account} is the phone number or name of the connected account.",
@@ -7709,9 +8043,13 @@
   "@bridgesNoneOffered": {
     "description": "Empty state when the user's server offers no messengers to connect."
   },
-  "bridgeInputPhoneHeading": "What’s your phone number?",
-  "@bridgeInputPhoneHeading": {
-    "description": "Heading of the sign-in step asking for a phone number."
+  "bridgesSearching": "Looking for messengers…",
+  "@bridgesSearching": {
+    "description": "Beside a spinner while Sennit asks the server which messengers it offers."
+  },
+  "bridgesSearchFailed": "Couldn’t look for messengers. Check your connection and refresh.",
+  "@bridgesSearchFailed": {
+    "description": "Shown instead of the list of messengers when the server could not be asked which ones it offers. A Refresh button is next to it or at the top of the page."
   },
   "bridgeInputCodeHeading": "Enter the code you were sent",
   "@bridgeInputCodeHeading": {
@@ -8473,6 +8811,27 @@
   "mergeUndo": "Undo",
   "@mergeUndo": {
     "description": "Button in the bar shown after merging or separating chats."
+  },
+  "mergeSimilarName": "Similar name",
+  "@mergeSimilarName": {
+    "description": "Heading over the chats in the merge picker that only have a similar name. Must not say that they are the same person."
+  },
+  "mergePreviewUnproven": "Anyone can use this name. Check that both are the same person.",
+  "@mergePreviewUnproven": {
+    "description": "One line in the preview before merging two chats when only the name, or nothing, says that they belong to one person."
+  },
+  "mergeObstacleRequest": "Answer the request first",
+  "@mergeObstacleRequest": {
+    "description": "Why a chat request cannot be merged yet, under its name in the merge picker."
+  },
+  "mergeNotSamePerson": "Not the same person",
+  "@mergeNotSamePerson": {
+    "description": "The visible reject button on a merge suggestion. Keep under ~26 chars.",
+    "maxLength": 47
+  },
+  "mergeMergedSection": "Merged",
+  "@mergeMergedSection": {
+    "description": "The short name of the merged chats page under its icon in the inbox's row of shortcuts."
   },
   "mergeObstacleGroup": "Groups can’t be merged",
   "@mergeObstacleGroup": {
@@ -11097,29 +11456,9 @@
       }
     }
   },
-  "tourWelcomeTitle": "Welcome to Sennit",
-  "@tourWelcomeTitle": {
-    "description": "Title of the first page of the feature walkthrough shown once after the first sign-in. 'Sennit' is the app name and is not translated."
-  },
-  "tourWelcomeBody": "You are in. A minute now sets up what makes Sennit more than a messenger: your other chat apps, an AI assistant, replies that write themselves. Everything here stays in Settings if you skip it.",
-  "@tourWelcomeBody": {
-    "description": "Body of the first walkthrough page. Centred paragraph; it scrolls if long."
-  },
-  "tourWelcomeAction": "Show me around",
-  "@tourWelcomeAction": {
-    "description": "Primary button on the first walkthrough page: starts the tour. Keep under ~24 chars."
-  },
-  "tourSkip": "Skip the tour",
-  "@tourSkip": {
-    "description": "Text button on the first walkthrough page: ends the walkthrough and opens the inbox. Keep under ~24 chars."
-  },
-  "tourNext": "Next",
-  "@tourNext": {
-    "description": "Text button on a walkthrough page: go to the next page without setting this feature up."
-  },
   "tourProgress": "Step {current} of {total}",
   "@tourProgress": {
-    "description": "Screen-reader label for the row of dots on a walkthrough page.",
+    "description": "Screen-reader label for the row of dots on a page of the first start.",
     "placeholders": {
       "current": {
         "type": "int",
@@ -11133,73 +11472,9 @@
       }
     }
   },
-  "tourBridgesTitle": "Bring your other messengers",
-  "@tourBridgesTitle": {
-    "description": "Title of the walkthrough page about bridges."
-  },
-  "tourBridgesBody": "WhatsApp, Signal, Telegram and more can land in this one inbox through the bridges on your Matrix server. Link an account and its chats appear next to everything else.",
-  "@tourBridgesBody": {
-    "description": "Body of the walkthrough page about bridges. The network names are not translated."
-  },
   "tourBridgesAction": "Connect a messenger",
   "@tourBridgesAction": {
-    "description": "Primary button on the bridges walkthrough page: opens the bridges screen. Keep under ~28 chars."
-  },
-  "tourAiTitle": "Add an AI assistant",
-  "@tourAiTitle": {
-    "description": "Title of the walkthrough page about the AI endpoint."
-  },
-  "tourAiBody": "Point Sennit at any OpenAI-compatible endpoint, such as an Ollama server of your own, and it suggests replies right on the notification and turns voice messages into text.",
-  "@tourAiBody": {
-    "description": "Body of the walkthrough page about the AI endpoint. 'OpenAI' and 'Ollama' are product names."
-  },
-  "tourAiAction": "Set up AI",
-  "@tourAiAction": {
-    "description": "Primary button on the AI walkthrough page: opens the AI settings. Keep under ~28 chars."
-  },
-  "tourModelsTitle": "Or keep it on this device",
-  "@tourModelsTitle": {
-    "description": "Title of the walkthrough page about on-device models; it follows the page about AI endpoints."
-  },
-  "tourModelsBody": "Download a model once and search by meaning and voice transcription run right here. Nothing leaves the device.",
-  "@tourModelsBody": {
-    "description": "Body of the walkthrough page about on-device models."
-  },
-  "tourModelsAction": "Choose models",
-  "@tourModelsAction": {
-    "description": "Primary button on the on-device models walkthrough page: opens the models screen. Keep under ~28 chars."
-  },
-  "tourAutoReplyTitle": "Let Sennit answer for you",
-  "@tourAutoReplyTitle": {
-    "description": "Title of the walkthrough page about auto-reply."
-  },
-  "tourAutoReplyBody": "Write a rule saying who, when and in what tone, and Sennit replies while you are away. The chat stays unread, so you still come back to it.",
-  "@tourAutoReplyBody": {
-    "description": "Body of the walkthrough page about auto-reply."
-  },
-  "tourAutoReplyAction": "Create a rule",
-  "@tourAutoReplyAction": {
-    "description": "Primary button on the auto-reply walkthrough page: opens the auto-reply screen. Keep under ~28 chars."
-  },
-  "tourTodoTitle": "A to-do list that fills itself",
-  "@tourTodoTitle": {
-    "description": "Title of the walkthrough page about the to-do list."
-  },
-  "tourTodoBody": "When someone asks you for something, or you promise something, Sennit can note it down, and tick it off when the chat shows it is done.",
-  "@tourTodoBody": {
-    "description": "Body of the walkthrough page about the AI-kept to-do list."
-  },
-  "tourTodoAction": "Open the to-do list",
-  "@tourTodoAction": {
-    "description": "Primary button on the to-do walkthrough page: opens the to-do list. Keep under ~28 chars."
-  },
-  "settingsTourTitle": "Feature tour",
-  "@settingsTourTitle": {
-    "description": "Settings row under About: reopens the walkthrough shown after the first sign-in."
-  },
-  "settingsTourSubtitle": "A short walk through what Sennit can do",
-  "@settingsTourSubtitle": {
-    "description": "Subtitle of the Feature tour settings row."
+    "description": "Button in the empty chat list: opens the bridges screen. Keep under ~28 chars."
   },
   "replyChipStubTitle": "Replying to a message",
   "@replyChipStubTitle": {
@@ -12816,6 +13091,10 @@
   "@sennitWebConnectUnreachable": {
     "description": "Sennit Web connect screen: the phone did not answer."
   },
+  "sennitWebConnectCrowded": "Your phone has many connections open right now. This page keeps trying by itself.",
+  "@sennitWebConnectCrowded": {
+    "description": "Sennit Web, in the browser: the phone has too many connections open to take this one; the page tries again every few seconds."
+  },
   "sennitWebConnectVersion": "Your phone runs a different Sennit version. Reload this page to get the one it serves now.",
   "@sennitWebConnectVersion": {
     "description": "Sennit Web connect screen: the phone runs a different Sennit version than this page."
@@ -12850,6 +13129,15 @@
   "sennitWebPairBusy": "Your phone is connecting another browser right now. Try again in a moment.",
   "@sennitWebPairBusy": {
     "description": "Sennit Web connect screen: the phone is already asking about another browser."
+  },
+  "sennitWebPairWait": "Your phone is taking a break from connection requests. Try again in {minutes, plural, =1{a minute} other{{minutes} minutes}}.",
+  "@sennitWebPairWait": {
+    "description": "Sennit Web connect screen: after a request that was refused or not answered, or after many in a row, the phone takes no new pairing request for the given number of minutes.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
   },
   "sennitWebPairUnavailable": "This address cannot connect by number. Scan the QR code in Settings → Sennit Web on your phone instead.",
   "@sennitWebPairUnavailable": {
@@ -12925,6 +13213,10 @@
       }
     }
   },
+  "sennitWebHeldUp": "Many connection requests are coming in, so connecting by number has to wait. The QR code still works.",
+  "@sennitWebHeldUp": {
+    "description": "Sennit Web settings on the phone, one line under the address: so many pairing requests came in that browsers were lately told to wait."
+  },
   "sennitWebPair": "Pair a browser",
   "@sennitWebPair": {
     "description": "Button: show the pairing code for a new browser."
@@ -12962,6 +13254,24 @@
         "example": "24 Nov 2026"
       }
     }
+  },
+  "sennitWebTwoPlaces": "This browser was open in two places at once on {date}. Tabs of one browser do not count. If you did not expect that, unpair it and pair it again.",
+  "@sennitWebTwoPlaces": {
+    "description": "Under a paired browser, in a calm tone: it was connected from two different computers or browser profiles at the same moment. {date} is a formatted date.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "24 Nov 2026"
+      }
+    }
+  },
+  "sennitWebTwoPlacesUnpair": "Unpair browser",
+  "@sennitWebTwoPlacesUnpair": {
+    "description": "Button under sennitWebTwoPlaces: removes this browser's pairing."
+  },
+  "sennitWebTwoPlacesKeep": "That’s fine",
+  "@sennitWebTwoPlacesKeep": {
+    "description": "Button under sennitWebTwoPlaces: the user expected it; keeps the pairing and takes the note away."
   },
   "sennitWebRevoke": "Unpair",
   "@sennitWebRevoke": {
@@ -13419,7 +13729,7 @@
     "description": "Title of a switch row in Settings → Privacy. Off by default; on sends anonymous usage statistics. Keep under ~40 chars.",
     "maxLength": 48
   },
-  "settingsUsageStatsSubtitle": "Screens opened and a few features used, via Plausible. No personal data, no message content.",
+  "settingsUsageStatsSubtitle": "Screens opened, a few features used, and your answer if Sennit asks what stopped you from connecting a messenger. Via Plausible. No personal data, no message content.",
   "@settingsUsageStatsSubtitle": {
     "description": "Subtitle under the 'Share anonymous usage statistics' switch. 'Plausible' is the name of the analytics tool and stays."
   },
@@ -13428,7 +13738,7 @@
     "description": "Title of the one-time dialog asking whether Sennit may send anonymous usage statistics. Neutral, not pushy. Keep under ~36 chars.",
     "maxLength": 48
   },
-  "usageStatsConsentBody": "Sennit can send anonymous usage statistics to Plausible Analytics on our own server: which screens are opened, a few features used (such as connecting a messenger or using AI), the app version and the platform. Plausible derives the country from the connection and does not store the IP address. No cookies.",
+  "usageStatsConsentBody": "Sennit can send anonymous usage statistics to Plausible Analytics on our own server: which screens are opened, a few features used (such as connecting a messenger or using AI), the app version and the platform. If you leave connecting a messenger unfinished, Sennit may ask what stopped you; the answer you pick and the messenger’s name are sent too. Plausible derives the country from the connection and does not store the IP address. No cookies.",
   "@usageStatsConsentBody": {
     "description": "Body of the usage-statistics dialog: what is sent. 'Plausible Analytics' is a product name and stays."
   },
@@ -15878,17 +16188,13 @@
   "@debugLogLoadFailed": {
     "description": "Shown on the debug log screen when the log files cannot be read."
   },
-  "tourCallsTitle": "Keep your other apps for calls",
-  "@tourCallsTitle": {
-    "description": "Title of the walkthrough page recommending keeping the other messengers' apps for calls only."
-  },
   "tourCallsBody": "Calls still ring in WhatsApp, Signal and the like. Turn off their message notifications and leave calls on: Sennit brings every message, with no double alerts.",
   "@tourCallsBody": {
-    "description": "Body of the walkthrough page: calls still ring in the networks' own apps, so keep them, turn off their message notifications and leave calls on, so messages are not notified twice."
+    "description": "Text on the last page of the first start: calls still ring in the networks' own apps, so keep them, turn off their message notifications and leave calls on, so messages are not notified twice."
   },
   "tourCallsAction": "Show me how",
   "@tourCallsAction": {
-    "description": "Primary button on the calls walkthrough page: opens the page with the steps per app. Keep under ~28 chars."
+    "description": "Link on the last page of the first start: opens the page with the steps per app. Keep under ~28 chars."
   },
   "callAppsTitle": "Calls in other apps",
   "@callAppsTitle": {
@@ -16263,6 +16569,10 @@
   "@occasionNoticeSent": {
     "description": "Body of the notification when a birthday or holiday greeting was sent automatically. Keep under ~40 chars."
   },
+  "occasionNoticeNotSent": "Greeting not sent. Open the chat to send it",
+  "@occasionNoticeNotSent": {
+    "description": "Body of the notification when a birthday or holiday greeting should have been sent automatically but could not be, for example without a connection. It waits in the chat's composer as a draft; tapping opens the chat. Keep under ~60 chars."
+  },
   "occasionNoticeUpcoming": "Open the chat to get a greeting ready",
   "@occasionNoticeUpcoming": {
     "description": "Body of the reminder that arrives at the set time while Sennit was closed; opening the chat makes Sennit prepare the greeting. Keep under ~60 chars."
@@ -16474,6 +16784,38 @@
       }
     }
   },
+  "contactBirthdayUseContacts": "Show names and birthdays from your contacts?",
+  "@contactBirthdayUseContacts": {
+    "description": "Under the Birthday row on a person’s page while Sennit does not read the phone's address book. A button 'Use my contacts' follows; it turns on both names and birthdays."
+  },
+  "contactBirthdayOffer": "{name} in your contacts: {date}",
+  "@contactBirthdayOffer": {
+    "description": "Under the Birthday row when a contact has the same name but nothing else in common. A button to take it over follows. {name} is the contact, {date} the birthday.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The contact's name.",
+        "example": "Mia Sample"
+      },
+      "date": {
+        "type": "String",
+        "description": "The birthday.",
+        "example": "14 March"
+      }
+    }
+  },
+  "contactBirthdayUse": "Use",
+  "@contactBirthdayUse": {
+    "description": "Button that takes over the birthday offered from the contacts. Keep under ~16 chars."
+  },
+  "contactBirthdayChoose": "Your contacts give different birthdays. Tap to choose.",
+  "@contactBirthdayChoose": {
+    "description": "Under the Birthday row when two contacts with this person's number have different birthdays. Tapping opens the choice."
+  },
+  "contactBirthdayChooseOther": "Another date",
+  "@contactBirthdayChooseOther": {
+    "description": "Last entry of the choice between birthdays: enter a date by hand. Keep under ~24 chars."
+  },
   "contactBirthdayMonth": "Month",
   "@contactBirthdayMonth": {
     "description": "Label of the month field in the birthday dialog. Keep under ~16 chars."
@@ -16513,6 +16855,68 @@
   "contactGreetingsAutoSendSubtitle": "Instead of a draft, at the set time",
   "@contactGreetingsAutoSendSubtitle": {
     "description": "Under the auto-send switch on a person’s page."
+  },
+  "contactGreetingsFound": "{count, plural, =1{1 birthday found in your contacts} other{{count} birthdays found in your contacts}}",
+  "@contactGreetingsFound": {
+    "description": "Title of a question in the chat list and in the greetings settings, for a user who has greetings sent automatically. The names follow, then contactGreetingsAsk. Keep under ~50 chars.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many birthdays.",
+        "example": "12"
+      }
+    }
+  },
+  "contactGreetingsMore": "{count, plural, =1{{names} and 1 more} other{{names} and {count} more}}",
+  "@contactGreetingsMore": {
+    "description": "Under contactGreetingsFound: whose birthdays they are, when there are too many to name.",
+    "placeholders": {
+      "names": {
+        "type": "String",
+        "description": "The first few names.",
+        "example": "Anna, Ben, Mia"
+      },
+      "count": {
+        "type": "int",
+        "description": "How many people are not named.",
+        "example": "9"
+      }
+    }
+  },
+  "contactGreetingsAsk": "{count, plural, =1{Greet this person automatically too?} other{Greet these people automatically too?}}",
+  "@contactGreetingsAsk": {
+    "description": "The question under contactGreetingsFound and the names: whether birthday greetings are sent to them without asking each time. The buttons Yes, Choose and No follow. Until it is answered, Sennit only prepares a draft.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many people.",
+        "example": "12"
+      }
+    }
+  },
+  "contactGreetingsYes": "Yes",
+  "@contactGreetingsYes": {
+    "description": "Button under contactGreetingsAsk: greet all of them automatically. Keep under ~10 chars."
+  },
+  "contactGreetingsChoose": "Choose",
+  "@contactGreetingsChoose": {
+    "description": "Button under contactGreetingsAsk: opens the list of the people to tick those to greet automatically. Keep under ~12 chars."
+  },
+  "contactGreetingsNo": "No",
+  "@contactGreetingsNo": {
+    "description": "Button under contactGreetingsAsk: greet none of them automatically; Sennit still prepares a draft. Keep under ~10 chars."
+  },
+  "contactGreetingsChooseTitle": "Greet automatically",
+  "@contactGreetingsChooseTitle": {
+    "description": "Title of the list where the user ticks whom Sennit greets automatically on their birthday. Keep under ~32 chars."
+  },
+  "contactGreetingsBirthdayTitle": "On their birthday too",
+  "@contactGreetingsBirthdayTitle": {
+    "description": "Second switch on a person’s page, under contactGreetingsAutoSendTitle, when their birthday comes from the phone’s contacts: whether the birthday greeting is sent automatically too. Keep under ~40 chars."
+  },
+  "contactGreetingsBirthdaySubtitle": "The birthday is from your contacts. When this is off, you get a draft.",
+  "@contactGreetingsBirthdaySubtitle": {
+    "description": "Under contactGreetingsBirthdayTitle."
   },
   "todoDifficultyLabel": "Difficulty",
   "@todoDifficultyLabel": {
@@ -17565,10 +17969,71 @@
       }
     }
   },
-  "mainScreenShortcutDrag": "Drag to reorder",
-  "@mainScreenShortcutDrag": {
-    "description": "Tooltip of a shortcut row's drag handle.",
-    "maxLength": 30
+  "mainScreenBarHeading": "Bottom bar",
+  "@mainScreenBarHeading": {
+    "description": "Settings → Main screen: choice between the floating bar at the bottom and the one at the top, beside mainScreenTopHeading. Under ~18 chars.",
+    "maxLength": 22
+  },
+  "mainScreenTopHeading": "Top bar",
+  "@mainScreenTopHeading": {
+    "description": "Settings → Main screen: the other choice, the title and icons above the chats. Under ~18 chars.",
+    "maxLength": 22
+  },
+  "mainScreenBarCount": "{count} of {max} places",
+  "@mainScreenBarCount": {
+    "description": "Heading of the list of places in the bottom bar: how many are taken and how many it holds, e.g. '4 of 5 places'. The maximum is always 5.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "mainScreenBarSubtitle": "Drag to sort. Chats and the plus button always stay. If the names don’t all fit, the bar shows icons.",
+  "@mainScreenBarSubtitle": {
+    "description": "Under the heading of the bottom bar's list. The plus button starts a new chat."
+  },
+  "mainScreenBarStart": "Sennit opens with Now while it stands before Chats.",
+  "@mainScreenBarStart": {
+    "description": "A second sentence after mainScreenBarSubtitle, in the design with the start tab 'Now' (nowTitle)."
+  },
+  "mainScreenBarAlways": "Always in the bar",
+  "@mainScreenBarAlways": {
+    "description": "Under 'Chats' in the bottom bar's list, which has no remove button.",
+    "maxLength": 40
+  },
+  "mainScreenBarFull": "The bar is full. Remove something to add something else.",
+  "@mainScreenBarFull": {
+    "description": "Above the places that are not in the bottom bar, while no more fit and their add buttons are off."
+  },
+  "mainScreenTopAlsoBelow": "In the bottom bar",
+  "@mainScreenTopAlsoBelow": {
+    "description": "Under an icon in the top bar's list that already has a place in the bottom bar.",
+    "maxLength": 44
+  },
+  "mainScreenSettingsSubtitleBar": "Bottom bar, icons and title around your chats",
+  "@mainScreenSettingsSubtitleBar": {
+    "description": "Settings row that opens Main screen, in a design with a bar at the bottom. Otherwise mainScreenSettingsSubtitle."
+  },
+  "mainScreenBarHoldHint": "change the bar",
+  "@mainScreenBarHoldHint": {
+    "description": "Screen-reader-only: what holding the bottom bar does, read after 'double tap and hold to'."
+  },
+  "mainScreenShortcutMove": "Move {name}",
+  "@mainScreenShortcutMove": {
+    "description": "Tooltip and screen-reader name of the handle on a row of the main screen's lists. Dragged it moves the row; tapped it offers 'Move up' and 'Move down'.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeTabSaved": "Saved",
+  "@homeTabSaved": {
+    "description": "A place in the bottom bar: saved messages. One short word.",
+    "maxLength": 14
   },
   "mainScreenShortcutUnavailable": "Not available on this device",
   "@mainScreenShortcutUnavailable": {
@@ -18893,6 +19358,14 @@
   "@scheduledNotSentNoticeBody": {
     "description": "Text of that notification."
   },
+  "replyNotSentNoticeTitle": "Reply not sent",
+  "@replyNotSentNoticeTitle": {
+    "description": "Title of a notification: a reply typed into a notification did not go out."
+  },
+  "replyNotSentNoticeBody": "Open the chat to check it, then send it again.",
+  "@replyNotSentNoticeBody": {
+    "description": "Text of that notification. Part of a long reply may have gone out, hence the look into the chat."
+  },
   "notificationChannelOutgoing": "Messages waiting for you",
   "@notificationChannelOutgoing": {
     "description": "Android notification channel name for messages that wait for the user's yes or were not sent."
@@ -18908,6 +19381,10 @@
   "scheduledUnsure": "May already have been sent. Check the chat first.",
   "@scheduledUnsure": {
     "description": "The same when nobody knows whether it went out, e.g. the app was closed while it was being sent."
+  },
+  "scheduledSeparated": "Not sent by itself: this chat is no longer part of the contact. Check who it is first.",
+  "@scheduledSeparated": {
+    "description": "In the list of scheduled messages: held back because the chat it goes to had been merged into a contact automatically and is a separate chat again. The user sends, moves or deletes it."
   },
   "scheduledPartly": "{sent} of {total} sent",
   "@scheduledPartly": {
@@ -18971,7 +19448,7 @@
   "@keyProblemNoKey": {
     "description": "Error: the account has no recovery key."
   },
-  "keyProblemWrongKey": "That is not the recovery key or passphrase for this account. Check it for a typing mistake; capital letters matter.",
+  "keyProblemWrongKey": "This recovery key or passphrase doesn’t fit. Check for typing mistakes; capital letters matter.",
   "@keyProblemWrongKey": {
     "description": "Error: the typed recovery key or passphrase is wrong."
   },
@@ -18983,7 +19460,7 @@
   "@unlockTitle": {
     "description": "Heading after signing in to an account that is already used on another device: older encrypted messages cannot be read here yet."
   },
-  "unlockBody": "You already use this account on another device. Your messages from before are encrypted, and this device cannot open them yet. Show that it is really you, and they appear here.",
+  "unlockBody": "Show that it’s you, and they open on this device too.",
   "@unlockBody": {
     "description": "Under unlockTitle: why the user is asked for another device or a recovery key."
   },
@@ -18991,7 +19468,7 @@
   "@unlockWithDevice": {
     "description": "Main button of the unlock screen: confirm this sign-in on another device. Short."
   },
-  "unlockWithDeviceHint": "Have it at hand and open the app you use there. It will ask you to confirm.",
+  "unlockWithDeviceHint": "Open the app you use there. It will ask you to confirm.",
   "@unlockWithDeviceHint": {
     "description": "Under unlockWithDevice: what is needed."
   },
@@ -19058,6 +19535,62 @@
   "unlockWaitingBody": "Open the app on your other device for a moment. Older messages and shared settings then appear here by themselves. New messages arrive as usual.",
   "@unlockWaitingBody": {
     "description": "Under unlockWaitingTitle: what to do and what happens by itself."
+  },
+  "unlockKeyTitle": "Enter your recovery key",
+  "@unlockKeyTitle": {
+    "description": "Heading of the page where the recovery key is typed. Short."
+  },
+  "unlockLaterTitle": "Do this later?",
+  "@unlockLaterTitle": {
+    "description": "Heading of the sheet after the Later button; unlockLaterHint under it says what stays closed."
+  },
+  "unlockLaterAction": "Go on without them",
+  "@unlockLaterAction": {
+    "description": "Main button of the sheet after the Later button: go on without the older messages for now."
+  },
+  "verifyWaitingTitle": "Look at your other device",
+  "@verifyWaitingTitle": {
+    "description": "Heading while the other device has been asked to confirm this one: that is where to look now."
+  },
+  "verifyQuiet": "No answer yet. Is the app open there, online and signed in to the same account?",
+  "@verifyQuiet": {
+    "description": "Shown instead of unlockWithDeviceHint after half a minute without an answer from the other device."
+  },
+  "verifyAskTitle": "Is that you?",
+  "@verifyAskTitle": {
+    "description": "Heading when another device asks to be confirmed: was it the user who started it? Short."
+  },
+  "verifyEmojiLead": "Both devices show the same few emoji if everything is right.",
+  "@verifyEmojiLead": {
+    "description": "Above the button that starts comparing emoji."
+  },
+  "verifyNowOther": "Now confirm it on your other device too.",
+  "@verifyNowOther": {
+    "description": "Shown above the emoji once they were confirmed here and the other device has still to answer."
+  },
+  "verifyAlmostTitle": "Almost done",
+  "@verifyAlmostTitle": {
+    "description": "Heading of the last step after a QR code was scanned. Short."
+  },
+  "verifyDoneTitle": "That worked",
+  "@verifyDoneTitle": {
+    "description": "Heading when a device was confirmed or encryption was set up. Short."
+  },
+  "verifyDoneBoth": "Your two devices trust each other now.",
+  "@verifyDoneBoth": {
+    "description": "Shown when the user confirmed another device of theirs with this one."
+  },
+  "verifyNotYetTitle": "Not confirmed yet",
+  "@verifyNotYetTitle": {
+    "description": "Heading when a device could not be confirmed; the reason stands under it."
+  },
+  "verifyNoAnswerTitle": "No answer",
+  "@verifyNoAnswerTitle": {
+    "description": "Heading when the other device did not answer in time. Short."
+  },
+  "verifyMismatchTitle": "No match",
+  "@verifyMismatchTitle": {
+    "description": "Heading when the emoji or codes on the two devices differ. Short."
   },
   "verifyChooseHow": "Choose how to verify.",
   "@verifyChooseHow": {
@@ -19488,5 +20021,905 @@
         "example": "@ada:example.org"
       }
     }
+  },
+  "tipActionTurnOn": "Turn on",
+  "@tipActionTurnOn": {
+    "description": "Button on a feature tip: switches the feature on right there. Keep under ~14 chars.",
+    "maxLength": 28
+  },
+  "tipActionLook": "Have a look",
+  "@tipActionLook": {
+    "description": "Button on the tip about merging chats: opens the page with the suggestions. Keep under ~16 chars.",
+    "maxLength": 32
+  },
+  "tipActionGotIt": "Got it",
+  "@tipActionGotIt": {
+    "description": "Button on a tip that only explains something. Keep under ~14 chars.",
+    "maxLength": 28
+  },
+  "tipActionSetUp": "Set up",
+  "@tipActionSetUp": {
+    "description": "Button on a feature tip: opens the page the feature is set up on. Keep under ~14 chars.",
+    "maxLength": 28
+  },
+  "tipActionLearnMore": "Learn more",
+  "@tipActionLearnMore": {
+    "description": "Button on a tip about a Pro feature: opens what is needed for it. Keep under ~16 chars.",
+    "maxLength": 32
+  },
+  "tipNoMore": "No more tips",
+  "@tipNoMore": {
+    "description": "Quiet button on every feature tip: turns tips off for good. Keep under ~16 chars.",
+    "maxLength": 36
+  },
+  "tipNoMoreDone": "No more tips. You can turn them back on in Settings, under Discover.",
+  "@tipNoMoreDone": {
+    "description": "Message after 'No more tips'. Names the page in Settings that has the switch (discoverTitle)."
+  },
+  "tipTurnedOn": "It’s on. You can change it in Settings.",
+  "@tipTurnedOn": {
+    "description": "Message after a feature was switched on from a tip."
+  },
+  "tipQuietHoursTitle": "Quiet at night",
+  "@tipQuietHoursTitle": {
+    "description": "Title of the tip about quiet hours. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipQuietHoursBody": "From {from} to {to}, only mentions and calls reach you.",
+  "@tipQuietHoursBody": {
+    "description": "Body of the tip about quiet hours. {from} and {to} are clock times in the device's 12- or 24-hour form.",
+    "placeholders": {
+      "from": {
+        "type": "String",
+        "example": "22:00"
+      },
+      "to": {
+        "type": "String",
+        "example": "07:00"
+      }
+    }
+  },
+  "tipReplyRemindersTitle": "Forgot to answer?",
+  "@tipReplyRemindersTitle": {
+    "description": "Title of the tip about reply reminders. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipReplyRemindersBody": "Sennit can remind you of messages you read but didn’t answer.",
+  "@tipReplyRemindersBody": {
+    "description": "Body of the tip about reply reminders."
+  },
+  "tipMergedChatsTitle": "Same person twice?",
+  "@tipMergedChatsTitle": {
+    "description": "Title of the tip about merging two chats with the same person. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipMergedChatsBody": "Sennit found two chats you could merge into one.",
+  "@tipMergedChatsBody": {
+    "description": "Body of the tip about merging chats."
+  },
+  "tipKeepArchivedTitle": "Keep the archive quiet",
+  "@tipKeepArchivedTitle": {
+    "description": "Title of the tip about keeping chats archived. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipKeepArchivedBody": "Archived chats stay there, even when somebody writes.",
+  "@tipKeepArchivedBody": {
+    "description": "Body of the tip about keeping chats archived."
+  },
+  "tipSyncTitle": "Same on every device",
+  "@tipSyncTitle": {
+    "description": "Title of the tip about sync between devices. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipSyncBody": "Your settings on all your devices, synced with encryption.",
+  "@tipSyncBody": {
+    "description": "Body of the tip about sync between devices."
+  },
+  "tipSnoozeTitle": "Not now? Snooze it",
+  "@tipSnoozeTitle": {
+    "description": "Title of the tip about snoozing a chat. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipSnoozeBody": "Hold a chat and choose Snooze to get it back later.",
+  "@tipSnoozeBody": {
+    "description": "Body of the tip about snoozing, on a touch screen. 'Snooze' is the menu entry snoozeMenuItem."
+  },
+  "tipSnoozeBodyPointer": "Right-click a chat and choose Snooze to get it back later.",
+  "@tipSnoozeBodyPointer": {
+    "description": "tipSnoozeBody on a computer, with a mouse."
+  },
+  "tipVoiceTitle": "Read voice messages",
+  "@tipVoiceTitle": {
+    "description": "Title of the tip about turning voice messages into text. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipVoiceBody": "After one download, Sennit writes them out on this device.",
+  "@tipVoiceBody": {
+    "description": "Body of the tip about turning voice messages into text. The model has to be downloaded once."
+  },
+  "tipWidgetsTitle": "Chats on your home screen",
+  "@tipWidgetsTitle": {
+    "description": "Title of the tip about home screen widgets. Keep under ~30 chars.",
+    "maxLength": 60
+  },
+  "tipWidgetsBody": "A widget shows your latest chats and what is unread.",
+  "@tipWidgetsBody": {
+    "description": "Body of the tip about home screen widgets."
+  },
+  "tipAppLockTitle": "Lock Sennit",
+  "@tipAppLockTitle": {
+    "description": "Title of the tip about the app lock. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipAppLockBody": "Open it only with your PIN, fingerprint or face.",
+  "@tipAppLockBody": {
+    "description": "Body of the tip about the app lock, on a phone or tablet."
+  },
+  "tipAppLockBodyPin": "Open it only with your PIN.",
+  "@tipAppLockBodyPin": {
+    "description": "tipAppLockBody on a computer that has neither fingerprint nor face unlock."
+  },
+  "tipAppLockBodyOr": "Open it only with your PIN or {method}.",
+  "@tipAppLockBodyOr": {
+    "description": "tipAppLockBody on a computer. {method} is the system's own unlock, a product name: Touch ID or Windows Hello.",
+    "placeholders": {
+      "method": {
+        "type": "String",
+        "example": "Touch ID"
+      }
+    }
+  },
+  "tipSearchTitle": "Search by meaning",
+  "@tipSearchTitle": {
+    "description": "Title of the tip about search by meaning. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipSearchBody": "Find messages without knowing the exact words.",
+  "@tipSearchBody": {
+    "description": "Body of the tip about search by meaning."
+  },
+  "discoverTitle": "Discover",
+  "@discoverTitle": {
+    "description": "Settings row and page that list the features not used yet. Keep under ~20 chars.",
+    "maxLength": 40
+  },
+  "discoverSubtitle": "{count, plural, =1{One thing you haven’t used yet} other{{count} things you haven’t used yet}}",
+  "@discoverSubtitle": {
+    "description": "Under the Discover row in Settings: how many features are listed there.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "9"
+      }
+    }
+  },
+  "discoverSubtitleNone": "You use all of it",
+  "@discoverSubtitleNone": {
+    "description": "Under the Discover row in Settings when every feature listed there is in use."
+  },
+  "discoverFits": "Fits you now",
+  "@discoverFits": {
+    "description": "Heading on the Discover page above the one feature that fits what the user does."
+  },
+  "discoverUnused": "Not used yet",
+  "@discoverUnused": {
+    "description": "Heading on the Discover page above the features not used yet."
+  },
+  "discoverNothingLeft": "Nothing left to discover. You use all of it.",
+  "@discoverNothingLeft": {
+    "description": "The Discover page when every feature on it is in use."
+  },
+  "discoverTipsSwitch": "Show tips now and then",
+  "@discoverTipsSwitch": {
+    "description": "Switch at the end of the Discover page: whether the chat list shows a feature tip now and then."
+  },
+  "discoverTipsSwitchHint": "At most one a week. Decided on this device.",
+  "@discoverTipsSwitchHint": {
+    "description": "Under discoverTipsSwitch: how often, and that nothing about it leaves the device."
+  },
+  "starNoteTitle": "Sennit is open source",
+  "@starNoteTitle": {
+    "description": "Title of the note that asks for a star on GitHub, shown at most twice ever and never in a store's copy."
+  },
+  "starNoteBody": "A star on GitHub helps others find it.",
+  "@starNoteBody": {
+    "description": "Body of the note that asks for a star on GitHub."
+  },
+  "starNoteAction": "Open GitHub",
+  "@starNoteAction": {
+    "description": "Button on the note about a star: opens the project's page in the browser. Keep under ~16 chars.",
+    "maxLength": 32
+  },
+  "starNoteDecline": "No thanks",
+  "@starNoteDecline": {
+    "description": "Quiet button that turns the note about a star down. Keep under ~14 chars.",
+    "maxLength": 28
+  },
+  "settingsStarTitle": "Star on GitHub",
+  "@settingsStarTitle": {
+    "description": "Settings row under About, in copies no store sold: opens the project's page on GitHub."
+  },
+  "settingsStarSubtitle": "Sennit’s source code is public",
+  "@settingsStarSubtitle": {
+    "description": "Under settingsStarTitle."
+  },
+  "settingsRateTitle": "Rate Sennit",
+  "@settingsRateTitle": {
+    "description": "Settings row under About, in a copy from Google Play or the App Store: opens its page there."
+  },
+  "settingsRateSubtitle": "Opens the store",
+  "@settingsRateSubtitle": {
+    "description": "Under settingsRateTitle."
+  },
+  "bridgesPick": "Pick one. It takes about a minute.",
+  "@bridgesPick": {
+    "description": "Line under the title Messengers, above the list of messengers to connect."
+  },
+  "bridgesPickNext": "Connect another one",
+  "@bridgesPickNext": {
+    "description": "Heading above the messengers that can still be connected, under the connected ones."
+  },
+  "bridgesServerReadsCommunity": "Sennit’s server passes these chats on, so it could read them.",
+  "@bridgesServerReadsCommunity": {
+    "description": "Small print under the list of messengers, on Sennit's own server. A link \"Learn more\" follows."
+  },
+  "bridgesServerReadsOwn": "Your server passes these chats on, so whoever runs it could read them.",
+  "@bridgesServerReadsOwn": {
+    "description": "Small print under the list of messengers, on any other server. A link \"Learn more\" follows."
+  },
+  "connectNeedsSennitCode": "Needs a code from Sennit",
+  "@connectNeedsSennitCode": {
+    "description": "Under a messenger that is not connected: connecting it takes a code Sennit shows. Short."
+  },
+  "connectNeedsNetworkCode": "Needs a code from {network}",
+  "@connectNeedsNetworkCode": {
+    "description": "Under a messenger that is not connected: connecting it takes a code the messenger sends. Short.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectNeedsSecondScreen": "Needs a second screen",
+  "@connectNeedsSecondScreen": {
+    "description": "Under a messenger that is not connected, on a phone: its app has to scan a code from another screen. Short."
+  },
+  "connectNeedsScan": "Scan a code with your phone",
+  "@connectNeedsScan": {
+    "description": "Under a messenger that is not connected, on a computer: the phone scans a code. Short."
+  },
+  "connectNeedsPage": "Sign in on its page",
+  "@connectNeedsPage": {
+    "description": "Under a messenger that is not connected: the sign-in is on the messenger's own web page. Short."
+  },
+  "connectNeedsPassword": "Needs your username and password",
+  "@connectNeedsPassword": {
+    "description": "Under a messenger that is not connected: it takes the username and password of that messenger. Short."
+  },
+  "connectNeedsProfile": "Creates a new profile",
+  "@connectNeedsProfile": {
+    "description": "Under a messenger that is not connected: connecting makes a new profile. Short."
+  },
+  "connectNumberTitle": "Your {network} number",
+  "@connectNumberTitle": {
+    "description": "Title of the page that asks for the phone number of a messenger account.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectNumberLead": "{network} then gives Sennit a code for you.",
+  "@connectNumberLead": {
+    "description": "Under the title of the page that asks for the phone number: the messenger answers with a code that Sennit then shows.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectNumberField": "Phone number",
+  "@connectNumberField": {
+    "description": "Label of the field for the phone number a messenger is used with."
+  },
+  "connectGetCode": "Get the code",
+  "@connectGetCode": {
+    "description": "Button under the phone number: asks for the sign-in code."
+  },
+  "connectOnOtherPhone": "{network} is on another phone",
+  "@connectOnOtherPhone": {
+    "description": "Quiet button under \"Get the code\": leads to a QR code instead.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectCodeCopied": "Copied",
+  "@connectCodeCopied": {
+    "description": "Small label under a sign-in code that is on the clipboard."
+  },
+  "connectCodeNotification": "Tap its notification “Enter code”",
+  "@connectCodeNotification": {
+    "description": "Second step under a sign-in code: the messenger shows a notification that leads to its code field. The quoted words are the notification's own."
+  },
+  "connectCodeNotificationHint": "Pull down from the top if you missed it",
+  "@connectCodeNotificationHint": {
+    "description": "Under the step about the notification."
+  },
+  "connectCodePaste": "Paste the code",
+  "@connectCodePaste": {
+    "description": "Third step under a sign-in code that is on the clipboard."
+  },
+  "connectCodePasteHint": "Hold the field, then Paste",
+  "@connectCodePasteHint": {
+    "description": "Under the step \"Paste the code\"."
+  },
+  "connectNoNotification": "No notification? Show the way",
+  "@connectNoNotification": {
+    "description": "Link under the steps: opens drawn pictures of the way through the other app's menu."
+  },
+  "connectShowWay": "Show the way in pictures",
+  "@connectShowWay": {
+    "description": "Link under the steps for scanning a QR code: opens drawn pictures of the way through the other app's menu."
+  },
+  "connectWayTitle": "The way in {network}",
+  "@connectWayTitle": {
+    "description": "Title of the page with pictures of where to tap in another app.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectWayAndroid": "For Android.",
+  "@connectWayAndroid": {
+    "description": "Says which phone the pictures are for. The link \"I have an iPhone\" follows."
+  },
+  "connectWayIphone": "For iPhone.",
+  "@connectWayIphone": {
+    "description": "Says which phone the pictures are for. The link \"I have an Android phone\" follows."
+  },
+  "connectWayToIphone": "I have an iPhone",
+  "@connectWayToIphone": {
+    "description": "Link that switches the pictures to those for an iPhone."
+  },
+  "connectWayToAndroid": "I have an Android phone",
+  "@connectWayToAndroid": {
+    "description": "Link that switches the pictures to those for an Android phone."
+  },
+  "connectWayMenu": "Tap the three dots at the top right",
+  "@connectWayMenu": {
+    "description": "A step in WhatsApp on Android, beside a picture."
+  },
+  "connectWaySettings": "Tap Settings at the bottom",
+  "@connectWaySettings": {
+    "description": "A step in WhatsApp on an iPhone, beside a picture."
+  },
+  "connectWayTap": "Tap “{label}”",
+  "@connectWayTap": {
+    "description": "A step in another app, beside a picture. {label} is the button's own words there.",
+    "placeholders": {
+      "label": {
+        "type": "String",
+        "example": "Linked devices"
+      }
+    }
+  },
+  "connectLabelWhatsappDevices": "Linked devices",
+  "@connectLabelWhatsappDevices": {
+    "description": "What WhatsApp calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelWhatsappLink": "Link a device",
+  "@connectLabelWhatsappLink": {
+    "description": "What WhatsApp calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelWhatsappNumber": "Link with phone number instead",
+  "@connectLabelWhatsappNumber": {
+    "description": "What WhatsApp calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelSignalDevices": "Linked devices",
+  "@connectLabelSignalDevices": {
+    "description": "What Signal calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelSignalLink": "Link new device",
+  "@connectLabelSignalLink": {
+    "description": "What Signal calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelTelegramDevices": "Devices",
+  "@connectLabelTelegramDevices": {
+    "description": "What Telegram calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelTelegramLink": "Link Desktop Device",
+  "@connectLabelTelegramLink": {
+    "description": "What Telegram calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelGmessagesPairing": "Device pairing",
+  "@connectLabelGmessagesPairing": {
+    "description": "What Google Messages calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelGmessagesScanner": "QR code scanner",
+  "@connectLabelGmessagesScanner": {
+    "description": "What Google Messages calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelDiscordScan": "Scan QR Code",
+  "@connectLabelDiscordScan": {
+    "description": "What Discord calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectComing": "Your chats are coming in.",
+  "@connectComing": {
+    "description": "Under \"WhatsApp is connected\": the chats are on their way, none has arrived yet."
+  },
+  "connectComingSome": "{count, plural, =1{Your chats are coming in. One is here already.} other{Your chats are coming in. {count} are here already.}}",
+  "@connectComingSome": {
+    "description": "Under \"WhatsApp is connected\": the chats are on their way, and how many have arrived.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectQuietTitle": "One more thing: no double alerts",
+  "@connectQuietTitle": {
+    "description": "Card after connecting a messenger, title: its own app still notifies about the same messages."
+  },
+  "connectQuietBody": "Sennit now tells you about messages. {network} can be quiet and still ring for calls.",
+  "@connectQuietBody": {
+    "description": "Card after connecting a messenger, text.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectQuietAction": "Set it up",
+  "@connectQuietAction": {
+    "description": "Main button on the page after connecting a messenger: opens the steps against double alerts."
+  },
+  "connectGoToChats": "Go to my chats",
+  "@connectGoToChats": {
+    "description": "Button on the page after connecting a messenger: back to the chat list."
+  },
+  "connectLateTitle": "That code ran out",
+  "@connectLateTitle": {
+    "description": "Title when a sign-in code was not used in time."
+  },
+  "connectLateBody": "{network} codes last only a few minutes. Nothing is lost: your number is still here.",
+  "@connectLateBody": {
+    "description": "Under \"That code ran out\", when the phone number is kept.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectWelcomeBack": "Welcome back",
+  "@connectWelcomeBack": {
+    "description": "Title over the sign-in code when an account that was connected before signs in again."
+  },
+  "connectKeepsChats": "Your chats and settings stay.",
+  "@connectKeepsChats": {
+    "description": "Under the steps when an account that was connected before signs in again."
+  },
+  "commonSkip": "Skip",
+  "@commonSkip": {
+    "description": "Quiet button that passes a page."
+  },
+  "quietAppTitle": "Messages here, calls there",
+  "@quietAppTitle": {
+    "description": "Title of the steps that silence another messenger's app but keep its calls."
+  },
+  "quietAppLead": "Keep {network} installed. It rings for calls and is there if you ever need it.",
+  "@quietAppLead": {
+    "description": "Under \"Messages here, calls there\".",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "quietAppTapBelow": "Tap the button below",
+  "@quietAppTapBelow": {
+    "description": "First step on Android."
+  },
+  "quietAppTapBelowHint": "Android opens {network}’s notifications",
+  "@quietAppTapBelowHint": {
+    "description": "Under the first step on Android.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "quietAppOffAndroid": "Switch off “Message” and “Group” notifications",
+  "@quietAppOffAndroid": {
+    "description": "Second step on Android. The quoted words are the names of notification kinds there."
+  },
+  "quietAppOffAndroidHint": "Names can differ a little",
+  "@quietAppOffAndroidHint": {
+    "description": "Under the second step on Android."
+  },
+  "quietAppCallsAndroid": "Leave everything with “Call” on",
+  "@quietAppCallsAndroid": {
+    "description": "Third step on Android."
+  },
+  "quietAppCallsAndroidHint": "So calls keep ringing",
+  "@quietAppCallsAndroidHint": {
+    "description": "Under the third step on Android."
+  },
+  "quietAppOpenHint": "iPhone apps can’t open its settings for you",
+  "@quietAppOpenHint": {
+    "description": "Under the first step on an iPhone, \"Open WhatsApp\"."
+  },
+  "quietAppOffIphone": "Switch off the alerts for messages and groups",
+  "@quietAppOffIphone": {
+    "description": "Second step on an iPhone; the exact path follows under it."
+  },
+  "quietAppCallsIphone": "Leave the call settings as they are",
+  "@quietAppCallsIphone": {
+    "description": "Third step on an iPhone."
+  },
+  "quietAppCallsIphoneHint": "Don’t switch off {network} in the iPhone’s own settings: calls would go quiet too",
+  "@quietAppCallsIphoneHint": {
+    "description": "Under the third step on an iPhone.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "quietAppCallNote": "Tap the call button in a chat and Sennit opens {network} for you.",
+  "@quietAppCallNote": {
+    "description": "Small print under the steps: calling from a chat in Sennit.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "quietAppOpenAndroid": "Open {network}’s notifications",
+  "@quietAppOpenAndroid": {
+    "description": "Main button on Android: opens the system page with the notification switches of that app.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "firstStepsTitle": "First steps",
+  "@firstStepsTitle": {
+    "description": "Title of a short list of things to do after connecting the first messenger, and of the card above the chats that leads to it."
+  },
+  "firstStepsLead": "A few things worth doing. Skip any of them.",
+  "@firstStepsLead": {
+    "description": "Under the title \"First steps\"."
+  },
+  "firstStepsProgress": "{done} of {total} done",
+  "@firstStepsProgress": {
+    "description": "On the card above the chats.",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "firstStepsAction": "Show the steps",
+  "@firstStepsAction": {
+    "description": "Button on the card above the chats: opens the list."
+  },
+  "firstStepsConnect": "Connect a messenger",
+  "@firstStepsConnect": {
+    "description": "In the list of first steps, always done already."
+  },
+  "firstStepsQuiet": "No double alerts",
+  "@firstStepsQuiet": {
+    "description": "In the list of first steps."
+  },
+  "firstStepsQuietBody": "Quiet {network}, keep its calls",
+  "@firstStepsQuietBody": {
+    "description": "Under \"No double alerts\".",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "firstStepsKey": "Save your recovery key",
+  "@firstStepsKey": {
+    "description": "In the list of first steps."
+  },
+  "firstStepsKeyBody": "Brings your messages back on a new phone",
+  "@firstStepsKeyBody": {
+    "description": "Under \"Save your recovery key\"."
+  },
+  "firstStepsNext": "Connect the next messenger",
+  "@firstStepsNext": {
+    "description": "In the list of first steps."
+  },
+  "firstStepsNextBody": "All chats in one place",
+  "@firstStepsNextBody": {
+    "description": "Under \"Connect the next messenger\"."
+  },
+  "mediaQualityStandard": "Standard",
+  "@mediaQualityStandard": {
+    "description": "One of the photo and video qualities, in the settings and on the attachment preview: smaller files that look the same on a phone. One word."
+  },
+  "mediaQualityStandardHint": "Looks the same on a phone, much smaller",
+  "@mediaQualityStandardHint": {
+    "description": "What the Standard quality does, one short line under its name."
+  },
+  "mediaQualitySmaller": "Smaller",
+  "@mediaQualitySmaller": {
+    "description": "One of the photo and video qualities: the smallest files. One word."
+  },
+  "mediaQualitySmallerHint": "Saves data, fine details get lost",
+  "@mediaQualitySmallerHint": {
+    "description": "What the Smaller quality does, one short line under its name."
+  },
+  "mediaQualityOriginal": "Original",
+  "@mediaQualityOriginal": {
+    "description": "One of the photo and video qualities: the file is not changed. One word."
+  },
+  "mediaQualityOriginalHint": "The unchanged file, location included",
+  "@mediaQualityOriginalHint": {
+    "description": "What the Original quality does, one short line under its name. 'Location' is the place the photo was taken, stored inside the file."
+  },
+  "mediaQualityAsFile": "As a file",
+  "@mediaQualityAsFile": {
+    "description": "Entry in the quality menu on the attachment preview: send the photo or video as a document instead of as a picture."
+  },
+  "mediaQualityAsFileHint": "The unchanged file, sent as a document",
+  "@mediaQualityAsFileHint": {
+    "description": "What sending as a file does, one short line under its name."
+  },
+  "mediaQualityLocationNote": "Standard and Smaller remove the location.",
+  "@mediaQualityLocationNote": {
+    "description": "One short line under the quality choices in the settings: what happens to the place stored inside photos and videos. Uses the names of the two qualities."
+  },
+  "attachmentQualityTooltip": "Quality: {quality}",
+  "@attachmentQualityTooltip": {
+    "description": "Tooltip and screen reader label of the small button on the attachment preview that changes the quality for this one message.",
+    "placeholders": {
+      "quality": {
+        "type": "String",
+        "description": "The quality chosen now.",
+        "example": "Standard"
+      }
+    }
+  },
+  "attachmentSizeChange": "{after} instead of {before}",
+  "@attachmentSizeChange": {
+    "description": "The size of a file before and after it is made smaller, on the attachment preview, under the name of the file.",
+    "placeholders": {
+      "before": {
+        "type": "String",
+        "description": "A file size, already formatted.",
+        "example": "4.2 MB"
+      },
+      "after": {
+        "type": "String",
+        "description": "The size it is sent at, already formatted; may be an estimate.",
+        "example": "820 KB"
+      }
+    }
+  },
+  "attachmentSizeEstimate": "about {size}",
+  "@attachmentSizeEstimate": {
+    "description": "An estimated file size, for a video that has not been made smaller yet.",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "description": "A file size, already formatted.",
+        "example": "4.2 MB"
+      }
+    }
+  },
+  "attachmentTooLargeForNetwork": "Too large for {network}, which takes at most {limit}.",
+  "@attachmentTooLargeForNetwork": {
+    "description": "Warning on the attachment preview: a picked file is over the messenger's limit. A button beside it offers a smaller version when there is one.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "The messenger's name. Never translated.",
+        "example": "WhatsApp"
+      },
+      "limit": {
+        "type": "String",
+        "description": "The most that is accepted, already formatted.",
+        "example": "16 MB"
+      }
+    }
+  },
+  "attachmentTooLargeForServer": "Too large for the server, which takes at most {limit}.",
+  "@attachmentTooLargeForServer": {
+    "description": "Warning on the attachment preview: a picked file is over the server's limit.",
+    "placeholders": {
+      "limit": {
+        "type": "String",
+        "description": "The most that is accepted, already formatted.",
+        "example": "16 MB"
+      }
+    }
+  },
+  "attachmentSendSmaller": "Send smaller",
+  "@attachmentSendSmaller": {
+    "description": "Button on a photo or video that is too large to go: send a smaller version instead."
+  },
+  "attachmentSendFullSize": "Send full size",
+  "@attachmentSendFullSize": {
+    "description": "Button on a video that could not be made smaller: send it at its full size."
+  },
+  "attachmentRejectedTooLargeNetwork": "This file is {size}, and {network} accepts at most {limit}.",
+  "@attachmentRejectedTooLargeNetwork": {
+    "description": "Why a file was not sent: it is bigger than the connected messenger takes. Both sizes are already formatted.",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "description": "A file size, already formatted.",
+        "example": "4.2 MB"
+      },
+      "network": {
+        "type": "String",
+        "description": "The messenger's name. Never translated.",
+        "example": "WhatsApp"
+      },
+      "limit": {
+        "type": "String",
+        "description": "The most that is accepted, already formatted.",
+        "example": "16 MB"
+      }
+    }
+  },
+  "uploadShrinking": "Making it smaller · {percent}",
+  "@uploadShrinking": {
+    "description": "Status line while a video is being made smaller, before its upload starts. The percentage is already formatted.",
+    "placeholders": {
+      "percent": {
+        "type": "String",
+        "description": "How far it is, already formatted.",
+        "example": "42%"
+      }
+    }
+  },
+  "uploadShrinkFailed": "This video could not be made smaller.",
+  "@uploadShrinkFailed": {
+    "description": "Status line when a video could not be made smaller. A button below offers to send it at full size."
+  },
+  "indexEncryptingTitle": "Encrypting your messages on this device",
+  "@indexEncryptingTitle": {
+    "description": "Heading of the screen shown once after an update while the messages stored on this device are encrypted."
+  },
+  "indexEncryptingBody": "This happens once. If it is interrupted, nothing is lost and it starts over.",
+  "@indexEncryptingBody": {
+    "description": "Under indexEncryptingTitle, above a progress bar."
+  },
+  "indexLockedTitle": "Secure storage isn’t answering",
+  "@indexLockedTitle": {
+    "description": "Heading shown at start when the system's secure storage (keychain, keystore) cannot be read for now."
+  },
+  "indexLockedBody": "The key to your messages is in this device’s secure storage, which isn’t responding. Restarting the device usually helps. Nothing was deleted, and Sennit keeps trying.",
+  "@indexLockedBody": {
+    "description": "Under indexLockedTitle, above a Try again button. Reassures that nothing was deleted."
+  },
+  "indexUnreadableTitle": "Your message data can’t be opened",
+  "@indexUnreadableTitle": {
+    "description": "Heading shown at start when the encrypted message data on this device has no fitting key."
+  },
+  "indexUnreadableBody": "It is encrypted, and the key on this device is missing or doesn’t fit. This can happen after moving to a new device with a system backup, such as iCloud.",
+  "@indexUnreadableBody": {
+    "description": "First paragraph under indexUnreadableTitle: what happened."
+  },
+  "indexUnreadableFromServer": "Your chats and messages come back from the server bit by bit.",
+  "@indexUnreadableFromServer": {
+    "description": "Second paragraph: what returns without the user doing anything."
+  },
+  "indexUnreadableFromSync": "Merged chats, saved messages and most settings come back only if “{setting}” was on, or from a Sennit backup.",
+  "@indexUnreadableFromSync": {
+    "description": "Third paragraph: what needs device sync or a Sennit backup. {setting} is the name of the setting, settingsDeviceSyncTitle.",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "indexUnreadableLost": "Anything else that was only on this device can’t be recovered, such as voice transcripts that aren’t in a backup.",
+  "@indexUnreadableLost": {
+    "description": "Last paragraph: what cannot be recovered."
+  },
+  "indexStartNew": "Start fresh",
+  "@indexStartNew": {
+    "description": "Button that sets the unreadable data aside and starts with empty data. Short."
+  },
+  "indexStartNewConfirmTitle": "Start with empty message data?",
+  "@indexStartNewConfirmTitle": {
+    "description": "Title of the confirmation for indexStartNew."
+  },
+  "indexStartNewConfirmBody": "The old file stays on this device for 30 days and is then deleted. Sennit can’t open it.",
+  "@indexStartNewConfirmBody": {
+    "description": "Body of the confirmation for indexStartNew."
+  },
+  "storageNotEncryptedNoKeyStoreMac": "Message data on this Mac isn’t encrypted, because macOS doesn’t let this copy of Sennit use the keychain. Install the latest Sennit release, then restart Sennit.",
+  "@storageNotEncryptedNoKeyStoreMac": {
+    "description": "Note in the storage settings on a Mac whose Sennit may not use the keychain, because the app was built or signed without the permission for it."
+  },
+  "storageNotEncryptedNoKeyStoreOther": "Message data on this device isn’t encrypted, because Sennit found no secure storage for the key.",
+  "@storageNotEncryptedNoKeyStoreOther": {
+    "description": "Note in the storage settings on a device other than Linux or a Mac that has no place to keep the key. The first sentence of storageNotEncryptedNoKeyStore."
+  },
+  "storageNotEncryptedNoKeyStore": "Message data on this device isn’t encrypted, because Sennit found no secure storage for the key. On Linux, set up a keyring such as GNOME Keyring or KWallet, then restart Sennit.",
+  "@storageNotEncryptedNoKeyStore": {
+    "description": "Note in the storage settings on a Linux device without a secret service. GNOME Keyring and KWallet are product names."
+  },
+  "storageNotEncryptedYet": "Message data on this device isn’t encrypted yet. Sennit needs free space for that and tries again when it starts.",
+  "@storageNotEncryptedYet": {
+    "description": "Note in the storage settings while the message data from before the update could not be encrypted yet."
+  },
+  "backupNewIphoneTitle": "Moving to a new iPhone",
+  "@backupNewIphoneTitle": {
+    "description": "Heading of a section on the backup screen, on iPhone and iPad only."
+  },
+  "backupNewIphoneBody": "An iCloud backup doesn’t bring merged chats, saved messages and settings to a new iPhone. Turn on “{setting}” before you move, or create a backup here and restore it there.",
+  "@backupNewIphoneBody": {
+    "description": "Under backupNewIphoneTitle. {setting} is the name of the setting, settingsDeviceSyncTitle.",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "connectStoppedTitle": "What stopped you?",
+  "@connectStoppedTitle": {
+    "description": "Question under a messenger the person has just left without connecting it. Four answers follow.",
+    "maxLength": 40
+  },
+  "connectStoppedMissing": "It asked for something I don’t have",
+  "@connectStoppedMissing": {
+    "description": "Answer to connectStoppedTitle: a second screen, a phone number or a password was needed. Spoken by the person.",
+    "maxLength": 60
+  },
+  "connectStoppedCode": "The code or password didn’t work",
+  "@connectStoppedCode": {
+    "description": "Answer to connectStoppedTitle, spoken by the person.",
+    "maxLength": 60
+  },
+  "connectStoppedError": "It got stuck or showed an error",
+  "@connectStoppedError": {
+    "description": "Answer to connectStoppedTitle, spoken by the person.",
+    "maxLength": 60
+  },
+  "connectStoppedTrust": "I wasn’t sure who can read my chats",
+  "@connectStoppedTrust": {
+    "description": "Answer to connectStoppedTitle: not sure whether the chats stay private. Spoken by the person.",
+    "maxLength": 60
+  },
+  "connectStoppedNote": "Sent anonymously: your answer and “{network}”.",
+  "@connectStoppedNote": {
+    "description": "Small print under the answers: what is sent when one is tapped.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "connectStoppedThanks": "Thanks for telling us",
+  "@connectStoppedThanks": {
+    "description": "After an answer to connectStoppedTitle was tapped. The answer stands below it.",
+    "maxLength": 48
   }
 }

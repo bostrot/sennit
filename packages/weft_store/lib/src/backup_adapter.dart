@@ -103,6 +103,10 @@ const Set<String> kSettingsExcludedFromBackup = {
   'onboarding.page',
   'onboarding.ended_on',
   'onboarding.offer_contacts',
+  // What was offered after connecting a messenger, and done, on this phone.
+  'onboarding.first_steps',
+  'onboarding.quiet_offered',
+  'onboarding.quiet_done',
 };
 
 /// Scheduled messages out of an archive, marked as nobody's here: since it was
@@ -121,8 +125,14 @@ String _asForeign(String outbox) {
 
 /// Settings that are never written into an archive, by prefix.
 ///
-/// `now.mark.` is whom the user put off or put away on the start tab.
-const Set<String> kSettingPrefixesExcludedFromBackup = {'now.mark.'};
+/// `now.mark.` is whom the user put off or put away on the start tab;
+/// `attention.` and `tip_signs.` are when this device last showed a note, and
+/// what it counted to choose a tip.
+const Set<String> kSettingPrefixesExcludedFromBackup = {
+  'now.mark.',
+  'attention.',
+  'tip_signs.',
+};
 
 bool _leftOutOfBackup(String key) =>
     kSettingsExcludedFromBackup.contains(key) ||

@@ -26,6 +26,22 @@ typedef UsageSender =
 /// The AI features worth counting: the ones a person starts by hand.
 enum AiUsage { translate, quickMessage, transcribe }
 
+/// What stopped somebody from connecting a messenger: the four answers they
+/// can pick, sent by these names.
+enum ConnectObstacle {
+  /// A second screen, a number, a password they did not have.
+  missing,
+
+  /// The code or the password was not taken.
+  code,
+
+  /// It failed, or nothing went on.
+  error,
+
+  /// Not sure who can read the chats.
+  trust,
+}
+
 /// How Pro was bought.
 enum ProPurchaseSource { store, licence }
 
@@ -43,7 +59,8 @@ class UsageStats {
   /// Whether the user opted in and nothing on the platform says otherwise.
   final bool Function() allowed;
 
-  /// Sent with every event: the app version and the platform.
+  /// The app version and the platform, sent with every event but
+  /// [connectStopped].
   final Map<String, String> props;
 
   final UsageSender _send;
@@ -53,6 +70,14 @@ class UsageStats {
 
   void bridgeConnected(ChatNetwork network) =>
       _event('Bridge connected', detail: {'network': network.id});
+
+  /// The answer somebody gave to what stopped them. It goes out with nothing
+  /// but the two fixed values, not even [props].
+  void connectStopped(ChatNetwork network, ConnectObstacle obstacle) => _event(
+    'Connect stopped',
+    detail: {'network': network.id, 'reason': obstacle.name},
+    bare: true,
+  );
 
   void aiUsed(AiUsage feature) =>
       _event('AI used', detail: {'feature': feature.name});
@@ -66,13 +91,14 @@ class UsageStats {
     String name, {
     String page = '/',
     Map<String, String> detail = const {},
+    bool bare = false,
   }) {
     if (!allowed()) return;
     // Statistics never get in the way: a failed send is a lost count.
     _send(
       name: name,
       page: page,
-      props: {...props, ...detail},
+      props: {if (!bare) ...props, ...detail},
     ).catchError((Object _) {});
   }
 }

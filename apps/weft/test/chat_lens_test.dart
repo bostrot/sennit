@@ -280,7 +280,7 @@ void main() {
         expect(position.pixels, greaterThan(0));
         final chips = tester.getRect(find.byType(ChatLensRow)).bottom;
         final start = tester.getRect(
-          find.text('Beginning of the conversation'),
+          find.textContaining('The messages in Sennit begin here.'),
         );
         final date = tester.getRect(find.byType(DayDivider).last);
         final first = tester.getRect(text('photo39.jpg'));

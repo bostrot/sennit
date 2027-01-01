@@ -54,6 +54,86 @@ void main() {
     return () async => UploadPayload(bytes: bytes, file: file);
   }
 
+  group('a file that cannot be prepared yet', () {
+    test('waits without an attempt, and holds no slot', () async {
+      var ready = false;
+      var asked = 0;
+      final transport = FakeTransport(autoComplete: true);
+      final queue = UploadQueue(transport: transport, maxConcurrent: 1);
+      addTearDown(queue.dispose);
+      final waiting = queue.enqueue(
+        planFor(),
+        roomId: 'a',
+        loadPayload: () async {
+          asked++;
+          if (!ready) throw const UploadNotReadyException();
+          return const UploadPayload(bytes: [1]);
+        },
+      );
+      final other = queue.enqueue(
+        planFor(),
+        roomId: 'b',
+        loadPayload: payload(),
+      );
+      await pump();
+      expect(queue.task(waiting.id)!.state, UploadState.queued);
+      expect(queue.task(waiting.id)!.attempts, 0);
+      expect(queue.task(other.id)!.state, UploadState.sent);
+      expect(asked, 1);
+
+      queue.resumeWaiting();
+      await pump();
+      expect(asked, 2);
+      expect(transport.calls, hasLength(1));
+
+      ready = true;
+      queue.resumeWaiting();
+      await pump();
+      expect(queue.task(waiting.id)!.state, UploadState.sent);
+    });
+
+    test('fails when it is given up, and can be sent again', () async {
+      var given = true;
+      final queue = UploadQueue(transport: FakeTransport(autoComplete: true));
+      addTearDown(queue.dispose);
+      final task = queue.enqueue(
+        planFor(),
+        roomId: 'a',
+        loadPayload: () async {
+          if (given) throw const UploadNotReadyException(givenUp: true);
+          return const UploadPayload(bytes: [1]);
+        },
+      );
+      await pump();
+      expect(queue.task(task.id)!.state, UploadState.failed);
+      expect(queue.task(task.id)!.failure, isNull);
+      given = false;
+      expect(queue.retry(task.id), isTrue);
+      await pump();
+      expect(queue.task(task.id)!.state, UploadState.sent);
+    });
+
+    test('an uploaded file can be prepared again', () async {
+      var loads = 0;
+      final queue = UploadQueue(transport: FakeTransport(autoComplete: true));
+      addTearDown(queue.dispose);
+      final task = queue.enqueue(
+        planFor(),
+        roomId: 'a',
+        loadPayload: () async {
+          loads++;
+          return const UploadPayload(bytes: [1]);
+        },
+      );
+      expect(queue.reload(task.id), isFalse);
+      await pump();
+      expect(queue.reload(task.id), isTrue);
+      await pump();
+      expect(loads, 2);
+      expect(queue.task(task.id)!.state, UploadState.sent);
+    });
+  });
+
   group('defaultUploadBackoff', () {
     test('quadruples: 1s, 4s, 16s', () {
       expect(defaultUploadBackoff(1), const Duration(seconds: 1));
@@ -664,6 +744,62 @@ void main() {
       expect(queue.markFailed(task.id), isFalse);
       expect(queue.markSent(task.id), isFalse);
       expect(queue.markFailed('nope'), isFalse);
+    });
+  });
+
+  group('making a file smaller', () {
+    test('reports how far it is, then uploads from the middle on', () async {
+      final transport = FakeTransport(autoComplete: true);
+      final queue = UploadQueue(transport: transport);
+      addTearDown(queue.dispose);
+      final seen = <double>[];
+      queue.updates.listen((t) => seen.add(t.single.overallProgress));
+      final done = queue.updates.firstWhere(
+        (t) => t.single.state == UploadState.sent,
+      );
+      queue.enqueue(
+        planFor(),
+        roomId: '!a:example.org',
+        id: 'video',
+        loadPayload: () async {
+          queue
+            ..reportShrinking('video', 0.4)
+            ..reportShrinking('video', 0.401)
+            ..reportShrinking('video', 7);
+          return const UploadPayload(bytes: [1, 2, 3, 4]);
+        },
+      );
+      await done;
+      expect(seen, contains(0.2));
+      expect(seen.where((p) => p == 0.2), hasLength(1));
+      for (var i = 1; i < seen.length; i++) {
+        expect(seen[i], greaterThanOrEqualTo(seen[i - 1]), reason: '$seen');
+      }
+      expect(seen.last, 1);
+      // Too late to say anything about it now.
+      queue.reportShrinking('video', 0.1);
+      expect(queue.task('video')!.progress, 1);
+    });
+
+    test('a failure is not tried again, and can go full size', () async {
+      final queue = UploadQueue(transport: FakeTransport());
+      addTearDown(queue.dispose);
+      var attempts = 0;
+      final failed = queue.updates.firstWhere(
+        (t) => t.single.state == UploadState.failed,
+      );
+      queue.enqueue(
+        planFor(),
+        roomId: '!a:example.org',
+        loadPayload: () async {
+          attempts++;
+          throw const MediaShrinkException('codec');
+        },
+      );
+      final task = (await failed).single;
+      expect(attempts, 1);
+      expect(task.shrinkFailed, isTrue);
+      expect(task.canRetry, isTrue);
     });
   });
 

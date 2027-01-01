@@ -13,6 +13,8 @@ import 'package:weft/features/components/qr_card.dart';
 import 'package:weft/features/components/qr_scanner.dart';
 import 'package:weft_design/weft_design.dart';
 
+import 'support/fake_verification.dart';
+
 /// Which way to verify a phone and a desktop each get, and what every ending
 /// says.
 ///
@@ -33,6 +35,13 @@ void main() {
     for (var i = 0; i < 80; i++) (i * 37) & 0xFF,
   ]);
 
+  /// Past the way between two pages; a page that waits never settles.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+  }
+
   Future<FakeVerification> pump(
     WidgetTester tester,
     FakeVerification verification, {
@@ -50,7 +59,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await settle(tester);
     return verification;
   }
 
@@ -68,7 +77,7 @@ void main() {
     expect(find.text(en.verifyCompareEmojiInstead), findsOneWidget);
 
     await tester.tap(find.text(en.verifyScanOther));
-    await tester.pumpAndSettle();
+    await settle(tester);
 
     expect(verification.continued, [(reciprocate, matrixCode)]);
   });
@@ -90,7 +99,7 @@ void main() {
     expect(find.text(en.verifyNoCamera), findsNothing);
 
     await tester.tap(find.text(en.verifyCompareEmojiInstead));
-    await tester.pumpAndSettle();
+    await settle(tester);
 
     expect(verification.continued, [(sas, null)]);
   });
@@ -106,11 +115,11 @@ void main() {
 
     expect(find.text(en.verifyConfirmQrScan), findsOneWidget);
     await tester.tap(find.text(en.verifyNoItIsNot));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(verification.cancelled, ['m.user']);
 
     await tester.tap(find.text(en.verifyYesItIs));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(verification.confirmedScan, isTrue);
   });
 
@@ -206,49 +215,4 @@ class FakeScanner implements QrScanner {
 
   @override
   Future<Uint8List?> scan(BuildContext context) async => bytes;
-}
-
-/// A verification at a fixed step, recording what the screen asks of it.
-///
-/// The real one needs an `Encryption` and a live client.
-class FakeVerification extends Fake implements enc.KeyVerification {
-  FakeVerification({
-    required List<String> methods,
-    this.qr,
-    this.state = enc.KeyVerificationState.askChoice,
-    this.canceledCode,
-  }) : possibleMethods = methods;
-
-  final enc.QRCode? qr;
-  final continued = <(String, Uint8List?)>[];
-  final cancelled = <String>[];
-  bool confirmedScan = false;
-
-  @override
-  List<String> possibleMethods;
-
-  @override
-  enc.KeyVerificationState state;
-
-  @override
-  String? canceledCode;
-
-  @override
-  void Function()? onUpdate;
-
-  @override
-  enc.QRCode? get qrCode => qr;
-
-  @override
-  Future<void> continueVerification(
-    String type, {
-    Uint8List? qrDataRawBytes,
-  }) async => continued.add((type, qrDataRawBytes));
-
-  @override
-  Future<void> cancel([String code = 'm.unknown', bool quiet = false]) async =>
-      cancelled.add(code);
-
-  @override
-  Future<void> acceptQRScanConfirmation() async => confirmedScan = true;
 }

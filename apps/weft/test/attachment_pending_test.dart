@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft/data/matrix_chat_repository.dart';
+import 'package:weft/services/attachments/media_shrinker.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 
@@ -23,6 +24,16 @@ class _Session extends WeftMatrixSession {
 
   @override
   bool get isInitialized => true;
+}
+
+class _Shrinker extends MediaShrinker {
+  _Shrinker(this._shrink);
+
+  final Future<ShrunkImage?> Function(Uint8List, ShrinkPlan) _shrink;
+
+  @override
+  Future<ShrunkImage?> photo(Uint8List bytes, ShrinkPlan plan) =>
+      _shrink(bytes, plan);
 }
 
 class _SignedInClient extends sdk.Client {
@@ -91,7 +102,7 @@ void main() {
 
   Future<(MatrixChatRepository, _Server, List<List<UploadTask>>)> open(
     String name, {
-    required ImageShrinker shrink,
+    required Future<ShrunkImage?> Function(Uint8List, ShrinkPlan) shrink,
   }) async {
     final server = _Server();
     final client =
@@ -120,7 +131,7 @@ void main() {
     final repository = MatrixChatRepository(
       _Session(client),
       readBytes: (_) async => pngBytes,
-      imageShrinker: shrink,
+      shrinker: _Shrinker(shrink),
       videoPoster: (_) async => null,
       onUploads: updates.add,
     );

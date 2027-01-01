@@ -163,12 +163,12 @@ void main() {
     expectNoOverflow(tester, 'the merge suggestion');
     expectOnScreen(
       tester,
-      find.byIcon(Icons.merge_rounded),
+      find.text(l10n.mergeAccept),
       'the suggestion\'s merge button',
     );
     expectOnScreen(
       tester,
-      find.byIcon(Icons.close_rounded),
+      find.text(l10n.mergeNotSamePerson),
       'the suggestion\'s reject button',
     );
   });

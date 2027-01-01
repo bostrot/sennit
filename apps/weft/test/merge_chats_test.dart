@@ -427,8 +427,8 @@ void main() {
       await pump(tester, const MergeScreen());
       await tester.enterText(find.byType(TextField), 'person 27');
       await tester.pumpAndSettle();
-      expect(row('Person 27'), findsOneWidget);
-      expect(find.byType(ListTile), findsOneWidget);
+      expect(find.widgetWithText(InkWell, 'Person 27'), findsOneWidget);
+      expect(find.textContaining('Person '), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'nobody');
       await tester.pumpAndSettle();
       expect(find.text('No chat matches'), findsOneWidget);
@@ -437,7 +437,7 @@ void main() {
       await repository.mergeHandles('p0_wa', 'p0_sg');
       await tester.pumpWidget(const SizedBox());
       await pump(tester, const MergeScreen());
-      expect(row('Person 0'), findsOneWidget);
+      expect(find.text('Person 0'), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
     });
 
@@ -446,7 +446,7 @@ void main() {
     ) async {
       await repository.mergeHandles('mara_wa', 'mara_sg');
       await pump(tester, const MergeScreen());
-      await tester.tap(row('Mara Lindt').last);
+      await tester.tap(find.text('Mara Lindt').last);
       await tester.pumpAndSettle();
       expect(find.byType(MergedPersonScreen), findsOneWidget);
       expect(find.text('Separate'), findsNWidgets(2));
@@ -560,7 +560,7 @@ void main() {
         await pump(tester, const MergeScreen(), variant: variant);
         await check();
         // The suggestion leads straight to the preview.
-        await tester.tap(find.byIcon(Icons.merge_rounded));
+        await tester.tap(find.byType(FilledButton).first);
         await tester.pumpAndSettle();
         await check();
         await tester.binding.handlePopRoute();
@@ -570,7 +570,13 @@ void main() {
         await check();
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        await tester.tap(row('Mara Lindt').last);
+        await tester.scrollUntilVisible(
+          find.text('Mara Lindt'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Mara Lindt'));
         await tester.pumpAndSettle();
         await check();
         semantics.dispose();

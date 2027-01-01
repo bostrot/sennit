@@ -39,7 +39,8 @@ NetworkHandle _handle(
   matrixUserId: '@${network.id}_$id:example.org',
   roomId: '!$id',
   displayName: id,
-  phoneE164: phoneE164,
+  // As the repository states it for a chat the bridge filed.
+  phoneE164: phoneE164 ?? phoneFromRemoteId(network, remoteId),
 );
 
 Chat _chat(
@@ -65,6 +66,18 @@ class _Repository extends RecordingChatRepository {
 
   final IdentityGraph graph;
   final List<Chat> chats;
+
+  /// The numbers bridges were asked to start a chat with.
+  final List<String> started = [];
+
+  @override
+  List<ChatNetwork> get availableNetworks => const [ChatNetwork.whatsapp];
+
+  @override
+  Future<bool> startBridgeChat(ChatNetwork network, String identifier) async {
+    started.add(identifier);
+    return true;
+  }
 
   @override
   IdentityGraph get identityGraph => graph;
@@ -99,6 +112,7 @@ void main() {
   late WeftStores stores;
   late IdentityGraph graph;
   late List<Chat> chats;
+  late _Repository repository;
 
   setUp(() {
     demo = DemoChatRepository(uploadTick: Duration.zero);
@@ -152,7 +166,7 @@ void main() {
         overrides: [
           mergeStarterProvider.overrideWithValue(openMergeSheet),
           chatRepositoryProvider.overrideWithValue(
-            _Repository(demo, graph, chats),
+            repository = _Repository(demo, graph, chats),
           ),
           storesProvider.overrideWithValue(stores),
           mediaHeadersProvider.overrideWithValue(null),
@@ -290,6 +304,26 @@ void main() {
     expect(find.text('Noah Muster'), findsNothing);
   });
 
+  testWidgets('New chat never invents the country of a saved number', (
+    tester,
+  ) async {
+    stores.settings
+      ..setString(WeftSettings.defaultCountryCode, '')
+      ..setBool(WeftSettings.useDeviceContactNames, value: true)
+      ..setJson(kContactNamesCacheKey, {
+        '+4915799988877': 'Olga Neumann',
+        '2025550123': 'Pia Okafor',
+      });
+    await pump(tester, const NewChatScreen());
+    for (final name in ['Olga Neumann', 'Pia Okafor']) {
+      await type(tester, name);
+      await tester.tap(find.widgetWithText(ListTile, name));
+      await tester.pump();
+    }
+    expect(repository.started, ['+4915799988877', '2025550123']);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('the chat picker finds a named chat by number', (tester) async {
     await pump(tester, const ChatPicker(title: 'Pick'));
     await type(tester, '0151 1234');
@@ -336,7 +370,7 @@ void main() {
             'uuid',
             ChatNetwork.signal,
             '1234567a-89ab-1cde-8f01-abcdefabcdef',
-            phoneE164: '+123456789189801',
+            phoneE164: '+1234567891801',
           ),
         ),
         isNull,

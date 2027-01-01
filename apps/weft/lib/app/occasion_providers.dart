@@ -1,17 +1,24 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:collection/collection.dart' show IterableExtension;
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_store/weft_store.dart' show WeftSettings;
 
 import '../data/device_contact_finder.dart';
+import '../data/timely_sender.dart';
 import '../services/ai/event_title.dart' show recentConversationTranscript;
 import '../services/ai/image_reading.dart' show kImageReadWait;
 import '../services/ai/quick_messages.dart';
 import '../services/ai/reply_prompt.dart' show replyLanguage;
 import '../services/ai/voice_transcripts.dart';
 import '../services/billing/entitlements.dart';
+import '../services/contacts/contact_book.dart';
+import '../services/contacts/device_contacts.dart';
+import '../services/occasions/birthday_people.dart';
 import '../services/occasions/occasion_notices.dart';
 import '../services/occasions/occasion_service.dart';
 import '../services/occasions/occasions.dart';
@@ -29,6 +36,8 @@ import 'session_providers.dart' show kRemoteClient;
 import 'shortcuts.dart' show composerPrefillProvider;
 import 'stores.dart';
 import 'transcription_service.dart';
+
+export '../services/occasions/birthday_people.dart';
 
 /// The settings key of [OccasionSettings]. Under `notify.`, so it syncs.
 const String kOccasionSettingsKey = 'notify.occasions';
@@ -75,34 +84,80 @@ final occasionAutoSendUnlockedProvider = Provider<bool>(
   (ref) => proUnlocked(ref, ProFeature.aiReplies),
 );
 
-/// Birthdays the user entered, by room.
+/// Birthdays the user entered or took over from the address book, by room.
 ///
 /// Kept per room under `inbox.`, as nicknames are (see `ChatNicknames`): a
 /// merged chat's id differs between devices, its rooms do not, and device
 /// sync carries the prefix. Never sent anywhere else.
+///
+/// A birthday the user removed is kept as [removed], so that the address
+/// book's does not take its place.
 class ChatBirthdays {
-  const ChatBirthdays([this.byRoom = const {}]);
+  const ChatBirthdays({
+    this.byRoom = const {},
+    this.takenOver = const {},
+    this.removedRooms = const {},
+  });
 
   static const String prefix = 'inbox.birthday.';
 
+  /// What is stored for a removed birthday. Versions up to 1.0.53 read it as
+  /// none.
+  static const String removed = 'none';
+
+  /// After the date of a birthday that was taken over from the address book
+  /// rather than entered. Versions up to 1.0.53 read such a one as none.
+  static const String _takenOver = ' contacts';
+
+  /// What is stored for [date].
+  static String encode(YearlyDate? date, {bool fromContacts = false}) =>
+      date == null
+      ? removed
+      : '${date.encode()}${fromContacts ? _takenOver : ''}';
+
   factory ChatBirthdays.fromSettings(Map<String, String> settings) =>
-      ChatBirthdays({
-        for (final MapEntry(:key, :value) in settings.entries)
-          if (key.startsWith(prefix))
-            key.substring(prefix.length): ?YearlyDate.parse(value),
-      });
+      ChatBirthdays(
+        byRoom: {
+          for (final MapEntry(:key, :value) in settings.entries)
+            if (key.startsWith(prefix))
+              key.substring(prefix.length): ?YearlyDate.parse(value),
+        },
+        takenOver: {
+          for (final MapEntry(:key, :value) in settings.entries)
+            if (key.startsWith(prefix) && value.endsWith(_takenOver))
+              key.substring(prefix.length): ?YearlyDate.parse(
+                value.substring(0, value.length - _takenOver.length),
+              ),
+        },
+        removedRooms: {
+          for (final MapEntry(:key, :value) in settings.entries)
+            if (value == removed && key.startsWith(prefix))
+              key.substring(prefix.length),
+        },
+      );
 
   final Map<String, YearlyDate> byRoom;
+  final Map<String, YearlyDate> takenOver;
+  final Set<String> removedRooms;
 
-  /// What the user entered for [chat], from the first of its rooms that has
-  /// one.
-  YearlyDate? of(Chat chat) {
-    for (final room in [chat.id, ...chat.roomIds]) {
-      final date = byRoom[room];
-      if (date != null) return date;
+  /// [chat]'s birthday from the first of its rooms that has one; one the user
+  /// entered goes before one taken over.
+  ({YearlyDate date, BirthdaySource source})? of(Chat chat) {
+    for (final (dates, source) in [
+      (byRoom, BirthdaySource.manual),
+      (takenOver, BirthdaySource.contacts),
+    ]) {
+      for (final room in [chat.id, ...chat.roomIds]) {
+        if (dates[room] case final date?) return (date: date, source: source);
+      }
     }
     return null;
   }
+
+  /// Whether the user said what [chat]'s birthday is, or that there is none:
+  /// then the address book is not asked.
+  bool decided(Chat chat) =>
+      of(chat) != null || [chat.id, ...chat.roomIds].any(removedRooms.contains);
 }
 
 final chatBirthdaysProvider = Provider<ChatBirthdays>((ref) {
@@ -112,77 +167,333 @@ final chatBirthdaysProvider = Provider<ChatBirthdays>((ref) {
   return ChatBirthdays.fromSettings(settings.all());
 });
 
-/// Where a person's birthday came from.
-enum BirthdaySource { manual, contacts }
+class ContactGreetingsNotifier extends Notifier<ContactGreetings> {
+  @override
+  ContactGreetings build() {
+    ref.watch(settingsRevisionProvider);
+    return ContactGreetings.fromJson(
+      storesOrNull(ref)?.settings.getJson(WeftSettings.contactGreetings),
+    );
+  }
+
+  /// Stores the user's answer for the people in [yes] and in [no], and plans
+  /// again.
+  void answer({
+    Iterable<BirthdayPerson> yes = const [],
+    Iterable<BirthdayPerson> no = const [],
+    Iterable<BirthdayPerson> forget = const [],
+  }) {
+    final next = state
+        .answered(yes, answer: true)
+        .answered(no, answer: false)
+        .answered(forget, answer: null);
+    storesOrNull(
+      ref,
+    )?.settings.setJson(WeftSettings.contactGreetings, next.toJson());
+    state = next;
+    ref.read(settingsRevisionProvider.notifier).bump();
+    unawaited(ref.read(occasionServiceProvider).replan());
+  }
+}
+
+final contactGreetingsProvider =
+    NotifierProvider<ContactGreetingsNotifier, ContactGreetings>(
+      ContactGreetingsNotifier.new,
+    );
+
+bool get _onPhone =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
+
+/// Whether the address book is still to be read on this start. Until then
+/// nobody knows which chats are with one person, or whether it may be read at
+/// all.
+bool _contactsAwaited(Ref ref) =>
+    _onPhone &&
+    ref.read(chatRepositoryProvider) is DeviceContactFinder &&
+    (storesOrNull(ref)?.settings.getBool(WeftSettings.useDeviceContactNames) ??
+        false) &&
+    ref.read(deviceContactsAccessProvider) == null;
+
+/// Whether the address book is being read here, now. Not on a computer, which
+/// has none: what was taken over from it on the phone is only prepared there.
+bool _contactsReadable(Ref ref) =>
+    _onPhone &&
+    (storesOrNull(ref)?.settings.getBool(WeftSettings.useDeviceContactNames) ??
+        false) &&
+    ref.read(deviceContactsAccessProvider) == ContactsAccess.granted;
+
+DeviceContactFinder? _finder(Ref ref) =>
+    switch (ref.read(chatRepositoryProvider)) {
+      final DeviceContactFinder finder => finder,
+      _ => null,
+    };
+
+/// Everybody in [chats] whose birthday is known, each once, and the chats a
+/// contact's birthday is only offered in; [peopleWithBirthdays] has the rule.
+({List<BirthdayPerson> people, Set<String> offered}) birthdayPeople(
+  Ref ref,
+  Iterable<Chat> chats,
+) {
+  final stored = ref.read(chatBirthdaysProvider);
+  final finder = _finder(ref);
+  final found = <BirthdayChat>[];
+  for (final chat in chats) {
+    if (chat.isNoteToSelf || chat.isGroup) continue;
+    final greets = _mayGreet(chat);
+    final own = greets ? stored.of(chat) : null;
+    final contact = own == null ? finder?.contactBirthdayFor(chat) : null;
+    final date = own?.date ?? contact?.options.first.date;
+    if (date == null) continue;
+    final undecided =
+        contact != null &&
+        (!contact.certain || !greets || stored.decided(chat));
+    final who = finder?.whoIs(chat, birthday: undecided ? null : date);
+    found.add(
+      BirthdayChat(
+        chat: chat,
+        date: date,
+        origin: switch (own?.source) {
+          BirthdaySource.manual => BirthdayOrigin.typed,
+          BirthdaySource.contacts => BirthdayOrigin.takenOver,
+          null when undecided => BirthdayOrigin.undecided,
+          null => BirthdayOrigin.contact,
+        },
+        contacts: who?.contacts ?? const {},
+        candidates: who?.candidates ?? const {},
+        names: who?.names ?? {?ContactBook.nameKey(chat.title)},
+        numbers: who?.numbers ?? const {},
+      ),
+    );
+  }
+  return peopleWithBirthdays(found, contactsReadable: _contactsReadable(ref));
+}
+
+/// Everybody whose birthday is known, for the screens.
+final birthdayPeopleProvider =
+    Provider<({List<BirthdayPerson> people, Set<String> offered})>((ref) {
+      ref
+        ..watch(chatBirthdaysProvider)
+        ..watch(contactBirthdaysRevisionProvider)
+        ..watch(deviceContactsAccessProvider)
+        ..watch(settingsRevisionProvider);
+      return birthdayPeople(
+        ref,
+        ref.watch(chatsProvider).value ?? const <Chat>[],
+      );
+    });
+
+/// Who [chat] is with, when their birthday is known.
+final birthdayPersonProvider = Provider.autoDispose
+    .family<BirthdayPerson?, Chat>(
+      (ref, chat) => ref
+          .watch(birthdayPeopleProvider)
+          .people
+          .firstWhereOrNull((p) => p.chats.any((c) => c.id == chat.id)),
+    );
+
+/// The people to ask about: greeted automatically by the settings, but with
+/// a birthday out of the address book nobody said yes or no to. By name.
+final contactGreetingsToAskProvider = Provider<List<BirthdayPerson>>((ref) {
+  final settings = ref.watch(occasionSettingsProvider);
+  if (!settings.enabled ||
+      (!settings.autoSend && settings.autoSendChats.isEmpty) ||
+      !ref.watch(occasionAutoSendUnlockedProvider)) {
+    return const [];
+  }
+  final answers = ref.watch(contactGreetingsProvider);
+  return [
+    for (final person in ref.watch(birthdayPeopleProvider).people)
+      if (person.source == BirthdaySource.contacts &&
+          person.maySend &&
+          person.sendsAutomatically(settings) &&
+          answers.of(person) == null)
+        person,
+  ]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+});
+
+bool _mayGreet(Chat chat) => !chat.isPendingRequest && !chat.isNoteToSelf;
+
+/// Counts up when the address book, or whom it is matched with, changed.
+class ContactBirthdaysRevision extends Notifier<int> {
+  @override
+  int build() {
+    final repository = ref.watch(chatRepositoryProvider);
+    if (repository is! DeviceContactFinder) return 0;
+    final changes = (repository as DeviceContactFinder).contactChanges;
+    // Later: a provider that is just being built may be what changed it.
+    void changed() => scheduleMicrotask(() {
+      if (ref.mounted) state++;
+    });
+
+    changes.addListener(changed);
+    ref.onDispose(() => changes.removeListener(changed));
+    return 0;
+  }
+}
+
+final contactBirthdaysRevisionProvider =
+    NotifierProvider<ContactBirthdaysRevision, int>(
+      ContactBirthdaysRevision.new,
+    );
 
 /// [chat]'s birthday and where it came from: what the user entered, else the
-/// address book's, else null. Groups have none.
+/// address book's, else null. Groups have none, nor has a chat it is only
+/// offered in.
 final chatBirthdayProvider = Provider.autoDispose
     .family<({YearlyDate date, BirthdaySource source})?, Chat>((ref, chat) {
+      ref
+        ..watch(chatBirthdaysProvider)
+        ..watch(contactBirthdaysRevisionProvider);
       if (chat.isGroup) return null;
-      final manual = ref.watch(chatBirthdaysProvider).of(chat);
-      if (manual != null) return (date: manual, source: BirthdaySource.manual);
-      final contact = contactBirthdayOf(ref, chat);
-      return contact == null
+      if (ref.read(chatBirthdaysProvider).of(chat) case final stored?) {
+        return stored;
+      }
+      final contact = contactBirthdayOf(ref, chat)?.date;
+      return contact == null || _onlyOffered(ref, chat)
           ? null
           : (date: contact, source: BirthdaySource.contacts);
     });
 
-/// The birthday the address book holds for [chat], or null.
+/// Whether the contact's birthday may be somebody else's, whom the user has
+/// another chat with.
+bool _onlyOffered(Ref ref, Chat chat) => ref.watch(
+  birthdayPeopleProvider.select((all) => all.offered.contains(chat.id)),
+);
+
+/// The birthdays the address book may have for [chat], for the user to
+/// choose: contacts disagree, only the name fits, or the contact has other
+/// chats and may be several people. Null when there is nothing to ask.
+final chatBirthdayOfferProvider = Provider.autoDispose
+    .family<List<ContactBirthdayOption>?, Chat>((ref, chat) {
+      ref
+        ..watch(chatBirthdaysProvider)
+        ..watch(contactBirthdaysRevisionProvider);
+      final found = contactBirthdayOf(ref, chat);
+      return found == null || (found.certain && !_onlyOffered(ref, chat))
+          ? null
+          : found.options;
+    });
+
+/// Whether to offer the address book where a birthday is missing: on a phone,
+/// while it is not read, for a chat nobody decided about.
+final contactBirthdaysOfferedProvider = Provider.autoDispose.family<bool, Chat>(
+  (ref, chat) {
+    if (chat.isGroup || chat.isNoteToSelf || !_onPhone) return false;
+    if (ref.watch(chatRepositoryProvider) is! DeviceContactFinder ||
+        ref.watch(chatBirthdaysProvider).decided(chat)) {
+      return false;
+    }
+    ref.watch(settingsRevisionProvider);
+    final settings = storesOrNull(ref)?.settings;
+    if (settings == null) return false;
+    if (!settings.getBool(WeftSettings.useDeviceContactNames)) return true;
+    // On, but the permission was taken back since.
+    final access = ref.watch(deviceContactsAccessProvider);
+    return access != null && access != ContactsAccess.granted;
+  },
+);
+
+/// What the address book holds for [chat], or null; also null once the user
+/// entered a birthday or removed one.
 ///
 /// No network Sennit bridges hands birthdays over, so the address book is the
-/// one source besides the user: it is matched by phone number, which covers
-/// SMS, WhatsApp and Signal chats.
-YearlyDate? contactBirthdayOf(Ref ref, Chat chat) {
-  if (chat.isGroup) return null;
+/// one source besides the user. It is read and matched on this device, by
+/// phone number and account; see [ContactBook.birthdayOf].
+ContactBirthday? contactBirthdayOf(Ref ref, Chat chat) {
+  if (chat.isGroup || ref.read(chatBirthdaysProvider).decided(chat)) {
+    return null;
+  }
   final repository = ref.read(chatRepositoryProvider);
   if (repository is! DeviceContactFinder) return null;
-  return YearlyDate.parse(
-    (repository as DeviceContactFinder).deviceContactFor(chat)?.birthday,
-  );
+  return (repository as DeviceContactFinder).contactBirthdayFor(chat);
 }
 
-/// Sets [chat]'s birthday to [date], or removes it when null. Written under
-/// every room the chat has.
-void setChatBirthday(WidgetRef ref, Chat chat, YearlyDate? date) {
+/// Sets [chat]'s birthday to [date], or removes it for good when null.
+/// Written under every room the chat has. One taken over [fromContacts] stays
+/// known as such: it is not greeted automatically before the user agreed.
+void setChatBirthday(
+  WidgetRef ref,
+  Chat chat,
+  YearlyDate? date, {
+  bool fromContacts = false,
+}) {
   final settings = ref.read(storesProvider).settings;
   for (final room in {chat.id, ...chat.roomIds}) {
-    if (date == null) {
-      settings.remove('${ChatBirthdays.prefix}$room');
-    } else {
-      settings.setString('${ChatBirthdays.prefix}$room', date.encode());
-    }
+    settings.setString(
+      '${ChatBirthdays.prefix}$room',
+      ChatBirthdays.encode(date, fromContacts: fromContacts),
+    );
   }
   ref.read(settingsRevisionProvider.notifier).bump();
   unawaited(ref.read(occasionServiceProvider).replan());
 }
 
-/// Every chat as the planner sees it.
+/// Every chat as the planner sees it. [waitsForNumbers], if any, is told whether
+/// numbers are still being looked up, and says whether to wait for them.
 List<OccasionTarget> occasionTargets(
   Ref ref,
   List<Chat> chats,
-  OccasionSettings settings,
-) {
-  final manual = ref.read(chatBirthdaysProvider);
+  OccasionSettings settings, {
+  bool Function({required bool awaited})? waitsForNumbers,
+}) {
+  final answers = ref.read(contactGreetingsProvider);
+  final people = {
+    for (final person in birthdayPeople(ref, chats).people)
+      person.chat.id: person,
+  };
+  // Asked for by now, all that could be.
+  final awaited = _finder(ref)?.numbersAwaited ?? false;
+  final wait = waitsForNumbers?.call(awaited: awaited) ?? false;
   return [
     for (final chat in chats)
-      if (!chat.isPendingRequest && !chat.isNoteToSelf)
-        OccasionTarget(
-          chatId: chat.id,
-          birthday: chat.isGroup
-              ? null
-              : manual.of(chat) ?? contactBirthdayOf(ref, chat),
-          holidays: settings.holidayChats.contains(chat.id),
-          autoSend: settings.sendsAutomatically(chat.id),
+      if (_mayGreet(chat))
+        _target(
+          chat,
+          people[chat.id],
+          settings,
+          answers,
+          wait: wait,
+          numbersMissing: awaited && !wait,
         ),
   ];
 }
+
+/// [chat], and [person] when that is where they are greeted.
+OccasionTarget _target(
+  Chat chat,
+  BirthdayPerson? person,
+  OccasionSettings settings,
+  ContactGreetings answers, {
+  required bool wait,
+  required bool numbersMissing,
+}) => OccasionTarget(
+  chatId: chat.id,
+  birthday: person?.date,
+  holidays: settings.holidayChats.contains(chat.id),
+  autoSend: settings.sendsAutomatically(chat.id),
+  sendBirthday:
+      person != null &&
+      person.sendsAutomatically(settings) &&
+      person.maySend &&
+      (person.source == BirthdaySource.manual ||
+          (!numbersMissing && answers.of(person) == true)),
+  wait: wait && (person?.needsNumbers ?? false),
+  samePerson: {
+    if (person != null)
+      for (final same in person.everyChat) ...{same.id, ...same.roomIds},
+  },
+);
 
 /// The birthdays in the next two months, for the settings list.
 final upcomingBirthdaysProvider = Provider<List<UpcomingBirthday>>((ref) {
   final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
   final settings = ref.watch(occasionSettingsProvider);
-  ref.watch(chatBirthdaysProvider);
+  ref
+    ..watch(chatBirthdaysProvider)
+    ..watch(contactBirthdaysRevisionProvider)
+    ..watch(contactGreetingsProvider);
   return upcomingBirthdays(
     today: CalendarDay.of(clock.now()),
     targets: occasionTargets(ref, chats, settings),
@@ -222,6 +533,13 @@ String occasionPromptPhrase(DueOccasion due) => switch (due.kind) {
 /// writing to them.
 Future<String?> writeGreeting(Ref ref, DueOccasion due, Chat chat) async {
   if (!ref.read(aiFeatureOnProvider(AiFeatureSwitch.greetings))) return null;
+  // Nothing out of the address book goes to an AI, and "it is their birthday"
+  // is out of it unless the user entered the birthday.
+  if (due.kind == OccasionKind.birthday &&
+      ref.read(chatBirthdaysProvider).of(chat)?.source !=
+          BirthdaySource.manual) {
+    return null;
+  }
   final endpoint = ref.read(autoReplyEndpointProvider);
   if (endpoint == null) return null;
   final timeline = await ref.read(chatRepositoryProvider).timelineFor(chat.id);
@@ -271,13 +589,62 @@ final occasionNoticesProvider = Provider<OccasionNotices>(
   (ref) => LocalOccasionNotices(),
 );
 
+/// How long greetings wait for the address book after a start, should reading
+/// it hang: typed birthdays and holidays do not need it.
+const Duration kContactsPatience = Duration(minutes: 1);
+
+/// How long the greetings a number could change wait for the networks to say
+/// it. A first start asks for hundreds.
+const Duration kNumbersPatience = Duration(minutes: 3);
+
+/// Waits for something, but not for longer than [limit]; [onOver] is told when
+/// that was up.
+class _Patience {
+  _Patience(this.limit, this.onOver);
+
+  final Duration limit;
+  final void Function() onOver;
+  Timer? _timer;
+
+  /// Whether to go on waiting, while it is [awaited].
+  bool waits({required bool awaited}) {
+    if (!awaited) {
+      stop();
+      return false;
+    }
+    return (_timer ??= Timer(limit, onOver)).isActive;
+  }
+
+  void stop() {
+    _timer?.cancel();
+    _timer = null;
+  }
+}
+
 /// Prepares the greetings; `main` feeds it the inbox.
 final occasionServiceProvider = Provider<OccasionService>((ref) {
-  final service = OccasionService(
+  late final OccasionService service;
+  var planning = false;
+  void planSoon() {
+    if (planning) return;
+    planning = true;
+    scheduleMicrotask(() {
+      planning = false;
+      if (ref.mounted) unawaited(service.replan());
+    });
+  }
+
+  final contacts = _Patience(kContactsPatience, planSoon);
+  final numbers = _Patience(kNumbersPatience, planSoon);
+  service = OccasionService(
     store: storesOrNull(ref)?.settings,
     settings: () => ref.read(occasionSettingsProvider),
-    targets: (chats) =>
-        occasionTargets(ref, chats, ref.read(occasionSettingsProvider)),
+    targets: (chats) => occasionTargets(
+      ref,
+      chats,
+      ref.read(occasionSettingsProvider),
+      waitsForNumbers: numbers.waits,
+    ),
     template: (due, chat) {
       final settings = ref.read(occasionSettingsProvider);
       final template =
@@ -293,7 +660,24 @@ final occasionServiceProvider = Provider<OccasionService>((ref) {
       );
     },
     write: (due, chat) => writeGreeting(ref, due, chat),
-    send: (chat, text) => ref.read(chatRepositoryProvider).send(chat.id, text),
+    send: (chat, text, {required id, required until}) async {
+      final repository = ref.read(chatRepositoryProvider);
+      if (repository case final TimelySender timely) {
+        return timely.sendBefore(chat.id, text, id: id, until: until);
+      }
+      await repository.send(chat.id, text);
+      return true;
+    },
+    settleSend: (chat, text, {required id, required since}) async =>
+        switch (ref.read(chatRepositoryProvider)) {
+          final TimelySender timely => timely.settleSend(
+            chat.id,
+            text,
+            id: id,
+            since: since,
+          ),
+          _ => false,
+        },
     saveDraft: (chat, text) {
       // Over nothing the user typed: their own draft stays, and the greeting
       // is added after it when the chat opens.
@@ -309,16 +693,25 @@ final occasionServiceProvider = Provider<OccasionService>((ref) {
             occasionNoticeTitle(l10n, kind, holiday, name),
         ready: l10n.occasionNoticeReady,
         sent: l10n.occasionNoticeSent,
+        notSent: l10n.occasionNoticeNotSent,
         upcoming: l10n.occasionNoticeUpcoming,
       );
     },
     nameOf: (chat) => chat.title.trim().isEmpty ? null : chat.title,
     mayAutoSend: () => occasionAutoSendUnlocked(ref),
     showNames: () => ref.read(notificationPolicyProvider).showPreviews,
+    ready: () => !contacts.waits(awaited: _contactsAwaited(ref)),
     // Sennit Web shows the phone's inbox; the phone prepares the greetings.
     enabled: !kRemoteClient,
   );
-  ref.onDispose(service.dispose);
+  // A birthday that came, moved or went in the address book plans again, and
+  // so does having read it, or not being allowed to any more.
+  ref
+    ..listen(contactBirthdaysRevisionProvider, (_, _) => planSoon())
+    ..listen(deviceContactsAccessProvider, (_, _) => planSoon())
+    ..onDispose(service.dispose)
+    ..onDispose(contacts.stop)
+    ..onDispose(numbers.stop);
   return service;
 });
 

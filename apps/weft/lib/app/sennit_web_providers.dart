@@ -77,6 +77,8 @@ class SennitWebServing {
     this.connected = 0,
     this.phoneKey,
     this.failed = false,
+    this.heldUp = false,
+    this.twoPlaces = false,
     this.relay = RelayStatus.off,
     this.relayAddress,
   });
@@ -97,6 +99,13 @@ class SennitWebServing {
   /// The last start failed — the port is taken, usually.
   final bool failed;
 
+  /// Browsers were lately told to wait because of many requests.
+  final bool heldUp;
+
+  /// A paired browser was connected from two places at once, and the user has
+  /// not taken note of it yet.
+  final bool twoPlaces;
+
   /// The line out to the relay, when one is set up.
   final RelayStatus relay;
 
@@ -115,6 +124,8 @@ class SennitWebServing {
     int? connected,
     String? phoneKey,
     bool? failed,
+    bool? heldUp,
+    bool? twoPlaces,
     RelayStatus? relay,
     Uri? relayAddress,
   }) => SennitWebServing(
@@ -124,6 +135,8 @@ class SennitWebServing {
     connected: connected ?? this.connected,
     phoneKey: phoneKey ?? this.phoneKey,
     failed: failed ?? this.failed,
+    heldUp: heldUp ?? this.heldUp,
+    twoPlaces: twoPlaces ?? this.twoPlaces,
     relay: relay ?? this.relay,
     relayAddress: relayAddress ?? this.relayAddress,
   );
@@ -238,7 +251,7 @@ class SennitWebController extends Notifier<SennitWebServing> {
       askToPair: ref.read(sennitWebPairingPromptProvider.notifier).show,
     );
     _changes = server.changes.listen((_) => _publish());
-    state = state.copyWith(phoneKey: key.publicId);
+    state = state.copyWith(phoneKey: key.publicId, twoPlaces: _hasTwoPlaces);
     return server;
   }
 
@@ -270,6 +283,7 @@ class SennitWebController extends Notifier<SennitWebServing> {
       relay: state.relay,
       relayAddress: state.relayAddress,
       connected: state.connected,
+      twoPlaces: state.twoPlaces,
     );
     await _shutDownIfIdle();
   }
@@ -314,6 +328,8 @@ class SennitWebController extends Notifier<SennitWebServing> {
       phoneKey: state.phoneKey,
       connected: state.connected,
       failed: state.failed,
+      heldUp: state.heldUp,
+      twoPlaces: state.twoPlaces,
     );
     await _shutDownIfIdle();
   }
@@ -364,13 +380,26 @@ class SennitWebController extends Notifier<SennitWebServing> {
   void revoke(String browserKey) {
     registry.revoke(browserKey);
     _server?.disconnect(browserKey);
+    state = state.copyWith(twoPlaces: _hasTwoPlaces);
     _publish();
   }
+
+  /// The user knows that this browser was connected from two places.
+  void clearTwoPlaces(String browserKey) {
+    registry.clearTwoPlaces(browserKey);
+    state = state.copyWith(twoPlaces: _hasTwoPlaces);
+  }
+
+  bool get _hasTwoPlaces => registry.browsers.any((b) => b.twoPlaces != null);
 
   void _publish() {
     final server = _server;
     if (server == null) return;
-    state = state.copyWith(connected: server.sessions.length);
+    state = state.copyWith(
+      connected: server.sessions.length,
+      heldUp: server.isHeldUp,
+      twoPlaces: _hasTwoPlaces,
+    );
   }
 
   Future<StaticKey> _staticKey(WeftStores stores) async {

@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
+import 'package:weft_matrix/weft_matrix.dart' show ClientClosedException;
 
 import '../../app/intents.dart';
 import '../../data/chat_repository.dart';
+import '../../data/send_order.dart';
 import 'notification_channels.dart';
 import 'notification_presentation.dart';
 import 'notification_service.dart';
@@ -49,6 +51,14 @@ typedef ChatReminderSetter =
       required DateTime at,
     });
 
+/// Gives an action to the client that takes over from one that closed.
+typedef ActionHandOver =
+    Future<void> Function(NotificationActivation activation);
+
+/// Says that the reply in [activation] was not sent.
+typedef ReplyNotSentTeller =
+    Future<void> Function(NotificationActivation activation);
+
 /// What became of an action.
 ///
 /// An enum rather than a bool because "nothing to do" and "it failed" lead
@@ -56,8 +66,9 @@ typedef ChatReminderSetter =
 /// deserves no complaint, while a send that threw has left a notification
 /// standing on purpose.
 enum NotificationActionResult {
-  /// The reply was sent, the chat marked read, and the notification cleared
-  /// or redrawn with the reply.
+  /// The reply was sent, or is written down and goes out by itself: when the
+  /// connection is back, or from the next client if this one closed. The chat
+  /// was marked read, and the notification cleared or redrawn with the reply.
   replied,
 
   /// The read marker moved and the notification cleared.
@@ -75,6 +86,9 @@ enum NotificationActionResult {
   /// A tap, an action id from a newer build, or an empty reply. Nothing was
   /// attempted and nothing is wrong.
   ignored,
+
+  /// This client closed before it had taken the reply, which was handed over.
+  handedOver,
 
   /// The repository refused. The notification is deliberately left up.
   failed,
@@ -118,6 +132,8 @@ class NotificationActionHandler {
     ReplyReminderStopper? stopReplyReminder,
     ReplyReminderChatExcluder? neverRemindChat,
     ChatReminderSetter? remindLater,
+    ActionHandOver? handOver,
+    ReplyNotSentTeller? notSent,
     Duration muteDuration = kMuteForAnHour,
   }) : _repository = repository,
        _neverRemindChat = neverRemindChat,
@@ -126,6 +142,8 @@ class NotificationActionHandler {
        _showReply = showReply,
        _stopReplyReminder = stopReplyReminder,
        _remindLater = remindLater,
+       _handOver = handOver,
+       _notSent = notSent,
        _muteDuration = muteDuration;
 
   final ChatRepository _repository;
@@ -140,6 +158,12 @@ class NotificationActionHandler {
   final ReplyReminderStopper? _stopReplyReminder;
   final ReplyReminderChatExcluder? _neverRemindChat;
   final ChatReminderSetter? _remindLater;
+
+  /// Set where the client closes when the app opens its own.
+  final ActionHandOver? _handOver;
+
+  /// Set where no other client takes over when this one closes.
+  final ReplyNotSentTeller? _notSent;
   final Duration _muteDuration;
 
   /// Handles one activation, or declines to.
@@ -174,7 +198,13 @@ class NotificationActionHandler {
 
     switch (activation.actionId) {
       case WeftNotificationActions.reply:
-        return _reply(chatId, activation.payload, activation.input);
+        return _reply(
+          chatId,
+          activation.payload,
+          activation.input,
+          after: activation.after,
+          sendId: activation.sendId,
+        );
       case WeftNotificationActions.markRead:
         return _markRead(chatId);
       case WeftNotificationActions.muteForAnHour:
@@ -211,15 +241,42 @@ class NotificationActionHandler {
   Future<NotificationActionResult> _reply(
     String chatId,
     NotificationPayload payload,
-    String? input,
-  ) async {
+    String? input, {
+    String? after,
+    String? sendId,
+  }) async {
     final body = input?.trim() ?? '';
     // The user opened the field and closed it again. Sending an empty message
     // would be the worst possible reading of that.
     if (body.isEmpty) return NotificationActionResult.ignored;
 
+    final repository = _repository;
     try {
-      await _repository.send(chatId, body);
+      if ((after ?? sendId) != null && repository is SendOrder) {
+        await (repository as SendOrder).sendNext(
+          chatId,
+          body,
+          id: sendId,
+          after: after,
+        );
+      } else {
+        await repository.send(chatId, body);
+      }
+    } on ClientClosedException catch (closed) {
+      final rest = NotificationActivation(
+        payload: payload,
+        actionId: WeftNotificationActions.reply,
+        input: closed.unsent,
+        after: closed.after,
+        sendId: closed.id,
+      );
+      final handOver = _handOver;
+      if (handOver == null) {
+        await _notSent?.call(rest);
+        return NotificationActionResult.failed;
+      }
+      await handOver(rest);
+      return NotificationActionResult.handedOver;
     } on Object catch (error) {
       // Offline, a room that has gone away, a homeserver saying no. The
       // notification is left standing on purpose: it is the only remaining

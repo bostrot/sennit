@@ -79,7 +79,7 @@ void main() {
     expect(find.text('waiting 20 min'), findsOneWidget);
     // One at a time.
     expect(find.byType(NowQuestionCard), findsOneWidget);
-    for (final label in ['Now', 'Chats', 'Calendar']) {
+    for (final label in ['Now', 'Chats', 'Calendar', 'To-dos']) {
       expect(tab(label), findsOneWidget, reason: label);
     }
   });
@@ -89,8 +89,13 @@ void main() {
     await tester.tap(tab('Chats'));
     await tester.pumpAndSettle();
     expect(find.byType(NowScreen), findsNothing);
-    // What the bar has no room for is beside the greeting, at any hour.
-    expect(find.byTooltip('To-do list'), findsOneWidget);
+    // What is in neither bar is in the menu.
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('To-do list'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(NowScreen), findsOneWidget);

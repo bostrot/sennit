@@ -6,13 +6,17 @@ import '../../app/chat_opener.dart';
 import '../../app/localisation.dart';
 import '../../app/merge_actions.dart';
 import '../../app/providers.dart';
+import 'merge_look.dart';
 import 'person_networks.dart';
 
 /// One merged person: who, on which networks, and separating or adding one.
 class MergedPersonScreen extends ConsumerWidget {
-  const MergedPersonScreen({super.key, required this.contactId});
+  const MergedPersonScreen({super.key, required this.contactId, this.hue});
 
   final String contactId;
+
+  /// The colour of the card this was opened from.
+  final MergeHue? hue;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -41,47 +45,65 @@ class MergedPersonScreen extends ConsumerWidget {
       handles.first.id,
     );
     final name = chat?.title ?? contact.displayName;
+    final tone = mergeTone(
+      context,
+      hue ?? mergeHues(context, [contact.networks]).single,
+    );
 
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.contactTitle)),
       body: WeftReadingPane(
         maxWidth: 640,
         child: ListView(
-          padding: const EdgeInsets.symmetric(vertical: WeftSpace.xl),
+          padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            Center(
-              child: WeftAvatar(
-                label: name,
-                imageUrl: chat?.avatarUrl ?? contact.avatarUrl,
-                imageHeaders: ref.watch(mediaHeadersProvider),
-                networks: contact.networks,
-                size: 88,
-                semanticsLabel: '',
-              ),
-            ),
-            const SizedBox(height: WeftSpace.md),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: WeftSpace.lg),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  name,
-                  textAlign: TextAlign.center,
-                  style: context.text.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+            MergeCard(
+              tone: tone,
+              padding: const EdgeInsets.all(WeftSpace.xl),
+              child: Column(
+                children: [
+                  WeftAvatar(
+                    label: name,
+                    imageUrl: chat?.avatarUrl ?? contact.avatarUrl,
+                    imageHeaders: ref.watch(mediaHeadersProvider),
+                    networks: contact.networks,
+                    size: 88,
+                    fill: tone.strong,
+                    ink: tone.onStrong,
+                    semanticsLabel: '',
                   ),
-                ),
+                  const SizedBox(height: WeftSpace.md),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      name,
+                      textAlign: TextAlign.center,
+                      style: context.text.headlineSmall?.copyWith(
+                        color: tone.ink,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (chat != null) ...[
+                    const SizedBox(height: WeftSpace.md),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: tone.strong,
+                        foregroundColor: tone.onStrong,
+                        minimumSize: const Size(48, 48),
+                      ),
+                      icon: const Icon(
+                        Icons.chat_bubble_outline_rounded,
+                        size: 18,
+                      ),
+                      onPressed: () =>
+                          ref.read(chatOpenerProvider)(context, chat.id),
+                      label: Text(l10n.contactActionMessage),
+                    ),
+                  ],
+                ],
               ),
             ),
-            if (chat != null)
-              Center(
-                child: TextButton.icon(
-                  icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
-                  onPressed: () =>
-                      ref.read(chatOpenerProvider)(context, chat.id),
-                  label: Text(l10n.contactActionMessage),
-                ),
-              ),
             const SizedBox(height: WeftSpace.lg),
             PersonNetworks(
               handles: handles,

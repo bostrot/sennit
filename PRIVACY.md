@@ -3,7 +3,7 @@
 *Published at <https://erictrenkel.com/apps/sennit/privacy.html> — that
 hosted copy is the one the app stores link to.*
 
-*Effective: 15 December 2026*
+*Effective: 28 December 2026*
 
 Sennit is a messenger for Matrix and the networks bridged into it. No ads, no
 tracking, and no telemetry unless you opt in to anonymous usage statistics.
@@ -35,7 +35,11 @@ after sign-in, and nothing is sent before you answer.
   Sennit Pro bought (store or licence key). Every event carries the app
   version, the platform and the screen width. Plausible derives the country
   from the connection and the device type from the screen width, and does
-  not store the IP address.
+  not store the IP address. If you have allowed usage statistics and leave
+  connecting a messenger without a connection, Sennit may ask what stopped
+  you; if you choose one of the four fixed answers, only that answer and the
+  name of the messenger are sent as the content of the event, and if you
+  skip the question, no answer is sent.
 - **What is never sent:** personal data, message content, contacts, names,
   Matrix IDs, room IDs or anything you type. There are no cookies and no
   identifier that follows you across apps, sites or devices.
@@ -277,7 +281,13 @@ then Sennit cannot read or send text messages at all.
 
 ## What stays on your device
 
-- Message history, search indexes and media caches, stored locally.
+- Message history, search indexes and media caches, stored locally. The
+  message history and the search index are encrypted, with a key made on the
+  device and held in the platform keystore/keychain. A Linux desktop without a
+  secret service has nowhere to keep that key; there they are not encrypted,
+  and Settings → Storage says so. On an iPhone where Sennit is your carrier
+  messaging app, texts are kept in separate files, protected by iOS's own file
+  encryption; their text in the search index is encrypted like the rest.
 - Encryption keys, held in the platform keystore/keychain.
 - Notes about chats and people (personal memory), held in the same keychain.
 - Contact names, if you enable address-book matching. Matching happens

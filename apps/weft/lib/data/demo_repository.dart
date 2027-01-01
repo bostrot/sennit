@@ -1161,23 +1161,23 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
     _handle('david_wa', ChatNetwork.whatsapp, 'Prof. David Wilson', null),
     _handle('michael_wa', ChatNetwork.whatsapp, 'Michael Johnson', null),
     _handle('michael_dc', ChatNetwork.discord, 'Michael Johnson', null),
-    // Konrad appears twice with the identical name — the exact signal a
-    // suggestion needs since resemblance alone stopped opening one. The demo
-    // scorer runs without auto-merge, so it stays a suggestion to exercise.
+    // Konrad appears twice with one number, which is what a suggestion needs:
+    // a name alone is none. The demo scorer runs without auto-merge, so it
+    // stays a suggestion to exercise.
     // The hashes stay under 2^53, which is all the browser build's integers
     // can hold exactly; one bit apart either way.
     _handle(
       'konrad_wa',
       ChatNetwork.whatsapp,
       'Konrad Majewski',
-      null,
+      '+4915155500117',
       dHash: 0x000F0F0F0F0F0F0F,
     ),
     _handle(
       'konrad_sg',
       ChatNetwork.signal,
       'Konrad Majewski',
-      null,
+      '+4915155500117',
       dHash: 0x000F0F0F0F0F0F0E,
     ),
     _handle('alex_sl', ChatNetwork.slack, 'Alexandra Thompson', null),

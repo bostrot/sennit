@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +9,8 @@ import 'package:weft/app/stores.dart';
 import 'package:weft/features/chat/chat_view.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_merge/weft_merge.dart';
 
 import 'support/golden_harness.dart';
 import 'support/load_repository.dart';
@@ -101,9 +105,90 @@ void main() {
     expect(stores.settings.getString('draft.$first'), isNull);
     expect(app.container.read(draftsProvider), isNot(contains(first)));
   });
+
+  testWidgets('a draft goes on with the contact whose merge has ended', (
+    tester,
+  ) async {
+    const mergedId = 'merged:contact_1';
+    final repository = _ComesApart();
+    await pumpWeft(
+      tester,
+      const InboxShell(),
+      repository: repository,
+      stores: stores,
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(InboxShell)),
+    );
+    // Opened by the chat that will be taken out.
+    container.read(selectedChatProvider.notifier).select(second);
+    await tester.pumpAndSettle();
+    await tester.enterText(composer().last, 'see you at');
+    await tester.pump(const Duration(seconds: 2));
+    expect(stores.settings.getString('draft.$mergedId'), 'see you at');
+
+    repository.comeApart();
+    await tester.pumpAndSettle();
+    await tester.enterText(composer().last, 'see you at the pier');
+    await tester.pump(const Duration(seconds: 2));
+    expect(stores.settings.getString('draft.$first'), 'see you at the pier');
+    expect(stores.settings.getString('draft.$second'), isNull);
+    expect(stores.settings.getString('draft.$mergedId'), isNull);
+  });
 }
 
 typedef StateNotifierLike = ({
   void Function(String) select,
   ProviderContainer container,
 });
+
+/// Two chats of one contact, until [comeApart].
+class _ComesApart extends LoadChatRepository {
+  _ComesApart() : super(chatCount: 8);
+
+  final _changes = StreamController<List<Chat>>.broadcast();
+  bool _apart = false;
+
+  List<Chat> get _now {
+    final all = [
+      for (final id in [
+        LoadChatRepository.groupChatId,
+        for (var i = 1; i < 8; i++) '!load_$i:example.org',
+      ])
+        super.chatForRoom(id)!,
+    ];
+    if (_apart) return all;
+    final (a, b) = (all[1], all[2]);
+    return [
+      Chat(
+        id: 'merged:contact_1',
+        title: a.title,
+        sources: [...a.sources, ...b.sources],
+        lastMessage: a.lastMessage,
+      ),
+      all[0],
+      ...all.skip(3),
+    ];
+  }
+
+  @override
+  Stream<List<Chat>> watchChats() async* {
+    yield _now;
+    yield* _changes.stream;
+  }
+
+  /// The contact goes on in its first chat, and is still found by its old id.
+  @override
+  Chat? chatForRoom(String id) =>
+      _now.where((c) => c.id == id || c.roomIds.contains(id)).firstOrNull ??
+      (id == 'merged:contact_1' ? _now[1] : null);
+
+  @override
+  Future<MergedTimeline> timelineFor(String chatId) =>
+      super.timelineFor(chatForRoom(chatId)!.roomIds.first);
+
+  void comeApart() {
+    _apart = true;
+    _changes.add(_now);
+  }
+}

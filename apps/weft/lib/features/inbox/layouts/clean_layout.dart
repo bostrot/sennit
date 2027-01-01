@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
 
+import '../../../app/inbox_shortcuts.dart';
 import '../inbox_layout.dart';
 import 'clean_favourites.dart';
 
@@ -13,7 +14,8 @@ class CleanInboxLayout extends InboxLayout {
   bool get rail => false;
 
   @override
-  bool get tabs => true;
+  HomeBar get bar =>
+      const HomeBar(id: 'clean', places: [kChatsTab, 'calendar', 'todo']);
 
   /// On the page.
   @override

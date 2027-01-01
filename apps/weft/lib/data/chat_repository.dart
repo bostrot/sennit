@@ -8,7 +8,8 @@ import 'package:weft_merge/weft_merge.dart';
 
 import '../services/contacts/contact_book.dart';
 
-export '../services/contacts/contact_book.dart' show ContactBook, DeviceContact;
+export '../services/contacts/contact_book.dart'
+    show ContactBirthday, ContactBook, ContactEntry, DeviceContact;
 
 /// Everything the inbox and chat UI need from the world below them.
 ///
@@ -103,7 +104,8 @@ abstract class ChatRepository {
   /// Proposes a calendar entry to the conversation.
   ///
   /// Weft peers get the negotiation UI; everyone else sees the readable text
-  /// and, in unencrypted rooms, the `.ics` file the entry rides in on.
+  /// and, where the network takes files, the `.ics` to add it with. An SMS
+  /// carries the text alone.
   Future<void> sendCalendarInvite(
     String chatId, {
     required String title,

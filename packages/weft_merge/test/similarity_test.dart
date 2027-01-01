@@ -68,11 +68,16 @@ void main() {
       );
     });
 
-    test('extracts the number from a bridge ghost user id', () {
-      expect(
-        normalizePhone('@whatsapp_4915112345678:example.org'),
-        '+4915112345678',
-      );
+    test('takes no account id for a number', () {
+      for (final id in [
+        'lid-184320151555123',
+        '@whatsapp_lid-184320151555123:example.org',
+        '@telegram_71234567890:example.org',
+        '1234567a-89ab-1cde-8f01-abcdefabcdef',
+        'INFO4915112345678',
+      ]) {
+        expect(normalizePhone(id, defaultCountryCode: '49'), isNull);
+      }
     });
 
     test('refuses to guess when it cannot be confident', () {

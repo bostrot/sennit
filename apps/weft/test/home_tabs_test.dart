@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/inbox_shortcuts.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/inbox/inbox_layout.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
@@ -18,7 +19,8 @@ class _TabsLayout extends InboxLayout {
   bool get rail => false;
 
   @override
-  bool get tabs => true;
+  HomeBar get bar =>
+      const HomeBar(id: 'test', places: [kChatsTab, 'calendar', 'todo']);
 
   @override
   List<Widget> above(BuildContext context, InboxParts parts) => [

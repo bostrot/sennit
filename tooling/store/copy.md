@@ -17,6 +17,11 @@ against its store's limit and sends it (dry run by default; the
 python3 tooling/store/listings.py all --screenshots --apply
 ```
 
+The weekly promotion (`promote.py`) also puts the App Store description,
+keywords, promotional text and links on the version it submits, in the
+languages that version already has. Names, subtitles, screenshots and new
+languages still need `listings.py`.
+
 | File | Store field | Limit |
 |---|---|---|
 | `name.txt` | Apple app name | 30 |
@@ -29,7 +34,8 @@ python3 tooling/store/listings.py all --screenshots --apply
 
 A description line that starts with `[play] ` goes to Play only. Apple
 rejects any mention of another platform (guideline 2.3.10), so every line
-about Android carries that marker; `test_listings.py` checks it.
+about Android carries that marker; `test_listings.py` checks it. A line that
+starts with `[appstore] ` goes to the App Store only: Apple's licence terms.
 
 When changing the English, change every language in the same pull request,
 as with the app's own strings. Write each one natively rather than word for

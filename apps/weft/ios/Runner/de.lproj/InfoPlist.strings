@@ -20,7 +20,7 @@
 "NSRemindersFullAccessUsageDescription" = "Sennit führt deine To-dos in einer Liste der App Erinnerungen und übernimmt, was du dort abhakst, änderst oder hinzufügst. Deine anderen Listen liest und ändert Sennit nie.";
 "NSRemindersUsageDescription" = "Sennit führt deine To-dos in einer Liste der App Erinnerungen und übernimmt, was du dort abhakst, änderst oder hinzufügst. Deine anderen Listen liest und ändert Sennit nie.";
 "NSFaceIDUsageDescription" = "Sennit entsperrt die App mit Face ID, wenn du die App-Sperre einschaltest.";
-"NSContactsUsageDescription" = "Sennit zeigt die Namen aus deinem Adressbuch statt der Namen, die Messaging-Netzwerke vergeben. Der Abgleich passiert auf diesem Gerät und wird nie hochgeladen.";
+"NSContactsUsageDescription" = "Sennit zeigt zu deinen Chats die Namen und Geburtstage aus deinem Adressbuch. Der Abgleich passiert auf diesem Gerät und wird nie hochgeladen.";
 "NSMicrophoneUsageDescription" = "Sennit braucht das Mikrofon, damit du in einem Sprach- oder Videoanruf sprechen kannst.";
 "NSSiriUsageDescription" = "Siri kann dir neue Nachrichten vorlesen und deine diktierten Antworten senden. Sind Nachrichtenvorschauen aus, liest Siri nur vor, wer geschrieben hat.";
 "SennitPushNewMessage" = "Neue Nachricht";

@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_merge/weft_merge.dart' show MergeCandidate;
 
+import '../../app/companion_row.dart' show companionUnreadProvider;
 import '../../app/localisation.dart';
+import '../../app/merge_actions.dart';
 import '../../app/native_calendar_providers.dart';
 import '../../app/providers.dart';
 import '../../app/thread_attention.dart';
@@ -17,6 +20,15 @@ import '../bridges/network_connection.dart';
 final openTodoCountProvider = Provider<int>(
   (ref) => ref.watch(todoListProvider).where((item) => !item.done).length,
 );
+
+/// The unread messages, the AI chat's among them, as the rail counts them.
+int unreadMessageCount(WidgetRef ref) =>
+    ref.watch(companionUnreadProvider) +
+    ref.watch(
+      unreadByNetworkProvider.select(
+        (counts) => counts.values.fold(0, (sum, count) => sum + count),
+      ),
+    );
 
 /// Archived conversations with something unread in them — the archive is
 /// where a chat goes to be out of the way, not where messages go unseen.
@@ -34,23 +46,24 @@ final archivedUnreadCountProvider = Provider<int>((ref) {
 /// message; the answer can only change when a handle arrives or a decision
 /// is made, so it is recounted only then.
 final mergeSuggestionCountProvider = Provider<int>((ref) {
-  ref.watch(chatsProvider);
-  final graph = ref.watch(chatRepositoryProvider).identityGraph;
+  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  final repository = ref.watch(chatRepositoryProvider);
+  final graph = repository.identityGraph;
   final key = (graph.handles.length, graph.decisions.length);
   final cache = ref.read(_mergeCountCache);
   if (cache.key != key) {
     cache
       ..key = key
-      ..count = graph.suggestions().length;
+      ..among = graph.suggestions();
   }
-  return cache.count;
+  return mergeSuggestions(repository, chats, among: cache.among).length;
 });
 
 final _mergeCountCache = Provider((ref) => _MergeCountCache());
 
 class _MergeCountCache {
   (int, int)? key;
-  int count = 0;
+  List<MergeCandidate> among = const [];
 }
 
 /// Events still to come today, from the calendars the user chose. All-day
