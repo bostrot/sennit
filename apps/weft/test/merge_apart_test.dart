@@ -1,0 +1,624 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:matrix/matrix.dart' as sdk;
+import 'package:weft/app/broadcast_lists.dart';
+import 'package:weft/app/chat_state_carrier.dart';
+import 'package:weft/app/draft_providers.dart';
+import 'package:weft/app/merge_actions.dart';
+import 'package:weft/app/message_scheduler.dart';
+import 'package:weft/app/providers.dart';
+import 'package:weft/app/session_providers.dart';
+import 'package:weft/app/stores.dart';
+import 'package:weft/app/taken_out.dart';
+import 'package:weft/data/chat_nicknames.dart';
+import 'package:weft/data/chat_repository.dart';
+import 'package:weft/data/matrix_chat_repository.dart';
+import 'package:weft/services/contacts/separated_chats.dart';
+import 'package:weft/services/notifications/notification_actions.dart';
+import 'package:weft/services/notifications/notification_service.dart';
+import 'package:weft/services/notifications/notification_channels.dart';
+import 'package:weft/services/notifications/notification_presentation.dart';
+import 'package:weft/services/schedule/scheduled_actions.dart';
+import 'package:weft/services/sync/store_sync_local.dart';
+import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_merge/weft_merge.dart';
+import 'package:weft_notify/weft_notify.dart';
+import 'package:weft_store/weft_store.dart';
+import 'package:weft_sync/weft_sync.dart';
+
+import 'support/bridged_group.dart';
+
+/// Chats that come apart, with the app's own wiring (`chatRepositoryProvider`):
+/// what goes with whom, here and on another device. Everybody is invented.
+class _Session extends WeftMatrixSession {
+  _Session(this._c);
+  final sdk.Client _c;
+  @override
+  sdk.Client get client => _c;
+  @override
+  bool get isInitialized => true;
+}
+
+class _Current extends SettingsCurrent {
+  _Current(this.v);
+  final bool v;
+  @override
+  bool build() => v;
+}
+
+late BridgedGroup lastAccount;
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const name = 'Mia Sample';
+  const kept = ChatState(
+    draft: 'see you at',
+    labels: {'Family'},
+    notifications: ChatNotificationOverride(
+      bypassQuietHours: true,
+      sound: 'harp',
+    ),
+    calendarPin: 'family',
+  );
+
+  Future<(WeftStores, ProviderContainer, MatrixChatRepository)> device({
+    bool current = true,
+    MergeDecisionSource? source = MergeDecisionSource.auto,
+    List<(String, ChatNetwork, String)> people = const [
+      (maraSignal, ChatNetwork.signal, maraSignalRoom),
+      (maraWhatsApp, ChatNetwork.whatsapp, maraWhatsAppRoom),
+    ],
+  }) async {
+    final account = lastAccount = await BridgedGroup.open();
+    final stores = WeftStores.inMemory();
+    for (final (id, network, room) in people) {
+      final chat = account.bridged(room, id, name);
+      await account.say(chat, '\$own$room', me, 'Hello');
+      stores.identity.upsertHandle(
+        NetworkHandle(
+          id: id,
+          network: network,
+          remoteId: id,
+          matrixUserId: id,
+          roomId: room,
+          displayName: name,
+          unifiedContactId: source == null ? 'contact_$id' : 'contact_mia',
+        ),
+      );
+    }
+    for (final (id, _, _) in people.skip(source == null ? 9 : 1)) {
+      stores.identity.saveDecision((
+        pair: pairKey(people.first.$1, id),
+        verdict: MergeVerdict.merged.name,
+        source: source!.name,
+        decidedAt: DateTime.utc(2026, 12),
+      ));
+    }
+    final container = ProviderContainer(
+      overrides: [
+        storesProvider.overrideWithValue(stores),
+        sessionBootstrapProvider.overrideWith(
+          (ref) async => WeftSessionState.ready,
+        ),
+        matrixSessionProvider.overrideWithValue(_Session(account.client)),
+        smsRepositoryProvider.overrideWithValue(null),
+        settingsCurrentProvider.overrideWith(() => _Current(current)),
+      ],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      stores.dispose();
+    });
+    await container.read(sessionBootstrapProvider.future);
+    final repository =
+        container.read(chatRepositoryProvider) as MatrixChatRepository;
+    container.listen(chatsProvider, (_, _) {});
+    container.read(chatStateCarrierProvider);
+    container.read(draftsProvider);
+    for (var i = 0; i < 4; i++) {
+      await BridgedGroup.settle();
+      repository.debugRebuild();
+    }
+    await BridgedGroup.settle();
+    return (stores, container, repository);
+  }
+
+  ChatState of(ProviderContainer c, String id) =>
+      c.read(chatStateCarrierProvider).read(id);
+
+  StoreSyncLocal localOf(
+    WeftStores stores,
+    ProviderContainer c,
+    MatrixChatRepository r,
+  ) => StoreSyncLocal(
+    stores,
+    onSettingsChanged: () => c.read(settingsRevisionProvider.notifier).bump(),
+    onMergesChanged: r.reloadSyncedPreferences,
+    onDraftsChanged: () => c.read(draftsProvider.notifier).reload(),
+  );
+
+  test('this device takes one out, app wiring', () async {
+    final (_, c, r) = await device();
+    final merged = r.chatForRoom(maraSignalRoom)!.id;
+    c.read(chatStateCarrierProvider).write(merged, kept);
+    await BridgedGroup.settle();
+    final merge = r.nameMerges.merges.single;
+    r.separateNameMerge(
+      merge,
+      leaving: {merge.chats.firstWhere((h) => h.id == maraWhatsApp)},
+    );
+    await BridgedGroup.settle();
+    expect(c.read(takenOutProvider).contains(maraWhatsAppRoom), isTrue);
+    expect(of(c, maraWhatsAppRoom), const ChatState());
+    expect(of(c, maraSignalRoom).labels, {'Family'});
+    expect(of(c, maraSignalRoom).draft, 'see you at');
+  });
+
+  for (final current in [true, false]) {
+    test('the other device hears of it; first device '
+        '${current ? 'was' : 'was NOT'} up to date when separating', () async {
+      final (storesA, ca, a) = await device(current: current);
+      final (storesB, cb, b) = await device();
+      final mergedB = b.chatForRoom(maraSignalRoom)!.id;
+      expect(b.chatForRoom(maraWhatsAppRoom)!.id, mergedB);
+      cb.read(chatStateCarrierProvider).write(mergedB, kept);
+      await BridgedGroup.settle();
+
+      final merge = a.nameMerges.merges.single;
+      a.separateNameMerge(
+        merge,
+        leaving: {merge.chats.firstWhere((h) => h.id == maraWhatsApp)},
+      );
+      await BridgedGroup.settle();
+      // What the first round of A carries: the verdict and who left.
+      final sent = localOf(storesA, ca, a).collect();
+      final round = {
+        for (final e in sent.entries)
+          if (e.key.startsWith(SyncKeys.merge) ||
+              e.key.contains(WeftSettings.separatedPrefix))
+            e.key: e.value,
+      };
+      await localOf(storesB, cb, b).apply(round);
+      await BridgedGroup.settle();
+      expect(b.chatForRoom(maraWhatsAppRoom)!.roomIds, [maraWhatsAppRoom]);
+      // Nobody gets anything before it is said who left.
+      expect(of(cb, maraWhatsAppRoom), const ChatState());
+      if (!current) {
+        expect(of(cb, maraSignalRoom), const ChatState());
+        expect(of(cb, mergedB), kept);
+        expect(b.chatForRoom(mergedB), isNull);
+      }
+      // A's second round, once it is current.
+      a.settingsAreCurrent();
+      a.debugRebuild();
+      await BridgedGroup.settle();
+      // What B made of it goes to A, as its next round would bring it.
+      await localOf(storesA, ca, a).apply({
+        for (final e in localOf(storesB, cb, b).collect().entries)
+          if (e.key.contains(WeftSettings.chatLabels) ||
+              e.key.contains(WeftSettings.notifyPolicy) ||
+              e.key.contains(WeftSettings.calendarChatPins))
+            e.key: e.value,
+      });
+      await BridgedGroup.settle();
+      final later = localOf(storesA, ca, a).collect();
+      await localOf(storesB, cb, b).apply({
+        for (final e in later.entries)
+          if (e.key.contains(WeftSettings.separatedPrefix)) e.key: e.value,
+      });
+      await BridgedGroup.settle();
+      expect(of(cb, maraWhatsAppRoom), const ChatState());
+      expect(of(ca, maraWhatsAppRoom), const ChatState());
+      expect(of(cb, maraSignalRoom), kept);
+      expect(of(cb, mergedB), const ChatState());
+      expect(b.chatForRoom(mergedB)!.id, maraSignalRoom);
+    });
+  }
+
+  for (final last in [maraWhatsApp, maraSignal]) {
+    test('a chat open under an id another device folded away, '
+        'last from $last', () async {
+      const telegram = '@discord_424242:example.org';
+      const telegramRoom = '!dm-discord:example.org';
+      final (stores, c, r) = await device(
+        source: MergeDecisionSource.user,
+        people: last == maraWhatsApp
+            ? const [
+                (maraSignal, ChatNetwork.signal, maraSignalRoom),
+                (maraWhatsApp, ChatNetwork.whatsapp, maraWhatsAppRoom),
+              ]
+            : const [
+                (maraWhatsApp, ChatNetwork.whatsapp, maraWhatsAppRoom),
+                (maraSignal, ChatNetwork.signal, maraSignalRoom),
+              ],
+      );
+      final opened = r.chatForRoom(maraSignalRoom)!.id;
+      expect(r.chatForRoom(opened)!.roomIds, hasLength(2));
+      // A third chat of the contact, merged on another device. Its id sorts
+      // first, so the contact goes on under the third one's.
+      final client = c.read(matrixSessionProvider).client;
+      final room = sdk.Room(
+        id: telegramRoom,
+        client: client,
+        summary: sdk.RoomSummary.fromJson({
+          'm.joined_member_count': 2,
+          'm.heroes': [telegram],
+        }),
+      );
+      for (final (id, n) in [(me, 'Robin'), (telegram, name)]) {
+        room.setState(
+          sdk.Event(
+            type: sdk.EventTypes.RoomMember,
+            stateKey: id,
+            content: {'membership': 'join', 'displayname': n},
+            eventId: '\$m$id',
+            senderId: id,
+            originServerTs: DateTime(2026, 11),
+            room: room,
+          ),
+        );
+      }
+      client.accountData['m.direct'] = sdk.BasicEvent(
+        type: 'm.direct',
+        content: {
+          ...?client.accountData['m.direct']?.content,
+          telegram: [telegramRoom],
+        },
+      );
+      client.rooms.add(room);
+      r.debugRebuild();
+      await BridgedGroup.settle();
+      stores.identity.saveDecision((
+        pair: pairKey(telegram, maraSignal),
+        verdict: MergeVerdict.merged.name,
+        source: MergeDecisionSource.user.name,
+        decidedAt: DateTime.utc(2026, 12, 30),
+      ));
+      r.reloadSyncedPreferences();
+      await BridgedGroup.settle();
+      expect(r.chatForRoom(maraSignalRoom)!.roomIds, hasLength(3));
+
+      // The user finds that WhatsApp is somebody else, and separates it.
+      final stranger = r.identityGraph.handleFor(maraWhatsApp)!;
+      await c.read(mergeActionsProvider).separate(stranger);
+      await BridgedGroup.settle();
+      expect(
+        r.chatForRoom(opened)!.roomIds,
+        isNot(contains(maraWhatsAppRoom)),
+        reason: 'the chat that is open must not turn into the one taken out',
+      );
+    });
+  }
+
+  test('separated by hand: what does the stranger keep', () async {
+    final (_, c, r) = await device(source: MergeDecisionSource.user);
+    final merged = r.chatForRoom(maraSignalRoom)!.id;
+    c.read(chatStateCarrierProvider).write(merged, kept);
+    await BridgedGroup.settle();
+    await c
+        .read(mergeActionsProvider)
+        .separate(r.identityGraph.handleFor(maraWhatsApp)!);
+    await BridgedGroup.settle();
+    expect(of(c, maraWhatsAppRoom), const ChatState());
+  });
+
+  /// Two on their own, which the user then merges.
+  Future<(WeftStores, ProviderContainer, MatrixChatRepository, MergeUndo)>
+  mergedHere(
+    Map<String, ChatState> own, {
+    void Function(WeftStores)? and,
+  }) async {
+    final (stores, c, r) = await device(source: null);
+    own.forEach(c.read(chatStateCarrierProvider).write);
+    and?.call(stores);
+    await BridgedGroup.settle();
+    MergeSide side(String room) => mergeSideOf(r, r.chatForRoom(room)!)!;
+    final undo = await c
+        .read(mergeActionsProvider)
+        .merge(side(maraSignalRoom), side(maraWhatsAppRoom));
+    await BridgedGroup.settle();
+    return (stores, c, r, undo);
+  }
+
+  const own = {
+    maraSignalRoom: ChatState(
+      labels: {'Family'},
+      notifications: ChatNotificationOverride(
+        bypassQuietHours: true,
+        sound: 'harp',
+      ),
+      calendarPin: 'family',
+    ),
+    maraWhatsAppRoom: ChatState(
+      labels: {'Climbing', 'Friends'},
+      notifications: ChatNotificationOverride(sound: 'bell'),
+      reminderExcluded: true,
+      retention: RetentionPolicy(after: Duration(days: 1)),
+    ),
+  };
+
+  test('separated by hand, a chat has again what it had itself', () async {
+    final (stores, c, r, _) = await mergedHere(
+      own,
+      and: (stores) => stores.settings.setString(
+        '${ChatNicknames.namePrefix}$maraWhatsAppRoom',
+        'Climber',
+      ),
+    );
+    final merged = r.chatForRoom(maraSignalRoom)!.id;
+    expect(of(c, merged).labels, {'Family', 'Climbing', 'Friends'});
+    // Given to the merged chat, and so under every room of it.
+    c
+        .read(chatStateCarrierProvider)
+        .write(merged, kept.withDraft(null).withDraft('see you at'));
+    for (final room in [maraSignalRoom, maraWhatsAppRoom]) {
+      stores.settings.setString('${ChatNicknames.namePrefix}$room', 'Mimi');
+    }
+    await BridgedGroup.settle();
+
+    final undo = await c
+        .read(mergeActionsProvider)
+        .separate(r.identityGraph.handleFor(maraWhatsApp)!);
+    await BridgedGroup.settle();
+    expect(of(c, maraWhatsAppRoom), own[maraWhatsAppRoom]);
+    expect(of(c, maraSignalRoom), kept);
+    String? nickname(String room) =>
+        stores.settings.getString('${ChatNicknames.namePrefix}$room');
+    expect(nickname(maraWhatsAppRoom), 'Climber');
+    expect(nickname(maraSignalRoom), 'Mimi');
+
+    await undo();
+    await BridgedGroup.settle();
+    expect(of(c, r.chatForRoom(maraSignalRoom)!.id), kept);
+    expect(nickname(maraWhatsAppRoom), 'Mimi');
+
+    // And once more, with the same right to it.
+    await c
+        .read(mergeActionsProvider)
+        .separate(r.identityGraph.handleFor(maraWhatsApp)!);
+    await BridgedGroup.settle();
+    expect(of(c, maraWhatsAppRoom), own[maraWhatsAppRoom]);
+    expect(nickname(maraWhatsAppRoom), 'Climber');
+  });
+
+  test('a place of its own on a broadcast list stays', () async {
+    const alone = BroadcastMember(name: 'Climber', rooms: [maraWhatsAppRoom]);
+    final (stores, c, r, _) = await mergedHere(own);
+    stores.settings.setString(
+      '${WeftSettings.broadcastListPrefix}one',
+      BroadcastList(
+        id: 'one',
+        name: 'Friends',
+        members: const [
+          alone,
+          BroadcastMember(
+            name: 'Mia',
+            rooms: [maraSignalRoom, maraWhatsAppRoom],
+          ),
+        ],
+        updatedAt: DateTime.utc(2026),
+      ).encode(),
+    );
+    await c
+        .read(mergeActionsProvider)
+        .separate(r.identityGraph.handleFor(maraWhatsApp)!);
+    await BridgedGroup.settle();
+    final members = readBroadcastLists(stores.settings).single.members;
+    expect(members.map((m) => m.rooms), [
+      [maraWhatsAppRoom],
+      [maraSignalRoom],
+    ]);
+  });
+
+  test('Undo right after merging gives each exactly what it had', () async {
+    final (stores, c, r, undo) = await mergedHere(own);
+    final merged = r.chatForRoom(maraSignalRoom)!;
+    ScheduledMessage to(Chat chat, String id) => ScheduledMessage.to(
+      OutgoingPerson.of(chat, network: ChatNetwork.whatsapp)!,
+      id: id,
+      body: 'x',
+      dueAt: DateTime.now().add(const Duration(hours: 1)),
+    );
+    c.read(messageSchedulerProvider.notifier)
+      ..schedule(
+        to(
+          const Chat(
+            id: maraWhatsAppRoom,
+            title: name,
+            sources: [
+              ChatSource(
+                roomId: maraWhatsAppRoom,
+                network: ChatNetwork.whatsapp,
+              ),
+            ],
+          ),
+          'theirs',
+        ),
+      )
+      ..schedule(to(merged, 'merged'));
+    await undo();
+    await BridgedGroup.settle();
+    own.forEach((room, state) => expect(of(c, room), state));
+    expect(of(c, merged.id), const ChatState());
+    await c.read(messageSchedulerProvider.notifier).tick();
+    expect(
+      {for (final m in c.read(messageSchedulerProvider)) m.id: m.separated},
+      {'theirs': false, 'merged': true},
+    );
+    // The other devices hear whose chat an open one goes on as.
+    expect(
+      SeparatedChats(
+        stores.settings,
+      ).saidOf(pairKey(maraSignal, maraWhatsApp))?.who,
+      {maraWhatsApp},
+    );
+  });
+
+  test('separated by hand does not merge again', () async {
+    final (_, c, r) = await device();
+    await c
+        .read(mergeActionsProvider)
+        .separate(r.identityGraph.handleFor(maraWhatsApp)!);
+    for (var i = 0; i < 3; i++) {
+      r.reloadSyncedPreferences();
+      await BridgedGroup.settle();
+    }
+    expect(r.chatForRoom(maraWhatsAppRoom)!.roomIds, hasLength(1));
+    expect(r.identityGraph.suggestions(), isEmpty);
+  });
+
+  for (final byHand in [true, false]) {
+    test('scheduled for the merged chat, then separated, '
+        '${byHand ? 'by hand' : 'on the page for names'}', () async {
+      final (stores, c, r) = await device();
+      final merged = r.chatForRoom(maraSignalRoom)!;
+      c
+          .read(messageSchedulerProvider.notifier)
+          .schedule(
+            ScheduledMessage.to(
+              OutgoingPerson.of(merged, network: ChatNetwork.whatsapp)!,
+              id: 'one',
+              body: 'for the contact',
+              dueAt: DateTime.now().subtract(const Duration(seconds: 1)),
+            ),
+          );
+      if (byHand) {
+        await c
+            .read(mergeActionsProvider)
+            .separate(r.identityGraph.handleFor(maraWhatsApp)!);
+      } else {
+        final merge = r.nameMerges.merges.single;
+        r.separateNameMerge(
+          merge,
+          leaving: {merge.chats.firstWhere((h) => h.id == maraWhatsApp)},
+        );
+      }
+      await BridgedGroup.settle();
+      lastAccount.sentTo.clear();
+      await c
+          .read(messageSchedulerProvider.notifier)
+          .tick()
+          .timeout(const Duration(seconds: 4), onTimeout: () {});
+      expect(lastAccount.sentTo, isEmpty);
+      // And the list of scheduled messages says why.
+      final held = c.read(messageSchedulerProvider).single;
+      expect(held.separated && held.stuck, isTrue);
+    });
+  }
+
+  test('TakenOut with a chain of two strangers', () {
+    Separation apart(String who, String from) => (
+      rooms: {who},
+      contactRooms: {from},
+      contactNetworks: const {},
+      mergedId: 'merged:x',
+      onlyChat: null,
+    );
+    final t = TakenOut()
+      ..add([apart('a', 'c'), apart('a', 'x'), apart('x', 'a')]);
+    expect(t.contains('a'), isTrue);
+    expect(t.contains('x'), isTrue, reason: 'x hung on a, which left c');
+  });
+
+  const telegram = '@telegram_424242:example.org';
+  const telegramRoom = '!dm-telegram:example.org';
+  const three = [
+    (maraSignal, ChatNetwork.signal, maraSignalRoom),
+    (maraWhatsApp, ChatNetwork.whatsapp, maraWhatsAppRoom),
+    (telegram, ChatNetwork.telegram, telegramRoom),
+  ];
+
+  for (final (what, people) in [
+    ('two', three.take(2).toList()),
+    ('three', three),
+  ]) {
+    test('a notification of $what, answered after separating', () async {
+      final (_, c, r) = await device(
+        source: MergeDecisionSource.user,
+        people: people,
+      );
+      final merged = r.chatForRoom(maraWhatsAppRoom)!.id;
+      await c
+          .read(mergeActionsProvider)
+          .separate(r.identityGraph.handleFor(maraWhatsApp)!);
+      await BridgedGroup.settle();
+      final sentTo = <String>[];
+      final handler = NotificationActionHandler(
+        repository: _Recording(r, sentTo),
+        muteChat: (_, {until}) {},
+        dismiss: (_) async {},
+      );
+      final result = await handler.handle(
+        NotificationActivation(
+          payload: NotificationPayload(
+            link: 'weft://chat/$merged',
+            chatId: merged,
+            roomId: maraWhatsAppRoom,
+            eventId: r'$x',
+            network: ChatNetwork.whatsapp,
+          ),
+          actionId: WeftNotificationActions.reply,
+          input: 'for WhatsApp only',
+        ),
+      );
+      expect(result, NotificationActionResult.replied);
+      expect(sentTo, [maraWhatsAppRoom]);
+    });
+  }
+
+  test('a notification of nobody knows whom is not answered', () async {
+    final (_, _, r) = await device(source: MergeDecisionSource.user);
+    final merged = r.chatForRoom(maraWhatsAppRoom)!.id;
+    final sentTo = <String>[];
+    final told = <NotificationActivation>[];
+    final result =
+        await NotificationActionHandler(
+          repository: _Recording(r, sentTo),
+          muteChat: (_, {until}) {},
+          dismiss: (_) async {},
+          notSent: (activation) async => told.add(activation),
+        ).handle(
+          NotificationActivation(
+            payload: NotificationPayload(
+              link: 'weft://chat/$merged',
+              chatId: merged,
+              roomId: '!gone:example.org',
+              eventId: r'$x',
+              network: ChatNetwork.telegram,
+            ),
+            actionId: WeftNotificationActions.reply,
+            input: 'for somebody else',
+          ),
+        );
+    expect(result, NotificationActionResult.failed);
+    expect(sentTo, isEmpty);
+    expect(told.single.input, 'for somebody else');
+  });
+}
+
+/// Notes the room a message would leave for.
+class _Recording implements ChatRepository {
+  _Recording(this._r, this._to);
+  final MatrixChatRepository _r;
+  final List<String> _to;
+  @override
+  Future<void> send(
+    String chatId,
+    String body, {
+    ChatNetwork? via,
+    Object? linkPreview,
+  }) async {
+    final chats = await _r.watchChats().first;
+    final chat = chats.where((c) => c.id == chatId).firstOrNull;
+    if (chat == null) throw ArgumentError('Unknown chat');
+    _to.add(sendSourceFor(chat, via: via).roomId);
+  }
+
+  @override
+  Chat? chatForRoom(String roomId) => _r.chatForRoom(roomId);
+
+  @override
+  dynamic noSuchMethod(Invocation i) => Future<void>.value();
+}

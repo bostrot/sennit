@@ -13,6 +13,7 @@ import '../../app/chat_search.dart';
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../app/merge_actions.dart';
+import '../../app/names_alike.dart';
 import '../../app/phone_search.dart';
 import '../../app/providers.dart';
 import '../../app/retention_providers.dart';
@@ -250,6 +251,9 @@ class _MergePickerState extends ConsumerState<_MergePicker> {
   MergeOffers? _offers;
   Set<String>? _offersOf;
 
+  /// The names two or more of them go by, in any script.
+  Set<String> _sharedNames = const {};
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -259,7 +263,12 @@ class _MergePickerState extends ConsumerState<_MergePicker> {
     final ids = {for (final chat in chats) chat.id};
     if (!setEquals(ids, _offersOf)) {
       _offersOf = ids;
-      _offers = mergeOffers(repository, chats, anchor: anchor);
+      final offers = _offers = mergeOffers(repository, chats, anchor: anchor);
+      _sharedNames = sharedNames([
+        ?anchor?.title,
+        for (final group in [offers.likely, offers.similar, offers.others])
+          for (final offer in group) offer.side.title,
+      ]);
     }
     final offers = _offers!;
     final query = widget.search.text;
@@ -392,7 +401,11 @@ class _MergePickerState extends ConsumerState<_MergePicker> {
       ].join(' · '),
       // Two of one name are told apart by this, and by nothing else. A merged
       // chat has several; the preview lists them all.
-      address: offer.reasons.isEmpty || proven || chat.isMerged
+      address:
+          proven ||
+              chat.isMerged ||
+              offer.reasons.isEmpty &&
+                  !_sharedNames.contains(nameAsSeen(offer.side.title))
           ? null
           : accountAddress(
               offer.side.handle,

@@ -8,12 +8,15 @@ import 'package:weft_merge/weft_merge.dart';
 
 import '../data/chat_repository.dart';
 import '../data/name_merges.dart';
+import '../services/contacts/separated_chats.dart';
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
 import 'chat_state_carrier.dart';
+import 'drafts_apart.dart';
 import 'localisation.dart';
 import 'nickname_providers.dart';
 import 'phone_search.dart';
 import 'providers.dart';
+import 'stores.dart';
 import 'taken_out.dart';
 
 /// One side of a merge: a conversation, or somebody from a group who has none
@@ -252,7 +255,14 @@ class MergeActions {
   Future<MergeUndo> merge(MergeSide a, MergeSide b) async {
     final (kept, added) = b.isMerged && !a.isMerged ? (b, a) : (a, b);
     final repository = _ref.read(chatRepositoryProvider);
-    final before = _statesOf([a, b]);
+    final carrier = _ref.read(chatStateCarrierProvider);
+    final before = _statesOf([kept, added]);
+    final addedRooms = {...?added.chat?.roomIds, ?added.handle.roomId};
+    // Kept from an earlier merge: what a chat on its own has now counts.
+    carrier.keepOwnBefore({
+      for (final side in [a, b])
+        if (!side.isMerged) ?side.handle.roomId: null,
+    });
     // One of the two silenced on the server: the whole conversation is, and
     // shows it. Left alone, the row would say nothing about the network that
     // stays quiet.
@@ -272,6 +282,15 @@ class MergeActions {
       await repository.setMuted(merged.id, muted: true);
     }
     return () async {
+      carrier.saveTyped();
+      final now = switch (_chatOf(kept.handle.roomId)) {
+        final chat? => carrier.read(chat.id).draft ?? '',
+        null => '',
+      };
+      _ref.read(takenOutProvider).addRooms(addedRooms);
+      _hold([
+        for (final room in addedRooms) '${SeparatedChats.onlyMerged}$room',
+      ]);
       await _ref.read(chatRepositoryProvider).unmergeHandle(added.handle.id);
       await _chatWith({added.handle.roomId}, apartFrom: kept.handle.roomId);
       if (mute) {
@@ -284,46 +303,129 @@ class MergeActions {
           }
         }
       }
-      _restore(before);
+      // Each has its own again. What was typed since was for the merged chat,
+      // and stays with the side that had it before.
+      final drafts = DraftsApart(now, [for (final (_, s) in before) s.draft]);
+      _restore([
+        for (final (i, (rooms, state)) in before.indexed)
+          (
+            rooms,
+            state.withDraft(
+              _textOrNull([
+                if (state.draft != null) drafts.restored(i),
+                if (i == 0) drafts.rest,
+              ]),
+            ),
+          ),
+      ]);
+      carrier.keepOwnBefore({for (final room in addedRooms) room: null});
     };
+  }
+
+  static String? _textOrNull(List<String> parts) {
+    final text = [
+      for (final part in parts)
+        if (part.isNotEmpty) part,
+    ].join('\n');
+    return text.isEmpty ? null : text;
+  }
+
+  void _release(Iterable<String> rooms) {
+    final settings = storesOrNull(_ref)?.settings;
+    if (settings == null) return;
+    final chats = SeparatedChats(settings);
+    chats
+      ..held = chats.held.difference(rooms.toSet())
+      ..released = {...chats.released, ...rooms};
+    _ref.read(settingsRevisionProvider.notifier).bump();
+  }
+
+  /// Nothing scheduled for a merged chat goes to [rooms] by itself any more.
+  void _hold(Iterable<String> rooms) {
+    final settings = storesOrNull(_ref)?.settings;
+    if (settings == null) return;
+    final chats = SeparatedChats(settings);
+    chats.held = {...chats.held, ...rooms};
+    _ref.read(settingsRevisionProvider.notifier).bump();
   }
 
   /// Gives [handle] a conversation of its own again and answers how to undo
   /// it.
+  ///
+  /// It gets back what it had itself before the merge. What was set for the
+  /// merged chat stays with the others, and nothing scheduled for that one
+  /// goes to [handle] by itself.
   Future<MergeUndo> separate(NetworkHandle handle) async {
     final repository = _ref.read(chatRepositoryProvider);
     final graph = repository.identityGraph;
     final contact = graph.handlesInContact(graph.contactIdOf(handle.id)!);
     final other = contact.firstWhere((h) => h.id != handle.id);
     final verdicts = _verdictsAmong(contact);
+    final carrier = _ref.read(chatStateCarrierProvider)
+      ..follow()
+      ..saveTyped();
     final chat = _chatOf(handle.roomId);
-    final before = chat == null
-        ? const <(Set<String>, ChatState)>[]
-        : [
-            (
-              chat.roomIds.toSet(),
-              _ref.read(chatStateCarrierProvider).read(chat.id),
-            ),
-          ];
-    final carrier = _ref.read(chatStateCarrierProvider);
-    carrier.leaving = handle.roomId;
-    try {
-      await repository.unmergeHandle(handle.id);
-      await _chatWith({handle.roomId}, apartFrom: other.roomId);
-    } finally {
-      carrier.leaving = null;
+    final state = chat == null ? null : carrier.read(chat.id);
+    final own = carrier.ownBefore({...?chat?.roomIds});
+    final room = handle.roomId;
+    final takenOut = _ref.read(takenOutProvider);
+    if (room != null) {
+      if (chat != null && chat.isMerged) carrier.giveBack(room, chat.id);
+      takenOut.addRooms([room]);
+      _hold([room]);
     }
+    NameMergeUndo? answer;
+    try {
+      switch (repository) {
+        case final HandSeparator source:
+          answer = await source.separateByHand(handle.id, verdicts);
+        case _:
+          await repository.unmergeHandle(handle.id);
+      }
+    } on Object {
+      // Sennit Web without its phone: everything is as it was.
+      if (room != null) {
+        takenOut.remove([room]);
+        _release([room]);
+      }
+      if (chat != null && state != null) carrier.write(chat.id, state);
+      carrier.keepOwnBefore(own);
+      rethrow;
+    }
+    await _chatWith({room}, apartFrom: other.roomId);
     return () async {
+      carrier.saveTyped();
+      if (room != null) {
+        takenOut.remove([room]);
+        _release([room]);
+      }
       switch (_ref.read(chatRepositoryProvider)) {
         // As it was before: a merge nobody was asked about does not become the
         // user's word by taking back a separation.
         case final NameMergeSource source:
-          source.restoreNameMerge(NameMergeUndo(verdicts));
+          source.restoreNameMerge(answer ?? NameMergeUndo(verdicts));
         case final repository:
           await repository.mergeHandles(other.id, handle.id);
       }
-      await _chatWith({other.roomId, handle.roomId});
-      _restore(before);
+      final merged = await _chatWith({other.roomId, room});
+      if (chat == null || state == null) return;
+      // With what was typed since, in either of them.
+      final drafts = DraftsApart(
+        merged == null ? '' : carrier.read(merged.id).draft ?? '',
+        [state.draft],
+      );
+      _restore([
+        (
+          chat.roomIds.toSet(),
+          state.withDraft(
+            _textOrNull([
+              if (state.draft != null) drafts.restored(0),
+              drafts.rest,
+            ]),
+          ),
+        ),
+      ]);
+      carrier.keepOwnBefore(own);
     };
   }
 
@@ -359,7 +461,9 @@ class MergeActions {
   }
 
   List<(Set<String>, ChatState)> _statesOf(List<MergeSide> sides) {
-    final carrier = _ref.read(chatStateCarrierProvider)..follow();
+    final carrier = _ref.read(chatStateCarrierProvider)
+      ..follow()
+      ..saveTyped();
     return [
       for (final side in sides)
         if (side.chat case final chat?)

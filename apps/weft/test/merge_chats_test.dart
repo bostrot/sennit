@@ -17,6 +17,7 @@ import 'package:weft/services/contacts/device_contacts.dart'
     show kContactNamesCacheKey;
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
 import 'support/golden_harness.dart';
@@ -636,21 +637,44 @@ void main() {
       expect(merged.snoozedUntil, isNull, reason: 'one half is in use');
     });
 
-    test('comes out again on separating', () async {
+    test('stays with the contact on separating', () async {
       await repository.mergeHandles('mara_wa', 'mara_sg');
       await settle();
       final merged = idOf('mara_wa');
-      put(merged, const ChatState(draft: 'later', labels: {'Friends'}));
+      const given = ChatState(
+        draft: 'later',
+        labels: {'Friends'},
+        notifications: ChatNotificationOverride(
+          bypassQuietHours: true,
+          sound: 'harp',
+        ),
+        calendarPin: 'family',
+      );
+      put(merged, given);
+      await container
+          .read(mergeActionsProvider)
+          .separate(
+            repository.identityGraph.handles.firstWhere(
+              (h) => h.id == 'mara_sg',
+            ),
+          );
+      await settle();
+      expect(of(room('mara_wa')), given);
+      expect(of(room('mara_sg')), const ChatState());
+      expect(of(merged), const ChatState());
+    });
+
+    test('goes to nobody while it is not clear who left', () async {
+      await repository.mergeHandles('mara_wa', 'mara_sg');
+      await settle();
+      final merged = idOf('mara_wa');
+      const given = ChatState(draft: 'later', labels: {'Friends'});
+      put(merged, given);
       await repository.unmergeHandle('mara_sg');
       await settle();
-      expect(of(room('mara_wa')).labels, {'Friends'});
-      expect(of(room('mara_sg')).labels, {'Friends'});
-      expect(
-        [of(room('mara_wa')).draft, of(room('mara_sg')).draft].nonNulls,
-        ['later'],
-        reason: 'one of them, not both',
-      );
-      expect(of(merged), const ChatState());
+      expect(of(room('mara_wa')), const ChatState());
+      expect(of(room('mara_sg')), const ChatState());
+      expect(of(merged), given);
     });
 
     test('a self-deletion reaches no chat it was not set for', () async {

@@ -5,7 +5,9 @@ import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../services/todo/todo_store.dart';
+import 'before_merge.dart';
 import 'draft_providers.dart';
+import 'drafts_apart.dart';
 import 'labels.dart';
 import 'native_calendar_providers.dart' show saveCalendarPin;
 import 'notification_providers.dart';
@@ -106,6 +108,9 @@ class ChatState {
     retention: retention,
   );
 
+  /// This state with [draft] as its unsent text.
+  ChatState withDraft(String? draft) => _with(draft);
+
   ChatState _with(String? draft) => ChatState(
     draft: draft,
     labels: labels,
@@ -155,21 +160,22 @@ class ChatState {
 /// combined state is also written under the rooms, where another device that
 /// makes the same merge finds it.
 ///
-/// A chat that Sennit took out of a contact again, because nothing but a name
-/// had put it there, gets nothing: what the contact has is not for somebody
-/// who only goes by that name (see [takenOutProvider]).
+/// Coming apart, all of it stays with the contact. Whoever was taken out gets
+/// nothing of it (see [takenOutProvider]), and as long as nobody has said who
+/// that is, neither side does.
 class ChatStateCarrier {
   ChatStateCarrier(this._ref);
 
   final Ref _ref;
 
-  /// The room the user is separating by hand right now: what is unsent stays
-  /// with the others.
-  String? leaving;
-
-  /// Counts the times a merge was undone and what each chat had was put back,
-  /// for the composer that shows one of them.
+  /// Counts the times what each chat had was put back, for the composer that
+  /// shows one of them.
   final ValueNotifier<int> restored = ValueNotifier(0);
+
+  /// Counts the times everything typed has to be stored: what comes next
+  /// reads it.
+  final ValueNotifier<int> saving = ValueNotifier(0);
+  void saveTyped() => saving.value++;
 
   /// The merged chats of the inbox this last looked at, and its chat for each
   /// room.
@@ -191,25 +197,50 @@ class ChatStateCarrier {
         chatOfRoom[room] = chat.id;
       }
     }
-    final before = _merged;
-    final beforeOfRoom = _chatOfRoom;
+    final before = _merged ?? merged;
+    final beforeOfRoom = _merged == null ? chatOfRoom : _chatOfRoom;
     _merged = merged;
     _chatOfRoom = chatOfRoom;
-    if (before == null || _sameChats(before, merged)) return;
-    if (storesOrNull(_ref) == null) return;
+    final settings = storesOrNull(_ref)?.settings;
+    if (settings == null) return;
+    final waiting = _readWaiting(settings);
+    if (waiting.isEmpty && _sameChats(before, merged)) return;
 
     // Everything is read before anything is written: a chat can both lose a
     // network and gain one in a single step.
     final writes = <String, ChatState>{};
     final gone = <String>{};
     final takenOut = _ref.read(takenOutProvider);
+
+    /// The chats a merged one goes on as: what it has is theirs. Null while
+    /// nobody has said who of them left.
+    Set<String>? goesOnAs(List<String> rooms) {
+      final parts = {for (final room in rooms) ?chatOfRoom[room]};
+      if (parts.length < 2) return parts;
+      bool all(String part, bool Function(String room) test) =>
+          rooms.where((room) => chatOfRoom[room] == part).every(test);
+      final left = {
+        for (final part in parts)
+          if (!all(part, takenOut.contains)) part,
+      };
+      return left.length == 1 ||
+              left.isNotEmpty &&
+                  left.every((part) => all(part, takenOut.isUnsure))
+          ? left
+          : null;
+    }
+
     for (final MapEntry(key: id, value: rooms) in merged.entries) {
       final from = {
         if (before.containsKey(id)) id,
-        for (final room in rooms) ?beforeOfRoom[room],
+        for (final room in rooms)
+          if (beforeOfRoom[room] case final old?
+              when old == id ||
+                  !before.containsKey(old) ||
+                  (goesOnAs(before[old]!)?.contains(id) ?? false))
+            old,
       };
       if (from.isEmpty || (from.length == 1 && from.single == id)) continue;
-      if (!before.containsKey(id) && rooms.every(takenOut.contains)) continue;
       final state = ChatState.combine([
         for (final old in from) read(old),
         // Combined on another device, and here before the merge was.
@@ -217,6 +248,13 @@ class ChatStateCarrier {
       ]);
       writes[id] = state;
       for (final room in rooms) {
+        if (from.contains(room)) {
+          final own = read(room);
+          _typedBefore[room] = own.draft;
+          if (BeforeMerge.of(settings, room) == null) {
+            BeforeMerge.keep(settings, room, _own(own, settings, room));
+          }
+        }
         // A self-deletion moves with the chat. One that was not taken over
         // stays filed under its room, to be there again after a separation.
         writes[room] = state._shared(
@@ -227,36 +265,161 @@ class ChatStateCarrier {
       }
       gone.addAll(from.where((old) => old != id && !rooms.contains(old)));
     }
-    for (final MapEntry(key: id, value: rooms) in before.entries) {
-      final state = read(id);
-      final apart = [
-        for (final room in rooms)
-          if (chatOfRoom[room] case final now?
-              when now != id &&
-                  !merged.containsKey(now) &&
-                  !takenOut.contains(room))
-            now,
-      ];
-      if (apart.isEmpty) continue;
-      for (final chat in apart) {
-        writes[chat] = state._shared(
-          state.retention.isActive
-              ? state.retention
-              : _ref.read(retentionPoliciesProvider).forChat(chat),
-        );
-      }
+
+    final open = <String, List<String>>{};
+    var settled = false;
+    for (final MapEntry(key: id, value: rooms) in {
+      ...waiting,
+      ...before,
+    }.entries) {
       if (merged.containsKey(id)) continue;
-      // The unsent text goes to one of them, not to both. It may be there
-      // already: whoever took a chat out moved it on with the contact.
-      final heir =
-          apart.where((chat) => chat != leaving).firstOrNull ?? apart.first;
-      writes[heir] = writes[heir]!._with(state.draft ?? read(heir).draft);
+      final next = goesOnAs(rooms);
+      if (next == null) {
+        // Copying now could hand a contact's labels, or the way through the
+        // quiet hours, to a stranger. All of it stays where it is until the
+        // word about who left has come.
+        open[id] = rooms;
+        continue;
+      }
+      if (next.isEmpty) continue;
+      final late = waiting.containsKey(id);
+      settled |= late;
+      final state = read(id);
+      for (final chat in next) {
+        if (merged.containsKey(chat)) {
+          // That was seen to above, unless it was not known then.
+          if (late) writes[chat] = ChatState.combine([read(chat), state]);
+          continue;
+        }
+        final own = read(chat);
+        writes[chat] = (late ? ChatState.combine([own, state]) : state)._shared(
+          state.retention.isActive ? state.retention : own.retention,
+        );
+        BeforeMerge.keep(settings, chat, null);
+        _typedBefore.remove(chat);
+      }
       gone.add(id);
+      // The unsent text goes to one of them. It may be there already: whoever
+      // took a chat out moved it on with the contact.
+      final heir = next.first;
+      if (merged.containsKey(heir)) continue;
+      final own = read(heir).draft;
+      writes[heir] = writes[heir]!._with(
+        late
+            ? ChatState.combine([ChatState(draft: own), state]).draft
+            : state.draft ?? own,
+      );
     }
+    if (open.isNotEmpty || waiting.isNotEmpty) _writeWaiting(settings, open);
     writes.forEach(write);
     for (final id in gone.difference(writes.keys.toSet())) {
       write(id, const ChatState());
     }
+    if (settled) restored.value++;
+  }
+
+  static Map<String, List<String>> _readWaiting(SettingsStore settings) => {
+    for (final MapEntry(:key, :value)
+        in (settings.getJson(WeftSettings.separatedWaiting) ?? const {})
+            .entries)
+      if (value is List) key: [...value.whereType<String>()],
+  };
+
+  static void _writeWaiting(
+    SettingsStore settings,
+    Map<String, List<String>> waiting,
+  ) => waiting.isEmpty
+      ? settings.remove(WeftSettings.separatedWaiting)
+      : settings.setJson(WeftSettings.separatedWaiting, waiting);
+
+  static BeforeMerge _own(
+    ChatState state,
+    SettingsStore settings,
+    String room,
+  ) => BeforeMerge(
+    labels: state.labels,
+    notifications: state.notifications,
+    calendarPin: state.calendarPin,
+    snoozedUntil: state.snoozedUntil,
+    reminderExcluded: state.reminderExcluded,
+    todoExcluded: state.todoExcluded,
+    retention: state.retention,
+    names: BeforeMerge.namesOf(settings, room),
+  );
+
+  /// What each chat that is merged now had unsent before, by room.
+  final Map<String, String?> _typedBefore = {};
+
+  /// See [BeforeMerge], for the chats with [rooms].
+  Map<String, BeforeMerge?> ownBefore(Iterable<String> rooms) {
+    final settings = storesOrNull(_ref)?.settings;
+    return {
+      if (settings != null)
+        for (final room in rooms) room: BeforeMerge.of(settings, room),
+    };
+  }
+
+  void keepOwnBefore(Map<String, BeforeMerge?> own) {
+    final settings = storesOrNull(_ref)?.settings;
+    if (settings == null) return;
+    own.forEach((room, before) => BeforeMerge.keep(settings, room, before));
+  }
+
+  /// Gives [room] back what it had of its own before it became part of
+  /// [mergedId], which it is about to leave. What was set for the merged chat
+  /// stays there, and so do its sound, its calendar and its way through the
+  /// quiet hours.
+  void giveBack(String room, String mergedId) {
+    final settings = storesOrNull(_ref)?.settings;
+    if (settings == null) return;
+    final contact = read(mergedId);
+    final now = read(room);
+    final own =
+        BeforeMerge.of(settings, room) ??
+        // From before that was kept: nothing that is the contact's as well.
+        BeforeMerge(
+          labels: now.labels.difference(contact.labels),
+          notifications: ChatNotificationOverride(
+            muted: now.notifications.muted,
+            mutedUntil: now.notifications.mutedUntil,
+            mentionsOnly: now.notifications.mentionsOnly,
+            bypassQuietHours:
+                now.notifications.bypassQuietHours &&
+                !contact.notifications.bypassQuietHours,
+            silent: now.notifications.silent,
+            sound: now.notifications.sound == contact.notifications.sound
+                ? null
+                : now.notifications.sound,
+          ),
+          calendarPin: now.calendarPin == contact.calendarPin
+              ? null
+              : now.calendarPin,
+          snoozedUntil: now.snoozedUntil,
+          reminderExcluded: now.reminderExcluded,
+          todoExcluded: now.todoExcluded,
+          retention: now.retention,
+        );
+    BeforeMerge.keep(settings, room, own);
+
+    // The lines typed for them before the merge go along, the rest stays.
+    final drafts = DraftsApart(contact.draft ?? '', [_typedBefore[room]]);
+    if (drafts.found(0) case final typed when typed.isNotEmpty) {
+      write(mergedId, contact._with(drafts.rest.isEmpty ? null : drafts.rest));
+      write(room, now._with(typed));
+    }
+    write(
+      room,
+      ChatState(
+        draft: read(room).draft,
+        labels: own.labels,
+        notifications: own.notifications,
+        snoozedUntil: own.snoozedUntil,
+        reminderExcluded: own.reminderExcluded,
+        todoExcluded: own.todoExcluded,
+        calendarPin: own.calendarPin,
+        retention: own.retention,
+      ),
+    );
   }
 
   static bool _sameChats(
@@ -341,7 +504,9 @@ class ChatStateCarrier {
 /// its start.
 final chatStateCarrierProvider = Provider<ChatStateCarrier>((ref) {
   final carrier = ChatStateCarrier(ref);
-  ref.onDispose(carrier.restored.dispose);
+  ref
+    ..onDispose(carrier.restored.dispose)
+    ..onDispose(carrier.saving.dispose);
   ref.listen(chatsProvider, (_, _) => carrier.follow(), fireImmediately: true);
   return carrier;
 });

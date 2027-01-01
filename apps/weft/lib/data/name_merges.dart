@@ -66,6 +66,21 @@ class NameMergeUndo {
   }
 }
 
+/// A repository that knows a separation by hand from taking back a merge.
+abstract interface class HandSeparator {
+  /// The user says that [handleId] does not belong to its contact. What was
+  /// given to the contact stays there, and nothing meant for it goes to them
+  /// any more.
+  ///
+  /// [verdicts] are those to go back to. Answers what to give
+  /// [NameMergeSource.restoreNameMerge] for that, or null where merging again
+  /// is the way.
+  Future<NameMergeUndo?> separateByHand(
+    String handleId,
+    List<MergeDecision> verdicts,
+  );
+}
+
 /// Every [NameMerge], and whether that is all of them: while the homeserver is
 /// still being asked about some, or the address book is being read, it is not.
 typedef NameMerges = ({List<NameMerge> merges, bool complete});

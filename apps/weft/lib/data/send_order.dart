@@ -1,3 +1,5 @@
+import 'package:weft_domain/weft_domain.dart';
+
 /// Sends what another client began to send and could not finish.
 ///
 /// A narrow interface rather than a method on `ChatRepository`, for the reason
@@ -12,5 +14,6 @@ abstract interface class SendOrder {
     String body, {
     String? id,
     String? after,
+    ChatNetwork? via,
   });
 }

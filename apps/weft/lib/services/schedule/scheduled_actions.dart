@@ -7,6 +7,7 @@ import 'package:weft_store/weft_store.dart';
 
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
+import '../contacts/separated_chats.dart';
 import 'outgoing_person.dart';
 
 export 'outgoing_person.dart';
@@ -160,11 +161,16 @@ class ScheduledMessage {
     separated: separated ?? this.separated,
   );
 
-  /// The same message, which goes to none of [rooms] by itself any more.
+  /// The same message, which goes to none of [rooms] by itself any more. With
+  /// [SeparatedChats.onlyMerged] before a room, one for that chat on its own
+  /// still does.
   ScheduledMessage heldBackFrom(Set<String> rooms) {
     final held = {
       for (final person in waiting)
-        if (rooms.contains(person.key)) person.key,
+        if (rooms.contains(person.key) ||
+            person.chatId != person.key &&
+                rooms.contains('${SeparatedChats.onlyMerged}${person.key}'))
+          person.key,
     };
     return held.isEmpty
         ? this

@@ -1,21 +1,23 @@
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
 import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
-import '../data/chat_nicknames.dart';
 import '../services/contacts/separated_chats.dart';
 import '../services/occasions/occasions.dart';
+import 'before_merge.dart';
 import 'broadcast_lists.dart';
 import 'draft_providers.dart';
-import 'occasion_providers.dart' show ChatBirthdays, kOccasionSettingsKey;
+import 'occasion_providers.dart' show kOccasionSettingsKey;
 
 /// Takes back what the user gave a contact from the chats in [separated],
-/// which were merged with it without anybody asking.
+/// which turned out not to be theirs.
 ///
 /// A merged chat writes a nickname, a picture or a birthday under every room
 /// it has, so a room that leaves it would go on under the contact's name. Only
 /// what is the same as the contact's goes: anything else was given to that
-/// chat itself. The room also leaves the broadcast lists and gets no greeting.
+/// chat itself. What it had before the merge comes back, where that is known.
+/// The room also leaves the broadcast lists and gets no greeting.
 ///
 /// All of these are the same on every device, so this is done once for all of
 /// them: the user may have given the chat any of it again since.
@@ -24,28 +26,35 @@ void takeBackFromSeparated(SettingsStore settings, List<Separation> separated) {
   // contact.
   final all = settings.all();
   for (final chat in separated) {
-    for (final prefix in const [
-      ChatNicknames.namePrefix,
-      ChatNicknames.photoPrefix,
-      ChatBirthdays.prefix,
-    ]) {
+    for (final prefix in BeforeMerge.namePrefixes) {
       final given = {
         for (final id in {chat.mergedId, ...chat.contactRooms})
           ?all['$prefix$id'],
       };
       for (final room in chat.rooms) {
-        if (given.contains(all['$prefix$room'])) {
-          settings.remove('$prefix$room');
+        if (!given.contains(all['$prefix$room'])) continue;
+        switch (BeforeMerge.of(settings, room)?.names[prefix]) {
+          case final own?:
+            settings.setString('$prefix$room', own);
+          case null:
+            settings.remove('$prefix$room');
         }
       }
     }
   }
 
   for (final chat in separated) {
-    _takeBackKept(settings, chat);
+    takeBackKept(settings, chat);
+  }
+  final rooms = {for (final chat in separated) ...chat.rooms};
+  final own = {
+    for (final room in rooms)
+      if (BeforeMerge.of(settings, room) != null) room,
+  };
+  for (final room in own) {
+    BeforeMerge.keep(settings, room, null);
   }
 
-  final rooms = {for (final chat in separated) ...chat.rooms};
   for (final list in readBroadcastLists(settings)) {
     if (!list.members.any((m) => m.rooms.any(rooms.contains))) continue;
     settings.setString(
@@ -54,7 +63,11 @@ void takeBackFromSeparated(SettingsStore settings, List<Separation> separated) {
           .copyWith(
             members: [
               for (final member in list.members)
-                ?_without(member, rooms, separated),
+                // One of its own, from before the merge.
+                if (member.rooms.isNotEmpty && member.rooms.every(own.contains))
+                  member
+                else
+                  ?_without(member, rooms, separated),
             ],
             updatedAt: clock.now(),
           )
@@ -79,22 +92,35 @@ void takeBackFromSeparated(SettingsStore settings, List<Separation> separated) {
 
 /// The labels, the sound, the way through quiet hours and the calendar that
 /// [chat] has from the contact: a merge writes them under every room, for the
-/// other devices. That the contact was muted or left out of something stays,
-/// since it lets nobody in.
-void _takeBackKept(SettingsStore settings, Separation chat) {
+/// other devices. Each room gets what it had before, where that is known. Where
+/// it is not, that the contact was muted or left out of something stays, since
+/// it lets nobody in.
+void takeBackKept(SettingsStore settings, Separation chat) {
   final contact = {chat.mergedId, ...chat.contactRooms};
+  final known = {
+    for (final room in chat.rooms) room: ?BeforeMerge.of(settings, room),
+  };
 
   final labels = LabelSchedules.labelsFromJson(
     settings.getJson(WeftSettings.chatLabels),
   );
   final given = {for (final id in contact) ...?labels[id]};
-  if (chat.rooms.any((room) => labels[room]?.any(given.contains) ?? false)) {
+  final left = {
+    for (final room in chat.rooms)
+      room:
+          known[room]?.labels ??
+          (labels[room] ?? const <String>{}).difference(given),
+  };
+  if (left.entries.any(
+    (e) => !setEquals(e.value, labels[e.key] ?? const <String>{}),
+  )) {
     settings.setJson(WeftSettings.chatLabels, {
       'chats': {
-        for (final MapEntry(key: id, value: own) in labels.entries)
-          if (chat.rooms.contains(id) ? own.difference(given) : own
-              case final left when left.isNotEmpty)
-            id: left.toList()..sort(),
+        for (final MapEntry(key: id, value: own) in {
+          ...labels,
+          ...left,
+        }.entries)
+          if (own.isNotEmpty) id: own.toList()..sort(),
       },
     });
   }
@@ -107,14 +133,16 @@ void _takeBackKept(SettingsStore settings, Separation chat) {
     var policy = before;
     for (final room in chat.rooms) {
       final own = before.overrideFor(room);
-      final kept = ChatNotificationOverride(
-        muted: own.muted,
-        mutedUntil: own.mutedUntil,
-        mentionsOnly: own.mentionsOnly,
-        bypassQuietHours: own.bypassQuietHours && !bypass,
-        silent: own.silent,
-        sound: sounds.contains(own.sound) ? null : own.sound,
-      );
+      final kept =
+          known[room]?.notifications ??
+          ChatNotificationOverride(
+            muted: own.muted,
+            mutedUntil: own.mutedUntil,
+            mentionsOnly: own.mentionsOnly,
+            bypassQuietHours: own.bypassQuietHours && !bypass,
+            silent: own.silent,
+            sound: sounds.contains(own.sound) ? null : own.sound,
+          );
       if (kept != own) policy = policy.withChatOverride(room, kept);
     }
     if (!identical(policy, before)) {
@@ -124,11 +152,21 @@ void _takeBackKept(SettingsStore settings, Separation chat) {
 
   if (settings.getJson(WeftSettings.calendarChatPins) case final pins?) {
     final calendars = {for (final id in contact) ?pins[id]};
-    if (chat.rooms.any((room) => calendars.contains(pins[room]))) {
+    final own = {
+      for (final room in chat.rooms)
+        room: known.containsKey(room)
+            ? known[room]!.calendarPin
+            : calendars.contains(pins[room])
+            ? null
+            : pins[room],
+    };
+    if (own.entries.any((e) => e.value != pins[e.key])) {
       settings.setJson(WeftSettings.calendarChatPins, {
-        for (final MapEntry(key: id, value: calendar) in pins.entries)
-          if (!chat.rooms.contains(id) || !calendars.contains(calendar))
-            id: calendar,
+        for (final MapEntry(key: id, value: calendar) in {
+          ...pins,
+          ...own,
+        }.entries)
+          id: ?calendar,
       });
     }
   }

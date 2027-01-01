@@ -3551,6 +3551,31 @@
   "@chatActionFailed": {
     "description": "Toast shown when an action on a message — reacting, deleting, retrying — threw. Deliberately vague: the underlying error is a transport detail the reader cannot act on."
   },
+  "chatChangedNotSent": "This chat has just been separated or merged. Check who you are writing to, then send again.",
+  "@chatChangedNotSent": {
+    "description": "Said instead of sending, when the chat was merged or separated at that moment and it is not clear any more who would get the message. The text is kept.",
+    "maxLength": 140
+  },
+  "chatChangedSendTitle": "Send to {name}?",
+  "@chatChangedSendTitle": {
+    "description": "Title of the question before something begun in a merged chat (a voice message, a photo, a poll) goes to the one person now on screen. The button is commonSend.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The name of the chat it would go to."
+      }
+    }
+  },
+  "chatChangedSendBody": "This chat was separated while you were at it. What you made would go to {name} only.",
+  "@chatChangedSendBody": {
+    "description": "Body of the question titled chatChangedSendTitle.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The name of the chat it would go to."
+      }
+    }
+  },
   "chatSentToHomeAssistant": "Sent to Home Assistant as a weft_message event.",
   "@chatSentToHomeAssistant": {
     "description": "Toast confirming a message was forwarded to Home Assistant. 'Home Assistant' is a product name and 'weft_message' is the literal event type it fires — neither is translated."

@@ -78,6 +78,10 @@ class SeparatedChats {
   /// has not said who does not belong.
   static const String unsure = '?';
 
+  /// With this among them a merge was taken back: both had everything given
+  /// back to them, and there is nothing to tidy up.
+  static const String undone = '!';
+
   Map<String, Set<String>> get own => {
     for (final MapEntry(:key, :value)
         in (_settings.getJson(WeftSettings.separatedOwn) ?? const {}).entries)
@@ -104,10 +108,22 @@ class SeparatedChats {
         : _settings.setString(key, (who.toList()..sort()).join('|'));
   }
 
+  /// Who left when [pair] came apart, as far as any device has said, and
+  /// whether nobody can say. Null while that is open.
+  ({Set<String> who, bool unsure})? saidOf(String pair) {
+    final left = leftBy(pair) ?? own[pair];
+    if (left == null) return null;
+    final who = left.difference(const {'', unsure, undone});
+    return (who: who, unsure: who.isEmpty || left.contains(unsure));
+  }
+
   /// The pairs whose chats this device has tidied up after for itself, by
   /// `pairKey`.
   Set<String> get done => _strings(WeftSettings.separatedDone);
   set done(Set<String> pairs) => _set(WeftSettings.separatedDone, pairs);
+
+  /// Before a room in [held]: only what was meant for the merged chat.
+  static const String onlyMerged = '&';
 
   /// The rooms nothing scheduled may go to before the user says so again.
   Set<String> get held => _strings(WeftSettings.separatedHeld);
