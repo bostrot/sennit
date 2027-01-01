@@ -231,6 +231,21 @@ void main() {
       expect(again('Nora says hi, can you send me the address?'), isNull);
       expect(again('Could you send the photos please?', own: true), isNull);
     });
+
+    test('not by a day both happen to name', () {
+      for (final (title, text) in [
+        ('Send the photos from Saturday', 'Are you coming on Saturday?'),
+        ('Fotos vom Samstag schicken', 'Kommst du am Samstag?'),
+        ('周六的照片发给她', '你周六来吗？'),
+      ]) {
+        final item = TodoItem(id: 'x', title: title, createdAt: now);
+        expect(
+          todoAskedAgain(said(text), [item], chatTitle: 'Nora'),
+          isNull,
+          reason: text,
+        );
+      }
+    });
   });
 
   test('signals keep times and no words', () {
@@ -242,6 +257,22 @@ void main() {
     expect(signals.tone, TodoTone.urgent);
     expect('${signals.toJson()}', isNot(contains('recipe')));
     expect(TodoSignals.fromJson(signals.toJson()), signals);
+  });
+
+  test('a question back is no promise, and news is no request', () {
+    final cake = said('Can you bring a cake?', at: ago(2));
+    expect(
+      readTodoSignals([cake, said('Which cake?', own: true)]).promised,
+      isNull,
+    );
+    expect(
+      readTodoSignals([cake, said('I will bring one', own: true)]).promised,
+      isNotNull,
+    );
+    final news = said('The party is on Friday now');
+    expect(readTodoSignals([news], added: false).timesAsked, 0);
+    expect(readTodoSignals([cake], added: false).timesAsked, 1);
+    expect(readTodoSignals([news]).timesAsked, 1);
   });
 
   test('signals of two devices meet the same either way round', () {

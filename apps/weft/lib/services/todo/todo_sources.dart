@@ -99,7 +99,7 @@ TodoChanges withTodoSources(
             title: edit.title,
             due: edit.due,
             sources: [for (final message in from) sourceOf(message)],
-            signals: readTodoSignals(from),
+            signals: readTodoSignals(from, added: false),
           ),
     },
     remove: changes.remove,
@@ -150,7 +150,9 @@ TodoItem? todoAskedAgain(
   return best;
 }
 
-/// Stems of the words any to-do or request may have, by [_stems].
+/// Stems of the words any to-do or request may have, by [_stems]. Days are
+/// among them: "Are you coming on Saturday?" does not ask for the photos from
+/// Saturday again.
 final Set<String> _common = _stems(
   'send bring call make give take come tell show from with this that your '
   'please could would have about when what need want '
@@ -161,7 +163,11 @@ final Set<String> _common = _stems(
   'enviar mandar traer llamar hacer comprar decir puedes para favor cuando '
   'trazer ligar fazer dizer podes quando '
   'भेजना लाना करना देना लेना बताना कृपया सकते '
-  'إرسال ارسال إحضار احضار شراء اتصال من إلى الى فضلك هل يمكنك يمكن',
+  'إرسال ارسال إحضار احضار شراء اتصال من إلى الى فضلك هل يمكنك يمكن '
+  'الأحد الأربعاء الإثنين '
+  '${[
+    for (final words in kTodoWords.values) ...[...words.today, ...words.tomorrow, ...words.weekdays.expand((d) => d), ...words.asking, ...words.urgent, ...words.stressed],
+  ].join(' ')}',
 );
 
 /// [message] as a source.

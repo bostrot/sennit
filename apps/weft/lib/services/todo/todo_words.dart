@@ -856,15 +856,23 @@ DateTime? _dayIn(String text, DateTime at, {required bool title}) {
   return null;
 }
 
-/// What the messages a to-do came from said. [messages] in any order.
-TodoSignals readTodoSignals(Iterable<WeftMessage> messages) {
+/// What the messages behind a to-do said, in any order. [added] when it was
+/// made from them: then somebody asked, whatever the words. A message that
+/// only changed it ("the party is on Friday now") has to ask to count.
+TodoSignals readTodoSignals(
+  Iterable<WeftMessage> messages, {
+  bool added = true,
+}) {
   var signals = const TodoSignals();
   final others = <WeftMessage>[];
   for (final message in messages) {
     final read = readTodoWords(_said(message), at: message.timestamp);
     signals = signals.merge(
       TodoSignals(
-        promised: message.isOwn ? message.timestamp : null,
+        // "Which cake?" is no promise to bring one.
+        promised: message.isOwn && !asksForTodo(message)
+            ? message.timestamp
+            : null,
         tone: read.tone,
         toneAt: read.tone == null ? null : message.timestamp,
         by: read.by,
@@ -878,9 +886,9 @@ TodoSignals readTodoSignals(Iterable<WeftMessage> messages) {
     for (final message in others)
       if (asksForTodo(message)) message.timestamp,
   ];
+  if (asked.isEmpty && !added) return signals;
   others.sort((a, b) => a.timestamp.compareTo(b.timestamp));
   return signals.merge(
-    // It came from somebody else, so somebody asked, whatever the words.
     TodoSignals(asks: asked.isEmpty ? [others.last.timestamp] : asked),
   );
 }
