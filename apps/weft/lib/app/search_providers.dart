@@ -152,6 +152,7 @@ final semanticSearchErrorProvider = Provider<ValueNotifier<Exception?>>((ref) {
 final searchEngineProvider = Provider<SearchEngine>((ref) {
   final embeddings = ref.watch(embeddingProviderProvider);
   final failure = ref.watch(semanticSearchErrorProvider);
+  final hosted = embeddings?.modelId == SennitAi.embedModel;
   return SearchEngine(
     backend: ref.watch(storesProvider).search,
     people: (userId) {
@@ -163,9 +164,8 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
       }
     },
     embeddings: embeddings,
-    minSimilarity: embeddings?.modelId == SennitAi.embedModel
-        ? kSennitAiSearchMinSimilarity
-        : -1,
+    minSimilarity: hosted ? kSennitAiSearchMinSimilarity : -1,
+    embedWords: !hosted,
     // A phone number says nothing a search by meaning could use, and the
     // model may be on a server.
     wordsOnly: containsPhoneNumber,

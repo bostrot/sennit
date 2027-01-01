@@ -415,6 +415,20 @@ void main() {
       },
     );
 
+    test('a search is asked whole, never word by word', () async {
+      index('1', 'We booked a cabin for the weekend');
+      setAiMainSource(stores.settings, AiSource.sennitAi);
+      subscribe();
+      answer(AiSearchConsent.all);
+      final container = app();
+      await settled(container);
+      gateway.texts.clear();
+      await container
+          .read(searchEngineProvider)
+          .search(const SearchQuery(text: 'travel trouble in winter'));
+      expect(gateway.texts, ['travel trouble in winter']);
+    });
+
     test('a phone number never leaves the device, whoever searches', () async {
       index('1', 'Mia: 0151 2345678');
       setAiMainSource(stores.settings, AiSource.sennitAi);
@@ -604,6 +618,19 @@ void main() {
       expect(find.text(en.searchMeaningAskBody), findsOneWidget);
       expect(find.text(en.searchMeaningAll), findsOneWidget);
       expect(find.text(en.searchMeaningUnencrypted), findsOneWidget);
+      // What is sent, to whom and that encrypted chats are in it needs no
+      // tap; the rest does.
+      expect(en.searchMeaningAskBody, contains('Sennit AI'));
+      expect(
+        find.text(en.searchMeaningAskEncrypted(en.searchMeaningAll)),
+        findsOneWidget,
+      );
+      expect(find.text(en.searchMeaningAskMore), findsNothing);
+      await tester.tap(find.text(en.searchMeaningAskShowMore));
+      await tester.pumpAndSettle();
+      expect(find.text(en.searchMeaningAskMore), findsOneWidget);
+      expect(aiSearchConsentOf(stores.settings), isNull);
+      await tester.ensureVisible(find.text(en.commonNotNow));
       await tester.tap(find.text(en.commonNotNow));
       await tester.pumpAndSettle();
       expect(aiSearchConsentOf(stores.settings), AiSearchConsent.declined);

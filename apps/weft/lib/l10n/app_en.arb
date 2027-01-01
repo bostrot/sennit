@@ -21676,13 +21676,27 @@
   "@searchMeaningAskTitle": {
     "description": "Title of the question whether Sennit AI may also be used to find messages by meaning, in a sheet, on the search page and in the AI settings. Keep under ~36 chars."
   },
-  "searchMeaningAskBody": "Sennit AI then finds messages by what they mean, not only by their words. For this, the text of your messages, old and new, and what you search for are sent to Sennit AI on servers in the EU. Nothing is stored there. Chats you left out of AI are never sent.",
+  "searchMeaningAskBody": "The text of your messages, old and new, and what you search for are sent to Sennit AI on servers in the EU.",
   "@searchMeaningAskBody": {
-    "description": "In the sheet under searchMeaningAskTitle: what search by meaning does and what is sent for it. Must stay exact: old and new messages and the search terms are sent, and not stored there. 'Sennit AI' is a product name."
+    "description": "In the sheet under searchMeaningAskTitle, always visible: what is sent for it, and to whom. Must stay exact: old and new messages and the search terms. 'Sennit AI' is a product name."
   },
-  "searchMeaningAskEncrypted": "Most chats are end-to-end encrypted, usually also those from WhatsApp, Signal and other messengers. Their text leaves the encryption for this. Without them, search by meaning finds little.",
+  "searchMeaningAskEncrypted": "“{answer}” includes end-to-end encrypted chats. Their text then leaves the encryption.",
   "@searchMeaningAskEncrypted": {
-    "description": "In the same sheet: which chats count as encrypted, because one of the answers leaves them out. WhatsApp and Signal are product names."
+    "description": "In the same sheet, always visible: what one of the answers means for encrypted chats. {answer} is the button searchMeaningAll.",
+    "placeholders": {
+      "answer": {
+        "type": "String",
+        "example": "All chats"
+      }
+    }
+  },
+  "searchMeaningAskMore": "Sennit AI then finds messages by what they mean, not only by their words. Nothing is stored there. Chats you left out of AI are never sent.\n\nMost chats are encrypted, usually also those from WhatsApp, Signal and other messengers. Without them, search by meaning finds little.",
+  "@searchMeaningAskMore": {
+    "description": "In the same sheet, after a tap on searchMeaningAskShowMore: what it does, what is not sent, and which chats count as encrypted. WhatsApp and Signal are product names."
+  },
+  "searchMeaningAskShowMore": "Show more",
+  "@searchMeaningAskShowMore": {
+    "description": "Button in the same sheet that unfolds searchMeaningAskMore. Keep under ~20 chars."
   },
   "searchMeaningAll": "All chats",
   "@searchMeaningAll": {
@@ -21724,7 +21738,7 @@
       }
     }
   },
-  "searchMeaningBudget": "Preparing, {percent}%. Continues next month, so this month’s AI is left for your replies.",
+  "searchMeaningBudget": "Preparing, {percent}%. Continues next month.",
   "@searchMeaningBudget": {
     "description": "State of search by meaning while preparing waits for the next month, so that this month's Sennit AI allowance is left for replies.",
     "placeholders": {
@@ -21744,7 +21758,7 @@
       }
     }
   },
-  "searchMeaningWordsOnly": "Search by meaning isn’t available right now. These results are by words only.",
+  "searchMeaningWordsOnly": "These results are by words only.",
   "@searchMeaningWordsOnly": {
     "description": "On the search page when the server for search by meaning did not answer: the results shown match by words only."
   },

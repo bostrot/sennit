@@ -44,10 +44,11 @@ const int kSennitAiSearchStopAt = 80;
 /// arrived just now, not a history.
 const int kSennitAiSearchSmall = 64;
 
-/// The similarity below which a message is not about the query. Measured on
-/// invented German and English messages: the right one scored 0.50 to 0.85,
-/// and nothing went above 0.47 for a query none was about.
-const double kSennitAiSearchMinSimilarity = 0.48;
+/// The similarity below which a message is not about the query. Measured with
+/// 450 invented messages in eight languages and 128 queries, asked whole
+/// rather than word by word. Right and wrong messages overlap: a lower limit
+/// finds a few more, and shows something for nearly every query none is about.
+const double kSennitAiSearchMinSimilarity = 0.59;
 
 /// The gateway's base URL. A provider so tests can name their own.
 final sennitAiBaseUrlProvider = Provider<String>((_) => SennitAi.baseUrl);

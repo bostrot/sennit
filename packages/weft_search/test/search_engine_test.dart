@@ -93,6 +93,17 @@ class _BrokenEmbeddings implements EmbeddingProvider {
   void dispose() {}
 }
 
+/// Keeps what it was asked.
+class _RecordingEmbeddings extends HashingEmbeddingProvider {
+  final asked = <String>[];
+
+  @override
+  Future<List<Int8List>> embed(List<String> texts) {
+    asked.addAll(texts);
+    return super.embed(texts);
+  }
+}
+
 void main() {
   final corpus = {
     1: 'the clinical trial summary is attached',
@@ -148,6 +159,21 @@ void main() {
       expect(results.first.eventId, r'$1');
       expect(results.first.matchedBothMethods, isTrue);
     });
+
+    for (final (embedWords, asked) in [
+      (true, ['summer holiday plans', 'summer', 'holiday', 'plans']),
+      (false, ['summer holiday plans']),
+    ]) {
+      test('embedWords $embedWords asks $asked', () async {
+        final embeddings = _RecordingEmbeddings();
+        await SearchEngine(
+          backend: _FakeBackend(corpus),
+          embeddings: embeddings,
+          embedWords: embedWords,
+        ).search(const SearchQuery(text: 'summer holiday plans'));
+        expect(embeddings.asked, asked);
+      });
+    }
 
     test('degrades to keyword-only when the endpoint fails', () async {
       // A dead embedding endpoint must not fail the whole query.

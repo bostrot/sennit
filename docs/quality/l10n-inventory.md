@@ -24,7 +24,7 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/android/app/src/main/AndroidManifest.xml` | 130 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/app/first_start_page.dart` | 411 | `'$number'` | a step number, the same in every language. |
 | `apps/weft/lib/app/menus.dart` | 130 | `'Sennit'` | macOS replaces this with the app's own name. |
-| `apps/weft/lib/app/search_by_meaning.dart` | 138 | `'$status\n$covers'` | two translated lines, one under the other. |
+| `apps/weft/lib/app/search_by_meaning.dart` | 163 | `'$status\n$covers'` | two translated lines, one under the other. |
 | `apps/weft/lib/app/shortcuts.dart` | 922 | `'${value.text}\n'` | the user's own draft with a line break added. |
 | `apps/weft/lib/app/show_more.dart` | 121 | `'$shown '` | the text shown, translated already, and a space. |
 | `apps/weft/lib/app/show_more.dart` | 158 | `'${label?.call(shown) ?? shown} $action'` | two translated texts, one after the other. |

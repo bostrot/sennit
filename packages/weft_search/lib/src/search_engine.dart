@@ -50,6 +50,7 @@ class SearchEngine {
     this.rrfK = 60,
     this.candidateDepth = 200,
     this.minSimilarity = -1,
+    this.embedWords = true,
     this.onVectorSearch,
     bool Function(String text)? wordsOnly,
   }) : _backend = backend,
@@ -81,6 +82,12 @@ class SearchEngine {
   /// nearest neighbours, also one nothing in the history is about; how close
   /// unrelated texts sit depends on the model.
   final double minSimilarity;
+
+  /// Whether a query of several words is also asked word by word. Small
+  /// models need it. A strong one finds the whole query by itself, and a
+  /// word alone ("trouble") is as close to any short message as to the one
+  /// that was meant.
+  final bool embedWords;
 
   /// Told how each query to the embedding provider went: null when it
   /// answered, the error otherwise. Search itself falls back to keywords, so
@@ -206,19 +213,21 @@ class SearchEngine {
     final provider = _embeddings;
     if (provider == null) return const [];
 
-    // The whole query is always embedded; a multi-word query additionally
-    // embeds its significant words on their own. "insurance letter deadline"
+    // The whole query is always embedded; with [embedWords], a multi-word
+    // query additionally embeds its significant words on their own. "insurance letter deadline"
     // as one vector lands between three concepts, and the message that nails
     // one of them can sit closer to a single-word vector than to the blend —
     // per-word probes are what give multi-word semantic search its recall.
     final probes = <String>[text.trim()];
-    final words = text
-        .toLowerCase()
-        .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
-        .where((w) => w.length > 3)
-        .toSet()
-        .toList();
-    if (words.length >= 2) probes.addAll(words.take(4));
+    if (embedWords) {
+      final words = text
+          .toLowerCase()
+          .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
+          .where((w) => w.length > 3)
+          .toSet()
+          .toList();
+      if (words.length >= 2) probes.addAll(words.take(4));
+    }
 
     final List<Int8List> vectors;
     try {

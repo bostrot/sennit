@@ -186,8 +186,9 @@ own server, nothing is sent to Sennit AI at all.
   subscriptions, and how many accounts used up their free requests: totals
   only, linked to no account.
 - **Other people's messages.** Messages you ask about may contain what
-  others wrote to you. They are processed only to answer your request, as
-  above, and not kept.
+  others wrote to you. They are processed only to answer your request or, if
+  you agreed to search by meaning, to prepare that search, as above, and not
+  kept.
 
 Legal basis: performance of the contract (Art. 6(1)(b) GDPR).
 
@@ -235,9 +236,10 @@ Apart from the push gateway described above, Sennit talks only to servers
 - **Bridges you install** on your own infrastructure relay messages to
   third-party networks (for example WhatsApp or Telegram). Those networks
   see what any client on them sees; the bridge runs under your control.
-- **Optional AI endpoints.** Voice transcription, semantic search
-  embeddings, reply suggestions, quick messages and auto-reply only run if you
-  configure an endpoint for them. A quick message sends the last twelve
+- **Optional AI endpoints.** Voice transcription, reply suggestions, quick
+  messages and auto-reply only run if you configure an endpoint for them;
+  semantic search embeddings only if you do so, or if you subscribe to Sennit
+  AI and agree to it. A quick message sends the last twelve
   messages of the chat you picked it in, only when you pick it, and its
   draft lands in the composer — nothing is sent to the chat until you do. On-device models never send audio or text anywhere. If
   you point Sennit at a remote endpoint, the content you asked it to process
