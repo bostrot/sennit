@@ -535,7 +535,14 @@ void main() {
       path,
       asked.sendPort,
     ));
-    addTearDown(() => stuck.kill(priority: Isolate.immediate));
+    // Its lock closes only as it ends, and takes the journal with it: the
+    // folder must not be deleted before that.
+    final ended = ReceivePort();
+    stuck.addOnExitListener(ended.sendPort);
+    addTearDown(() async {
+      stuck.kill(priority: Isolate.immediate);
+      await ended.first;
+    });
     await asked.first;
     await expectLater(
       openWeftMatrixDatabase(path, keys: _MemoryKeys()),
