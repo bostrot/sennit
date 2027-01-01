@@ -4,7 +4,7 @@
 <!-- Siri example phrases, one set per intent in INIntentsSupported. App
      Store Connect rejects the Siri support (ITMS-90626) for every language
      the bundle has a .lproj for that lacks them. siri_vocabulary_test.dart
-     holds every localization to all three. -->
+     holds every localization to all of them. -->
 <dict>
 	<key>IntentPhrases</key>
 	<array>
@@ -35,6 +35,15 @@
 			<array>
 				<string>मेरे Sennit मैसेज पढ़े हुए मार्क करो</string>
 				<string>Sennit में मेरे मैसेज पढ़े हुए मार्क करो</string>
+			</array>
+		</dict>
+		<dict>
+			<key>IntentName</key>
+			<string>INStartCallIntent</string>
+			<key>IntentExamples</key>
+			<array>
+				<string>Sennit पर Anna को कॉल करो</string>
+				<string>Sennit में Ben के साथ वीडियो कॉल शुरू करो</string>
 			</array>
 		</dict>
 	</array>
