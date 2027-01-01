@@ -39,7 +39,7 @@ abstract class WeftMcpDataSource {
 
 /// The to-do list and the calendar, for the callers that may read them.
 abstract class WeftMcpAgendaSource {
-  /// The to-do list, newest first.
+  /// The to-do list in the order the user sees it, what is done last.
   Future<List<McpTodo>> listTodos({bool includeDone = false, int limit = 50});
 
   /// The calendar entries from the day of [from] to the day of [to].
@@ -53,6 +53,7 @@ class McpTodo {
     this.due,
     this.done = false,
     this.chatTitle,
+    this.priority,
   });
 
   final String title;
@@ -60,11 +61,15 @@ class McpTodo {
   final bool done;
   final String? chatTitle;
 
+  /// `high` or `low`; null for neither.
+  final String? priority;
+
   Map<String, Object?> toJson() => {
     'title': title,
     if (due != null) 'due': due!.toIso8601String().split('T').first,
     'done': done,
     if (chatTitle != null) 'chat': chatTitle,
+    if (priority != null) 'priority': priority,
   };
 }
 

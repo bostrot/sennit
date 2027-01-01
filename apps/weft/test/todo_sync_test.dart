@@ -16,6 +16,8 @@ import 'package:weft/app/todo_providers.dart';
 import 'package:weft/services/sync/store_sync_local.dart';
 import 'package:weft/services/todo/todo_assistant.dart';
 import 'package:weft/services/todo/todo_item.dart';
+import 'package:weft/services/todo/todo_marks.dart';
+import 'package:weft/services/todo/todo_order.dart';
 import 'package:weft/services/todo/todo_store.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart';
@@ -219,6 +221,154 @@ void main() {
     expect(phone.items.single.done, isTrue);
     expect(desk.items.single.done, isTrue);
     expect(phone.items.single.title, desk.items.single.title);
+  });
+
+  group('priority and order', () {
+    List<String> mine(_Device device) => [
+      for (final row in sortTodos(
+        device.items,
+        TodoOrder.mine,
+        now: DateTime(2026, 12, 12),
+        levelOf: (_) => TodoImportance.normal,
+      ))
+        row.item.title,
+    ];
+
+    /// Drags [title] in "My order" to under [above], null for the top.
+    void drag(_Device device, String title, {String? above}) {
+      final order = mine(device)..remove(title);
+      TodoItem of(String title) =>
+          device.items.singleWhere((i) => i.title == title);
+      String key(String title) => of(title).marks.place ?? todoKeyOf(of(title));
+      final at = above == null ? 0 : order.indexOf(above) + 1;
+      device.list.place(
+        of(title).id,
+        todoKeyBetween(
+          at == 0 ? null : key(order[at - 1]),
+          at == order.length ? null : key(order[at]),
+          id: of(title).id,
+        ),
+      );
+    }
+
+    void addFive() {
+      for (final (index, title) in ['E', 'D', 'C', 'B', 'A'].indexed) {
+        TodoStore.put(
+          phone.settings,
+          TodoItem(
+            id: 'id-$title',
+            title: title,
+            createdAt: DateTime(2026, 12, 1, 8, index),
+          ),
+        );
+      }
+      phone.container.read(settingsRevisionProvider.notifier).bump();
+    }
+
+    test('two devices drag at once: both moves stay', () async {
+      addFive();
+      await settle();
+      expect(mine(desk), ['A', 'B', 'C', 'D', 'E']);
+
+      drag(phone, 'E');
+      drag(desk, 'A', above: 'C');
+      await settle();
+      expect(mine(phone), ['E', 'B', 'C', 'A', 'D']);
+      expect(mine(desk), mine(phone));
+    });
+
+    test('two into the same gap: the same order on both', () async {
+      addFive();
+      await settle();
+      drag(phone, 'D', above: 'A');
+      drag(desk, 'E', above: 'A');
+      await settle();
+      expect(mine(phone).toSet(), {'A', 'B', 'C', 'D', 'E'});
+      expect(mine(phone).sublist(1, 3).toSet(), {'D', 'E'});
+      expect(mine(desk), mine(phone));
+    });
+
+    test('the same one to two places: the later wins on both', () async {
+      addFive();
+      await settle();
+      drag(phone, 'C');
+      drag(desk, 'C', above: 'E');
+      await settle();
+      expect(mine(desk), mine(phone));
+      expect(mine(phone).where((t) => t == 'C'), hasLength(1));
+    });
+
+    test('a title here, a priority there: both stay', () async {
+      final milk = phone.list.add('Buy milk')!;
+      await settle();
+      phone.list.edit(milk.id, title: 'Buy oat milk');
+      desk.list.setPriority(milk.id, TodoImportance.high);
+      await settle();
+      for (final device in [phone, desk]) {
+        expect(device.titles, ['Buy oat milk']);
+        expect(device.items.single.marks.level, TodoImportance.high);
+      }
+      phone.list.setPriority(milk.id, null);
+      await settle();
+      expect(desk.items.single.marks.level, isNull);
+    });
+
+    test('what each device heard is put together', () async {
+      final cake = phone.list.add('Bring the cake', chatId: chat.id)!;
+      await settle();
+      TodoItem heard(_Device device, int hour) => device.items.single.copyWith(
+        marks: TodoMarks(
+          signals: TodoSignals(asks: [DateTime(2026, 12, 11, hour)]),
+        ),
+      );
+      TodoStore.put(phone.settings, heard(phone, 9));
+      TodoStore.put(desk.settings, heard(desk, 18));
+      await settle();
+      for (final device in [phone, desk]) {
+        final item = TodoStore.read(
+          device.settings,
+        ).singleWhere((i) => i.id == cake.id);
+        expect(item.marks.signals.timesAsked, 2);
+      }
+    });
+
+    test('a build that knows none of it loses nothing', () async {
+      final milk = phone.list.add('Buy milk')!;
+      phone.list
+        ..setPriority(milk.id, TodoImportance.low)
+        ..place(milk.id, '5');
+      await settle();
+
+      // Such a build writes the to-do's own row, with what it knows.
+      final key = '${TodoStore.itemPrefix}${milk.id}';
+      final row = jsonDecode(desk.settings.getString(key)!) as Map;
+      expect(row.keys, isNot(contains('marks')));
+      desk.settings.setString(key, jsonEncode({...row, 'title': 'Buy bread'}));
+      await settle();
+      expect(phone.titles, ['Buy bread']);
+      expect(phone.items.single.marks.level, TodoImportance.low);
+      expect(phone.items.single.marks.place, '5');
+
+      // It deletes that row alone; the rest is tidied up here.
+      desk.settings.remove(key);
+      await settle();
+      expect(phone.items, isEmpty);
+      TodoStore.migrate(phone.settings);
+      expect(
+        phone.settings.all().keys.where((k) => k.endsWith(milk.id)),
+        isEmpty,
+      );
+    });
+
+    test('the order of the list is on both', () async {
+      phone.settings.setString(TodoSettings.order, TodoOrder.mine.name);
+      await settle();
+      desk.container.read(settingsRevisionProvider.notifier).bump();
+      expect(
+        desk.container.read(todoPreferencesProvider).order,
+        TodoOrder.mine,
+      );
+    });
   });
 
   test('two assistants reading the same message add one entry', () async {

@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import '../todo_item.dart';
+import '../todo_marks.dart';
 
 /// One entry of the list the to-dos are kept the same with: a reminder in
 /// Apple Reminders, an item of a Home Assistant to-do list.
@@ -21,6 +22,7 @@ class ListEntry {
     this.todoId,
     this.linkable = true,
     this.repeating = false,
+    this.level,
   });
 
   /// Names it on this device, for writes.
@@ -52,6 +54,9 @@ class ListEntry {
 
   /// One that repeats. Sennit's to-dos do not, so these stay with the list.
   final bool repeating;
+
+  /// The priority set in the list, or null for none.
+  final TodoImportance? level;
 }
 
 /// One change to the list.
@@ -61,15 +66,20 @@ sealed class EntryWrite {
 }
 
 class CreateEntry extends EntryWrite {
-  const CreateEntry({required this.todoId, required this.title, this.due});
+  const CreateEntry({
+    required this.todoId,
+    required this.title,
+    this.due,
+    this.level,
+  });
 
   final String todoId;
   final String title;
   final DateTime? due;
+  final TodoImportance? level;
 }
 
-/// Changes only what is set: an entry's notes, time, priority and alarms are
-/// the user's.
+/// Changes only what is set: an entry's notes, time and alarms are the user's.
 class UpdateEntry extends EntryWrite {
   const UpdateEntry({
     required this.id,
@@ -79,6 +89,8 @@ class UpdateEntry extends EntryWrite {
     this.done,
     this.doneAt,
     this.linkTo,
+    this.level,
+    this.setLevel = false,
   });
 
   final String id;
@@ -92,6 +104,10 @@ class UpdateEntry extends EntryWrite {
 
   /// The to-do to link it to.
   final String? linkTo;
+
+  /// The new priority, or null for none; only with [setLevel].
+  final TodoImportance? level;
+  final bool setLevel;
 }
 
 class DeleteEntry extends EntryWrite {
@@ -114,11 +130,20 @@ class EntryLink {
     this.done = false,
     this.dated = true,
     this.assumed = false,
+    this.level,
+    this.levelled = false,
   });
 
   final String title;
   final DateTime? due;
   final bool done;
+
+  /// The priority set by hand, or null for none.
+  final TodoImportance? level;
+
+  /// False for a link from before priorities were compared, and for a list
+  /// that has none: [level] then says nothing about it.
+  final bool levelled;
 
   /// The entry's [ListEntry.externalId], once one was read. Finds an entry
   /// again that does not name its to-do.
@@ -138,6 +163,8 @@ class EntryLink {
     done: done,
     dated: dated,
     assumed: assumed,
+    level: level,
+    levelled: levelled,
   );
 
   Map<String, Object?> toJson() => {
@@ -146,6 +173,7 @@ class EntryLink {
     if (done) 'done': true,
     'ext': ?externalId,
     if (!dated) 'dated': false,
+    if (levelled) 'level': level?.name ?? '',
   };
 
   static EntryLink? fromJson(Object? json) {
@@ -156,6 +184,8 @@ class EntryLink {
       done: json['done'] == true,
       externalId: json['ext'] is String ? json['ext'] as String : null,
       dated: json['dated'] != false,
+      level: TodoImportance.from(json['level']),
+      levelled: json['level'] is String,
     );
   }
 }
@@ -218,7 +248,9 @@ const int kEmptiedAtLeast = 3;
 /// a newer build and left alone on both sides.
 ///
 /// [dates] is false for a list without due dates: they are then neither
-/// compared nor written. [holdLookalikes] lets an entry that says the same as
+/// compared nor written. [levels] is true for a list with priorities, which
+/// then go both ways; only those set by hand, because one Sennit worked out
+/// changes with the day and is nobody's decision. [holdLookalikes] lets an entry that says the same as
 /// a to-do already linked wait like an unknown one: it may be a second copy
 /// another device is about to take back. [askAtHalf] also stops when half of
 /// the open to-dos are gone at once, and [goneConfirmed] is the user's word
@@ -233,6 +265,7 @@ ListPlan planList({
   Set<String> unreadable = const {},
   String Function(String externalId) importId = importedTodoId,
   bool dates = true,
+  bool levels = false,
   bool holdLookalikes = false,
   bool askAtHalf = false,
   bool goneConfirmed = false,
@@ -335,6 +368,8 @@ ListPlan planList({
     done: todo.done,
     externalId: externalId,
     dated: dates,
+    level: levels ? todo.marks.level : null,
+    levelled: levels,
   );
 
   for (final id in {...todoById.keys, ...kept.keys, ...links.keys}) {
@@ -362,7 +397,14 @@ ListPlan planList({
         removeTodos.add(id);
         continue;
       }
-      writes.add(CreateEntry(todoId: id, title: todo.title, due: todo.due));
+      writes.add(
+        CreateEntry(
+          todoId: id,
+          title: todo.title,
+          due: todo.due,
+          level: levels ? todo.marks.level : null,
+        ),
+      );
       nextLinks[id] = linkOf(todo);
       continue;
     }
@@ -392,6 +434,12 @@ ListPlan planList({
         createdAt: entry.createdAt,
         due: content.due,
         changedAt: content.modifiedAt,
+        marks: levels && content.level != null
+            ? const TodoMarks().withLevel(
+                content.level,
+                at: content.modifiedAt ?? entry.createdAt,
+              )
+            : const TodoMarks(),
       );
       putTodos.add(item);
       nextLinks[id] = linkOf(item, externalId: entry.externalId);
@@ -431,11 +479,21 @@ ListPlan planList({
         ? todo.done || content.done
         : pick(todo.done, content.done, (l) => l.done);
 
+    final level = levels ? _level(todo, content, base) : todo.marks.level;
+
     var next = todo;
+    if (level != todo.marks.level) {
+      next = todo.copyWith(
+        marks: todo.marks.withLevel(
+          level,
+          at: content.modifiedAt ?? todo.touchedAt,
+        ),
+      );
+    }
     if (title != _title(todo.title) ||
         due != _day(todo.due) ||
         done != todo.done) {
-      next = todo.copyWith(
+      next = next.copyWith(
         title: title,
         due: due,
         clearDue: due == null,
@@ -443,13 +501,14 @@ ListPlan planList({
         doneAt: content.doneAt ?? content.modifiedAt,
         changedAt: entryWins ? content.modifiedAt : todo.touchedAt,
       );
-      putTodos.add(next);
     }
+    if (!identical(next, todo)) putTodos.add(next);
     final setTitle = title != _title(entry.title);
     final setDue = dates && due != _day(entry.due);
     final setDone = done != entry.done;
     final setLink = entry.todoId != id && entry.linkable;
-    if (setTitle || setDue || setDone || setLink) {
+    final setLevel = levels && level != entry.level;
+    if (setTitle || setDue || setDone || setLink || setLevel) {
       writes.add(
         UpdateEntry(
           id: entry.id,
@@ -459,6 +518,8 @@ ListPlan planList({
           done: setDone ? done : null,
           doneAt: setDone && done ? next.doneAt : null,
           linkTo: setLink ? id : null,
+          level: setLevel ? level : null,
+          setLevel: setLevel,
         ),
       );
     }
@@ -489,6 +550,22 @@ ListPlan planList({
     missing: missing,
     unknown: unknown,
   );
+}
+
+/// The priority both sides end with: from the one that changed it, or from the
+/// later of the two. Where nothing says what it was before, one that is set
+/// wins over none.
+TodoImportance? _level(TodoItem todo, ListEntry entry, EntryLink? base) {
+  final ours = todo.marks.level;
+  final theirs = entry.level;
+  if (ours == theirs) return ours;
+  if (base != null && base.levelled) {
+    if (ours == base.level) return theirs;
+    if (theirs == base.level) return ours;
+  } else if (ours == null || theirs == null) {
+    return ours ?? theirs;
+  }
+  return _later(entry.modifiedAt, todo.marks.levelAt) ? theirs : ours;
 }
 
 /// Titles compared as the to-do list keeps them, on one line.

@@ -5,6 +5,7 @@ import 'package:weft_sync/weft_sync.dart';
 import '../../app/stores.dart';
 import '../agenda/ics_calendar.dart' show mergeIcsLines;
 import '../now/now_marks.dart';
+import '../todo/todo_marks.dart' show TodoSignals;
 import '../todo/todo_store.dart';
 import 'accepted_requests.dart';
 
@@ -96,10 +97,13 @@ class StoreSyncLocal implements SyncLocal {
     '${SyncKeys.setting}${WeftSettings.acceptedRequests}' =>
       mergeAcceptedRequests,
     _ when key.startsWith(_nowMark) => NowMarkStore.merge,
+    // Each device may have seen a message the other has not.
+    _ when key.startsWith(_todoSignal) => TodoSignals.mergeRows,
     _ => null,
   };
 
   static const String _nowMark = SyncKeys.setting + NowMarkStore.prefix;
+  static const String _todoSignal = SyncKeys.setting + TodoStore.signalPrefix;
 
   @override
   bool expired(String key, String? value, Hlc? hlc) =>

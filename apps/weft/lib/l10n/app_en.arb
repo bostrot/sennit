@@ -875,7 +875,7 @@
   "@todoRemindersTitle": {
     "description": "Switch title in the to-do settings on iPhone, iPad and Mac: keep the to-dos in Apple's Reminders app too. Use Apple's own name for the Reminders app in this language."
   },
-  "todoRemindersSubtitle": "Keeps your to-dos in the Reminders app too. Only title and date go there and through iCloud, never the chat message.",
+  "todoRemindersSubtitle": "Keeps your to-dos in the Reminders app too. Only title, date and a priority you set go there and through iCloud, never the chat message.",
   "@todoRemindersSubtitle": {
     "description": "One line under the Apple Reminders switch: what it does, and that only a to-do's title and date reach Reminders and iCloud, never the text of the chat message."
   },
@@ -16664,7 +16664,7 @@
   },
   "todoGroupSoon": "Due soon",
   "@todoGroupSoon": {
-    "description": "Heading over the to-dos due today or within two weeks, followed by how many. Keep under ~16 chars."
+    "description": "Heading over the to-dos due within two weeks, followed by how many. Keep under ~16 chars."
   },
   "todoGroupLater": "Later",
   "@todoGroupLater": {
@@ -16673,6 +16673,172 @@
   "todoGroupNoDate": "No date",
   "@todoGroupNoDate": {
     "description": "Heading over the to-dos without a due day, followed by how many. Keep under ~16 chars."
+  },
+  "todoOrderTooltip": "Order",
+  "@todoOrderTooltip": {
+    "description": "Tooltip of the button that opens the menu with the orders of the to-do list. Keep under ~16 chars."
+  },
+  "todoOrderSmart": "Smart",
+  "@todoOrderSmart": {
+    "description": "In the order menu of the to-do list: what is late, due today and important first. Keep under ~16 chars."
+  },
+  "todoOrderDay": "By day",
+  "@todoOrderDay": {
+    "description": "In the order menu of the to-do list: by the day they are due. Keep under ~16 chars."
+  },
+  "todoOrderChat": "By chat",
+  "@todoOrderChat": {
+    "description": "In the order menu of the to-do list: grouped by the chat they came from. Keep under ~16 chars."
+  },
+  "todoOrderMine": "My order",
+  "@todoOrderMine": {
+    "description": "In the order menu of the to-do list: as the user dragged them. Keep under ~18 chars."
+  },
+  "todoSectionImportant": "Important",
+  "@todoSectionImportant": {
+    "description": "Heading over the to-dos with high priority that are not due yet, followed by how many. Keep under ~16 chars."
+  },
+  "todoPriorityLabel": "Priority",
+  "@todoPriorityLabel": {
+    "description": "Label over the choice of a to-do’s priority. Keep under ~16 chars."
+  },
+  "todoPriorityAuto": "Automatic",
+  "@todoPriorityAuto": {
+    "description": "Choice under todoPriorityLabel: Sennit works the priority out. Also the button that takes back a place set by hand. Keep under ~14 chars."
+  },
+  "todoPriorityHigh": "High",
+  "@todoPriorityHigh": {
+    "description": "Choice under todoPriorityLabel. Keep under ~10 chars."
+  },
+  "todoPriorityNormal": "Normal",
+  "@todoPriorityNormal": {
+    "description": "Choice under todoPriorityLabel. Keep under ~10 chars."
+  },
+  "todoPriorityLow": "Low",
+  "@todoPriorityLow": {
+    "description": "Choice under todoPriorityLabel. Keep under ~10 chars."
+  },
+  "todoPriorityHighMark": "High priority",
+  "@todoPriorityHighMark": {
+    "description": "Read out by a screen reader, and the tooltip, for the arrow up on a to-do."
+  },
+  "todoPriorityLowMark": "Low priority",
+  "@todoPriorityLowMark": {
+    "description": "Read out by a screen reader, and the tooltip, for the arrow down on a to-do."
+  },
+  "todoPlacedByHand": "Placed by hand",
+  "@todoPlacedByHand": {
+    "description": "For the pin on a to-do the user dragged to a place in the smart order, which it then keeps. Keep under ~24 chars."
+  },
+  "todoMove": "Move",
+  "@todoMove": {
+    "description": "Button that opens the ways to move a to-do in the list without dragging it. Keep under ~14 chars."
+  },
+  "todoWhyToday": "Due today",
+  "@todoWhyToday": {
+    "description": "Why a to-do has high priority. A few words."
+  },
+  "todoWhyTomorrow": "Due tomorrow",
+  "@todoWhyTomorrow": {
+    "description": "Why a to-do has high priority. A few words."
+  },
+  "todoWhyBy": "By {date}",
+  "@todoWhyBy": {
+    "description": "Why a to-do has high priority: a message or its title names this as the last day.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "14 Mar 2026"
+      }
+    }
+  },
+  "todoWhyAsked": "{count, plural, =1{{name} asked} =2{{name} asked twice} other{{name} asked {count} times}}",
+  "@todoWhyAsked": {
+    "description": "Why a to-do has high priority: how often the person asked for it.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      },
+      "name": {
+        "type": "String",
+        "example": "Nora"
+      }
+    }
+  },
+  "todoWhyAskedSomeone": "{count, plural, =1{Someone asked} =2{Asked for twice} other{Asked for {count} times}}",
+  "@todoWhyAskedSomeone": {
+    "description": "As todoWhyAsked, in a group, where no name is given.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "todoWhyWaiting": "{name} is waiting",
+  "@todoWhyWaiting": {
+    "description": "Why a to-do has high priority: this person asked days ago.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Nora"
+      }
+    }
+  },
+  "todoWhyWaitingSomeone": "Someone is waiting",
+  "@todoWhyWaitingSomeone": {
+    "description": "As todoWhyWaiting, in a group, where no name is given."
+  },
+  "todoWhyUrgent": "Sounds urgent",
+  "@todoWhyUrgent": {
+    "description": "Why a to-do has high priority: its title or a message has a word like \"urgent\"."
+  },
+  "todoWhyPromised": "You promised",
+  "@todoWhyPromised": {
+    "description": "Why a to-do has high priority: the user said in the chat they would do it."
+  },
+  "todoWhyOfficial": "Money or paperwork",
+  "@todoWhyOfficial": {
+    "description": "Why a to-do has high priority: a bill, rent, taxes, an application."
+  },
+  "todoWhyClose": "{name} matters to you",
+  "@todoWhyClose": {
+    "description": "Why a to-do has high priority: it is from somebody whose chat the user has pinned.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Nora"
+      }
+    }
+  },
+  "todoWhyNoRush": "No rush",
+  "@todoWhyNoRush": {
+    "description": "Why a to-do has low priority: somebody said there is no rush."
+  },
+  "todoWhyOld": "On the list for weeks",
+  "@todoWhyOld": {
+    "description": "Why a to-do has low priority: it has been on the list for over a month without a day, and nobody asked for it."
+  },
+  "todoWhyModel": "The assistant thinks so",
+  "@todoWhyModel": {
+    "description": "Why a to-do has a priority: the AI assistant that added it thought so."
+  },
+  "todoWhyByHand": "Set by you",
+  "@todoWhyByHand": {
+    "description": "Under the priority of a to-do: the user chose it."
+  },
+  "todoAutoPriorityTitle": "Automatic priority",
+  "@todoAutoPriorityTitle": {
+    "description": "Switch in the to-do settings."
+  },
+  "todoAutoPrioritySubtitle": "Worked out on this device from the day, the wording and who is waiting.",
+  "@todoAutoPrioritySubtitle": {
+    "description": "Under todoAutoPriorityTitle. It runs on the device and sends nothing anywhere."
+  },
+  "todoHaOrderStays": "Order and priority stay in Sennit.",
+  "@todoHaOrderStays": {
+    "description": "Shown under the Home Assistant list: neither the order nor the priority of the to-dos goes there."
   },
   "todoPointsOfGoal": "{points} of {goal} points",
   "@todoPointsOfGoal": {

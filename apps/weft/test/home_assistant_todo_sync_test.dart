@@ -13,6 +13,7 @@ import 'package:weft/services/todo/reminders/apple_reminders.dart';
 import 'package:weft/services/todo/reminders/reminder_sync.dart';
 import 'package:weft/services/todo/sync/todo_plan.dart';
 import 'package:weft/services/todo/todo_item.dart';
+import 'package:weft/services/todo/todo_marks.dart';
 import 'package:weft/services/todo/todo_store.dart';
 import 'package:weft_store/weft_store.dart' show kSettingsExcludedFromBackup;
 import 'package:weft_sync/weft_sync.dart' show SyncPolicy;
@@ -1187,5 +1188,34 @@ void main() {
       isNot(importedHomeAssistantId('todo.b', 'u')),
     );
     expect(const HomeAssistantItem(title: 'x', due: 'soon').day, isNull);
+  });
+
+  test('priorities and places stay in Sennit, and cost no write', () async {
+    final clock = _Clock();
+    final ha = FakeHomeAssistant();
+    final phone = _Device(ha, clock)
+      ..put('a', 'Water the plants')
+      ..put('b', 'Buy bulbs');
+    await phone.connect();
+    await phone.settle();
+    ha.calls.clear();
+    for (final item in phone.todos) {
+      TodoStore.put(
+        phone.stores.settings,
+        item.copyWith(
+          marks: TodoMarks(
+            level: TodoImportance.high,
+            levelAt: clock(),
+            place: item.id == 'a' ? '9' : '1',
+          ),
+        ),
+      );
+    }
+    await phone.settle();
+    expect(ha.calls, isEmpty);
+    expect(
+      phone.todos.map((t) => t.marks.level),
+      everyElement(TodoImportance.high),
+    );
   });
 }

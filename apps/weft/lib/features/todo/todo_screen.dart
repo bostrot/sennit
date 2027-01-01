@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart' show Chat;
@@ -13,21 +15,28 @@ import '../../app/localisation.dart';
 import '../../app/providers.dart'
     show ChatContent, chatsProvider, clockProvider, mediaHeadersProvider;
 import '../../app/todo_gamification_providers.dart';
+import '../../app/todo_order_providers.dart';
 import '../../app/todo_providers.dart';
 import '../../services/todo/todo_assistant.dart' show TodoProblem;
-import '../../services/todo/todo_groups.dart';
 import '../../services/todo/todo_item.dart';
+import '../../services/todo/todo_order.dart';
+import '../../services/todo/todo_priority.dart';
 import '../../services/todo/todo_stats.dart' show kTodoMaxWeeklyGoal;
 import '../settings/excluded_chats_list.dart';
 import '../settings/settings_section.dart';
 import 'todo_card.dart';
 import 'todo_home_assistant_settings.dart';
+import 'todo_order_menu.dart';
 import 'todo_points_card.dart';
+import 'todo_priority_picker.dart';
 import 'todo_reminders_settings.dart';
 import 'todo_stats_screen.dart';
 
-/// The to-do list: what is open on top, grouped by when it is due, what is
+/// The to-do list: what is open on top, in the order the user chose, what is
 /// done folded away below.
+///
+/// The order is taken when the list comes into view and then holds still, see
+/// [TodoArrangement].
 ///
 /// Entries come from two places — the field at the top, and the assistant
 /// reading chats when the user has switched it on in the settings sheet. An
@@ -49,11 +58,153 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
   /// As wide as the list gets, like [WeftReadingPane].
   static const double _maxWidth = 720;
 
+  /// The list as it stands, null to take the order afresh, and the order it
+  /// is in.
+  TodoArrangement? _standing;
+  TodoOrder? _order;
+
+  /// Those the user changed here, which go to their new place.
+  final _moved = <String>{};
+
+  bool _visible = false;
+  bool _chatsKnown = false;
+  DateTime? _awaySince;
+  late final AppLifecycleListener _lifecycle;
+  late final ProviderSubscription<Object?> _awake;
+
+  /// Away for longer than a glance at a notification, the list may be sorted
+  /// again: nobody was looking.
+  static const Duration _away = Duration(seconds: 30);
+
+  @override
+  void initState() {
+    super.initState();
+    // Kept going behind another page: what the priorities are made of would
+    // otherwise all be worked out in the middle of the frame that comes back.
+    _awake = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).listen(todoPrioritiesProvider, (_, _) {});
+    DateTime now() => ref.read(clockProvider)();
+    _lifecycle = AppLifecycleListener(
+      onInactive: () => _awaySince ??= now(),
+      onResume: () {
+        final since = _awaySince;
+        _awaySince = null;
+        if (since == null || now().difference(since) < _away) return;
+        ref.invalidate(todoPrioritiesProvider);
+        setState(() => _standing = null);
+      },
+    );
+  }
+
+  /// A tab that is shown again, or a page that was under another one.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible && !_visible) _standing = null;
+    _visible = visible;
+  }
+
   @override
   void dispose() {
+    _awake.close();
+    _lifecycle.dispose();
     _field.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  /// The open to-dos as they stand now.
+  List<TodoPlaced> _arrange(TodoOrder order) {
+    final sorted = ref.watch(todosInOrderProvider(order));
+    // Who a to-do is from is not known before the chats are.
+    final known = ref.watch(chatsProvider.select((chats) => chats.hasValue));
+    final standing = order == _order && _chatsKnown == known ? _standing : null;
+    _order = order;
+    _chatsKnown = known;
+    final next = standing == null
+        ? TodoArrangement.of(sorted)
+        : standing.settle(sorted, moved: _moved);
+    _moved.clear();
+    _standing = next;
+    return next.show(sorted);
+  }
+
+  TodoImportance _levelOf(TodoItem item) =>
+      ref.read(todoPrioritiesProvider)[item.id]?.level ?? TodoImportance.normal;
+
+  /// Puts [item] under [above] and over [below], both under the heading
+  /// [section]. Only its own place is written.
+  void _place(
+    TodoItem item, {
+    required TodoItem? above,
+    required TodoItem? below,
+    required TodoSection section,
+  }) {
+    if (above == null && below == null) return;
+    final list = ref.read(todoListProvider.notifier);
+    _standing = _standing?.move(item.id, above: above?.id, section: section);
+    if (_order == TodoOrder.mine) {
+      String keyOf(TodoItem item) => item.marks.place ?? todoKeyOf(item);
+      list.place(
+        item.id,
+        todoKeyBetween(
+          above == null ? null : keyOf(above),
+          below == null ? null : keyOf(below),
+          id: item.id,
+        ),
+      );
+    } else {
+      list.pin(
+        item.id,
+        pinBetween(item, above: above, below: below, levelOf: _levelOf),
+      );
+    }
+  }
+
+  /// [entries] are headings and to-dos as the list draws them; [to] is the
+  /// place without the one that is moved.
+  void _drop(List<_Entry> entries, int from, int to) {
+    final item = entries[from].item;
+    if (item == null || from == to) return;
+    final rest = [...entries]..removeAt(from);
+    // Over the first heading there is nowhere to be.
+    final at = to == 0 && rest.first.item == null ? 1 : to;
+    final before = at == 0 ? rest.first : rest[at - 1];
+    final after = at < rest.length ? rest[at] : null;
+    _place(
+      item,
+      above: at == 0 ? null : before.item,
+      below: after?.section == before.section ? after?.item : null,
+      section: before.section,
+    );
+  }
+
+  void _move(List<TodoPlaced> rows, TodoItem item, TodoMove move) {
+    final from = rows.indexWhere((row) => row.item.id == item.id);
+    if (from < 0) return;
+    final rest = [...rows]..removeAt(from);
+    final up = move == TodoMove.start || move == TodoMove.up;
+    final beside = switch (move) {
+      TodoMove.start => 0,
+      TodoMove.up => from - 1,
+      TodoMove.down => from,
+      TodoMove.end => rest.length - 1,
+    };
+    if (beside < 0 || beside >= rest.length) return;
+    final section = rest[beside].section;
+    TodoItem? at(int index) =>
+        index >= 0 && index < rest.length && rest[index].section == section
+        ? rest[index].item
+        : null;
+    _place(
+      item,
+      above: at(up ? beside - 1 : beside),
+      below: at(up ? beside : beside + 1),
+      section: section,
+    );
   }
 
   void _add() {
@@ -70,7 +221,11 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
     final items = ref.watch(todoListProvider);
     final points = ref.watch(todoGamificationProvider).enabled;
     final now = ref.watch(clockProvider)();
-    final open = groupTodos(items.where((i) => !i.done), now: now);
+    final order = ref.watch(todoPreferencesProvider.select((p) => p.order));
+    final rows = _arrange(order);
+    final entries = _entriesOf(rows, order);
+    final priorities = ref.watch(todoPrioritiesProvider);
+    final origins = ref.watch(todoOriginsProvider);
     final done = [
       for (final i in items)
         if (i.done) i,
@@ -91,6 +246,7 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
                 ),
               ),
             ),
+          const TodoOrderButton(),
           IconButton(
             tooltip: l10n.todoSettingsTooltip,
             icon: const Icon(Icons.tune_rounded),
@@ -105,86 +261,191 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
       ),
       body: WeftReadingPane(
         child: LayoutBuilder(
-          builder: (context, constraints) => ListView(
+          builder: (context, constraints) {
             // A tablet gets a column too, by its margins, so the whole width
             // still scrolls.
-            padding: EdgeInsets.symmetric(
-              vertical: WeftSpace.md,
+            final side = EdgeInsets.symmetric(
               horizontal: math.max(
                 WeftSpace.lg,
                 (constraints.maxWidth - _maxWidth) / 2,
               ),
-            ),
-            children: [
-              if (points) ...[
-                const TodoPointsCard(),
-                const SizedBox(height: WeftSpace.md),
-              ],
-              TextField(
-                controller: _field,
-                focusNode: _focus,
-                inputFormatters: const [TabMovesFocusFormatter()],
-                textInputAction: TextInputAction.done,
-                textCapitalization: TextCapitalization.sentences,
-                onSubmitted: (_) => _add(),
-                decoration: InputDecoration(
-                  hintText: l10n.todoAddHint,
-                  suffixIcon: IconButton(
-                    tooltip: l10n.commonAdd,
-                    icon: const Icon(Icons.add_rounded),
-                    onPressed: _add,
-                  ),
-                ),
-              ),
-              const SizedBox(height: WeftSpace.sm),
-              const _AssistantProblem(),
-              if (open.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: WeftSpace.lg),
-                  child: Text(
-                    l10n.todoEmpty,
-                    style: context.text.bodyMedium?.copyWith(
-                      color: context.colors.onSurfaceVariant,
+            );
+            Widget part(List<Widget> children) => SliverPadding(
+              padding: side,
+              sliver: SliverList.list(children: children),
+            );
+            return CustomScrollView(
+              slivers: [
+                part([
+                  const SizedBox(height: WeftSpace.md),
+                  if (points) ...[
+                    const TodoPointsCard(),
+                    const SizedBox(height: WeftSpace.md),
+                  ],
+                  TextField(
+                    controller: _field,
+                    focusNode: _focus,
+                    inputFormatters: const [TabMovesFocusFormatter()],
+                    textInputAction: TextInputAction.done,
+                    textCapitalization: TextCapitalization.sentences,
+                    onSubmitted: (_) => _add(),
+                    decoration: InputDecoration(
+                      hintText: l10n.todoAddHint,
+                      suffixIcon: IconButton(
+                        tooltip: l10n.commonAdd,
+                        icon: const Icon(Icons.add_rounded),
+                        onPressed: _add,
+                      ),
                     ),
                   ),
-                ),
-              for (final MapEntry(key: group, value: items)
-                  in open.entries) ...[
-                TodoGroupHeading(
-                  key: ValueKey('todo-group-${group.name}'),
-                  group: group,
-                  count: items.length,
-                ),
-                for (final item in items) _TodoTile(item: item, now: now),
-              ],
-              if (done.isNotEmpty) ...[
-                const Divider(height: WeftSpace.xl),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l10n.todoDoneSection(done.length)),
-                  leading: Icon(
-                    _showDone
-                        ? Icons.expand_less_rounded
-                        : Icons.expand_more_rounded,
-                  ),
-                  onTap: () => setState(() => _showDone = !_showDone),
-                  trailing: TextButton(
-                    onPressed: () {
-                      ref.read(todoListProvider.notifier).clearDone();
-                      showWeftMessage(context, l10n.todoDoneCleared);
+                  const SizedBox(height: WeftSpace.sm),
+                  const _AssistantProblem(),
+                  if (rows.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: WeftSpace.lg,
+                      ),
+                      child: Text(
+                        l10n.todoEmpty,
+                        style: context.text.bodyMedium?.copyWith(
+                          color: context.colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ]),
+                SliverPadding(
+                  padding: side,
+                  sliver: SliverReorderableList(
+                    itemCount: entries.length,
+                    onReorderItem: (from, to) => _drop(entries, from, to),
+                    proxyDecorator: (child, _, _) => Material(
+                      color: Colors.transparent,
+                      elevation: 6,
+                      borderRadius: WeftRadius.allMd,
+                      child: child,
+                    ),
+                    itemBuilder: (context, index) {
+                      final entry = entries[index];
+                      final item = entry.item;
+                      if (item == null) {
+                        final (:kind, :chat) = entry.section;
+                        return TodoSectionHeading(
+                          key: ValueKey('todo-section-${kind.name}-$chat'),
+                          kind: kind,
+                          count: entry.count,
+                          // The name the chat has now, over the one it had then.
+                          chatTitle: origins[entry.first]?.title ?? entry.title,
+                        );
+                      }
+                      final priority = priorities[item.id];
+                      final tile = _TodoTile(
+                        item: item,
+                        now: now,
+                        // What is due now says so already.
+                        level: priority == null || priority.dayOnly
+                            ? TodoImportance.normal
+                            : priority.level,
+                        pinned:
+                            order == TodoOrder.smart && item.marks.pin != null,
+                        order: order,
+                        index: index,
+                        onMove: order.movable
+                            ? (move) => _move(rows, item, move)
+                            : null,
+                        onChangedHere: () => _moved.add(item.id),
+                      );
+                      return order.movable
+                          ? ReorderableDelayedDragStartListener(
+                              key: tile.key,
+                              index: index,
+                              child: tile,
+                            )
+                          : tile;
                     },
-                    child: Text(l10n.todoClearDone),
                   ),
                 ),
-                if (_showDone)
-                  for (final item in done) _TodoTile(item: item, now: now),
+                if (done.isNotEmpty) ...[
+                  part([
+                    const Divider(height: WeftSpace.xl),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(l10n.todoDoneSection(done.length)),
+                      leading: Icon(
+                        _showDone
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                      ),
+                      onTap: () => setState(() => _showDone = !_showDone),
+                      trailing: TextButton(
+                        onPressed: () {
+                          ref.read(todoListProvider.notifier).clearDone();
+                          showWeftMessage(context, l10n.todoDoneCleared);
+                        },
+                        child: Text(l10n.todoClearDone),
+                      ),
+                    ),
+                  ]),
+                  if (_showDone)
+                    SliverPadding(
+                      padding: side,
+                      sliver: SliverList.builder(
+                        itemCount: done.length,
+                        itemBuilder: (_, index) =>
+                            _TodoTile(item: done[index], now: now),
+                      ),
+                    ),
+                ],
+                const SliverPadding(
+                  padding: EdgeInsets.only(bottom: WeftSpace.md),
+                ),
               ],
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
   }
+}
+
+/// A line of the list: a to-do, or the heading over some.
+class _Entry {
+  const _Entry(
+    this.section, {
+    this.item,
+    this.count = 0,
+    this.first,
+    this.title,
+  });
+
+  final TodoSection section;
+
+  /// Null for a heading.
+  final TodoItem? item;
+
+  /// Under a heading: how many, and the id and the chat of the first.
+  final int count;
+  final String? first;
+  final String? title;
+}
+
+List<_Entry> _entriesOf(List<TodoPlaced> rows, TodoOrder order) {
+  final counts = <TodoSection, int>{};
+  for (final row in rows) {
+    counts[row.section] = (counts[row.section] ?? 0) + 1;
+  }
+  TodoSection? current;
+  return [
+    for (final (:item, :section) in rows) ...[
+      if (order != TodoOrder.mine && section != current)
+        _Entry(
+          current = section,
+          count: counts[section]!,
+          first: item.id,
+          title: item.chatTitle,
+        ),
+      _Entry(section, item: item),
+    ],
+  ];
 }
 
 /// One quiet line when the assistant's last try to keep the list failed —
@@ -227,22 +488,43 @@ class _AssistantProblem extends ConsumerWidget {
 
 /// A [TodoCard] that swipes away, knows its chat and can be edited.
 class _TodoTile extends ConsumerWidget {
-  _TodoTile({required this.item, required this.now})
-    : super(key: ValueKey('todo-row-${item.id}'));
+  _TodoTile({
+    required this.item,
+    required this.now,
+    this.level = TodoImportance.normal,
+    this.pinned = false,
+    this.order,
+    this.index = 0,
+    this.onMove,
+    this.onChangedHere,
+  }) : super(key: ValueKey('todo-row-${item.id}'));
 
   final TodoItem item;
   final DateTime now;
+  final TodoImportance level;
+  final bool pinned;
+
+  /// The order it is in and its line there; null for one that is done.
+  final TodoOrder? order;
+  final int index;
+
+  /// Moves it without dragging. Null where nothing is moved.
+  final ValueChanged<TodoMove>? onMove;
+
+  /// Told before a change made in its dialog.
+  final VoidCallback? onChangedHere;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final list = ref.read(todoListProvider.notifier);
+    final move = onMove;
     final ids = {?item.latestSource?.roomId, ?item.chatId};
     final chat = ids.isEmpty
         ? null
         : ref.watch(chatsProvider.select((chats) => _chatOf(chats.value, ids)));
 
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.only(bottom: WeftSpace.sm),
       child: Dismissible(
         key: ValueKey('todo-${item.id}'),
@@ -276,8 +558,41 @@ class _TodoTile extends ConsumerWidget {
               ? () => openTodoOrigin(context, ref, item)
               : null,
           onEdit: () => _edit(context, ref),
+          level: level,
+          pinned: pinned,
+          actions: move == null
+              ? null
+              : {
+                  for (final way in TodoMove.values)
+                    CustomSemanticsAction(
+                      label: todoMoveName(context, way),
+                    ): () =>
+                        move(way),
+                },
+          // Only where moving is what the order is for; in the smart one a
+          // long press does it, and the dialog.
+          handle: move != null && order == TodoOrder.mine
+              ? (color) => ReorderableDragStartListener(
+                  index: index,
+                  child: TodoMoveButton(
+                    key: ValueKey('todo-handle-${item.id}'),
+                    onMove: move,
+                    color: color,
+                  ),
+                )
+              : null,
         ),
       ),
+    );
+    if (move == null) return row;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true): () =>
+            move(TodoMove.up),
+        const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true): () =>
+            move(TodoMove.down),
+      },
+      child: row,
     );
   }
 
@@ -303,6 +618,10 @@ class _TodoTile extends ConsumerWidget {
       builder: (dialog) => _EditDialog(
         item: item,
         showDifficulty: points,
+        automatic: automaticTodoPriority(ref, item),
+        origin: ref.read(todoOriginsProvider)[item.id],
+        pinned: pinned,
+        canMove: onMove != null,
         onOpen: item.hasOrigin
             ? (source) {
                 Navigator.of(dialog).pop();
@@ -312,18 +631,25 @@ class _TodoTile extends ConsumerWidget {
       ),
     );
     if (result == null) return;
+    final list = ref.read(todoListProvider.notifier);
     if (result.delete) {
-      ref.read(todoListProvider.notifier).remove(item.id);
+      list.remove(item.id);
       return;
     }
-    ref
-        .read(todoListProvider.notifier)
-        .edit(
-          item.id,
-          title: result.title,
-          due: result.due,
-          difficulty: result.difficulty,
-        );
+    final set = result.priority != item.marks.level;
+    if (set || result.unpin || result.due != item.due) onChangedHere?.call();
+    if (set) {
+      list.setPriority(item.id, result.priority);
+    } else if (result.unpin) {
+      list.unpin(item.id);
+    }
+    list.edit(
+      item.id,
+      title: result.title,
+      due: result.due,
+      difficulty: result.difficulty,
+    );
+    if (result.move case final way?) onMove?.call(way);
   }
 }
 
@@ -332,12 +658,22 @@ class _Edit {
     required this.title,
     this.due,
     this.difficulty,
+    this.priority,
+    this.unpin = false,
+    this.move,
     this.delete = false,
   });
 
   final String title;
   final DateTime? due;
   final int? difficulty;
+
+  /// Null for automatic.
+  final TodoImportance? priority;
+
+  /// Gives up the place it was dragged to.
+  final bool unpin;
+  final TodoMove? move;
   final bool delete;
 }
 
@@ -359,11 +695,21 @@ void openTodoOrigin(
 class _EditDialog extends StatefulWidget {
   const _EditDialog({
     required this.item,
+    required this.automatic,
+    this.origin,
+    this.pinned = false,
+    this.canMove = false,
     this.showDifficulty = false,
     this.onOpen,
   });
 
   final TodoItem item;
+
+  /// What its priority comes to by itself, and the chat it is from.
+  final TodoPriority automatic;
+  final TodoOrigin? origin;
+  final bool pinned;
+  final bool canMove;
 
   /// Opens the chat at a source message — null for the chat itself, on an
   /// entry from before sources were kept. Null for entries typed by hand.
@@ -380,6 +726,19 @@ class _EditDialogState extends State<_EditDialog> {
   late final _title = TextEditingController(text: widget.item.title);
   late DateTime? _due = widget.item.due;
   late int? _difficulty = widget.item.difficulty;
+  late TodoImportance? _priority = widget.item.marks.level;
+  bool _unpin = false;
+
+  void _close({TodoMove? move}) => Navigator.of(context).pop(
+    _Edit(
+      title: _title.text,
+      due: _due,
+      difficulty: _difficulty,
+      priority: _priority,
+      unpin: _unpin,
+      move: move,
+    ),
+  );
 
   @override
   void dispose() {
@@ -403,6 +762,7 @@ class _EditDialogState extends State<_EditDialog> {
     final l10n = context.l10n;
     return AlertDialog(
       title: Text(l10n.todoEditTitle),
+      scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -410,7 +770,6 @@ class _EditDialogState extends State<_EditDialog> {
           TextField(
             controller: _title,
             inputFormatters: const [TabMovesFocusFormatter()],
-            autofocus: true,
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(labelText: l10n.todoTitleField),
           ),
@@ -440,6 +799,28 @@ class _EditDialogState extends State<_EditDialog> {
                 ),
             ],
           ),
+          if (!widget.item.done) ...[
+            const SizedBox(height: WeftSpace.md),
+            TodoPriorityPicker(
+              value: _priority,
+              automatic: widget.automatic,
+              origin: widget.origin,
+              due: widget.item.due,
+              onChanged: (value) => setState(() => _priority = value),
+              onUnpin:
+                  widget.pinned &&
+                      !_unpin &&
+                      _priority == widget.item.marks.level
+                  ? () => setState(() => _unpin = true)
+                  : null,
+            ),
+          ],
+          if (widget.canMove)
+            TodoMoveButton(
+              key: const ValueKey('todo-move'),
+              label: l10n.todoMove,
+              onMove: (move) => _close(move: move),
+            ),
           if (widget.showDifficulty) ...[
             const SizedBox(height: WeftSpace.md),
             TodoDifficultyPicker(
@@ -464,12 +845,7 @@ class _EditDialogState extends State<_EditDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l10n.commonCancel),
         ),
-        FilledButton(
-          onPressed: () => Navigator.of(
-            context,
-          ).pop(_Edit(title: _title.text, due: _due, difficulty: _difficulty)),
-          child: Text(l10n.commonSave),
-        ),
+        FilledButton(onPressed: _close, child: Text(l10n.commonSave)),
       ],
     );
   }
@@ -661,6 +1037,15 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
                 includeAgainTooltip: l10n.todoIncludeAgain,
               ),
             ],
+            SwitchListTile(
+              key: const ValueKey('todo-auto-priority'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.todoAutoPriorityTitle),
+              subtitle: Text(l10n.todoAutoPrioritySubtitle),
+              value: prefs.autoPriority,
+              onChanged: (v) =>
+                  writeTodoPreference(ref, TodoSettings.autoPriority, v),
+            ),
             const TodoHomeAssistantSettings(),
             const TodoRemindersSettings(),
             const Divider(height: WeftSpace.xl),
