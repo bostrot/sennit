@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../features/whats_new/whats_new.dart' show recordLaunchVersion;
+import '../services/account/account_deletion.dart' show finishLocalErase;
 import '../services/backup/backup_service.dart' show kSennitVersion;
 import '../services/notifications/client_lease.dart' show releaseHeadlessStores;
 import '../services/review/review_prompt.dart';
@@ -127,11 +128,16 @@ class WeftStores {
   ///
   /// [encryptOld] and [onProgress] are for the app: see [WeftDatabase.open].
   /// A background start opens the database as it finds it.
+  ///
+  /// [finishErase] is what goes with the index and the secrets when an erasing
+  /// is still to be finished, for the sign-ins noted with it. Without it the
+  /// erasing stays owed.
   static Future<WeftStores> open({
     String? directoryOverride,
     SecretStore? secretStore,
     bool encryptOld = false,
     void Function(double progress)? onProgress,
+    List<Future<void> Function()> Function(Set<String> signIns)? finishErase,
     Duration patience = const Duration(seconds: 20),
   }) async {
     await WeftDatabase.loadEngine();
@@ -144,6 +150,36 @@ class WeftStores {
             beforeConverting: releaseHeadlessStores,
             onProgress: onProgress,
           );
+    // Before anything in it is read. A background start leaves that to the
+    // app, which can say so when it does not work.
+    if (db.eraseOwed) {
+      if (!encryptOld) {
+        db.dispose();
+        throw const IndexEraseException();
+      }
+      // Goes with the settings otherwise, and a keychain that never opens
+      // again would never be started over.
+      final failedOpens = SettingsStore(db).getJson(_failedOpens);
+      try {
+        await db.erase(
+          onlyIfOwed: true,
+          also: [
+            ...finishErase?.call(db.eraseMarks) ??
+                [() async => throw StateError('Matrix is not erased here')],
+            () => secrets.eraseAll().timeout(patience),
+          ],
+        );
+      } on IndexEraseException {
+        // Still owed; the auth gate asks for it in place of a sign-in.
+      }
+      if (failedOpens != null) {
+        try {
+          SettingsStore(db).setJson(_failedOpens, failedOpens);
+        } on Object catch (error) {
+          debugPrint('weft: keychain: count lost: ${error.runtimeType}');
+        }
+      }
+    }
     final settings = SettingsStore(db);
 
     // Secure storage prompts on some platforms; demo mode skips it entirely.
@@ -425,6 +461,7 @@ final storesBootstrapProvider = FutureProvider<WeftStores>(retry: _retryIndex, (
   final stores = await WeftStores.open(
     directoryOverride: kDemoMode ? ':memory:' : null,
     encryptOld: true,
+    finishErase: (signIns) => finishLocalErase(ref, signIns),
     onProgress: (progress) {
       waited.start();
       // A short one is over before a screen about it could be read.
@@ -439,8 +476,10 @@ final storesBootstrapProvider = FutureProvider<WeftStores>(retry: _retryIndex, (
   }
   ref.onDispose(stores.dispose);
   // Before anything is drawn, so a fresh install has recorded its version
-  // by the time it reaches the inbox; see [recordLaunchVersion].
-  if (!kNoMatrix) {
+  // by the time it reaches the inbox; see [recordLaunchVersion]. Not while
+  // an erasing is owed: it takes this along, and on the full disk that is
+  // mostly the reason for it, the app would not start.
+  if (!kNoMatrix && !stores.db.eraseOwed) {
     recordLaunchVersion(stores.settings, kSennitVersion);
     // Today counts as a day Sennit was used, for the rating prompt.
     ReviewPrompter(

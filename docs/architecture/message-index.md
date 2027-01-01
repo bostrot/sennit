@@ -66,6 +66,25 @@ and does not answer, `SecretServiceMissing` when there is none.
   every entry but the database keys reads as gone, and whoever writes one
   finishes the erasing first, so it never takes a new sign-in's secrets. The
   next start finishes it too.
+- **When the erasing is stopped half way,** by a full disk, a held file or a kill,
+  `weft/weft.db.erase-<sign-in>` notes, on every platform, that it is owed. It
+  is made before anything goes and removed when everything is gone; every other
+  part is erased even when one fails. While it is there no session opens and the
+  app asks to try again in place of the sign-in. The next start of the app
+  finishes it, the Matrix database, the index and the secrets, before it reads
+  any of them; a background start leaves it to the app. Whoever finishes it looks
+  for the note again under the index's lock and does nothing when another window
+  was faster.
+- **Whose data it is.** `<sign-in>` is a hash of the account, its device and its
+  access token. The Matrix database goes only while the sign-in stored in it has
+  the same one. Somebody who has signed in since, in an older version that does
+  not know the note, has another token and stays signed in with every message
+  key, also on the same account and device. The index and the secrets are erased
+  all the same: they are not told apart, and most of the index comes back from
+  the Matrix database.
+- **A Matrix database that cannot be emptied** is deleted and a new one takes its
+  place under the running client, only when the removal was asked for. A sign-in
+  that comes back as another device fails instead, and changes nothing.
 - **Linux.** The session bus is asked whether `org.freedesktop.secrets` runs or
   would be started on demand. If neither, the app starts without its stored
   secrets and keeps them noted as kept, so device sync does not remove them

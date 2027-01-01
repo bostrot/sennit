@@ -60,10 +60,6 @@ class WeftDatabase {
   static Future<void> setAside({String? directoryOverride}) async =>
       setAsideIndexFile(await _path(directoryOverride));
 
-  /// Deletes every index [setAside] kept.
-  static Future<void> deleteSetAside({String? directoryOverride}) async =>
-      deleteSetAsideIndexFiles(await _path(directoryOverride));
-
   /// Loads the SQLite engine where it is not linked in — the browser build,
   /// which fetches it as WebAssembly. A no-op everywhere else. [openAt] needs
   /// it to have finished.
@@ -161,6 +157,52 @@ class WeftDatabase {
     });
     raw.execute('VACUUM');
     if (path != ':memory:') raw.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+  }
+
+  /// Whether an [erase] is still to be finished.
+  bool get eraseOwed => path != ':memory:' && indexEraseOwed(path);
+
+  /// The `mark` of each [erase] still to be finished that was given one.
+  Set<String> get eraseMarks =>
+      path == ':memory:' ? const {} : indexEraseMarks(path);
+
+  /// Empties the index, deletes every one [setAside] kept, and runs [also] for
+  /// whatever else is to go with it. Every step is tried even when another
+  /// fails.
+  ///
+  /// Throws [IndexEraseException] when something is left. That is noted on
+  /// disk, and nobody may sign in before the rest is gone: call this again
+  /// with [onlyIfOwed], which does nothing once another window has done it.
+  ///
+  /// [mark] is noted with it and says whose data is to go, for whoever
+  /// finishes it: letters and digits.
+  ///
+  /// [patience] is for whoever has the index's lock just now.
+  Future<void> erase({
+    List<Future<void> Function()> also = const [],
+    String? mark,
+    bool onlyIfOwed = false,
+    Duration patience = const Duration(seconds: 10),
+  }) async {
+    final steps = [...also, () async => wipe()];
+    if (path != ':memory:') {
+      return eraseIndex(
+        path,
+        steps,
+        mark: mark,
+        onlyIfOwed: onlyIfOwed,
+        patience: patience,
+      );
+    }
+    Object? failure;
+    for (final step in steps) {
+      try {
+        await step();
+      } on Object catch (error) {
+        failure ??= error;
+      }
+    }
+    if (failure != null) throw IndexEraseException(failure);
   }
 
   void dispose() => raw.close();

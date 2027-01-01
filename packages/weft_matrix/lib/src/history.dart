@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:matrix/matrix.dart' as sdk;
 
+import 'database_native.dart' if (dart.library.js_interop) 'database_web.dart';
+
 /// One page of older messages on its way, from the question to the store.
 ///
 /// The SDK checks nothing between the two, and its calls have no place to
@@ -45,11 +47,16 @@ class WeftMatrixStore extends sdk.MatrixSdkDatabase {
     super.maxFileSize,
     super.fileStorageLocation,
     super.deleteFilesAfterDuration,
-  }) : super.buildWithoutOpen();
+    Future<Database> Function()? connect,
+  }) : _connect = connect,
+       super.buildWithoutOpen();
 
+  /// [connect] opens the same file again, or a new one where it is gone.
+  /// Without it the file is never deleted.
   static Future<WeftMatrixStore> create(
     String name, {
     required dynamic database,
+    Future<Database> Function()? connect,
     int maxFileSize = 0,
     Uri? fileStorageLocation,
     Duration? deleteFilesAfterDuration,
@@ -60,10 +67,97 @@ class WeftMatrixStore extends sdk.MatrixSdkDatabase {
       maxFileSize: maxFileSize,
       fileStorageLocation: fileStorageLocation,
       deleteFilesAfterDuration: deleteFilesAfterDuration,
+      connect: connect,
     );
-    await store.open();
+    await store._openOrClose();
     return store;
   }
+
+  final Future<Database> Function()? _connect;
+
+  /// Whether [clear] may delete a file it cannot empty, on a full disk for
+  /// one. Only while somebody has asked for the account to be removed:
+  /// otherwise the file has message keys that exist nowhere else.
+  bool mayDeleteFile = false;
+
+  /// Whether [clear] leaves the keys to encrypted messages where they are.
+  bool keepsMessageKeys = false;
+
+  /// Whether [clear] leaves the file as it is and only has the SDK forget what
+  /// it has read.
+  bool keepsAll = false;
+
+  /// Empties all of it or, when it throws, nothing. The SDK's own empties one
+  /// table after the other.
+  @override
+  Future<void> clear() async {
+    if (database == null) return super.clear();
+    try {
+      await reconnect();
+      if (!keepsAll) await _empty();
+      // The SDK remembers what it has read; it reads anew after this.
+      await open();
+    } on Object {
+      if (!mayDeleteFile || keepsAll || _connect == null) rethrow;
+      await _startOver();
+    }
+  }
+
+  Future<void> _empty() async {
+    await database!.transaction((txn) async {
+      final tables = await txn.query(
+        'sqlite_master',
+        columns: ['name'],
+        where: "type = 'table' AND name LIKE 'box_%'",
+      );
+      for (final row in tables) {
+        final name = row['name']! as String;
+        if (keepsMessageKeys && name == 'box_inbound_group_session') continue;
+        // The version stays, so that opening it below has nothing to write.
+        await txn.delete(
+          name,
+          where: name == 'box_client' ? "k <> 'version'" : null,
+        );
+      }
+    });
+  }
+
+  Future<void> _startOver() async {
+    final path = database!.path;
+    await close();
+    try {
+      await deleteMatrixDatabaseFiles(path);
+    } finally {
+      // Whether it is gone or not: the running app goes on with this store.
+      await reconnect();
+    }
+  }
+
+  /// Opens the database again where an earlier [clear] had to leave it closed.
+  Future<void> reconnect() async {
+    if (database!.isOpen) return;
+    if (_connect case final connect?) {
+      database = await connect();
+      await _openOrClose();
+    }
+  }
+
+  /// A new file still gets its tables here, which a full disk has no room for.
+  /// Left open without them, it would pass for one that is ready to be used.
+  Future<void> _openOrClose() async {
+    try {
+      await open();
+    } on Object {
+      await database!.close();
+      rethrow;
+    }
+  }
+
+  /// The SDK does this when [clear] threw, and closes the client for good
+  /// afterwards. What may be deleted is by then; the rest has to stay.
+  @override
+  Future<void> delete() async =>
+      throw StateError('The Matrix database could not be emptied');
 
   /// Tells of each gap at the moment the store has it. An open timeline hears
   /// of it from the SDK only when the whole sync is stored, and until then

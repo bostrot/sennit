@@ -3581,5 +3581,7 @@
   "storageNotEncryptedNoKeyStore": "Die Nachrichtendaten auf diesem Gerät sind nicht verschlüsselt, weil Sennit keinen sicheren Speicher für den Schlüssel gefunden hat. Richte unter Linux einen Schlüsselbund wie GNOME Keyring oder KWallet ein und starte Sennit neu.",
   "storageNotEncryptedYet": "Die Nachrichtendaten auf diesem Gerät sind noch nicht verschlüsselt. Sennit braucht dafür freien Speicherplatz und versucht es beim Start erneut.",
   "backupNewIphoneTitle": "Umzug auf ein neues iPhone",
-  "backupNewIphoneBody": "Eine iCloud-Sicherung bringt zusammengeführte Chats, gespeicherte Nachrichten und Einstellungen nicht auf ein neues iPhone. Schalte vor dem Umzug „{setting}“ ein, oder erstelle hier eine Sicherung und stelle sie dort wieder her."
+  "backupNewIphoneBody": "Eine iCloud-Sicherung bringt zusammengeführte Chats, gespeicherte Nachrichten und Einstellungen nicht auf ein neues iPhone. Schalte vor dem Umzug „{setting}“ ein, oder erstelle hier eine Sicherung und stelle sie dort wieder her.",
+  "eraseOwedTitle": "Noch nicht alles entfernt",
+  "eraseOwedBody": "Auf diesem Gerät sind noch Daten des Kontos, wahrscheinlich weil der Speicher voll ist. Schaff etwas Platz und versuch es dann erneut. Bis dahin kann sich hier niemand anmelden."
 }

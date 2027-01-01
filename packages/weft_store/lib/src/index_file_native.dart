@@ -27,6 +27,9 @@ const _oldSuffix = '.old';
 /// An index nobody can open, moved out of the way by the user.
 const _asideMark = '.unreadable-';
 
+/// There while the index, and what goes with it, is still to be erased.
+const _eraseSuffix = '.erase';
+
 /// When to try encrypting again after a failure such as a full disk.
 const _retrySuffix = '.retry';
 
@@ -575,9 +578,106 @@ void _moveAside(String path) {
   }
 }
 
-/// Deletes what [setAsideIndexFile] kept, for a user erasing everything.
-Future<void> deleteSetAsideIndexFiles(String path) =>
-    withFileLock('$path.lock', () async => _deleteAside(path, (_) => true));
+// --------------------------------------------------------------- erasing
+
+/// Whether an [eraseIndex] of the index at [path] is still to be finished.
+bool indexEraseOwed(String path) => _eraseNotes(path).isNotEmpty;
+
+/// What [eraseIndex] was told to note, for each that is still to be finished.
+Set<String> indexEraseMarks(String path) => {
+  for (final note in _eraseNotes(path))
+    if (p.basename(note.path).split('$_eraseSuffix-') case [_, final mark])
+      mark,
+};
+
+/// The notes are empty and say it in their name: a full disk has no room for
+/// what a file holds, and a name is there from the first moment.
+List<File> _eraseNotes(String path) {
+  final plain = '${p.basename(path)}$_eraseSuffix';
+  try {
+    return [
+      for (final entity in File(path).parent.listSync())
+        if (entity is File)
+          if (p.basename(entity.path) case final name
+              when name == plain || name.startsWith('$plain-'))
+            entity,
+    ];
+  } on FileSystemException {
+    return const [];
+  }
+}
+
+/// Deletes what [setAsideIndexFile] kept and runs every one of [steps], which
+/// empty the index at [path] and what goes with it. One that fails does not
+/// keep the others from running.
+///
+/// Throws [IndexEraseException] with the first failure; the erasing is then
+/// owed, and noted on disk where that is possible.
+///
+/// [mark] is for whoever finishes it, see [indexEraseMarks]. Letters and
+/// digits only.
+///
+/// With [onlyIfOwed] nothing happens when it is not, or no more: somebody else
+/// has finished it, and what is there now may be of a new sign-in.
+Future<void> eraseIndex(
+  String path,
+  List<Future<void> Function()> steps, {
+  String? mark,
+  bool onlyIfOwed = false,
+  Duration patience = const Duration(seconds: 10),
+}) async {
+  Object? failure;
+  var started = false;
+  Future<void> erase() async {
+    if (onlyIfOwed && !indexEraseOwed(path)) return;
+    started = true;
+    final note = File('$path$_eraseSuffix${mark == null ? '' : '-$mark'}');
+    void write() {
+      if (onlyIfOwed) return;
+      try {
+        note.createSync();
+      } on FileSystemException catch (error) {
+        debugPrint('weft: erasing is not noted: ${_describe(error)}');
+      }
+    }
+
+    write();
+    _deleteAside(path, (_) => true);
+    for (final step in steps) {
+      try {
+        await step();
+      } on Object catch (error) {
+        debugPrint('weft: not everything is erased: ${_describe(error)}');
+        failure ??= error;
+      }
+    }
+    try {
+      if (failure == null) {
+        for (final note in _eraseNotes(path)) {
+          note.deleteSync();
+        }
+      }
+    } on FileSystemException catch (error) {
+      failure = error;
+    }
+    // A step may have made room for it.
+    if (failure != null) write();
+  }
+
+  try {
+    await withFileLock('$path.lock', erase, patience: patience);
+  } on SqliteException catch (error) {
+    // No lock. A wipe that was asked for goes ahead without it; one that is
+    // only owed waits, because nobody can say whose data it would be.
+    if (started) rethrow;
+    if (onlyIfOwed) {
+      failure = error;
+    } else {
+      await erase();
+    }
+  }
+  if (failure case final failure?) throw IndexEraseException(failure);
+}
 
 void _deleteExpiredAside(String path) {
   final now = DateTime.now().millisecondsSinceEpoch;

@@ -314,6 +314,16 @@ class SecretStore {
       await _storage.delete(key: key);
     }
   }
+
+  /// [deleteAll] for a user erasing everything: also done when the storage
+  /// cannot be asked now but has noted that it is to be erased.
+  Future<void> eraseAll() async {
+    try {
+      await deleteAll();
+    } on Object {
+      if (!await _storage.eraseOwed) rethrow;
+    }
+  }
 }
 
 /// Null for an entry that is damaged; one that cannot be asked for now is no
