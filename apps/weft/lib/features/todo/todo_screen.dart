@@ -619,7 +619,7 @@ class _TodoTile extends ConsumerWidget {
       builder: (dialog) => _EditDialog(
         item: item,
         showDifficulty: points,
-        automatic: automaticTodoPriority(ref, item),
+        automatic: (due) => automaticTodoPriority(ref, item, due: due),
         origin: ref.read(todoOriginsProvider)[item.id],
         pinned: pinned,
         canMove: onMove != null,
@@ -713,8 +713,8 @@ class _EditDialog extends StatefulWidget {
 
   final TodoItem item;
 
-  /// What its priority comes to by itself, and the chat it is from.
-  final TodoPriority automatic;
+  /// What its priority comes to by itself on a day, and the chat it is from.
+  final TodoPriority Function(DateTime? due) automatic;
   final TodoOrigin? origin;
   final bool pinned;
   final bool canMove;
@@ -813,14 +813,15 @@ class _EditDialogState extends State<_EditDialog> {
             const SizedBox(height: WeftSpace.md),
             TodoPriorityPicker(
               value: _priority,
-              automatic: widget.automatic,
+              automatic: widget.automatic(_due),
               origin: widget.origin,
-              due: widget.item.due,
+              due: _due,
               onChanged: (value) => setState(() => _priority = value),
               onUnpin:
                   widget.pinned &&
                       !_unpin &&
-                      _priority == widget.item.marks.level
+                      _priority == widget.item.marks.level &&
+                      _due == widget.item.due
                   ? () => setState(() => _unpin = true)
                   : null,
             ),

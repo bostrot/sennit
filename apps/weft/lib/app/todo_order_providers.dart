@@ -85,9 +85,18 @@ final todoPrioritiesProvider = Provider<Map<String, TodoPriority>>((ref) {
   };
 });
 
-/// What the rules say about [todo], whatever the user set.
-TodoPriority automaticTodoPriority(WidgetRef ref, TodoItem todo) => judgeTodo(
-  todo.copyWith(marks: TodoMarks(signals: todo.marks.signals)),
+/// What the rules say about [todo] if it were due on [due], whatever the user
+/// set.
+TodoPriority automaticTodoPriority(
+  WidgetRef ref,
+  TodoItem todo, {
+  required DateTime? due,
+}) => judgeTodo(
+  todo.copyWith(
+    due: due,
+    clearDue: due == null,
+    marks: TodoMarks(signals: todo.marks.signals),
+  ),
   now: ref.read(clockProvider)(),
   close: ref.read(todoOriginsProvider)[todo.id]?.close ?? false,
   automatic: ref.read(todoPreferencesProvider).autoPriority,
