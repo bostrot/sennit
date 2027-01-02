@@ -724,6 +724,22 @@ abstract final class WeftSettings {
   /// were seen to, so no other device does that again.
   static const String separatedPrefix = 'merge.separated.';
 
+  /// One row for each chat that is merged, by room: the labels, the sound and
+  /// the rest it had of its own before that. Synced, like those.
+  static const String beforeMergePrefix = 'merge.before.';
+
+  /// The merged chats that came apart while nobody has said yet who left, with
+  /// their rooms. This device's own; see `ChatStateCarrier`.
+  static const String separatedWaiting = 'rooms.separated_waiting';
+
+  /// The rooms of merged chats that are not listed under their id any more, by
+  /// that id. This device's own; see `SeparatedChats`.
+  static const String separatedFormer = 'rooms.separated_former';
+
+  /// The pairs that came apart while this device has not heard who left, with
+  /// their rooms. This device's own; see `SeparatedChats`.
+  static const String separatedOpen = 'rooms.separated_open';
+
   /// One row for each pair merged by itself whose numbers are in one entry of
   /// an address book, by pair key. Synced: a device without that address book
   /// would take them for merged by name alone.

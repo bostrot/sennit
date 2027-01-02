@@ -8,6 +8,7 @@ import 'package:intl/intl.dart' show DateFormat, Intl;
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/a11y.dart';
 import '../../app/chat_mute.dart';
 import '../../app/companion_providers.dart' show companionServiceProvider;
 import '../../app/companion_row.dart';
@@ -15,6 +16,7 @@ import '../../app/draft_providers.dart';
 import '../../app/inbox_shortcuts.dart';
 import '../../app/labels.dart';
 import '../../app/localisation.dart';
+import '../../app/merge_actions.dart';
 import '../../services/contacts/device_contacts.dart';
 import '../../app/message_scheduler.dart';
 import '../../app/outgoing_waiting_entry.dart';
@@ -76,6 +78,7 @@ Future<void> showChatContextMenu(
   final muted = isChatMuted(ref, chat);
   final snoozed = ref.read(snoozeViewProvider).isSnoozed(chat.id);
   final canPin = repository.canPin(chat.id);
+  final mergeSide = mergeSideOf(repository, chat);
   // Up and down among the pins as the inbox shows them; the keyboard's and
   // the mouse's way to do what a drag does.
   final shownPins = chat.pinned
@@ -98,7 +101,12 @@ Future<void> showChatContextMenu(
       children: [
         Icon(icon, size: 16, color: color),
         const SizedBox(width: WeftSpace.sm),
-        Text(label, style: color == null ? null : TextStyle(color: color)),
+        Flexible(
+          child: Text(
+            label,
+            style: color == null ? null : TextStyle(color: color),
+          ),
+        ),
       ],
     ),
   );
@@ -141,6 +149,8 @@ Future<void> showChatContextMenu(
       else
         item('archive', Icons.archive_outlined, l10n.inboxArchive),
       item('label', Icons.label_outline_rounded, l10n.inboxMenuLabels),
+      if (mergeSide != null)
+        item('merge', Icons.merge_rounded, l10n.chatMergeWith),
       item(
         'select',
         Icons.check_circle_outline_rounded,
@@ -194,6 +204,8 @@ Future<void> showChatContextMenu(
       await repository.setArchived(chat.id, archived: false);
     case 'label':
       await showLabelSheet(context, ref, {chat.id});
+    case 'merge':
+      await ref.read(mergeStarterProvider)(context, anchor: mergeSide);
     case 'select':
       ref.read(chatSelectionProvider.notifier).toggle(chat.id);
     case 'block':
@@ -577,7 +589,12 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
   Widget build(BuildContext context) {
     final chats = ref.watch(visibleChatsProvider);
     final filter = ref.watch(networkFilterProvider);
-    final selectedChatId = ref.watch(selectedChatProvider);
+    // As the inbox has it now: a chat merged while it is open keeps its row
+    // marked.
+    final selectedChatId = switch (ref.watch(selectedChatProvider)) {
+      final id? => ref.read(chatRepositoryProvider).chatForRoom(id)?.id ?? id,
+      null => null,
+    };
     final mediaHeaders = ref.watch(mediaHeadersProvider);
     final wide = MediaQuery.sizeOf(context).width >= kTwoPaneBreakpoint;
 
@@ -843,6 +860,31 @@ class InboxSelectionBar extends ConsumerWidget {
     ref.read(chatSelectionProvider.notifier).clear();
   }
 
+  /// Shows what the two selected chats would become, or says why they cannot
+  /// be one.
+  Future<void> _mergeBoth(BuildContext context, WidgetRef ref) async {
+    final repository = ref.read(chatRepositoryProvider);
+    final chosen = [
+      for (final chat in ref.read(chatsProvider).value ?? const <Chat>[])
+        if (selected.contains(chat.id)) chat,
+    ];
+    if (chosen.length != 2) return;
+    final sides = [for (final chat in chosen) mergeSideOf(repository, chat)];
+    if (sides case [final a?, final b?] when obstacleBetween(a, b) == null) {
+      final selection = ref.read(chatSelectionProvider.notifier);
+      if (await ref.read(mergeStarterProvider)(context, anchor: a, other: b)) {
+        selection.clear();
+      }
+      return;
+    }
+    final obstacle =
+        chosen.map((c) => obstacleOf(repository, c)).nonNulls.firstOrNull ??
+        (sides.contains(null)
+            ? MergeObstacle.notAPerson
+            : MergeObstacle.alreadyMerged);
+    showWeftMessage(context, mergeObstacleLabel(context.l10n, obstacle));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
@@ -873,7 +915,16 @@ class InboxSelectionBar extends ConsumerWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(width: WeftSpace.sm),
+            // Beside the count rather than among the others: it is there for
+            // two chats only, and on a phone the row's start is scrolled away.
+            if (selected.length == 2)
+              IconButton(
+                tooltip: l10n.mergeTwoChats,
+                icon: const Icon(Icons.merge_rounded),
+                onPressed: () => _mergeBoth(context, ref),
+              )
+            else
+              const SizedBox(width: WeftSpace.sm),
             // Seven actions no longer fit a phone across; the row scrolls
             // from its end so the count stays put and Delete — the one worth
             // being careful with — is where the thumb starts.

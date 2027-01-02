@@ -10,6 +10,7 @@ import 'package:weft_richtext/weft_richtext.dart' show FormattedText;
 import '../../data/chat_repository.dart';
 import '../../data/counted_unread.dart';
 import '../../data/formatted_text_sender.dart';
+import '../../data/name_merges.dart';
 import '../../data/note_to_self.dart';
 import '../../data/person_blocker.dart';
 import '../../data/send_queue_source.dart';
@@ -516,7 +517,11 @@ class RemoteChatHost {
         (p) => _repo.mergeHandles(s(p, 'a'), s(p, 'b')),
       ),
       RemoteMethods.unmergeHandle: act(
-        (p) => _repo.unmergeHandle(s(p, 'handle')),
+        (p) => switch (_repo) {
+          final HandSeparator repo when p['byHand'] == true =>
+            repo.separateByHand(s(p, 'handle'), const []),
+          final repo => repo.unmergeHandle(s(p, 'handle')),
+        },
       ),
       RemoteMethods.rejectSuggestion: act(
         (p) => _repo.rejectSuggestion(s(p, 'a'), s(p, 'b')),

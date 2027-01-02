@@ -348,6 +348,31 @@
   "@settingsKeepArchivedSubtitle": {
     "description": "Subtitle under the 'Keep chats archived' switch: what it does when on, then what happens when it is off. 'Silent' means no notification. Two or three lines."
   },
+  "separatedAskText": "Who is your unsent text for?",
+  "@separatedAskText": {
+    "description": "Title of a note at the top of the inbox and of the question it opens. A merged chat was separated on another device, which did not say who of them the contact is, and there is unsent text typed for the merged chat. The note shows the text below.",
+    "maxLength": 60
+  },
+  "separatedAskRest": "Who keeps the labels and the sound?",
+  "@separatedAskRest": {
+    "description": "The same note and question when there is no unsent text, only labels, a sound or other settings of the merged chat.",
+    "maxLength": 60
+  },
+  "separatedAskBody": "These chats were separated on another device.",
+  "@separatedAskBody": {
+    "description": "Below separatedAskRest, and in the question above the chats to choose from.",
+    "maxLength": 90
+  },
+  "separatedAskChoose": "Choose",
+  "@separatedAskChoose": {
+    "description": "Button of that note: opens the question where the user taps one of the chats.",
+    "maxLength": 24
+  },
+  "separatedAskNobody": "Nobody, delete it",
+  "@separatedAskNobody": {
+    "description": "Button in that question: none of the chats gets what the title asks about, and that is deleted: the unsent text, or under separatedAskRest the labels and the sound.",
+    "maxLength": 32
+  },
   "separatedNoteTitle": "{count, plural, =1{1 chat is separate again} other{{count} chats are separate again}}",
   "@separatedNoteTitle": {
     "description": "Title of a note at the top of the inbox, shown once: this many chats had been merged into a contact automatically and are separate chats again. One line if possible.",
@@ -3574,6 +3599,31 @@
   "@chatActionFailed": {
     "description": "Toast shown when an action on a message — reacting, deleting, retrying — threw. Deliberately vague: the underlying error is a transport detail the reader cannot act on."
   },
+  "chatChangedNotSent": "This chat has just been separated or merged. Check who you are writing to, then send again.",
+  "@chatChangedNotSent": {
+    "description": "Said instead of sending, when the chat was merged or separated at that moment and it is not clear any more who would get the message. The text is kept.",
+    "maxLength": 140
+  },
+  "chatChangedSendTitle": "Send to {name}?",
+  "@chatChangedSendTitle": {
+    "description": "Title of the question before something begun in a merged chat (a voice message, a photo, a poll) goes to the one person now on screen. The button is commonSend.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The name of the chat it would go to."
+      }
+    }
+  },
+  "chatChangedSendBody": "This chat was separated while you were at it. What you made would go to {name} only.",
+  "@chatChangedSendBody": {
+    "description": "Body of the question titled chatChangedSendTitle.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The name of the chat it would go to."
+      }
+    }
+  },
   "chatSentToHomeAssistant": "Sent to Home Assistant as a weft_message event.",
   "@chatSentToHomeAssistant": {
     "description": "Toast confirming a message was forwarded to Home Assistant. 'Home Assistant' is a product name and 'weft_message' is the literal event type it fires — neither is translated."
@@ -3901,12 +3951,7 @@
   "@chatCallNoHandler": {
     "description": "Toast shown when the call button was tapped and nothing on the device is registered to place that kind of call."
   },
-  "chatManageMerge": "Manage merge",
-  "@chatManageMerge": {
-    "description": "Tooltip on the merge button in a conversation that is already merged: opens the screen where merges are undone or changed. Keep under ~20 chars.",
-    "maxLength": 40
-  },
-  "chatMergeWith": "Merge with…",
+  "chatMergeWith": "Merge with another chat",
   "@chatMergeWith": {
     "description": "Tooltip on the merge button in a conversation that is not merged yet: offers to stitch it to another. The trailing ellipsis means a choice follows. Keep under ~20 chars.",
     "maxLength": 40
@@ -8768,39 +8813,14 @@
     "description": "Both the button that starts a manual merge and the heading of the sheet it opens. Keep under ~24 chars.",
     "maxLength": 44
   },
-  "mergeIntro": "When the same person reaches you on several networks, their conversations can be woven into one thread. Sennit suggests matches; only you confirm them.",
-  "@mergeIntro": {
-    "description": "The paragraph at the top of the merged-chats screen. The last clause is the reassurance: nothing merges without a confirmation. 'Sennit' is the app's name."
-  },
   "mergeSuggestions": "Suggestions",
   "@mergeSuggestions": {
     "description": "Section heading on the merged-chats screen, above the matches the app has proposed. Keep under ~20 chars.",
     "maxLength": 40
   },
-  "mergeNoSuggestions": "None right now. Suggestions appear as contacts with matching phone numbers, names or avatars show up across networks.",
-  "@mergeNoSuggestions": {
-    "description": "Shown in place of the suggestion list when nothing matches yet, naming what would produce one."
-  },
-  "mergeMergedSection": "Merged",
-  "@mergeMergedSection": {
-    "description": "Section heading on the merged-chats screen, above the merges already confirmed. Keep under ~20 chars.",
-    "maxLength": 40
-  },
-  "mergeNothingMerged": "Nothing is merged yet.",
+  "mergeNothingMerged": "Nothing merged yet",
   "@mergeNothingMerged": {
     "description": "Shown in place of the merged list when nothing has been merged yet. Keep under ~30 chars."
-  },
-  "mergeScore": "{percent}%",
-  "@mergeScore": {
-    "description": "How confident the match is, at the end of a suggestion row. A bare percentage; the digits are localised.",
-    "placeholders": {
-      "percent": {
-        "type": "int",
-        "format": "decimalPattern",
-        "description": "Confidence, 0 to 100.",
-        "example": "82"
-      }
-    }
   },
   "mergeRejectSemantics": "Not the same person: keep {a} and {b} separate",
   "@mergeRejectSemantics": {
@@ -8817,11 +8837,6 @@
         "example": "Anna on Signal"
       }
     }
-  },
-  "mergeNotSamePerson": "Not the same person",
-  "@mergeNotSamePerson": {
-    "description": "The visible reject button on a merge suggestion. Keep under ~26 chars.",
-    "maxLength": 47
   },
   "mergeAcceptSemantics": "Merge {a} with {b} into one conversation",
   "@mergeAcceptSemantics": {
@@ -8844,7 +8859,72 @@
     "description": "The visible merge button on a suggestion. Keep under ~14 chars.",
     "maxLength": 28
   },
-  "mergeUnmergeSemantics": "Unmerge {handle} from {contact}",
+  "mergeEmptyBody": "Does someone write to you in two apps? Make it one chat.",
+  "@mergeEmptyBody": {
+    "description": "Empty merged chats page: why one would merge two chats. One short line or two."
+  },
+  "mergeLikely": "Probably the same person",
+  "@mergeLikely": {
+    "description": "Heading above the chats that likely belong to the same person, in the sheet to pick the chat to merge with."
+  },
+  "mergeRecent": "Recent chats",
+  "@mergeRecent": {
+    "description": "Heading above all other chats in the sheet to pick the chat to merge with."
+  },
+  "mergePreviewTitle": "This becomes one chat",
+  "@mergePreviewTitle": {
+    "description": "Title above the preview of what two chats become when merged."
+  },
+  "mergePreviewMuted": "The shared chat will be muted",
+  "@mergePreviewMuted": {
+    "description": "Preview of a merge: one of the two chats is muted, so the merged one will be."
+  },
+  "mergePreviewKeeps": "Messages will no longer delete themselves",
+  "@mergePreviewKeeps": {
+    "description": "Preview of a merge: only one of the two chats deleted its messages after a while; the merged one keeps them."
+  },
+  "mergeUndo": "Undo",
+  "@mergeUndo": {
+    "description": "Button in the bar shown after merging or separating chats."
+  },
+  "mergeSimilarName": "Similar name",
+  "@mergeSimilarName": {
+    "description": "Heading over the chats in the merge picker that only have a similar name. Must not say that they are the same person."
+  },
+  "mergePreviewUnproven": "Anyone can use this name. Check that both are the same person.",
+  "@mergePreviewUnproven": {
+    "description": "One line in the preview before merging two chats when only the name, or nothing, says that they belong to one person."
+  },
+  "mergeObstacleRequest": "Answer the request first",
+  "@mergeObstacleRequest": {
+    "description": "Why a chat request cannot be merged yet, under its name in the merge picker."
+  },
+  "mergeNotSamePerson": "Not the same person",
+  "@mergeNotSamePerson": {
+    "description": "The visible reject button on a merge suggestion. Keep under ~26 chars.",
+    "maxLength": 47
+  },
+  "mergeMergedSection": "Merged",
+  "@mergeMergedSection": {
+    "description": "The short name of the merged chats page under its icon in the inbox's row of shortcuts."
+  },
+  "mergeObstacleGroup": "Groups can’t be merged",
+  "@mergeObstacleGroup": {
+    "description": "Why a group cannot be picked to merge with. One line."
+  },
+  "mergeObstacleNotAPerson": "Not a person’s chat",
+  "@mergeObstacleNotAPerson": {
+    "description": "Why a bot, status or notes chat cannot be picked to merge with. One line."
+  },
+  "mergeObstacleMerged": "Already merged. Separate it first.",
+  "@mergeObstacleMerged": {
+    "description": "Why a chat that is merged already cannot be merged with another merged chat. One line."
+  },
+  "mergeSignalNameShared": "Part of the name matches",
+  "@mergeSignalNameShared": {
+    "description": "Why a chat may be the same person: they share a first or last name."
+  },
+  "mergeUnmergeSemantics": "Separate {handle} from {contact}",
   "@mergeUnmergeSemantics": {
     "description": "Screen-reader-only label for the button that pulls one handle back out of a merged contact.",
     "placeholders": {
@@ -8860,7 +8940,7 @@
       }
     }
   },
-  "mergeUnmerge": "Unmerge",
+  "mergeUnmerge": "Separate",
   "@mergeUnmerge": {
     "description": "The visible button that splits a handle back out of a merged contact. Keep under ~18 chars.",
     "maxLength": 36
@@ -8921,19 +9001,13 @@
       }
     }
   },
-  "mergeDone": "Merged {a} with {b}. They are now one conversation.",
+  "mergeDone": "{name} is one chat now",
   "@mergeDone": {
-    "description": "Toast after two conversations were merged into one.",
+    "description": "Said after two chats were merged; name is the person. Undo follows it.",
     "placeholders": {
-      "a": {
+      "name": {
         "type": "String",
-        "description": "A person and the network they are on, from mergeHandleLabel.",
-        "example": "Anna on WhatsApp"
-      },
-      "b": {
-        "type": "String",
-        "description": "A person and the network they are on, from mergeHandleLabel.",
-        "example": "Anna on WhatsApp"
+        "example": "Anna"
       }
     }
   },
@@ -8953,7 +9027,7 @@
       }
     }
   },
-  "mergeUnmerged": "{name} is a separate conversation again.",
+  "mergeUnmerged": "{name} is a separate chat again",
   "@mergeUnmerged": {
     "description": "Toast after one network was split out of a merged contact.",
     "placeholders": {
@@ -9006,14 +9080,6 @@
   "@contactNoLabels": {
     "description": "Shown in place of the label list when the conversation has none. One word. Keep under ~14 chars.",
     "maxLength": 28
-  },
-  "contactManageMerges": "Manage merges",
-  "@contactManageMerges": {
-    "description": "Row in the contact profile that opens the merged-chats screen. Keep under ~24 chars."
-  },
-  "contactManageMergesSubtitle": "Combine or split this contact''s chats",
-  "@contactManageMergesSubtitle": {
-    "description": "One-line subtitle under 'Manage merges'. Keep under ~46 chars."
   },
   "contactActionMessage": "Message",
   "@contactActionMessage": {
@@ -11636,28 +11702,7 @@
       }
     }
   },
-  "mergeSuggestionConfidence": "{percent}% confident",
-  "@mergeSuggestionConfidence": {
-    "description": "Screen-reader clause after a merge suggestion: how sure the app is, as a percentage.",
-    "placeholders": {
-      "percent": {
-        "type": "int",
-        "example": "85"
-      }
-    }
-  },
-  "mergeSuggestionBecause": "because {reasons}",
-  "@mergeSuggestionBecause": {
-    "description": "Screen-reader clause after a merge suggestion: the evidence for it.",
-    "placeholders": {
-      "reasons": {
-        "type": "String",
-        "description": "The matching signals, joined with commas.",
-        "example": "same phone number"
-      }
-    }
-  },
-  "mergeSignalPhone": "Same phone number",
+  "mergeSignalPhone": "Same number",
   "@mergeSignalPhone": {
     "description": "Evidence chip on a merge suggestion: phone numbers match. Also read out after \"because\". Keep under ~28 chars.",
     "maxLength": 44
@@ -14816,31 +14861,6 @@
     "description": "Shown when a one-to-one chat with a group member could not be started.",
     "placeholders": {
       "name": {
-        "type": "String"
-      }
-    }
-  },
-  "groupMemberMerge": "Merge with a contact",
-  "@groupMemberMerge": {
-    "description": "Row in a group member's sheet: merges the user's chat with this person with another contact, so they become one conversation. Keep under ~30 chars."
-  },
-  "groupMemberMergeWith": "Merge {name} with…",
-  "@groupMemberMergeWith": {
-    "description": "Title of the list of contacts to merge a group member with.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "groupMemberMerged": "Merged {name} with {other}.",
-  "@groupMemberMerged": {
-    "description": "Confirmation after merging a group member with another contact.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      },
-      "other": {
         "type": "String"
       }
     }
@@ -19664,6 +19684,11 @@
   "scheduledSeparated": "Not sent by itself: this chat is no longer part of the contact. Check who it is first.",
   "@scheduledSeparated": {
     "description": "In the list of scheduled messages: held back because the chat it goes to had been merged into a contact automatically and is a separate chat again. The user sends, moves or deletes it."
+  },
+  "scheduledChoosePerson": "Choose who gets it",
+  "@scheduledChoosePerson": {
+    "description": "Menu entry and title of a dialog in the list of scheduled messages: the message was for a merged chat that came apart, and the user picks the person it goes to.",
+    "maxLength": 40
   },
   "scheduledPartly": "{sent} of {total} sent",
   "@scheduledPartly": {

@@ -30,6 +30,8 @@ import 'app/sennit_web_providers.dart' show sennitWebPairingPromptProvider;
 import 'app/billing_providers.dart';
 import 'app/call_providers.dart' show pushedCallEventsProvider;
 import 'app/chat_opener.dart';
+import 'app/chat_state_carrier.dart';
+import 'app/merge_actions.dart';
 import 'app/chat_target.dart';
 import 'app/native_calendar_providers.dart';
 import 'app/intents.dart';
@@ -212,6 +214,7 @@ void main(List<String> args) async {
             Navigator.of(context).push(chatRoute(chatId, eventId: eventId)),
           ),
         ),
+        mergeStarterProvider.overrideWithValue(openMergeSheet),
         shareOpenerProvider.overrideWithValue(showShareTargetSheet),
         singleChatOpenerProvider.overrideWithValue(openSingleChat),
         integrationsOpenerProvider.overrideWith(
@@ -522,6 +525,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           .applySettings(ref.read(snapshotSettingsProvider)),
     );
     ref.read(watchReplyHandlerProvider).start();
+    // What is kept about a chat follows it into a merge and out again, on
+    // whichever device that was made.
+    ref.read(chatStateCarrierProvider);
     _startNotificationShare();
     _startPushActions();
     _startBridgeStates();

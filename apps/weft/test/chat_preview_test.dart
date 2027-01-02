@@ -113,7 +113,7 @@ void main() {
     testWidgets('the header offers nothing to press', (tester) async {
       await pump(tester, preview: true);
       expect(
-        find.byTooltip('Manage merge'),
+        find.byTooltip('Merge with another chat'),
         findsNothing,
         reason: 'a peek that can start a call is not a peek',
       );
@@ -122,7 +122,7 @@ void main() {
 
     testWidgets('the real thing keeps its actions', (tester) async {
       await pump(tester, preview: false);
-      expect(find.byTooltip('Manage merge'), findsOneWidget);
+      expect(find.byTooltip('Merge with another chat'), findsOneWidget);
     });
 
     testWidgets('the messages are still there to read', (tester) async {

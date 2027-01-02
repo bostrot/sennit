@@ -18,7 +18,7 @@ import '../support/golden_harness.dart' show loadGoldenFonts;
 /// under a text scaler that doubles those labels. A `Row` that does not fit does
 /// not wrap and does not scroll — it paints its overflow stripes and clips, and
 /// what got clipped in all three cases was the *last* child: `Accept` on a
-/// message request, `Merge` on a suggestion, and the emoji-picker button on the
+/// message request, merging on a suggestion, and the emoji-picker button on the
 /// message actions sheet. In each case the destructive or reversible options
 /// stayed reachable and the affirmative one did not, which is the worst way
 /// round for it to fail.
@@ -156,20 +156,20 @@ void main() {
     }
   });
 
-  testWidgets('a merge suggestion keeps Merge on screen at 2.0x', (
+  testWidgets('a merge suggestion keeps both answers on screen at 2.0x', (
     tester,
   ) async {
     await pumpPhone(tester, const MergeScreen());
-    expectNoOverflow(tester, 'the merge suggestion card');
+    expectNoOverflow(tester, 'the merge suggestion');
     expectOnScreen(
       tester,
       find.text(l10n.mergeAccept),
-      'the suggestion card\'s Merge button',
+      'the suggestion\'s merge button',
     );
     expectOnScreen(
       tester,
       find.text(l10n.mergeNotSamePerson),
-      'the suggestion card\'s reject button',
+      'the suggestion\'s reject button',
     );
   });
 
@@ -179,38 +179,9 @@ void main() {
   // A `Row` fills the width it is given; a `Wrap` sizes to its widest run. So
   // swapping one for the other keeps every child on screen and quietly moves
   // the group: `WrapAlignment.end` and `spaceBetween` distribute *free* space,
-  // and a shrink-wrapped `Wrap` has none. The re-walk photographed the merge
-  // card's *Merge* button 85 points in from the trailing margin it used to sit
-  // against — no overflow, no failing test, just wrong. These pin the ordinary
-  // scale so the large-text fix cannot pay for itself out of it.
-
-  testWidgets('a merge suggestion still ends at the card edge at 1.0x', (
-    tester,
-  ) async {
-    await pumpPhone(tester, const MergeScreen(), textScale: 1.0);
-
-    final button = tester.getRect(
-      find
-          .ancestor(
-            of: find.text(l10n.mergeAccept),
-            matching: find.byType(FilledButton),
-          )
-          .first,
-    );
-    final card = tester.getRect(find.byType(Card).first);
-    expect(
-      card.right - button.right,
-      // 16 with the fix — the card's own [WeftSpace.md] padding and no more.
-      // 85 without it. [WeftSpace.huge] sits between the two by a wide margin
-      // in both directions, so this fails on the regression and not on a
-      // button-padding change.
-      lessThan(WeftSpace.huge),
-      reason:
-          'Merge sits ${card.right - button.right} points in from the card '
-          'edge — the Wrap shrank to its widest run and had no free space to '
-          'push it to the end',
-    );
-  });
+  // and a shrink-wrapped `Wrap` has none: no overflow, no failing test, just
+  // wrong. This pins the ordinary scale so the large-text fix cannot pay for
+  // itself out of it.
 
   testWidgets('a message request still splits its two groups at 1.0x', (
     tester,

@@ -161,6 +161,13 @@ class IdentityGraph {
   final Map<String, String> _contactOf = {};
   final Map<String, MergeDecision> _decisions = {};
 
+  /// The contact a handle was alone in before a merge put it in another, this
+  /// run.
+  final Map<String, String> _formerContact = {};
+
+  /// The contacts that had more than one handle in them, this run.
+  final Set<String> _shared = {};
+
   /// Who a handle is merged with, for the verdicts that came before one of
   /// their two handles. Another device's verdicts arrive with the settings,
   /// which on a fresh sign-in can be well before the rooms.
@@ -224,22 +231,24 @@ class IdentityGraph {
       grouped.putIfAbsent(entry.value, () => []).add(_handles[entry.key]!);
     }
     return grouped.entries
-        .map((e) {
-          final members = e.value.sorted(
-            (a, b) => a.network.index.compareTo(b.network.index),
-          );
-          return UnifiedContact(
-            id: e.key,
-            displayName: _bestName(members),
-            avatarUrl: members
-                .firstWhereOrNull((h) => h.avatarUrl != null)
-                ?.avatarUrl,
-            handles: members
-                .map((h) => h.copyWith(unifiedContactId: e.key))
-                .toList(growable: false),
-          );
-        })
+        .map((e) => _contactFrom(e.key, e.value))
         .sorted((a, b) => a.displayName.compareTo(b.displayName));
+  }
+
+  static UnifiedContact _contactFrom(String id, List<NetworkHandle> handles) {
+    final members = handles.sorted(
+      (a, b) => a.network.index.compareTo(b.network.index),
+    );
+    return UnifiedContact(
+      id: id,
+      displayName: _bestName(members),
+      avatarUrl: members
+          .firstWhereOrNull((h) => h.avatarUrl != null)
+          ?.avatarUrl,
+      handles: members
+          .map((h) => h.copyWith(unifiedContactId: id))
+          .toList(growable: false),
+    );
   }
 
   /// Longest available name wins — "Anna Maven" is more useful than "Anna",
@@ -346,6 +355,11 @@ class IdentityGraph {
     }
     return applied;
   }
+
+  /// Why [a] and [b] could be the same person, strongest first; see
+  /// [MergeScorer.resemblances].
+  List<MergeSignal> resemblances(NetworkHandle a, NetworkHandle b) =>
+      _scorer.resemblances(a, b);
 
   /// Takes apart what [applyAutoMerges] once merged and [keep] refuses, and
   /// returns those pairs. What the user or a bridge merged stays.
@@ -553,6 +567,19 @@ class IdentityGraph {
         if (_handles[e.key] case final handle?) handle.network,
   };
 
+  /// What merging [handleIdA] and [handleIdB] would make of them, without
+  /// doing it.
+  UnifiedContact mergedPreview(String handleIdA, String handleIdB) {
+    _require(handleIdA);
+    _require(handleIdB);
+    final contactId = _contactOf[handleIdA]!;
+    return _contactFrom(contactId, [
+      ...handlesInContact(contactId),
+      if (_contactOf[handleIdB] case final other? when other != contactId)
+        ...handlesInContact(other),
+    ]);
+  }
+
   /// Merges two handles into one contact, along with everything already merged
   /// into either of them.
   String merge(
@@ -578,6 +605,12 @@ class IdentityGraph {
   /// Also records a rejection against each former group-mate, otherwise the
   /// scorer would cheerfully re-suggest the merge on the next pass and the
   /// unmerge would appear not to have worked.
+  ///
+  /// The ones left behind stay one contact. Merged one after the other, two of
+  /// them may only ever have been joined through [handleId]; with that gone
+  /// nothing recorded would say they belong together, and the next start would
+  /// pull them apart. So that is recorded here: as the user's word only where
+  /// the user put both of them there.
   String unmerge(String handleId, {DateTime? now}) {
     _require(handleId);
     final oldContact = _contactOf[handleId]!;
@@ -587,6 +620,16 @@ class IdentityGraph {
         .toList();
 
     final at = now ?? DateTime.now();
+    bool byUser(Set<String> group) => !group.any(
+      (peer) => switch (_decisions[pairKey(handleId, peer)]) {
+        final link? =>
+          link.verdict == MergeVerdict.merged &&
+              link.source == MergeDecisionSource.auto,
+        null => false,
+      },
+    );
+    final groups = _components(formerPeers);
+    final asked = [for (final group in groups) byUser(group)];
     for (final peer in formerPeers) {
       final key = pairKey(handleId, peer);
       _decisions[key] = MergeDecision(
@@ -596,8 +639,25 @@ class IdentityGraph {
         decidedAt: at,
       );
     }
+    for (final (index, group) in groups.indexed.skip(1)) {
+      final key = pairKey(groups.first.first, group.first);
+      _decisions[key] = MergeDecision(
+        pair: key,
+        verdict: MergeVerdict.merged,
+        source: asked.first && asked[index]
+            ? MergeDecisionSource.user
+            : MergeDecisionSource.auto,
+        decidedAt: at,
+      );
+    }
 
-    final fresh = _freshId();
+    // Back to the contact it was before, when that is still free: what is kept
+    // under a contact is then found again. Never one that had others in it: a
+    // chat open under that id is the contact's, not that of whoever leaves.
+    final former = _formerContact.remove(handleId);
+    final fresh = former != null && !_contactOf.containsValue(former)
+        ? former
+        : _freshId();
     _contactOf[handleId] = fresh;
     return fresh;
   }
@@ -639,9 +699,20 @@ class IdentityGraph {
     final target = _contactOf[a]!;
     final absorbed = _contactOf[b]!;
     if (target == absorbed) return target;
-    for (final key in _contactOf.keys.toList()) {
-      if (_contactOf[key] == absorbed) _contactOf[key] = target;
+    final moving = [
+      for (final entry in _contactOf.entries)
+        if (entry.value == absorbed) entry.key,
+    ];
+    for (final key in moving) {
+      _contactOf[key] = target;
+      // Of its own only while nobody else was ever in it.
+      if (moving.length == 1 && !_shared.contains(absorbed)) {
+        _formerContact[key] = absorbed;
+      } else {
+        _formerContact.remove(key);
+      }
     }
+    _shared.add(target);
     return target;
   }
 

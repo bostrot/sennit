@@ -38,6 +38,7 @@ import 'reply_reminder_providers.dart' show replyReminderSettingsProvider;
 import 'session_providers.dart';
 import 'snooze.dart';
 import 'stores.dart';
+import 'taken_out.dart';
 import 'thread_attention.dart';
 
 export 'media_recovery.dart' show MediaRecovery, mediaRecoveryProvider;
@@ -99,6 +100,7 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     sms: ref.watch(smsRepositoryProvider),
     onUploads: ref.watch(backgroundWorkProvider).reflectUploads,
     onSeparated: (separated) {
+      ref.read(takenOutProvider).add(separated);
       holdBackFromSeparated(stores.settings, separated);
       settingsChanged();
     },
@@ -111,10 +113,12 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
       settingsChanged();
     },
     onRestored: (rooms) {
+      ref.read(takenOutProvider).remove(rooms);
       final chats = SeparatedChats(stores.settings);
       chats.released = {...chats.released, ...rooms};
       settingsChanged();
     },
+    onOpen: settingsChanged,
     settingsCurrent: ref.read(settingsCurrentProvider),
     commandPrefixFor: ref.watch(bridgeCommandPrefixProvider),
     nicknames: ref.read(chatNicknamesProvider),

@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/merge_actions.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/single_chat.dart';
 import 'package:weft/app/stores.dart';
@@ -17,8 +18,8 @@ import 'package:weft_domain/weft_domain.dart';
 
 import 'support/golden_harness.dart';
 
-/// What the user reads about chats that are on their own again, and what a
-/// suggestion shows of an account whose name anybody could have chosen.
+/// What the user reads about chats that are on their own again, and what the
+/// preview of a merge shows of an account whose name anybody could have chosen.
 void main() {
   const account = '@miasample:elsewhere.example';
   const chat = SeparatedChat(
@@ -88,7 +89,7 @@ void main() {
     });
   });
 
-  testWidgets('a suggestion shows the full address of an ordinary account', (
+  testWidgets('the preview shows the full address of an ordinary account', (
     tester,
   ) async {
     const long =
@@ -109,6 +110,15 @@ void main() {
         ),
       );
     }
+    MergeSide side(String id) {
+      final handle = repository.identityGraph.handleFor(id)!;
+      return MergeSide(
+        handle: handle,
+        title: 'Mia Sample',
+        networks: [handle.network],
+      );
+    }
+
     await tester.binding.setSurfaceSize(const Size(480, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -121,12 +131,24 @@ void main() {
           supportedLocales: AppL10n.supportedLocales,
           localizationsDelegates: weftLocalizationsDelegates,
           theme: WeftTheme.build(),
-          home: const MergeScreen(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => openMergeSheet(
+                  context,
+                  anchor: side(signal),
+                  other: side(long),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
         ),
       ),
     );
+    await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    final shown = find.text('\u2066$long\u2069');
+    final shown = find.textContaining('\u2066$long\u2069');
     expect(shown, findsOneWidget);
     expect(
       tester
@@ -136,7 +158,8 @@ void main() {
           .didExceedMaxLines,
       isFalse,
     );
-    expect(find.textContaining(signal), findsNothing);
+    // Nor is it said to be the same person: only the name is alike.
+    expect(find.textContaining('Anyone can use this name.'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(RegExp.escape(long))), findsOneWidget);
   });
 

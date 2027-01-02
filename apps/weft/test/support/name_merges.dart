@@ -10,6 +10,11 @@ class NameMergeRepository extends DemoChatRepository
     implements NameMergeSource {
   NameMergeRepository(this._merges);
 
+  /// One with only [people] in it, none of them merged.
+  NameMergeRepository.of(super.people, {super.others})
+    : _merges = const [],
+      super.of();
+
   final List<NameMerge> _merges;
   final List<NameMerge> kept = [];
   final List<NameMerge> separated = [];
@@ -58,7 +63,23 @@ class NameMergeRepository extends DemoChatRepository
     bool same(NameMerge merge) => identical(merge.decisions, answer.decisions);
     kept.removeWhere(same);
     separated.removeWhere(same);
+    identityGraph.restore(answer.decisions);
   });
+
+  /// The accounts in one entry of the address book, by handle id.
+  final List<Set<String>> addressBook = [];
+
+  @override
+  bool isMoreThanName(NetworkHandle a, NetworkHandle b) =>
+      identityGraph.resemblances(a, b).contains(MergeSignal.phoneExact) ||
+      addressBook.any((entry) => entry.contains(a.id) && entry.contains(b.id));
+
+  /// By handle id.
+  final Map<String, NameDoubts> doubts = {};
+
+  @override
+  NameDoubts doubtsAbout(NetworkHandle chat) =>
+      doubts[chat.id] ?? (renamedFrom: null, unanswered: false);
 
   /// The chat list is told, as the app's own repository does.
   void _then(void Function() change) {

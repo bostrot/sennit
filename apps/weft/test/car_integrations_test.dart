@@ -570,6 +570,9 @@ Chat _chat(
 );
 
 class _Repository implements ChatRepository {
+  @override
+  Chat? chatForRoom(String roomId) => null;
+
   _Repository({this.onMarkRead, this.failSend = false});
 
   final void Function()? onMarkRead;

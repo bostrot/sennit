@@ -66,9 +66,36 @@ class NameMergeUndo {
   }
 }
 
+/// A repository the user can tell who a contact is that came apart on a device
+/// that did not say.
+abstract interface class SeparationAnswerer {
+  /// The chat with [rooms] is the one the merged chat [mergedId] goes on as;
+  /// whoever else was in it has left.
+  void sayWhoStays(String mergedId, Set<String> rooms);
+}
+
+/// A repository that knows a separation by hand from taking back a merge.
+abstract interface class HandSeparator {
+  /// The user says that [handleId] does not belong to its contact. What was
+  /// given to the contact stays there, and nothing meant for it goes to them
+  /// any more.
+  ///
+  /// [verdicts] are those to go back to. Answers what to give
+  /// [NameMergeSource.restoreNameMerge] for that, or null where merging again
+  /// is the way.
+  Future<NameMergeUndo?> separateByHand(
+    String handleId,
+    List<MergeDecision> verdicts,
+  );
+}
+
 /// Every [NameMerge], and whether that is all of them: while the homeserver is
 /// still being asked about some, or the address book is being read, it is not.
 typedef NameMerges = ({List<NameMerge> merges, bool complete});
+
+/// What the chat was called when the user first answered it, where that is
+/// another name than now, and whether they certainly never did.
+typedef NameDoubts = ({String? renamedFrom, bool unanswered});
 
 /// A repository that merges chats by itself, and lets the user look at those
 /// it once merged by name alone.
@@ -96,4 +123,13 @@ abstract interface class NameMergeSource {
 
   /// Takes back an answer, so that the contact is up for one again.
   void restoreNameMerge(NameMergeUndo answer);
+
+  /// Whether more than the name says that [a] and [b] are one person's: one
+  /// number, or the numbers of one entry in the address book. A name, a
+  /// nickname and a picture anybody can take on.
+  bool isMoreThanName(NetworkHandle a, NetworkHandle b);
+
+  /// What speaks against [chat] being with whom its name says, as far as that
+  /// is known by now.
+  NameDoubts doubtsAbout(NetworkHandle chat);
 }

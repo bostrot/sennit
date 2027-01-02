@@ -66,7 +66,7 @@ void main() {
       'Mute', // was a switch further down
       'Search',
       'On these networks',
-      'Manage merges',
+      'Merge with another chat',
       'Archive',
     ]) {
       await expectReachable(tester, label);

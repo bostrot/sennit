@@ -32,6 +32,7 @@ import 'inbox_note.dart';
 import 'inbox_shortcut_bar.dart';
 import 'name_merges_note.dart';
 import 'separated_note.dart';
+import 'waiting_separation_note.dart';
 import 'sign_in_note.dart';
 
 /// What the chat list has to say, one at a time: a messenger that is signed out
@@ -156,6 +157,9 @@ class _InboxNotesState extends ConsumerState<InboxNotes>
     }
     if (ref.watch(separatedChatsProvider).isNotEmpty) {
       return const SeparatedNote();
+    }
+    if (ref.watch(waitingNoteProvider) != null) {
+      return const WaitingSeparationNote();
     }
     if (ref.watch(nameMergesNoteProvider)) return const NameMergesNote();
     if (ref.watch(unlockNoteProvider)) return const UnlockWaitingNote();

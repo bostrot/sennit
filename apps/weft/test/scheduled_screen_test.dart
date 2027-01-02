@@ -3,11 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/message_scheduler.dart';
+import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/data/demo_repository.dart';
 import 'package:weft/features/schedule/scheduled_screen.dart';
 import 'package:weft/services/contacts/separated_chats.dart';
 import 'package:weft/services/schedule/scheduled_actions.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_domain/weft_domain.dart';
 
 /// Stands in for the OS: notes what was scheduled and taken back.
 class _FakeReminders extends ReminderScheduler {
@@ -58,6 +61,19 @@ void main() {
         overrides: [
           storesProvider.overrideWithValue(stores),
           reminderSchedulerProvider.overrideWithValue(os),
+          chatRepositoryProvider.overrideWithValue(
+            DemoChatRepository.of([
+              for (final (id, name) in [('a', 'Alice'), ('b', 'Ben Muster')])
+                NetworkHandle(
+                  id: id,
+                  network: ChatNetwork.signal,
+                  remoteId: id,
+                  matrixUserId: '@$id:x',
+                  roomId: '!$id:x',
+                  displayName: name,
+                ),
+            ]),
+          ),
         ],
         child: MaterialApp(
           localizationsDelegates: weftLocalizationsDelegates,
@@ -100,14 +116,61 @@ void main() {
     tester,
   ) async {
     final (:stores, :container, os: _) = await pump(tester);
-    SeparatedChats(stores.settings).held = const {'!a:x'};
+    container.listen(chatsProvider, (_, _) {});
+    SeparatedChats(stores.settings)
+      ..former = const {
+        '!a:x': ['!a:x', '!b:x'],
+      }
+      ..held = const {'!a:x'};
     container.read(settingsRevisionProvider.notifier).bump();
     await tester.pumpAndSettle();
     expect(find.textContaining('no longer part of the contact'), findsOne);
     await tester.tap(find.byTooltip('More').first);
     await tester.pumpAndSettle();
-    expect(find.text('Send again'), findsOneWidget);
+    // To whom is the user's to say.
+    expect(find.text('Send again'), findsNothing);
     expect(find.text('Delete'), findsOneWidget);
+    await tester.tap(find.text('Choose who gets it'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ben Muster'));
+    await tester.pumpAndSettle();
+    expect(find.text('Send to Ben Muster?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(container.read(messageSchedulerProvider).single.separated, isTrue);
+
+    await tester.tap(find.byTooltip('More').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose who gets it'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ben Muster'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    final given = container.read(messageSchedulerProvider).single;
+    expect(given.roomId, '!b:x');
+    expect(given.separated, isFalse);
+    // Its time has not come yet.
+    expect(given.dueAtMs, soon.millisecondsSinceEpoch);
+  });
+
+  testWidgets('shows the address also where there is only one to choose', (
+    tester,
+  ) async {
+    final (:stores, :container, os: _) = await pump(tester);
+    container.listen(chatsProvider, (_, _) {});
+    SeparatedChats(stores.settings).held = const {'!a:x'};
+    container.read(settingsRevisionProvider.notifier).bump();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('More').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose who gets it'));
+    await tester.pumpAndSettle();
+    expect(find.text('Send to Alice?'), findsNothing);
+    expect(find.textContaining('@a:x'), findsOneWidget);
+    await tester.tap(find.text('Alice').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Send to Alice?'), findsOneWidget);
   });
 
   testWidgets('edits the text of a scheduled message', (tester) async {

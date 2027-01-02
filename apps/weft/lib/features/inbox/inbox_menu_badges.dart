@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_merge/weft_merge.dart' show MergeCandidate;
 
 import '../../app/companion_row.dart' show companionUnreadProvider;
 import '../../app/localisation.dart';
+import '../../app/merge_actions.dart';
 import '../../app/native_calendar_providers.dart';
 import '../../app/providers.dart';
 import '../../app/thread_attention.dart';
@@ -44,23 +46,24 @@ final archivedUnreadCountProvider = Provider<int>((ref) {
 /// message; the answer can only change when a handle arrives or a decision
 /// is made, so it is recounted only then.
 final mergeSuggestionCountProvider = Provider<int>((ref) {
-  ref.watch(chatsProvider);
-  final graph = ref.watch(chatRepositoryProvider).identityGraph;
+  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  final repository = ref.watch(chatRepositoryProvider);
+  final graph = repository.identityGraph;
   final key = (graph.handles.length, graph.decisions.length);
   final cache = ref.read(_mergeCountCache);
   if (cache.key != key) {
     cache
       ..key = key
-      ..count = graph.suggestions().length;
+      ..among = graph.suggestions();
   }
-  return cache.count;
+  return mergeSuggestions(repository, chats, among: cache.among).length;
 });
 
 final _mergeCountCache = Provider((ref) => _MergeCountCache());
 
 class _MergeCountCache {
   (int, int)? key;
-  int count = 0;
+  List<MergeCandidate> among = const [];
 }
 
 /// Events still to come today, from the calendars the user chose. All-day

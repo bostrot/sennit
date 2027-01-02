@@ -78,6 +78,7 @@ extension WeftDomainLabels on AppL10n {
     MergeSignal.nameExact => mergeSignalNameExact,
     MergeSignal.nameMiddleDropped => mergeSignalNameMiddle,
     MergeSignal.nameSimilar => mergeSignalNameSimilar,
+    MergeSignal.nameShared => mergeSignalNameShared,
     MergeSignal.avatarSimilar => mergeSignalAvatar,
     MergeSignal.sharedGroups => mergeSignalSharedGroups,
   };

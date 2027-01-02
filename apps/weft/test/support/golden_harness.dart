@@ -25,6 +25,8 @@ import 'package:weft/app/companion_providers.dart'
 import 'package:weft/app/companion_tools_providers.dart'
     show companionChatEncryptedProvider, companionServerHttpProvider;
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/merge_actions.dart';
+import 'package:weft/features/merge/merge_sheet.dart';
 import 'package:weft/app/calendar_providers.dart';
 import 'package:weft/app/chat_target.dart';
 import 'package:weft/app/native_calendar_providers.dart';
@@ -393,6 +395,7 @@ Future<void> pumpWeft(
         // "not downloaded" state rather than racing a download into the image.
         mediaFileStoreProvider.overrideWithValue(_GoldenMediaStore()),
         // As in `main.dart`.
+        mergeStarterProvider.overrideWithValue(openMergeSheet),
         chatTargetViewProvider.overrideWithValue(
           (target) => TargetChatView(target: target),
         ),

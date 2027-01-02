@@ -2575,6 +2575,9 @@ NotificationDecision _decide(NotificationPolicy policy, DateTime now) =>
 /// rest of the repository should fail loudly rather than quietly do half a
 /// send.
 class _ActionRepository implements ChatRepository {
+  @override
+  Chat? chatForRoom(String roomId) => null;
+
   final List<({String chatId, String body, ChatNetwork? via})> sent = [];
   final List<String> markedRead = [];
 
