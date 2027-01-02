@@ -332,6 +332,7 @@ void main() {
           'sync_between_devices', 'messengers', 'integrations', 'ai_server',
           'companion_tools', 'mcp_server', 'sennit_web', 'sms', 'purchases',
           'profile_picture', 'disappearing_messages', 'delete_account',
+          'search_by_meaning',
         },
       );
     });

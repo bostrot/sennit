@@ -1765,11 +1765,7 @@ final List<SettingSpec> _ai = [
         if (source == null || stores == null || !_sourceReady(ref, source)) {
           return false;
         }
-        changeAiSources(
-          stores,
-          (s) => setAiMainSource(s, source),
-          sennitAiEnabled: ref.read(sennitAiEnabledProvider),
-        );
+        changeAiSources(stores, (s) => setAiMainSource(s, source));
         ref.read(settingsRevisionProvider.notifier).bump();
         return true;
       },
@@ -2182,6 +2178,15 @@ final List<SettingSpec> _onlyTheUser = [
       WeftSettings.transcriptionModel,
     ],
     words: 'api key|api-schlüssel|server address|serveradresse',
+  ),
+  SettingSpec(
+    'search_by_meaning',
+    // The consent to send messages to Sennit AI: the user's tap alone.
+    risk: SettingRisk.never,
+    page: SettingPage.ai,
+    name: (l) => l.searchMeaningTitle,
+    keys: const [WeftSettings.aiSearchConsent, WeftSettings.aiSearchSent],
+    words: 'semantic search|bedeutungssuche|suche nach bedeutung',
   ),
   SettingSpec(
     'companion_tools',
