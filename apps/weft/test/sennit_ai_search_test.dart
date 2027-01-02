@@ -120,21 +120,25 @@ class _Repository extends Fake implements ChatRepository {
 void main() {
   late WeftStores stores;
 
-  void index(String id, String body, {String room = _open}) =>
-      stores.search.indexMessage(
-        WeftMessage(
-          eventId: '\$$id',
-          roomId: room,
-          network: ChatNetwork.whatsapp,
-          senderId: '@grace:example.org',
-          senderName: 'Grace',
-          timestamp: DateTime.utc(2026, 11, 17),
-          kind: MessageKind.text,
-          isOwn: false,
-          body: body,
-        ),
-        chatId: room,
-      );
+  void index(
+    String id,
+    String body, {
+    String room = _open,
+    ChatNetwork network = ChatNetwork.whatsapp,
+  }) => stores.search.indexMessage(
+    WeftMessage(
+      eventId: '\$$id',
+      roomId: room,
+      network: network,
+      senderId: '@grace:example.org',
+      senderName: 'Grace',
+      timestamp: DateTime.utc(2026, 11, 17),
+      kind: MessageKind.text,
+      isOwn: false,
+      body: body,
+    ),
+    chatId: room,
+  );
 
   void subscribe({bool viaAccount = false, DateTime? at}) =>
       stores.settings.setJson(
@@ -209,6 +213,46 @@ void main() {
               backfill.hold == null &&
               backfill.pausedReason == null);
       return backfill;
+    }
+
+    for (final consent in [AiSearchConsent.all, AiSearchConsent.unencrypted]) {
+      test('$consent never sends a text message, old or new', () async {
+        const thread = 'sms:7';
+        index('1', 'Old cabin text', room: thread, network: ChatNetwork.sms);
+        index('2', 'We booked a cabin for the weekend');
+        setAiMainSource(stores.settings, AiSource.sennitAi);
+        subscribe();
+        answer(consent);
+
+        // Arrives while a request is out: the next one is asked about anew.
+        var arrived = false;
+        gateway.onRequest = () {
+          if (arrived) return;
+          arrived = true;
+          index(
+            '3',
+            'New plumber text',
+            room: thread,
+            network: ChatNetwork.sms,
+          );
+          index('4', 'The plumber comes on Friday');
+        };
+
+        final container = app();
+        final backfill = await settled(container);
+
+        expect(gateway.texts, [
+          'We booked a cabin for the weekend',
+          'The plumber comes on Friday',
+        ]);
+        expect(backfill.pending, 0);
+        expect(backfill.indexed, 1);
+        // The search by words still has them.
+        final found = await SearchEngine(
+          backend: stores.search,
+        ).search(const SearchQuery(text: 'plumber text'));
+        expect(found.map((hit) => hit.roomId), contains(thread));
+      });
     }
 
     final ways = <String, void Function()>{

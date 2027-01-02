@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_search/weft_search.dart';
+import 'package:weft_sms/weft_sms.dart' show isSmsRoomId;
 import 'package:weft_store/weft_store.dart';
 
 import '../services/ai/battery_budget.dart';
@@ -90,7 +91,8 @@ bool Function(Iterable<String> ids, String network) _keptFromAi(
 
 /// What goes to Sennit AI for search, and when: only chats the user's answer
 /// covers and that are not left out of AI, a history only on Wi-Fi with
-/// battery to spare, and never so much that the replies run out.
+/// battery to spare, and never so much that the replies run out. Never a text
+/// message (SMS or MMS), whatever the answer was.
 class SennitAiSearchPolicy implements EmbeddingPolicy {
   SennitAiSearchPolicy({
     required this.settings,
@@ -131,7 +133,9 @@ class SennitAiSearchPolicy implements EmbeddingPolicy {
     final kept = _keptFromAi(settings, serviceChats());
     return {
       for (final (:roomId, :chatId, :network) in store.embeddingQueueRooms)
-        if ((consent == AiSearchConsent.all || !encrypted(roomId)) &&
+        if (network != ChatNetwork.sms.id &&
+            !isSmsRoomId(roomId) &&
+            (consent == AiSearchConsent.all || !encrypted(roomId)) &&
             !kept(_ids(roomId, chatId), network))
           roomId,
     };

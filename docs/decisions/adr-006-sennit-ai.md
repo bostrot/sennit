@@ -158,6 +158,8 @@ only. Since then:
   kept; Sennit AI is used only when it is the main choice and there is none.
 - **What is left out:** chats left out of the to-do assistant or the
   companion, networks kept from remote access, and the bridges' own rooms.
+  Text messages (SMS and MMS) are never sent, whatever the answer; search by
+  words still finds them.
   A room that cannot be asked whether it is encrypted counts as encrypted.
 - **Limits.** 128 messages a request, a request every 10 seconds, more than
   64 messages only on Wi-Fi with battery to spare, at most 20 million
