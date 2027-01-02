@@ -133,7 +133,7 @@ class _TodoRemindersSettingsState extends ConsumerState<TodoRemindersSettings> {
           ),
         if (status.enabled && _lists.isNotEmpty) ...[
           const SizedBox(height: WeftSpace.sm),
-          DropdownButtonFormField<String>(
+          WeftDropdownField<String>(
             // A new field for each list in use: it keeps its own value.
             key: ValueKey('todo-reminders-list-$current-$_busy'),
             isExpanded: true,

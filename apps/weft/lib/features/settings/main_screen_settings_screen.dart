@@ -301,22 +301,26 @@ class _MainScreenSettingsState extends ConsumerState<MainScreenSettings> {
                     // Dragged, or tapped for the same without a drag.
                     ReorderableDragStartListener(
                       index: index,
-                      child: PopupMenuButton<int>(
+                      child: WeftMenuButton<int>(
                         tooltip: l10n.mainScreenShortcutMove(entry.label),
                         icon: const Icon(Icons.drag_handle_rounded),
                         enabled: chosen.length > 1,
                         onSelected: (by) => move(index, index + by),
-                        itemBuilder: (_) => [
-                          PopupMenuItem(
-                            value: -1,
-                            enabled: index > 0,
-                            child: Text(l10n.inboxMenuMoveUp),
-                          ),
-                          PopupMenuItem(
-                            value: 1,
-                            enabled: index < chosen.length - 1,
-                            child: Text(l10n.inboxMenuMoveDown),
-                          ),
+                        groups: (_) => [
+                          [
+                            WeftMenuEntry(
+                              value: -1,
+                              icon: Icons.arrow_upward_rounded,
+                              label: l10n.inboxMenuMoveUp,
+                              enabled: index > 0,
+                            ),
+                            WeftMenuEntry(
+                              value: 1,
+                              icon: Icons.arrow_downward_rounded,
+                              label: l10n.inboxMenuMoveDown,
+                              enabled: index < chosen.length - 1,
+                            ),
+                          ],
                         ],
                       ),
                     ),

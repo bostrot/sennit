@@ -490,20 +490,24 @@ class _NetworkRow extends StatelessWidget {
                     onPressed: busy ? null : onRetry,
                     child: Text(l10n.profilePictureRetry),
                   ),
-                if (onUseDifferent != null)
-                  PopupMenuButton<VoidCallback>(
+                if (onUseDifferent case final useDifferent?)
+                  WeftMenuButton<VoidCallback>(
                     enabled: !busy,
                     onSelected: (action) => action(),
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: onUseDifferent,
-                        child: Text(l10n.profilePictureUseDifferent),
-                      ),
-                      if (ownPicture)
-                        PopupMenuItem(
-                          value: onUseShared,
-                          child: Text(l10n.profilePictureUseShared),
+                    groups: (_) => [
+                      [
+                        WeftMenuEntry(
+                          value: useDifferent,
+                          icon: Icons.add_photo_alternate_outlined,
+                          label: l10n.profilePictureUseDifferent,
                         ),
+                        if (onUseShared case final useShared? when ownPicture)
+                          WeftMenuEntry(
+                            value: useShared,
+                            icon: Icons.people_outline_rounded,
+                            label: l10n.profilePictureUseShared,
+                          ),
+                      ],
                     ],
                   ),
               ],

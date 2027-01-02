@@ -3,6 +3,7 @@ import 'package:weft_domain/weft_domain.dart';
 
 import '../focus.dart';
 import '../theme.dart';
+import '../todo_colors.dart';
 import '../tokens.dart';
 import 'network_glyph.dart';
 import 'unread_badge.dart';
@@ -133,7 +134,7 @@ class _AllEntry extends StatelessWidget {
           gradient: LinearGradient(
             begin: AlignmentDirectional.topStart,
             end: AlignmentDirectional.bottomEnd,
-            colors: [colors.primary, colors.tertiary],
+            colors: context.todoColors.markGradient,
           ),
         ),
         alignment: Alignment.center,

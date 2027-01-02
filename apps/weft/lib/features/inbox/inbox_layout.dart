@@ -40,8 +40,9 @@ class InboxParts {
   final Widget Function(List<Widget> before, {Set<String> except}) statusAfter;
 
   /// What holding someone with a status offers: the status, a look into the
-  /// chat, and hiding their statuses.
-  final void Function(Chat chat, StatusEntry status) statusMenu;
+  /// chat, and hiding their statuses. It opens at the given context's box.
+  final void Function(BuildContext at, Chat chat, StatusEntry status)
+  statusMenu;
 
   /// The quick filters and the labels.
   final Widget filters;

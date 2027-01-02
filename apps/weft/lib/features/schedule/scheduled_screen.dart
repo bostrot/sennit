@@ -312,12 +312,26 @@ class _EntryTile extends StatelessWidget {
         ],
       ),
       isThreeLine: body.isNotEmpty,
-      trailing: PopupMenuButton<_Action>(
+      trailing: WeftMenuButton<_Action>(
         tooltip: l10n.commonMore,
         onSelected: onAction,
-        itemBuilder: (context) => [
-          for (final action in actions)
-            PopupMenuItem(value: action, child: Text(label(action))),
+        groups: (_) => [
+          [
+            for (final action in actions)
+              WeftMenuEntry(
+                value: action,
+                icon: switch (action) {
+                  _Action.choosePerson => Icons.person_search_outlined,
+                  _Action.sendAgain => Icons.refresh_rounded,
+                  _Action.people => Icons.people_outline_rounded,
+                  _Action.editText => Icons.edit_outlined,
+                  _Action.changeTime => Icons.schedule_rounded,
+                  _Action.delete => Icons.delete_outline_rounded,
+                },
+                label: label(action),
+                destructive: action == _Action.delete,
+              ),
+          ],
         ],
       ),
     );

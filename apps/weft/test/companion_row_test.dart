@@ -337,7 +337,7 @@ void main() {
     expect(
       [
         for (final item in tester.widgetList<PopupMenuItem<VoidCallback>>(
-          find.byType(PopupMenuItem<VoidCallback>),
+          find.byType(WeftMenuItem<VoidCallback>),
         ))
           (item.key! as ValueKey<String>).value,
       ],

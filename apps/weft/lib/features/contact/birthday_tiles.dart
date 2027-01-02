@@ -6,7 +6,7 @@ import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:weft_design/weft_design.dart'
-    show TabMovesFocusFormatter, WeftThemeContext;
+    show TabMovesFocusFormatter, WeftDropdownField, WeftThemeContext;
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/contacts_access.dart';
@@ -286,7 +286,7 @@ class _BirthdayDialogState extends State<BirthdayDialog> {
             children: [
               Expanded(
                 flex: 3,
-                child: DropdownButtonFormField<int>(
+                child: WeftDropdownField<int>(
                   key: const ValueKey('birthday-month'),
                   initialValue: _month,
                   isExpanded: true,
@@ -306,7 +306,7 @@ class _BirthdayDialogState extends State<BirthdayDialog> {
               const SizedBox(width: 12),
               Expanded(
                 flex: 2,
-                child: DropdownButtonFormField<int>(
+                child: WeftDropdownField<int>(
                   key: ValueKey('birthday-day-$_month-$daysInMonth'),
                   initialValue: _day,
                   isExpanded: true,

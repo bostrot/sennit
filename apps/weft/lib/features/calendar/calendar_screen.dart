@@ -154,10 +154,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             icon: const Icon(Icons.add_rounded),
             onPressed: () => unawaited(_newEvent(_day)),
           ),
-          PopupMenuButton<_Mode>(
+          WeftMenuButton<_Mode>(
             tooltip: l10n.calendarView,
             icon: const Icon(Icons.calendar_view_month_outlined),
-            initialValue: _mode,
             onSelected: (mode) => setState(() {
               if (_mode == _Mode.month && mode != _Mode.month) {
                 _month = _gridMonth;
@@ -165,27 +164,28 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               if (mode == _Mode.month) _gridMonth = _month;
               _mode = mode;
             }),
-            itemBuilder: (_) => [
-              for (final (mode, icon, label) in [
-                (
-                  _Mode.month,
-                  Icons.calendar_view_month_outlined,
-                  l10n.calendarMonth,
-                ),
-                (_Mode.agenda, Icons.view_agenda_outlined, l10n.calendarAgenda),
-                (_Mode.day, Icons.view_day_outlined, l10n.calendarDay),
-              ])
-                PopupMenuItem(
-                  value: mode,
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(icon),
-                    title: Text(label),
-                    trailing: mode == _mode
-                        ? const Icon(Icons.check_rounded)
-                        : null,
+            groups: (_) => [
+              [
+                for (final (mode, icon, label) in [
+                  (
+                    _Mode.month,
+                    Icons.calendar_view_month_outlined,
+                    l10n.calendarMonth,
                   ),
-                ),
+                  (
+                    _Mode.agenda,
+                    Icons.view_agenda_outlined,
+                    l10n.calendarAgenda,
+                  ),
+                  (_Mode.day, Icons.view_day_outlined, l10n.calendarDay),
+                ])
+                  WeftMenuEntry(
+                    value: mode,
+                    icon: icon,
+                    label: label,
+                    selected: mode == _mode,
+                  ),
+              ],
             ],
           ),
         ],

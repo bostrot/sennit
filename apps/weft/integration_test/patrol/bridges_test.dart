@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol/patrol.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:weft_design/weft_design.dart';
 
 import 'support/support.dart';
 
@@ -245,7 +246,7 @@ Future<void> _addBridge(PatrolIntegrationTester $, Uri url) async {
 /// as a hang.
 Future<void> _removeEveryBridge(PatrolIntegrationTester $) async {
   for (var attempt = 0; attempt < 8; attempt++) {
-    final menus = find.byType(PopupMenuButton<String>);
+    final menus = find.byType(WeftMenuButton<String>);
     if (!showing(menus)) return;
     await $.tap(menus.first);
     await pumpUntil(

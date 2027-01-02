@@ -95,53 +95,6 @@ final inboxMenuBadgesProvider = Provider.autoDispose<Map<String, int>>(
   },
 );
 
-/// A menu entry's label with its count beside it, or alone at zero.
-///
-/// The chat row's pill, smaller and in the quiet tone so a menu of counts
-/// does not shout; a network in trouble is the one exception, in the error
-/// colour, because it is the one that stops messages arriving.
-class InboxMenuLabel extends StatelessWidget {
-  const InboxMenuLabel({
-    super.key,
-    required this.label,
-    this.count = 0,
-    this.urgent = false,
-  });
-
-  final String label;
-  final int count;
-  final bool urgent;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Text(label);
-    if (count <= 0) return text;
-    return Semantics(
-      label: context.l10n.inboxMenuItemPending(label, count),
-      excludeSemantics: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(child: text),
-          const SizedBox(width: WeftSpace.md),
-          WeftUnreadBadge(
-            count: count,
-            color: urgent
-                ? context.colors.error
-                : context.colors.secondaryContainer,
-            ink: urgent
-                ? context.colors.onError
-                : context.colors.onSecondaryContainer,
-            extent: 18,
-            fontSize: 10,
-            horizontalPadding: WeftSpace.xs,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// The overflow button's icon, with a small dot while any entry behind it
 /// has something waiting.
 class InboxMenuIcon extends StatelessWidget {

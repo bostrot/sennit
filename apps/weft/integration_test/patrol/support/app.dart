@@ -484,7 +484,7 @@ Future<void> chooseDeviceAction(
   String entry,
 ) async {
   await $.tap(
-    find.descendant(of: tile, matching: find.byType(PopupMenuButton<String>)),
+    find.descendant(of: tile, matching: find.byType(WeftMenuButton<String>)),
   );
   await $.tap(find.text(entry));
 }

@@ -16,25 +16,33 @@ class TodoOrderButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final current = ref.watch(todoPreferencesProvider.select((p) => p.order));
-    return PopupMenuButton<TodoOrder>(
+    return WeftMenuButton<TodoOrder>(
       key: const ValueKey('todo-order'),
       tooltip: l10n.todoOrderTooltip,
       icon: const Icon(Icons.swap_vert_rounded),
       onSelected: (order) =>
           writeTodoPreference(ref, TodoSettings.order, order.name),
-      itemBuilder: (_) => [
-        for (final order in TodoOrder.values)
-          CheckedPopupMenuItem(
-            key: ValueKey('todo-order-${order.name}'),
-            value: order,
-            checked: order == current,
-            child: Text(switch (order) {
-              TodoOrder.smart => l10n.todoOrderSmart,
-              TodoOrder.day => l10n.todoOrderDay,
-              TodoOrder.chat => l10n.todoOrderChat,
-              TodoOrder.mine => l10n.todoOrderMine,
-            }),
-          ),
+      groups: (_) => [
+        [
+          for (final order in TodoOrder.values)
+            WeftMenuEntry(
+              key: ValueKey('todo-order-${order.name}'),
+              value: order,
+              label: switch (order) {
+                TodoOrder.smart => l10n.todoOrderSmart,
+                TodoOrder.day => l10n.todoOrderDay,
+                TodoOrder.chat => l10n.todoOrderChat,
+                TodoOrder.mine => l10n.todoOrderMine,
+              },
+              icon: switch (order) {
+                TodoOrder.smart => Icons.auto_awesome_outlined,
+                TodoOrder.day => Icons.event_outlined,
+                TodoOrder.chat => Icons.chat_bubble_outline_rounded,
+                TodoOrder.mine => Icons.back_hand_outlined,
+              },
+              selected: order == current,
+            ),
+        ],
       ],
     );
   }
@@ -115,30 +123,27 @@ class TodoMoveButton extends StatelessWidget {
   final String? label;
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<TodoMove>(
+  Widget build(BuildContext context) => WeftMenuButton<TodoMove>(
     tooltip: context.l10n.todoMove,
     icon: label == null
         ? Icon(Icons.drag_indicator_rounded, size: 20, color: color)
         : null,
     onSelected: onMove,
-    itemBuilder: (_) => [
-      for (final move in TodoMove.values)
-        PopupMenuItem(
-          key: ValueKey('todo-move-${move.name}'),
-          value: move,
-          child: Row(
-            children: [
-              Icon(switch (move) {
-                TodoMove.start => Icons.vertical_align_top_rounded,
-                TodoMove.up => Icons.arrow_upward_rounded,
-                TodoMove.down => Icons.arrow_downward_rounded,
-                TodoMove.end => Icons.vertical_align_bottom_rounded,
-              }, size: 20),
-              const SizedBox(width: 12),
-              Flexible(child: Text(todoMoveName(context, move))),
-            ],
+    groups: (_) => [
+      [
+        for (final move in TodoMove.values)
+          WeftMenuEntry(
+            key: ValueKey('todo-move-${move.name}'),
+            value: move,
+            icon: switch (move) {
+              TodoMove.start => Icons.vertical_align_top_rounded,
+              TodoMove.up => Icons.arrow_upward_rounded,
+              TodoMove.down => Icons.arrow_downward_rounded,
+              TodoMove.end => Icons.vertical_align_bottom_rounded,
+            },
+            label: todoMoveName(context, move),
           ),
-        ),
+      ],
     ],
     child: label == null
         ? null
