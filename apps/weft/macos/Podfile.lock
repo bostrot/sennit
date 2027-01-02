@@ -307,7 +307,7 @@ SPEC CHECKSUMS:
   flutter_secure_storage_darwin: 46e401699982ee74142909676535e0f6a7321e58
   flutter_vodozemac: fd2ea9cb3e2a37beaac883a369811fbfe042fc53
   flutter_webrtc: 32eaa01a6a0cec375ae7015e76c7a0c49a7435fb
-  FlutterMacOS: c232990155153907050900a2e175c7773903ba4e
+  FlutterMacOS: d0db08ddef1a9af05a5ec4b724367152bb0500b1
   geolocator_apple: ab36aa0e8b7d7a2d7639b3b4e48308394e8cef5e
   GoogleDataTransport: a24e58982ab3ba2f64d79613e027fe7f57e88539
   GoogleUtilities: 766ace00c6b10d8148408f329d10c4f051931850
@@ -335,6 +335,6 @@ SPEC CHECKSUMS:
   whisper_ggml: e5e0ee0c5b0f0485b9659f4ebcd340b7ceb94fac
   window_manager: b729e31d38fb04905235df9ea896128991cad99e
 
-PODFILE CHECKSUM: a0271999c93e30a59b7cd6a9f20f1fcca1a29932
+PODFILE CHECKSUM: 503e63c77a73b05ef92ba446e428ad76239c6d1a
 
 COCOAPODS: 1.17.0
