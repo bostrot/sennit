@@ -81,6 +81,8 @@ const Map<String, String> _withoutTap = {
   'update_notices': 'on: more is heard',
   'tips': 'hints of the app',
   'show_advanced': 'which settings are shown',
+  'todo_order': 'how your own list is sorted, on this device',
+  'todo_auto_priority': 'marks how much a to-do matters, on this device',
 };
 
 /// The values that wait for the tap in a fresh app with quiet hours from 1:00

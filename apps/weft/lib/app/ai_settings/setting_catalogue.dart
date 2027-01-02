@@ -46,6 +46,8 @@ import '../stores.dart';
 import '../text_size.dart';
 import '../tip_providers.dart' show tipsSupportedProvider;
 import '../todo_gamification_providers.dart';
+import '../todo_providers.dart';
+import '../../services/todo/todo_order.dart';
 import '../update_providers.dart';
 import 'setting_control.dart';
 import 'setting_spec.dart';
@@ -1467,6 +1469,33 @@ final List<SettingSpec> _reminders = [
 ];
 
 final List<SettingSpec> _todos = [
+  SettingSpec(
+    'todo_order',
+    risk: SettingRisk.harmless,
+    page: SettingPage.settings,
+    name: (l) => l.todoOrderTooltip,
+    keys: const [TodoSettings.order],
+    words: 'sort to-dos|to-do order|aufgaben sortieren|sortierung der aufgaben',
+    control: _pick(
+      TodoSettings.order,
+      fallback: TodoOrder.smart.name,
+      options: [
+        SettingOption(TodoOrder.smart.name, (l) => l.todoOrderSmart),
+        SettingOption(TodoOrder.day.name, (l) => l.todoOrderDay),
+        SettingOption(TodoOrder.chat.name, (l) => l.todoOrderChat),
+        SettingOption(TodoOrder.mine.name, (l) => l.todoOrderMine),
+      ],
+    ),
+  ),
+  SettingSpec(
+    'todo_auto_priority',
+    risk: SettingRisk.harmless,
+    page: SettingPage.settings,
+    name: (l) => l.todoAutoPriorityTitle,
+    about: (l) => l.todoAutoPrioritySubtitle,
+    keys: const [TodoSettings.autoPriority],
+    control: _flag(TodoSettings.autoPriority, fallback: true),
+  ),
   SettingSpec(
     'todo_points',
     risk: SettingRisk.confirm,
