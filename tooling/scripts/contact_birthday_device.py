@@ -77,7 +77,14 @@ class Android:
         self.row(raw_id, f"{item}/name", data1=name)
         if number:
             self.row(raw_id, f"{item}/phone_v2", data1=number, data2="2")
-        self.row(raw_id, f"{item}/contact_event", data1=birthday, data2="3")
+        # `content` splits what it is given at every colon not escaped.
+        self.row(raw_id, f"{item}/contact_event", data1=birthday.replace(":", "\\:"), data2="3")
+        there = self.shell(
+            "content query --uri content://com.android.contacts/data --projection data1"
+        )
+        if f"data1={birthday}" not in there:
+            print(f"NOT STORED as {birthday}, only the day: {name}")
+            self.row(raw_id, f"{item}/contact_event", data1=birthday[:10], data2="3")
         if telegram:
             self.row(raw_id, TELEGRAM, data1=telegram)
 
@@ -144,6 +151,9 @@ class Ios:
         Path(card.name).unlink()
 
     def prepare(self, app):
+        # The test reads English; a new simulator speaks what the Mac does.
+        for key, value in (("AppleLanguages", ["-array", "en-US"]), ("AppleLocale", ["en_US"])):
+            self.simctl("spawn", self.udid, "defaults", "write", "-g", key, *value)
         self.simctl("install", self.udid, app)
         self.simctl("privacy", self.udid, "grant", "contacts", PACKAGE)
         for contact in CONTACTS:

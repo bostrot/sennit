@@ -108,6 +108,49 @@ void main() {
       );
     });
 
+    test('has Android’s form of a number, but of none with an extension', () {
+      List<String> numbers(String written, String normalized) => contactEntries(
+        device.Contact(
+          id: '1',
+          displayName: 'Mia Sample',
+          phones: [device.Phone(number: written, normalizedNumber: normalized)],
+        ),
+      ).single.numbers;
+
+      const line = '+49301000123';
+      for (final written in [
+        '030 1000123,45',
+        '030 1000123;45',
+        '+49 30 1000123,,45#',
+        '030 1000123 ext. 45',
+        '030 1000123x45',
+        '030 1000123 #45',
+        '030 1000123 доб. 45',
+      ]) {
+        expect(numbers(written, line), [written]);
+        expect(
+          ContactBook.fromEntries([
+            ContactEntry(
+              id: '1',
+              name: 'Mia Sample',
+              numbers: numbers(written, line),
+              birthday: '1990-03-14',
+            ),
+          ]).birthdayOf(phones: [line]),
+          isNull,
+          reason: written,
+        );
+      }
+      for (final written in [
+        '030 1000123',
+        '+49 (0)30 1000-123',
+        'Tel. 030 1000123',
+        '030 1000 MIA',
+      ]) {
+        expect(numbers(written, line), [line, written]);
+      }
+    });
+
     test('is asked about when its accounts disagree', () {
       final book = ContactBook.fromEntries(
         contactEntries(
@@ -283,6 +326,115 @@ void main() {
       expect(asked.certain, isFalse);
       expect(asked.options.single.name, 'Mia Sample');
     });
+
+    for (final country in [null, '49']) {
+      // The second one's number is written without its country.
+      ContactBirthday? both(String name, String? birthday, {String? first}) =>
+          found([
+            entry('Mia Sample', birthday: first ?? '1990-03-14'),
+            entry(name, birthday: birthday, numbers: ['0151 00012345']),
+          ], country: country);
+
+      group('a number two contacts may share, country $country:', () {
+        test('two birthdays are a choice', () {
+          final asked = both('Ben Sample', '1985-06-07')!;
+          expect(asked.certain, isFalse);
+          expect(
+            [for (final option in asked.options) option.name],
+            ['Mia Sample', 'Ben Sample'],
+          );
+        });
+
+        test('one birthday may be the other’s', () {
+          final asked = both('Ben Sample', null)!;
+          expect(asked.certain, isFalse);
+          expect(asked.options.single.name, 'Mia Sample');
+        });
+
+        test('the same name twice is one person', () {
+          expect(certain(both('Sample, Mia', null)), '1990-03-14');
+          expect(certain(both('Mia Sample', '1990-03-14')), '1990-03-14');
+        });
+
+        test('the same birthday on both is certain', () {
+          expect(certain(both('Ben Sample', '1990-03-14')), '1990-03-14');
+          expect(certain(both('Ben Sample', '--03-14')), '1990-03-14');
+        });
+
+        test('neither is known to be who it is', () {
+          final book = ContactBook.fromEntries([
+            entry('Mia Sample'),
+            entry('Ben Sample', numbers: ['0151 00012345']),
+          ], defaultCountryCode: country);
+          expect(book.whoIs(phones: [number]).contacts, isEmpty);
+        });
+      });
+    }
+
+    test('who it only may be is a candidate', () {
+      final book = ContactBook.fromEntries(const [
+        ContactEntry(id: '1', name: 'Mum', numbers: [number]),
+        ContactEntry(
+          id: '2',
+          name: 'Mum and Dad',
+          numbers: ['0151 00012345', '+4915100012346'],
+          birthday: '1990-03-14',
+        ),
+      ]);
+      final mum = book.whoIs(phones: [number]);
+      expect(mum.contacts, isEmpty);
+      expect(mum.candidates, hasLength(2));
+      final dad = book.whoIs(phones: ['+4915100012346']);
+      expect(mum.candidates, containsAll(dad.candidates));
+    });
+
+    test('an umlaut stored in two ways is the same name', () {
+      final entries = [
+        entry('Jo M\u00fcller'),
+        entry('Jo Mu\u0308ller', birthday: '1990-03-14'),
+      ];
+      expect(certain(found(entries)), '1990-03-14');
+      expect(
+        ContactBook.nameKey('Jo M\u00fcller'),
+        ContactBook.nameKey('Mu\u0308ller, Jo'),
+      );
+    });
+
+    for (final country in [null, '49']) {
+      test('an extension is not the company’s line, country $country', () {
+        const line = '+49301000123';
+        for (final saved in [
+          '+49 30 1000123,45',
+          '+49 30 1000123;45',
+          '0049 30 1000123,,45#',
+          '030 1000123,45',
+          '030 1000123;45',
+          '030 1000123 ext. 45',
+        ]) {
+          final entries = [
+            entry('Mia Sample', birthday: '1990-03-14', numbers: [saved]),
+          ];
+          for (final phone in [line, '+4930100012345']) {
+            expect(
+              found(entries, phones: [phone], country: country),
+              isNull,
+              reason: '$saved for $phone',
+            );
+          }
+          final book = ContactBook.fromEntries([
+            entry(
+              'Mia Sample',
+              birthday: '1990-03-14',
+              numbers: [saved, number],
+            ),
+          ], defaultCountryCode: country);
+          expect(book.lookup(line), isNull, reason: saved);
+          expect(book.whoIs(phones: [line]).candidates, isEmpty);
+          // Her own number is hers as before.
+          expect(certain(book.birthdayOf(phones: [number])), '1990-03-14');
+        }
+      });
+    }
 
     test('a name alone is only offered', () {
       final entries = [

@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
+import 'package:unorm_dart/unorm_dart.dart' show nfc;
 import 'package:weft_merge/weft_merge.dart' show callingCodeIn;
 
 import '../occasions/occasions.dart' show YearlyDate;
@@ -377,6 +378,7 @@ class ContactBook {
       name: name,
       birthday: birthday,
     );
+    final (:sure, :perhaps) = _known(phones, accounts);
     final numbers = {for (final phone in phones) ..._spelled(phone)};
     if (numbers.isEmpty) {
       for (final contact in contacts) {
@@ -393,9 +395,9 @@ class ContactBook {
     return (
       contacts: {for (final contact in contacts) ?contact.key},
       candidates: {
-        for (final contact in contacts.followedBy(
-          _known(phones, accounts).sure,
-        ))
+        // Also who it only may be with: a chat with somebody else on the same
+        // card is then not taken for the only one.
+        for (final contact in contacts.followedBy(sure).followedBy(perhaps))
           ?contact.key,
       },
       names: {
@@ -438,9 +440,9 @@ class ContactBook {
     final (:sure, :perhaps) = _known(phones, accounts);
     if (sure.isNotEmpty) {
       final first = sure.first;
-      return sure.every(
-            (c) => c.id == first.id || _sameName(c.name, first.name),
-          )
+      return sure
+              .followedBy(perhaps)
+              .every((c) => c.id == first.id || _sameName(c.name, first.name))
           ? sure
           : const {};
     }
@@ -472,8 +474,9 @@ class ContactBook {
   ///
   /// A number or an account says who somebody is; a name does not, so what is
   /// only found under [name] is never [ContactBirthday.certain]. Neither is a
-  /// number two people share, when only one of them has a birthday, nor one
-  /// that fits only if it is in the right country.
+  /// number two people share or, with a country nobody named, may share,
+  /// unless both have the same birthday, nor one that fits only if it is in
+  /// the right country.
   ContactBirthday? birthdayOf({
     Iterable<String?> phones = const [],
     Iterable<String> accounts = const [],
@@ -481,7 +484,9 @@ class ContactBook {
   }) {
     if (!hasBirthdays) return null;
     final (:sure, :perhaps) = _known(phones, accounts);
-    if (_birthdayAmong(sure) case final found?) return found;
+    if (sure.isNotEmpty) {
+      if (_birthdayAmong({...sure, ...perhaps}) case final found?) return found;
+    }
     final namesakes = {
       if (sure.isEmpty) ...perhaps,
       for (final called in {...sure.map((c) => c.name), ?name})
@@ -535,7 +540,8 @@ class ContactBook {
       a.name == b.name && a.photoPath == b.photoPath;
 
   static List<String> _words(String name) => [
-    for (final word in name.toLowerCase().split(_space))
+    // One form for letters that can be stored whole or as letter and accent.
+    for (final word in nfc(name.toLowerCase()).split(_space))
       if (word.isNotEmpty) word,
   ];
 
@@ -622,6 +628,8 @@ class ContactBook {
     String? country,
   ) {
     const nothing = (full: <String>[], national: null);
+    // Somebody behind a company's line, whose number is not theirs.
+    if (raw.contains(_pause)) return nothing;
     // An account id or a sender's name, not a number.
     if (_letter.hasMatch(raw)) return nothing;
     final digits = raw.replaceAll(_nonDigit, '');
@@ -672,6 +680,15 @@ class ContactBook {
   /// Countries whose zero belongs to the number.
   static const Set<String> _keepZero = {'39', '378', '225', '241', '242'};
 
+  /// Whether [number], as somebody wrote it, goes on after the line it calls:
+  /// with a pause, or with a word or a sign and an extension.
+  static bool hasExtension(String number) => _extension.hasMatch(number);
+
+  static final RegExp _extension = RegExp(
+    r'[,;#]|\p{Nd}\P{Nd}*\p{L}\P{Nd}*\p{Nd}',
+    unicode: true,
+  );
+  static final RegExp _pause = RegExp('[,;]');
   static final RegExp _letter = RegExp('[A-Za-z]');
   static final RegExp _nonDigit = RegExp('[^0-9]');
 

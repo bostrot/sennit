@@ -494,6 +494,51 @@ void main() {
                 'oo': (typed: none, contact: none, draft: none, offered: none),
               },
             ),
+            "one of two people, whose number may be another contact's too": (
+              numberB: two,
+              cards: [
+                card('1', 'Mum', [one], birthday: null),
+                card('2', 'Mum and Dad', ['0151 00055501', two]),
+              ],
+              cases: const {
+                '--': (
+                  typed: none,
+                  contact: none,
+                  draft: none,
+                  offered: {a, b},
+                ),
+                'd-': (typed: {a}, contact: none, draft: none, offered: {b}),
+                '-d': (typed: {b}, contact: none, draft: none, offered: {a}),
+                'dd': (typed: {b}, contact: none, draft: none, offered: none),
+                'o-': (typed: none, contact: none, draft: none, offered: {b}),
+                '-o': (typed: none, contact: none, draft: none, offered: {a}),
+                'do': (typed: {a}, contact: none, draft: none, offered: none),
+                'od': (typed: {b}, contact: none, draft: none, offered: none),
+                'oo': (typed: none, contact: none, draft: none, offered: none),
+              },
+            ),
+            "one of two people, whose number may only be theirs": (
+              numberB: two,
+              cards: [
+                card('2', 'Mum and Dad', ['0151 00055501', two]),
+              ],
+              cases: const {
+                '--': (
+                  typed: none,
+                  contact: none,
+                  draft: none,
+                  offered: {a, b},
+                ),
+                'd-': (typed: {a}, contact: none, draft: none, offered: {b}),
+                '-d': (typed: {b}, contact: none, draft: none, offered: {a}),
+                'dd': (typed: {b}, contact: none, draft: none, offered: none),
+                'o-': (typed: none, contact: none, draft: none, offered: {b}),
+                '-o': (typed: none, contact: none, draft: none, offered: {a}),
+                'do': (typed: {a}, contact: none, draft: none, offered: none),
+                'od': (typed: {b}, contact: none, draft: none, offered: none),
+                'oo': (typed: none, contact: none, draft: none, offered: none),
+              },
+            ),
           };
 
       void set(String typed, String? numberB, List<ContactEntry> cards) {

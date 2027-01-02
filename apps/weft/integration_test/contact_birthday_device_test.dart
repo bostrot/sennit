@@ -20,6 +20,12 @@ import 'package:weft_store/weft_store.dart';
 
 import '../test/support/bridged_group.dart';
 
+/// Numbers without a country are German from now on, as set in the settings.
+void useGermanNumbers(SettingsStore settings, ProviderContainer container) {
+  settings.setString(WeftSettings.defaultCountryCode, '49');
+  container.read(settingsRevisionProvider.notifier).bump();
+}
+
 /// Birthdays out of the real address book of a phone, through the contacts
 /// plugin and Sennit's own channel, for chats of an invented account.
 ///
@@ -262,6 +268,13 @@ void main() {
     await show(rows);
     await wait(const Duration(seconds: 6));
     expectRow('country', 'March 14, 1990 · from your contacts');
+    // A number without its country, while nobody named one, is only offered.
+    expectRow('national', 'Bo Muster in your contacts: January 2');
+    useGermanNumbers(stores.settings, container);
+    await until(
+      () => row('national') == 'January 2 · from your contacts',
+      const Duration(seconds: 20),
+    );
     expectRow('national', 'January 2 · from your contacts');
     expectRow('signal', 'May 6, 1991 · from your contacts');
     expectRow('name', 'Nora Example in your contacts: April 5, 1993');
