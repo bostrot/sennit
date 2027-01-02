@@ -60,7 +60,7 @@ PODS:
     - Flutter
   - flutter_webrtc (1.6.0):
     - Flutter
-    - WebRTC-SDK (= 144.7559.09)
+    - WebRTC-SDK (= 144.7559.10)
   - geolocator_apple (1.2.0):
     - Flutter
     - FlutterMacOS
@@ -130,7 +130,7 @@ PODS:
   - webcrypto (0.1.1):
     - Flutter
     - FlutterMacOS
-  - WebRTC-SDK (144.7559.09)
+  - WebRTC-SDK (144.7559.10)
   - whisper_ggml (1.0.1):
     - Flutter
 
@@ -255,7 +255,7 @@ SPEC CHECKSUMS:
   flutter_onnxruntime: 5c16abbb94ec57759a244095eb62cab0eaab312c
   flutter_secure_storage_darwin: 46e401699982ee74142909676535e0f6a7321e58
   flutter_vodozemac: 46015daf07988356d46784d05ab0c7afca00ff36
-  flutter_webrtc: f952258e6fa67477d481cfbad2885a4f117922a7
+  flutter_webrtc: b37b0b5131eb5aec4427b78fb5399c8171a98c22
   geolocator_apple: ab36aa0e8b7d7a2d7639b3b4e48308394e8cef5e
   GoogleDataTransport: a24e58982ab3ba2f64d79613e027fe7f57e88539
   GoogleUtilities: 766ace00c6b10d8148408f329d10c4f051931850
@@ -274,7 +274,7 @@ SPEC CHECKSUMS:
   url_launcher_ios: 7a95fa5b60cc718a708b8f2966718e93db0cef1b
   video_player_avfoundation: 3453f792138786248960ca029747fcd9f318ef52
   webcrypto: a5f5eb3e375cf0a99993e207e97cdcab5c94ce2e
-  WebRTC-SDK: e6006119cd730d6315d875e4a421b6cc8bb88833
+  WebRTC-SDK: 1d7fc2ae91da6edd63e25f3882ff24f86a8d9d8b
   whisper_ggml: e49d353bd4736293ca18f7a1e90accec56d9b57d
 
 PODFILE CHECKSUM: 7bc9a0f35a6ceb0dd42ab2127848a756c6b12d78
