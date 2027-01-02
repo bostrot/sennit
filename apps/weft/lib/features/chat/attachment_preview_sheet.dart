@@ -318,6 +318,7 @@ class _AttachmentPreviewSheetState
                   if (tooLarge.firstOrNull case (_, final f)?) ...[
                     _TooLargeNotice(
                       forecast: f,
+                      chat: chat,
                       onSendSmaller: tooLarge.any((e) => e.$2.canShrink)
                           ? () => _choose(
                               (quality: MediaQuality.standard, asFile: false),
@@ -397,7 +398,7 @@ class _AttachmentPreviewSheetState
                         Expanded(
                           child: Text(
                             context.l10n.attachmentPreviewVia(
-                              sendNetwork.label,
+                              chat.entryFor(sendNetwork).label,
                             ),
                             style: context.text.labelMedium?.copyWith(
                               color: context.colors.onSurfaceVariant,
@@ -449,7 +450,13 @@ String _sizeLine(
 /// Says that a file is over the limit before it is sent rather than after,
 /// with the way out beside it when there is one.
 class _TooLargeNotice extends StatelessWidget {
-  const _TooLargeNotice({required this.forecast, required this.onSendSmaller});
+  const _TooLargeNotice({
+    required this.forecast,
+    required this.chat,
+    required this.onSendSmaller,
+  });
+
+  final Chat chat;
 
   final MediaForecast forecast;
   final VoidCallback? onSendSmaller;
@@ -473,7 +480,7 @@ class _TooLargeNotice extends StatelessWidget {
             child: Text(
               switch (forecast.network) {
                 final network? => l10n.attachmentTooLargeForNetwork(
-                  network.label,
+                  chat.entryFor(network).label,
                   limit,
                 ),
                 null => l10n.attachmentTooLargeForServer(limit),

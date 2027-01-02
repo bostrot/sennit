@@ -36,9 +36,20 @@ import 'voice_playback_problem.dart';
 /// Silent and out of the selection, as the caption in a bubble is: each
 /// bubble says its network to a screen reader, and nobody wrote this.
 class NetworkChangeLine extends StatelessWidget {
-  const NetworkChangeLine({super.key, required this.network});
+  const NetworkChangeLine({
+    super.key,
+    required this.network,
+    this.bridge,
+    this.imageHeaders,
+  });
 
   final ChatNetwork network;
+
+  /// The bridge, when Weft has no network for it.
+  final BridgeIdentity? bridge;
+
+  /// Sent with the request for its picture.
+  final Map<String, String>? imageHeaders;
 
   /// Whether one belongs between [older] and [message].
   static bool belongs(
@@ -57,11 +68,16 @@ class NetworkChangeLine extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            NetworkGlyph(network: network, size: 16),
+            NetworkGlyph(
+              network: network,
+              bridge: bridge,
+              imageHeaders: imageHeaders,
+              size: 16,
+            ),
             const SizedBox(width: WeftSpace.dense),
             Flexible(
               child: Text(
-                network.label,
+                bridge?.name ?? network.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: context.text.labelMedium?.copyWith(
@@ -357,6 +373,8 @@ class MessageBubble extends ConsumerWidget {
   const MessageBubble({
     super.key,
     required this.message,
+    this.bridge,
+    this.replyBridge,
     this.delivery,
     this.deliveryIsComplete = true,
     this.sendFailure,
@@ -406,6 +424,12 @@ class MessageBubble extends ConsumerWidget {
     this.onDevice = false,
     this.noReceiver = false,
   });
+
+  /// The bridge [message] came over, when Weft has no network for it.
+  final BridgeIdentity? bridge;
+
+  /// The same for the message [replyPreview] quotes.
+  final BridgeIdentity? replyBridge;
 
   /// Whether nobody else receives the message, as in the note to self: it is
   /// then marked only while it is sending or when it failed.
@@ -625,7 +649,7 @@ class MessageBubble extends ConsumerWidget {
   /// them into a sentence would trade six findings for a worse one.
   String _senderLabel(AppL10n l10n) => semanticsSentence([
     message.isOwn ? l10n.commonYou : message.senderName,
-    if (showNetwork) l10n.chatOnNetwork(message.network.label),
+    if (showNetwork) l10n.chatOnNetwork(bridge?.name ?? message.network.label),
   ]);
 
   /// The metadata row as one clause: when it was sent, and — for the user's own
@@ -928,6 +952,7 @@ class MessageBubble extends ConsumerWidget {
                                   ),
                                   imageHeaders: ref.watch(mediaHeadersProvider),
                                   size: style.avatarSize,
+                                  bridge: bridge,
                                   networks: [
                                     if (showNetwork &&
                                         style.networkMark ==
@@ -1059,11 +1084,15 @@ class MessageBubble extends ConsumerWidget {
                                     children: [
                                       NetworkGlyph(
                                         network: message.network,
+                                        bridge: bridge,
+                                        imageHeaders: ref.watch(
+                                          mediaHeadersProvider,
+                                        ),
                                         size: 12,
                                       ),
                                       const SizedBox(width: WeftSpace.xs),
                                       Text(
-                                        message.network.label,
+                                        bridge?.name ?? message.network.label,
                                         style: context.text.labelSmall?.copyWith(
                                           // The label is text and owes 4.5:1; the
                                           // hairline beside it is a graphic and owes
@@ -1124,6 +1153,8 @@ class MessageBubble extends ConsumerWidget {
                               ReplyChip(
                                 preview: replyPreview!,
                                 own: own,
+                                bridge: replyBridge,
+                                imageHeaders: ref.watch(mediaHeadersProvider),
                                 onTap: onJumpToReply == null
                                     ? null
                                     : () =>

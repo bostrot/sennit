@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/localisation.dart';
+import '../../app/providers.dart';
 
 /// "Which app does this actually go out on?", as a chip.
 ///
@@ -10,7 +12,7 @@ import '../../app/localisation.dart';
 /// the composer, where it has always been, and the attachment preview sheet,
 /// where a share of six photos is about to leave on whichever network is
 /// selected. Two chips that could disagree would be worse than none.
-class SendNetworkChip extends StatelessWidget {
+class SendNetworkChip extends ConsumerWidget {
   const SendNetworkChip({
     super.key,
     required this.chat,
@@ -37,7 +39,8 @@ class SendNetworkChip extends StatelessWidget {
   final bool compact;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final headers = ref.watch(mediaHeadersProvider);
     final accent = context.palette.networkColor(current);
 
     // The chip is one control and has to be one node, and left alone it is
@@ -54,7 +57,7 @@ class SendNetworkChip extends StatelessWidget {
         // The current leg, not just the verb. "Send via…" never said *what is
         // selected right now*, and the only other indication is an 18dp logo —
         // so the one fact this chip exists to state was the one it withheld.
-        tooltip: context.l10n.chatSendVia(current.label),
+        tooltip: context.l10n.chatSendVia(chat.entryFor(current).label),
         onSelected: onPick,
         itemBuilder: (context) => [
           for (final n in networks ?? chat.networks)
@@ -69,12 +72,22 @@ class SendNetworkChip extends StatelessWidget {
                 selected: n == current,
                 container: true,
                 excludeSemantics: true,
-                label: n.label,
+                label: chat.entryFor(n).label,
                 child: Row(
                   children: [
-                    NetworkGlyph(network: n, size: 20),
+                    NetworkGlyph.entry(
+                      chat.entryFor(n),
+                      size: 20,
+                      imageHeaders: headers,
+                    ),
                     const SizedBox(width: WeftSpace.md),
-                    Text(n.label),
+                    Flexible(
+                      child: Text(
+                        chat.entryFor(n).label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                     if (n == current) ...[
                       const Spacer(),
                       Icon(Icons.check_rounded, size: 16, color: accent),
@@ -95,6 +108,8 @@ class SendNetworkChip extends StatelessWidget {
                   padding: const EdgeInsets.all(WeftSpace.sm),
                   child: NetworkGlyph(
                     network: current,
+                    bridge: chat.entryFor(current).bridge,
+                    imageHeaders: headers,
                     size: 20,
                     semanticsLabel: '',
                   ),
@@ -129,6 +144,8 @@ class SendNetworkChip extends StatelessWidget {
                       // would announce "WhatsApp" twice in a row.
                       NetworkGlyph(
                         network: current,
+                        bridge: chat.entryFor(current).bridge,
+                        imageHeaders: headers,
                         size: context.isDesktop ? 15 : 18,
                         semanticsLabel: '',
                       ),

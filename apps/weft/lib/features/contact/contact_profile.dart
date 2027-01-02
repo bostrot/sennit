@@ -836,6 +836,7 @@ class _ProfileAvatar extends StatelessWidget {
       imageUrl: chat.avatarUrl,
       imageHeaders: headers,
       networks: chat.networks,
+      bridge: chat.soleBridge,
       size: 96,
     );
     final imageUrl = chat.avatarUrl;

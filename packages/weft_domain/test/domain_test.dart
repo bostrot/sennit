@@ -290,6 +290,19 @@ void main() {
       expect(BridgeIdentity.fromProtocol(''), isNull);
     });
 
+    test('keeps a name from outside to one short line of plain text', () {
+      String name(String raw) =>
+          BridgeIdentity.fromProtocol('meshcore', displayName: raw)!.name;
+
+      expect(name(' Mesh\u202ECore\u2067 \n\tradio\u0007 '), 'MeshCore radio');
+      expect(name('\u200E\u202B'), 'Meshcore');
+      final long = name('a' * 80);
+      expect(long.runes, hasLength(BridgeIdentity.maxNameLength));
+      expect(long, endsWith('…'));
+      // The joiners some scripts and emoji are written with stay.
+      expect(name('a\u200Db\u200Cc'), 'a\u200Db\u200Cc');
+    });
+
     test('goes by its own name, or its protocol when it gives none', () {
       expect(
         BridgeIdentity.fromProtocol(
