@@ -346,12 +346,7 @@ class CompanionService implements CompanionCardShelf {
   Future<void> retry() async {
     if (snapshot.thinking || !_enabled() || _all.isEmpty) return;
     // What was said last, by either side: the app's cards are neither.
-    final last = _all.lastWhere(
-      (m) =>
-          m.kind != CompanionMessageKind.crisisResources &&
-          m.kind != CompanionMessageKind.sendCard,
-      orElse: () => _all.last,
-    );
+    final last = _all.lastWhere((m) => !m.kind.isCard, orElse: () => _all.last);
     if (last.fromCompanion) return;
     await _answer(crisisShown: _crisisSinceUserWrote());
   }
@@ -405,10 +400,11 @@ class CompanionService implements CompanionCardShelf {
       text: answer.text,
       at: now,
       fromSennit: answer.fromSennit,
+      fromOthers: answer.fromOthers,
     );
     _all = [..._all, message, if (crisis) _crisisCard(now)];
     _saveConversation();
-    _remember(answer.remember, fromSennit: answer.fromSennit);
+    _remember(answer);
     final rest = _typingTime(answer.text) - waited.elapsed;
     // Helplines never wait for an animation.
     if (!crisis && rest > Duration.zero) {
@@ -492,14 +488,15 @@ class CompanionService implements CompanionCardShelf {
     await plan();
   }
 
-  void _remember(List<String> facts, {required bool fromSennit}) {
-    if (facts.isEmpty) return;
+  void _remember(CompanionAnswer answer) {
+    if (answer.remember.isEmpty) return;
     _notes = rememberNotes(
       _notes,
-      facts,
+      answer.remember,
       now: clock.now(),
       newId: _newId,
-      fromSennit: fromSennit,
+      fromSennit: answer.fromSennit,
+      fromOthers: answer.fromOthers,
     );
     _saveNotes();
   }
@@ -581,6 +578,23 @@ class CompanionService implements CompanionCardShelf {
     _saveConversation();
     _changed();
     return id;
+  }
+
+  /// Shows the change of a setting that is kept as [change].
+  void addSettingCard(String change) {
+    _all = [
+      ..._all,
+      CompanionMessage(
+        id: _newId(),
+        fromCompanion: true,
+        text: '',
+        at: clock.now(),
+        kind: CompanionMessageKind.settingCard,
+        setting: change,
+      ),
+    ];
+    _saveConversation();
+    _changed();
   }
 
   /// The cards of this device that wait for a tap.
@@ -728,10 +742,11 @@ class CompanionService implements CompanionCardShelf {
         at: at,
         reachOut: true,
         fromSennit: answer.fromSennit,
+        fromOthers: answer.fromOthers,
       );
       _all = [..._all, message];
       _saveConversation();
-      _remember(answer.remember, fromSennit: answer.fromSennit);
+      _remember(answer);
       final notice = CompanionNotice(
         title: _words().noticeTitle(name),
         body: _showPreviews() ? text : _words().hiddenBody,

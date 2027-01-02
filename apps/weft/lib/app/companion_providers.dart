@@ -112,6 +112,7 @@ Future<CompanionResult> writeCompanionMessage(
     resources: companionCrisisResources(),
   );
   final systemHoldsSennitData = notes.any((n) => n.fromSennit);
+  final systemHoldsOthersText = notes.any((n) => n.fromOthers);
   // Only an answer has tools: nobody is there to be asked about a message
   // the companion writes on its own.
   if (!background && task == null) {
@@ -121,6 +122,7 @@ Future<CompanionResult> writeCompanionMessage(
       system: system,
       conversation: conversation,
       systemHoldsSennitData: systemHoldsSennitData,
+      systemHoldsOthersText: systemHoldsOthersText,
     );
     if (answer != null) return answer;
   }
@@ -131,6 +133,7 @@ Future<CompanionResult> writeCompanionMessage(
     system: system,
     conversation: conversation,
     systemHoldsSennitData: systemHoldsSennitData,
+    systemHoldsOthersText: systemHoldsOthersText,
     task: task,
     background: background,
     budget: endpoint.budget,

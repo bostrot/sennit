@@ -54,11 +54,24 @@ class _CompanionRowState extends ConsumerState<CompanionRow> {
           isOwn: false,
           body: last.kind == CompanionMessageKind.crisisResources
               ? l10n.companionCrisisTitle
+              : last.setting != null
+              ? _settingPreview(l10n, last.setting!)
               : last.card != null
               ? outgoingCardTitle(l10n, last.card!)
               : last.text.replaceAll(RegExp(r'\s+'), ' '),
           replyToEventId: last.replyTo,
         );
+
+  /// What the change is about; its setting alone would read like a message.
+  String _settingPreview(AppL10n l10n, String id) {
+    final change = ref
+        .read(settingChangesProvider)
+        .where((c) => c.id == id)
+        .firstOrNull;
+    return change == null
+        ? l10n.companionToolChangeSetting
+        : settingChangeTitle(l10n, change);
+  }
 
   void _hide() {
     final l10n = context.l10n;

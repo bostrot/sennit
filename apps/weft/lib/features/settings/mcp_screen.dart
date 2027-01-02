@@ -81,6 +81,7 @@ class _McpScreenState extends ConsumerState<McpScreen> {
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: Text(context.l10n.mcpNewKeyTitle),
+          scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -105,6 +106,9 @@ class _McpScreenState extends ConsumerState<McpScreen> {
                     McpScope.read => context.l10n.mcpScopeRead,
                     McpScope.send => context.l10n.mcpScopeSend,
                     McpScope.admin => context.l10n.mcpScopeAdmin,
+                    McpScope.settings =>
+                      '${context.l10n.mcpScopeSettings}\n'
+                          '${context.l10n.mcpScopeSettingsBody}',
                   }),
                   value: scopes.contains(scope),
                   onChanged: (v) => setDialogState(() {
