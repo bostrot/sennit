@@ -3666,5 +3666,21 @@
   "connectStoppedError": "यह अटक गया या गड़बड़ी दिखी",
   "connectStoppedTrust": "पक्का नहीं था कि मेरी चैट कौन पढ़ सकता है",
   "connectStoppedNote": "गुमनाम भेजा जाता है: आपका जवाब और “{network}”।",
-  "connectStoppedThanks": "बताने के लिए धन्यवाद"
+  "connectStoppedThanks": "बताने के लिए धन्यवाद",
+  "sennitWebNewAddress": "नया पता",
+  "sennitWebNewAddressTitle": "इस फ़ोन को नया पता दें?",
+  "sennitWebNewAddressBody": "खुले ब्राउज़र अपने आप नए पते पर चले जाते हैं। बंद ब्राउज़रों को नया QR कोड चाहिए, जब तक आप उन्हें पुराना पता चालू रहते न खोलें। हटाए गए ब्राउज़र पीछे रह जाते हैं। आपके घर के नेटवर्क पर पेयर किए गए ब्राउज़रों पर कोई असर नहीं पड़ता।",
+  "sennitWebNewAddressNote": "पुराना पता बंद होने पर उसके बुकमार्क काम नहीं करेंगे। अगर आप कई रिले इस्तेमाल करते हैं, तो बाकी रिले पर पुराने पते तुरंत बंद हो जाते हैं।",
+  "sennitWebNewAddressKeep": "पुराना पता कब तक चले",
+  "sennitWebNewAddressWeek": "7 दिन",
+  "sennitWebNewAddressAtOnce": "तुरंत बंद",
+  "sennitWebNewAddressAtOnceHint": "तब रिले से जुड़े हर ब्राउज़र को नया QR कोड चाहिए, खुले ब्राउज़रों को भी।",
+  "sennitWebNewAddressSecond": "इससे पहले वाला पता अभी बंद हो जाता है।",
+  "sennitWebNewAddressFailed": "नया पता सेट नहीं हो सका। मौजूदा पता बना रहेगा। अपना कनेक्शन जाँचें और फिर कोशिश करें।",
+  "sennitWebOldAddressUntil": "आपका पुराना पता {date}, {time} तक चलेगा। तब तक जो ब्राउज़र नए पते पर नहीं गए, उन्हें नया QR कोड चाहिए।",
+  "sennitWebOldAddressEnd": "पुराना पता अभी बंद करें",
+  "sennitWebOldAddressEndTitle": "पुराना पता अभी बंद करें?",
+  "sennitWebOldAddressEndBody": "जो ब्राउज़र अभी तक नहीं गए हैं, उन्हें तब नया QR कोड चाहिए होगा।",
+  "sennitWebNeedsCode": "यह ब्राउज़र अपने आप नए पते पर नहीं जा सकता। पुराना पता चालू रहते इसका पेज फिर से लोड करें, या इसे नए QR कोड से पेयर करें।",
+  "sennitWebConnectNewAddress": "अगर अब आपके फ़ोन का पता नया है, तो फ़ोन पर सेटिंग्स → Sennit Web से नया QR कोड खोलें।"
 }

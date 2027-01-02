@@ -13,3 +13,6 @@ void forgetPhone() {}
 /// Only the browser build pairs with a phone.
 Future<void> pairWithPhone({required void Function(String code) onCode}) =>
     throw UnsupportedError('Only Sennit Web pairs with a phone');
+
+/// Only a page in a browser came over a relay.
+bool get isOnRelay => false;

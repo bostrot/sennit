@@ -3667,5 +3667,21 @@
   "connectStoppedError": "卡住了或显示错误",
   "connectStoppedTrust": "不确定谁能看到我的聊天",
   "connectStoppedNote": "匿名发送：你的回答和“{network}”。",
-  "connectStoppedThanks": "感谢你的回答"
+  "connectStoppedThanks": "感谢你的回答",
+  "sennitWebNewAddress": "新地址",
+  "sennitWebNewAddressTitle": "为此手机更换新地址？",
+  "sennitWebNewAddressBody": "打开的浏览器会自动转到新地址。关闭的浏览器需要新的二维码，除非你在旧地址仍可用时打开它们。已移除的浏览器不会跟随。在家庭网络中配对的浏览器不受影响。",
+  "sennitWebNewAddressNote": "旧地址停用后，它的书签将失效。如果你使用多个中继，其他中继上的旧地址会立即停用。",
+  "sennitWebNewAddressKeep": "旧地址继续可用",
+  "sennitWebNewAddressWeek": "7 天",
+  "sennitWebNewAddressAtOnce": "立即停用",
+  "sennitWebNewAddressAtOnceHint": "届时，所有通过中继连接的浏览器都需要新的二维码，包括已打开的。",
+  "sennitWebNewAddressSecond": "在此之前的地址现在停用。",
+  "sennitWebNewAddressFailed": "无法设置新地址，当前地址保持不变。请检查网络连接后重试。",
+  "sennitWebOldAddressUntil": "旧地址可使用至 {date} {time}。届时尚未转移的浏览器需要新的二维码。",
+  "sennitWebOldAddressEnd": "立即停用旧地址",
+  "sennitWebOldAddressEndTitle": "现在停用旧地址？",
+  "sennitWebOldAddressEndBody": "尚未转移的浏览器届时需要新的二维码。",
+  "sennitWebNeedsCode": "此浏览器无法自动转到新地址。请在旧地址仍可用时重新加载其页面，或使用新的二维码配对。",
+  "sennitWebConnectNewAddress": "如果手机已更换新地址，请在手机的“设置 → Sennit Web”中打开新的二维码。"
 }

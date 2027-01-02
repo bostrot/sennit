@@ -188,6 +188,10 @@ class SecretStore {
   /// device under a hash of it; losing it moves the device's relay address.
   static const String sennitWebRelaySecret = 'sennit_web_relay_secret';
 
+  /// The same for the relay address before this one, with the time until which
+  /// it still works, as JSON.
+  static const String sennitWebRelayOldSecret = 'sennit_web_relay_old_secret';
+
   /// The key the Matrix database is encrypted with. Never synced and never
   /// exported: it opens one file on one device.
   static const String matrixDatabaseKey = kMatrixDatabaseKeyEntry;
@@ -246,17 +250,26 @@ class SecretStore {
       iOptions: _afterFirstUnlock,
       mOptions: _afterFirstUnlockMac,
     );
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return write();
-    }
     try {
-      await androidSecretSaved.during(matrixDatabaseKey, write);
+      await _untilSaved(matrixDatabaseKey, write);
     } on SecretNotSavedException {
       // Still in memory, where the next to ask would take it for kept.
       await _storage.delete(key: matrixDatabaseKey);
       rethrow;
     }
   }
+
+  /// Writes [value] and comes back when it is kept, and with it everything
+  /// written before. For what others are told next. Throws
+  /// [SecretNotSavedException] when Android does not keep it; the old value
+  /// may be the one of the next start then.
+  Future<void> writeSaved(String key, String value) =>
+      _untilSaved(key, () => write(key, value));
+
+  Future<void> _untilSaved(String key, Future<void> Function() write) =>
+      kIsWeb || defaultTargetPlatform != TargetPlatform.android
+      ? write()
+      : androidSecretSaved.during(key, write);
 
   @visibleForTesting
   AndroidSecretSaved androidSecretSaved = AndroidSecretSaved();

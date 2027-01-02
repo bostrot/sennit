@@ -131,6 +131,20 @@ void main() {
     expect(android.memory, isEmpty);
   });
 
+  test('any other entry can wait until it is kept, too', () async {
+    var over = false;
+    final write = secrets.writeSaved('an_entry', 'x').then((_) => over = true);
+    await pause();
+    expect(over, isFalse);
+    android.save();
+    await write;
+
+    await expectLater(
+      secrets.writeSaved('an_entry', 'y'),
+      throwsA(isA<SecretNotSavedException>()),
+    );
+  });
+
   test('elsewhere a write is over when the keychain says so', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     await secrets.writeMatrixDatabaseKey('ab' * 32);

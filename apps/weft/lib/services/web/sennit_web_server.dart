@@ -16,12 +16,18 @@ import 'phone_connection_errors.dart';
 
 /// One browser connected right now.
 class WebSession {
-  WebSession(this.browser, this.host, {this.relayed = false});
+  WebSession(this.browser, this.host, {this.relayed = false, this.line});
   final PairedBrowser browser;
   final RemoteChatHost host;
 
   /// Came through the relay rather than the LAN listener.
   final bool relayed;
+
+  /// Which of the lines to the relay it came through.
+  final Object? line;
+
+  /// Whether the browser proved its key.
+  bool isIn = false;
 }
 
 /// A browser on this network asking to pair by number matching: what the
@@ -168,8 +174,8 @@ class SennitWebServer {
     mostKept: mostBrowsers,
   );
 
-  /// Those on the relay that have not proved who they are. They all look like
-  /// one address, and share the relay's one connection.
+  /// Those on the relay that have not proved who they are. All of one line
+  /// look like one address, and share its one connection.
   final _knockingOnRelay = Places<FrameSocket>(most: 96, mostFrom: 96);
 
   final _files = _FileReader(mostOpenFiles);
@@ -451,17 +457,19 @@ class SennitWebServer {
   /// listener or relayed — and, if the browser is let in, serves it.
   ///
   /// A first frame that asks to pair by number goes to [_pairByNumber]
-  /// instead; [mayAsk] says whether this page may do that.
+  /// instead; [mayAsk] says whether this page may do that. [line] is the one
+  /// to the relay that a relayed browser came through.
   Future<void> serveSocket(
     FrameSocket socket, {
     bool relayed = false,
+    Object? line,
     String? address,
     bool mayAsk = true,
   }) async {
     // A connection of the listener has its place already.
     if (socket is! LimitedWebSocket) {
       final leaves = relayed
-          ? _knockingOnRelay.take(socket, '')
+          ? _knockingOnRelay.take(socket, '${line.hashCode}')
           : _places.take(socket, address ?? '');
       switch (leaves) {
         case final LimitedSocket other:
@@ -485,7 +493,13 @@ class SennitWebServer {
           address: address,
         );
       } else {
-        letIn = await _letIn(socket, frames, hello, relayed: relayed);
+        letIn = await _letIn(
+          socket,
+          frames,
+          hello,
+          relayed: relayed,
+          line: line,
+        );
       }
     } on HandshakeException catch (e) {
       // Another key than this phone's is a pairing with another phone, or
@@ -527,6 +541,7 @@ extension on SennitWebServer {
     StreamIterator<Object?> frames,
     String hello, {
     required bool relayed,
+    Object? line,
   }) async {
     bool isWelcome(String browserKey, String? token) =>
         registry.isPaired(browserKey) || _tokenMatches(token, browserKey);
@@ -554,8 +569,8 @@ extension on SennitWebServer {
     }());
 
     late final RemoteChatHost host;
+    late final WebSession session;
     // Paired only once the browser proved its key with a frame that opens.
-    var isProven = false;
     bool prove() {
       if (!_open.containsKey(socket) || !isWelcome(browserKey, result.token)) {
         return false;
@@ -564,7 +579,7 @@ extension on SennitWebServer {
         _turnAway(socket);
         return false;
       }
-      isProven = true;
+      session.isIn = true;
       if (registry.isPaired(browserKey)) {
         registry.touch(browserKey);
       } else {
@@ -597,11 +612,11 @@ extension on SennitWebServer {
       name: result.session.peerName,
       pairedAt: DateTime.now(),
     );
-    final session = WebSession(browser, host, relayed: relayed);
+    session = WebSession(browser, host, relayed: relayed, line: line);
     _sessions.add(session);
     _changed();
     final silent = Timer(patience, () {
-      if (!isProven) host.dispose();
+      if (!session.isIn) host.dispose();
     });
     unawaited(
       host.done.then((_) {
