@@ -253,6 +253,52 @@ void main() {
       }
       expect(models.existsSync(), isTrue, reason: 'nothing of the account');
     });
+
+    test(
+      'a folder that cannot be deleted does not keep the others',
+      () async {
+        final support = Directory.systemTemp.createTempSync('wipe');
+        addTearDown(() => support.deleteSync(recursive: true));
+        const paths = MethodChannel('plugins.flutter.io/path_provider');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              ..setMockMethodCallHandler(
+                paths,
+                (call) async => call.method == 'getApplicationCacheDirectory'
+                    ? p.join(support.path, 'cache')
+                    : support.path,
+              );
+        addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+        for (final folder in [kOutgoingMediaFolder, 'uploads', 'media']) {
+          File(p.join(support.path, folder, '1-0', 'film.mp4'))
+            ..parent.createSync(recursive: true)
+            ..writeAsBytesSync([1]);
+        }
+        // Nobody may delete what is in there.
+        final held = p.join(support.path, 'media', '1-0');
+        Process.runSync('chmod', ['555', held]);
+        addTearDown(() => Process.runSync('chmod', ['755', held]));
+        final stores = WeftStores.inMemory();
+        final container = ProviderContainer(
+          overrides: [storesProvider.overrideWithValue(stores)],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(
+              Provider(
+                (ref) =>
+                    () => wipeLocalData(ref),
+              ),
+            )
+            .call();
+
+        for (final folder in [kOutgoingMediaFolder, 'uploads']) {
+          expect(Directory(p.join(support.path, folder)).existsSync(), isFalse);
+        }
+      },
+      skip: Platform.isWindows ? 'no chmod' : false,
+    );
   });
 
   group('DeleteAccountScreen', () {

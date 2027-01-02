@@ -319,15 +319,17 @@ Future<void> _deleteDownloads() async {
       Directory(p.join(support.path, kOutgoingMediaFolder)),
       // What the system was sending.
       Directory(p.join(support.path, 'uploads')),
-      Directory(p.join(support.path, kOutgoingMediaFolder)),
-      // What the system was sending.
-      Directory(p.join(support.path, 'uploads')),
       Directory(p.join(cache.path, 'notification-avatars')),
     ]) {
-      if (directory.existsSync()) await directory.delete(recursive: true);
+      try {
+        if (directory.existsSync()) await directory.delete(recursive: true);
+      } on Object catch (error) {
+        // Best effort: a file held open by the platform. The others still go.
+        debugPrint('weft: a download stays: ${error.runtimeType}');
+      }
     }
   } on Object {
-    // Best effort: a file held open by the platform.
+    // No folders to look in.
   }
 }
 
