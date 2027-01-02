@@ -6,8 +6,10 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 import 'package:weft_sync/weft_sync.dart';
 
+import '../../app/advanced_settings.dart';
 import '../../app/device_unlock_providers.dart';
 import '../../app/localisation.dart';
+import '../../app/settings_paths.dart';
 import '../../app/stores.dart';
 import '../../app/sync_providers.dart';
 import '../../app/usage_stats_providers.dart';
@@ -52,21 +54,8 @@ class DeviceSyncScreen extends ConsumerWidget {
               contentPadding: EdgeInsets.zero,
             ),
             if (enabled) ...[
-              SwitchListTile(
-                title: PrivacyGatedTitle(
-                  title: l10n.deviceSyncSecretsTitle,
-                  warning: l10n.deviceSyncSecretsWarning,
-                ),
-                subtitle: Text(l10n.deviceSyncSecretsSubtitle),
-                value: secrets,
-                onChanged: (v) => write(WeftSettings.syncSecrets, value: v),
-                contentPadding: EdgeInsets.zero,
-              ),
               const SizedBox(height: WeftSpace.md),
-              _StatusLine(
-                status: status,
-                waiting: ref.watch(unlockWaitingProvider),
-              ),
+              const _StatusLine(),
               const SizedBox(height: WeftSpace.sm),
               Wrap(
                 spacing: WeftSpace.sm,
@@ -103,6 +92,24 @@ class DeviceSyncScreen extends ConsumerWidget {
                 color: context.colors.onSurfaceVariant,
               ),
             ),
+            if (enabled)
+              SettingsAdvanced(
+                area: AdvancedArea.sync,
+                summary: l10n.settingsAdvancedSyncSummary,
+                inset: true,
+                children: [
+                  SwitchListTile(
+                    title: PrivacyGatedTitle(
+                      title: l10n.deviceSyncSecretsTitle,
+                      warning: l10n.deviceSyncSecretsWarning,
+                    ),
+                    subtitle: Text(l10n.deviceSyncSecretsSubtitle),
+                    value: secrets,
+                    onChanged: (v) => write(WeftSettings.syncSecrets, value: v),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ],
+              ),
           ],
         ),
       ),
@@ -110,47 +117,62 @@ class DeviceSyncScreen extends ConsumerWidget {
   }
 }
 
-class _StatusLine extends StatelessWidget {
-  const _StatusLine({required this.status, required this.waiting});
+/// How sync between devices stands, and whether that needs the user.
+typedef DeviceSyncReport = ({String text, bool failing});
 
-  final DeviceSyncStatus? status;
-
-  /// Whether the key is on its way from another device.
-  final bool waiting;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final status = this.status;
-    final text = switch (status?.outcome) {
-      null => l10n.deviceSyncStatusNever,
-      SyncOutcome.synced => l10n.deviceSyncStatusSynced(
+/// What every place that mentions sync says about it: the settings' start
+/// page, its row under Account and its own screen. Null while sync is off or
+/// has not run yet.
+DeviceSyncReport? watchDeviceSyncReport(BuildContext context, WidgetRef ref) {
+  final status = ref.watch(deviceSyncStatusProvider);
+  if (!ref.watch(deviceSyncEnabledProvider) || status == null) return null;
+  final l10n = context.l10n;
+  DeviceSyncReport fine(String text) => (text: text, failing: false);
+  DeviceSyncReport failing(String text) => (text: text, failing: true);
+  return switch (status.outcome) {
+    SyncOutcome.synced => fine(
+      l10n.deviceSyncStatusSynced(
         MaterialLocalizations.of(context).formatTimeOfDay(
-          TimeOfDay.fromDateTime(status!.at),
+          TimeOfDay.fromDateTime(status.at),
           alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
         ),
       ),
-      SyncOutcome.noKey when waiting => l10n.unlockWaitingTitle,
-      SyncOutcome.noKey => l10n.deviceSyncStatusNoKey,
-      SyncOutcome.otherKey => l10n.deviceSyncStatusOtherKey,
-      SyncOutcome.corrupt => l10n.deviceSyncStatusCorrupt,
-      SyncOutcome.waiting => l10n.deviceSyncStatusWaiting,
-      SyncOutcome.failed => l10n.deviceSyncStatusFailed,
-    };
-    final problem =
-        status != null &&
-        !(waiting && status.outcome == SyncOutcome.noKey) &&
-        status.outcome != SyncOutcome.synced &&
-        status.outcome != SyncOutcome.waiting;
+    ),
+    SyncOutcome.waiting => fine(l10n.deviceSyncStatusWaiting),
+    // Another device of this person is about to hand the key over.
+    SyncOutcome.noKey when ref.watch(unlockWaitingProvider) => fine(
+      l10n.unlockWaitingTitle,
+    ),
+    SyncOutcome.noKey => failing(
+      l10n.deviceSyncStatusNoKey(SettingsPaths.recoveryKey(l10n)),
+    ),
+    SyncOutcome.otherKey => failing(l10n.deviceSyncStatusOtherKey),
+    SyncOutcome.corrupt => failing(l10n.deviceSyncStatusCorrupt),
+    SyncOutcome.failed => failing(l10n.deviceSyncStatusFailed),
+  };
+}
+
+class _StatusLine extends ConsumerWidget {
+  const _StatusLine();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final report = watchDeviceSyncReport(context, ref);
+    final failing = report?.failing ?? false;
     return Row(
       children: [
         Icon(
-          problem ? Icons.error_outline_rounded : Icons.cloud_done_outlined,
+          failing ? Icons.error_outline_rounded : Icons.cloud_done_outlined,
           size: 18,
-          color: problem ? context.colors.error : context.colors.primary,
+          color: failing ? context.colors.error : context.colors.primary,
         ),
         const SizedBox(width: WeftSpace.sm),
-        Expanded(child: Text(text, style: context.text.bodyMedium)),
+        Expanded(
+          child: Text(
+            report?.text ?? context.l10n.deviceSyncStatusNever,
+            style: context.text.bodyMedium,
+          ),
+        ),
       ],
     );
   }

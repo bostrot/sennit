@@ -39,10 +39,10 @@ cipher's key. `KeychainIndexKeys` keeps it:
 
 | Platform | Where | Notes |
 | --- | --- | --- |
-| iOS, macOS | Keychain | Readable from the first unlock after a restart on, so a background start on a locked phone works. A Mac opens this keychain only to an app signed with an access group and a profile that allows it; see [RELEASING.md](../RELEASING.md) for the download. Without them (a build of your own) nothing is encrypted and Settings → Storage says so. |
+| iOS, macOS | Keychain | Readable from the first unlock after a restart on, so a background start on a locked phone works. A Mac opens this keychain only to an app signed with an access group and a profile that allows it; see [RELEASING.md](../RELEASING.md) for the download. Without them (a build of your own) nothing is encrypted and Settings → Chats → Storage and media says so. |
 | Android | Keystore, in an area of its own | The storage plugin erases an area after a failed read unless told not to; this one is told not to. |
 | Windows | DPAPI | All of the app's secrets share one file; see below. |
-| Linux | Secret service | Without one there is nowhere to keep a key and the index is not encrypted. Settings → Storage says so. |
+| Linux | Secret service | Without one there is nowhere to keep a key and the index is not encrypted. Settings → Chats → Storage and media says so. |
 
 The storage plugin does not say when it could not look. `DeviceStorage` does,
 for every secret and not only this key: `SecretsBusy` when the store is there

@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kalender/kalender.dart' show KalenderView;
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/settings_paths.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/calendar/calendar_screen.dart';
 import 'package:weft/services/agenda/ics_calendar.dart';
@@ -466,7 +467,10 @@ void main() {
         stores: WeftStores.inMemory(lostSecrets: {SecretStore.calendarIcsUrl}),
         nativeCalendar: device,
       );
-      expect(find.text(en.calendarSharedLinksLost), findsOneWidget);
+      expect(
+        find.text(en.calendarSharedLinksLost(SettingsPaths.integrations(en))),
+        findsOneWidget,
+      );
     });
 
     testWidgets('one that cannot be read leaves the device events', (

@@ -107,6 +107,10 @@ const Set<String> kSettingsExcludedFromBackup = {
   'onboarding.first_steps',
   'onboarding.quiet_offered',
   'onboarding.quiet_done',
+  // What the switch for advanced settings started as here, and whether the
+  // note about it was shown.
+  'onboarding.advanced_start',
+  'onboarding.advanced_note',
 };
 
 /// Scheduled messages out of an archive, marked as nobody's here: since it was

@@ -17,6 +17,7 @@ void main() {
     'apps/weft/lib/features/settings/design_picker.dart',
     // The same choice at the first start: what a new user begins with, the
     // names, the page and the chat list drawn in each.
+    'apps/weft/lib/features/settings/look_screen.dart',
     'apps/weft/lib/app/first_start.dart',
     'apps/weft/lib/app/design_words.dart',
     'apps/weft/lib/features/auth/first_start_screen.dart',

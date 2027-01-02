@@ -6,6 +6,7 @@ import 'package:weft_design/weft_design.dart';
 import '../../app/localisation.dart';
 
 import '../../app/providers.dart';
+import '../../app/settings_paths.dart';
 import '../../services/status/status_feed.dart';
 import 'status_viewer.dart';
 
@@ -66,7 +67,11 @@ class StatusBar extends ConsumerWidget {
                     title: Text(
                       context.l10n.statusHideSender(entry.senderName),
                     ),
-                    subtitle: Text(context.l10n.statusHideSubtitle),
+                    subtitle: Text(
+                      context.l10n.statusHideSubtitle(
+                        SettingsPaths.statuses(context.l10n),
+                      ),
+                    ),
                     onTap: () => Navigator.of(context).pop(true),
                   ),
                 ),
@@ -127,7 +132,9 @@ Future<void> showStatusMenu(
           ListTile(
             leading: const Icon(Icons.visibility_off_outlined),
             title: Text(l10n.statusHideSender(entry.senderName)),
-            subtitle: Text(l10n.statusHideSubtitle),
+            subtitle: Text(
+              l10n.statusHideSubtitle(SettingsPaths.statuses(l10n)),
+            ),
             onTap: () =>
                 Navigator.of(sheet).pop(() => hidden.hideAll(entry.senderIds)),
           ),

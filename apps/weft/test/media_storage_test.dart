@@ -26,6 +26,7 @@ import 'package:weft_matrix/weft_matrix.dart' show WeftMatrixSession;
 import 'package:weft_store/weft_store.dart';
 
 import 'support/attachment_fixtures.dart';
+import 'support/settings_pages.dart';
 
 /// Answers from memory, so the screen can be driven without a file system.
 class _FakeStorage extends LocalMediaStorage {
@@ -304,6 +305,7 @@ void main() {
       tester,
     ) async {
       final stores = WeftStores.inMemory();
+      showAdvanced(stores);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -326,6 +328,8 @@ void main() {
       );
       expect(chip(en.storagePrefetchWifi).selected, isTrue);
 
+      await tester.ensureVisible(find.text(en.storagePrefetchAlways));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(en.storagePrefetchAlways));
       await tester.pumpAndSettle();
       expect(mediaPrefetch(stores.settings), MediaPrefetch.always);

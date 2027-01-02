@@ -22,6 +22,7 @@ import 'app/auto_reply_providers.dart';
 import 'app/chat_arrival.dart';
 import 'app/companion_providers.dart';
 import 'app/first_steps.dart';
+import 'app/home_assistant_providers.dart' show integrationsOpenerProvider;
 import 'app/home_assistant_todo_providers.dart';
 import 'app/sennit_web_providers.dart' show sennitWebPairingPromptProvider;
 import 'app/billing_providers.dart';
@@ -99,6 +100,7 @@ import 'features/notifications/notification_rationale_sheet.dart';
 import 'features/notifications/push_explanation_screen.dart';
 import 'features/settings/app_lock_screen.dart';
 import 'features/settings/models_screen.dart';
+import 'features/settings/integrations_screen.dart' show openIntegrations;
 import 'features/settings/notifications_screen.dart';
 import 'features/settings/pro_screen.dart';
 import 'features/settings/sennit_ai_limit_notice.dart';
@@ -208,6 +210,10 @@ void main(List<String> args) async {
         ),
         shareOpenerProvider.overrideWithValue(showShareTargetSheet),
         singleChatOpenerProvider.overrideWithValue(openSingleChat),
+        integrationsOpenerProvider.overrideWith(
+          (ref) =>
+              (context) => openIntegrations(context, ref),
+        ),
         unlockScreenProvider.overrideWithValue(
           (onDone) => VerificationScreen(onContinue: onDone),
         ),

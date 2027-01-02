@@ -9,6 +9,7 @@ import '../features/whats_new/whats_new.dart' show recordLaunchVersion;
 import '../services/backup/backup_service.dart' show kSennitVersion;
 import '../services/notifications/client_lease.dart' show releaseHeadlessStores;
 import '../services/review/review_prompt.dart';
+import 'advanced_settings.dart' show decideAdvancedStart;
 import 'session_providers.dart';
 
 /// Every store, opened once at startup.
@@ -469,6 +470,12 @@ final storesBootstrapProvider = FutureProvider<WeftStores>(retry: _retryIndex, (
   // by the time it reaches the inbox; see [recordLaunchVersion].
   if (!kNoMatrix) {
     recordLaunchVersion(stores.settings, kSennitVersion);
+    decideAdvancedStart(
+      stores.settings,
+      calendarLinks:
+          stores.calendarLinksLost ||
+          (stores.calendarIcsUrl ?? '').trim().isNotEmpty,
+    );
     // Today counts as a day Sennit was used, for the rating prompt.
     ReviewPrompter(
       stores.settings,

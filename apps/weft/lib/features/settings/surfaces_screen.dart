@@ -4,6 +4,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_snapshot/weft_snapshot.dart';
 import '../../app/l10n_labels.dart';
+import '../../app/advanced_settings.dart';
 import '../../app/localisation.dart';
 
 import '../../app/providers.dart';
@@ -71,72 +72,77 @@ class SurfacesScreen extends ConsumerWidget {
             if (settings.anySurface) ...[
               const Divider(height: WeftSpace.xl),
               SettingsSectionHeader(
-                title: context.l10n.surfacesRowShowsTitle,
-                subtitle: context.l10n.surfacesRowShowsSubtitle,
-              ),
-              SwitchListTile(
-                title: PrivacyGatedTitle(
-                  title: context.l10n.surfacesPreviewsTitle,
-                  warning: context.l10n.surfacesPreviewsWarning,
-                ),
-                subtitle: Text(context.l10n.surfacesPreviewsSubtitle),
-                value: settings.includePreviews,
-                onChanged: (v) =>
-                    _write(ref, settings.copyWith(includePreviews: v)),
-                contentPadding: EdgeInsets.zero,
-              ),
-              SwitchListTile(
-                title: PrivacyGatedTitle(
-                  title: context.l10n.surfacesNamesTitle,
-                  warning: context.l10n.surfacesNamesWarning,
-                ),
-                subtitle: Text(
-                  // A row's networks are what it is called instead.
-                  context.l10n.surfacesNamesSubtitle(
-                    ChatNetwork.whatsapp.label,
-                  ),
-                ),
-                value: settings.includeSenderNames,
-                onChanged: (v) =>
-                    _write(ref, settings.copyWith(includeSenderNames: v)),
-                contentPadding: EdgeInsets.zero,
-              ),
-
-              const Divider(height: WeftSpace.xl),
-              SettingsSectionHeader(
-                title: context.l10n.settingsNetworksSectionTitle,
-                subtitle: context.l10n.surfacesNetworksSubtitle,
-              ),
-              for (final network in networks)
-                NetworkToggleRow(
-                  network: network,
-                  allowed: !settings.excludedNetworks.contains(network.id),
-                  onChanged: (allowed) => _write(
-                    ref,
-                    settings.copyWith(
-                      excludedNetworks: {
-                        ...settings.excludedNetworks.where(
-                          (id) => id != network.id,
-                        ),
-                        if (!allowed) network.id,
-                      },
-                    ),
-                  ),
-                ),
-              if (networks.isEmpty)
-                Text(
-                  context.l10n.settingsNoBridgesToExclude,
-                  style: context.text.bodySmall?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-
-              const Divider(height: WeftSpace.xl),
-              SettingsSectionHeader(
                 title: context.l10n.surfacesLeavesStoreTitle,
                 subtitle: context.l10n.surfacesLeavesStoreSubtitle,
               ),
               _SnapshotRowPreview(settings: settings),
+              SettingsAdvanced(
+                area: AdvancedArea.widgets,
+                summary: context.l10n.settingsAdvancedWidgetsSummary,
+                inset: true,
+                children: [
+                  SettingsSectionHeader(
+                    title: context.l10n.surfacesRowShowsTitle,
+                    subtitle: context.l10n.surfacesRowShowsSubtitle,
+                  ),
+                  SwitchListTile(
+                    title: PrivacyGatedTitle(
+                      title: context.l10n.surfacesPreviewsTitle,
+                      warning: context.l10n.surfacesPreviewsWarning,
+                    ),
+                    subtitle: Text(context.l10n.surfacesPreviewsSubtitle),
+                    value: settings.includePreviews,
+                    onChanged: (v) =>
+                        _write(ref, settings.copyWith(includePreviews: v)),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                  SwitchListTile(
+                    title: PrivacyGatedTitle(
+                      title: context.l10n.surfacesNamesTitle,
+                      warning: context.l10n.surfacesNamesWarning,
+                    ),
+                    subtitle: Text(
+                      // A row's networks are what it is called instead.
+                      context.l10n.surfacesNamesSubtitle(
+                        ChatNetwork.whatsapp.label,
+                      ),
+                    ),
+                    value: settings.includeSenderNames,
+                    onChanged: (v) =>
+                        _write(ref, settings.copyWith(includeSenderNames: v)),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+
+                  const Divider(height: WeftSpace.xl),
+                  SettingsSectionHeader(
+                    title: context.l10n.settingsNetworksSectionTitle,
+                    subtitle: context.l10n.surfacesNetworksSubtitle,
+                  ),
+                  for (final network in networks)
+                    NetworkToggleRow(
+                      network: network,
+                      allowed: !settings.excludedNetworks.contains(network.id),
+                      onChanged: (allowed) => _write(
+                        ref,
+                        settings.copyWith(
+                          excludedNetworks: {
+                            ...settings.excludedNetworks.where(
+                              (id) => id != network.id,
+                            ),
+                            if (!allowed) network.id,
+                          },
+                        ),
+                      ),
+                    ),
+                  if (networks.isEmpty)
+                    Text(
+                      context.l10n.settingsNoBridgesToExclude,
+                      style: context.text.bodySmall?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
             ],
           ],
         ),

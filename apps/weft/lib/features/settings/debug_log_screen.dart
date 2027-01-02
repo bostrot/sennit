@@ -69,7 +69,7 @@ class _DebugLogScreenState extends ConsumerState<DebugLogScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Scaffold(
-      appBar: WeftAppBar(title: Text(l10n.debugLogTitle)),
+      appBar: WeftAppBar(title: Text(l10n.settingsReportTitle)),
       body: WeftReadingPane(
         child: FutureBuilder<String>(
           future: _report,

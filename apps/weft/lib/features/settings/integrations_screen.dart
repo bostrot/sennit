@@ -14,6 +14,7 @@ import '../../app/stores.dart';
 import '../../services/agenda/ics_calendar.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/integrations/paperless.dart';
+import 'pro_screen.dart' show pushProScreen;
 import 'settings_section.dart';
 
 /// The paperless-ngx client as settings describe it, or null when unset.
@@ -33,6 +34,20 @@ final paperlessProvider = Provider<PaperlessClient?>((ref) {
   ref.onDispose(client.dispose);
   return client;
 });
+
+/// Opens [IntegrationsScreen] from elsewhere in the app, or the Pro screen
+/// while it is locked.
+void openIntegrations(BuildContext context, Ref ref) {
+  if (!ref.read(proControllerProvider).unlocks(ProFeature.integrations)) {
+    pushProScreen(context);
+    return;
+  }
+  unawaited(
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const IntegrationsScreen())),
+  );
+}
 
 /// Home Assistant, paperless-ngx and a shared calendar — all the user's own.
 class IntegrationsScreen extends ConsumerStatefulWidget {

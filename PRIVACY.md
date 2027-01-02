@@ -143,8 +143,8 @@ asks you.
 - **What the gateway keeps:** nothing that links your token to your account
   or to a conversation. It keeps no access log; its error log is deleted
   after 7 days.
-- **Your choice:** in Settings → Notifications → Push you can use your own
-  gateway instead, or turn push off, which removes this device from your
+- **Your choice:** in Settings → Notifications → Advanced → Push you
+  can use your own gateway instead, or turn push off, which removes this device from your
   homeserver and deletes the push token. On Android, the built-in connection
   and UnifiedPush notify you without Google or Sennit's gateway. Builds from
   the release page do not use Sennit's gateway unless you choose it.
@@ -160,8 +160,8 @@ Apart from the push gateway described above, Sennit talks only to servers
   **Link previews** are fetched by that homeserver, never by your device, so
   the linked site does not see your IP address. They are on for chats that
   are not end-to-end encrypted (the homeserver already holds those messages)
-  and off for encrypted chats unless you turn them on in Settings → Link
-  previews, because asking tells the homeserver a link it could not otherwise
+  and off for encrypted chats unless you turn them on in Settings →
+  Privacy & security → Link previews, because asking tells the homeserver a link it could not otherwise
   read. Previews a bridge attached to a message are shown without asking
   anyone. A link you type is previewed the same way, and the card you see
   above the message field is sent with your message; you can remove it
@@ -285,9 +285,10 @@ then Sennit cannot read or send text messages at all.
   message history and the search index are encrypted, with a key made on the
   device and held in the platform keystore/keychain. A Linux desktop without a
   secret service has nowhere to keep that key; there they are not encrypted,
-  and Settings → Storage says so. On an iPhone where Sennit is your carrier
-  messaging app, texts are kept in separate files, protected by iOS's own file
-  encryption; their text in the search index is encrypted like the rest.
+  and Settings → Chats → Storage and media says so. On an iPhone where Sennit
+  is your carrier messaging app, texts are kept in separate files, protected
+  by iOS's own file encryption; their text in the search index is encrypted
+  like the rest.
 - Encryption keys, held in the platform keystore/keychain.
 - Notes about chats and people (personal memory), held in the same keychain.
 - Contact names, if you enable address-book matching. Matching happens

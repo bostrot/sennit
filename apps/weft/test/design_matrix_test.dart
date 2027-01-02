@@ -9,7 +9,6 @@ import 'package:weft/features/inbox/inbox_notes.dart';
 import 'package:weft/features/inbox/inbox_layout.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/inbox/layouts/layouts.dart';
-import 'package:weft/features/settings/notifications_screen.dart';
 import 'package:weft/features/settings/settings_screen.dart';
 import 'package:weft/features/todo/todo_screen.dart';
 import 'package:weft/features/todo/todo_stats_screen.dart';
@@ -34,7 +33,8 @@ void main() {
     'to-dos': () => const TodoScreen(),
     'points': () => const TodoStatsScreen(),
     'settings': () => const SettingsScreen(),
-    'notifications': () => const NotificationsScreen(),
+    for (final page in SettingsPage.values)
+      'settings: ${page.name}': () => page.screen,
   };
 
   Future<void> pump(

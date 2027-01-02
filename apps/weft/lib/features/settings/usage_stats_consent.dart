@@ -4,6 +4,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
 
 import '../../app/localisation.dart';
+import '../../app/settings_paths.dart';
 
 /// Where the privacy policy says what usage statistics contain.
 final Uri kUsageStatsPolicy = Uri.parse(
@@ -54,7 +55,10 @@ class UsageStatsConsentDialog extends StatelessWidget {
           children: [
             Text(l10n.usageStatsConsentBody),
             const SizedBox(height: WeftSpace.md),
-            Text(l10n.usageStatsConsentNever, style: muted),
+            Text(
+              l10n.usageStatsConsentNever(SettingsPaths.privacy(l10n)),
+              style: muted,
+            ),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton(

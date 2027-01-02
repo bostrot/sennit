@@ -14,6 +14,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:weft_design/weft_design.dart';
 
+import 'package:weft/app/advanced_settings.dart';
 import 'package:weft/app/labels.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/providers.dart';
@@ -532,7 +533,7 @@ final List<RouteStep> routeSteps = [
   RouteStep(
     label: '24-merged-chats',
     open: (w) async {
-      await w.openSettings();
+      await w.openSettingsPage(SettingsPage.chats);
       await w.tapText(_l10n.settingsMergedChatsTitle);
     },
     arrival: () => find.byType(MergeScreen),
@@ -547,8 +548,8 @@ final List<RouteStep> routeSteps = [
   RouteStep(
     label: '31-bridges',
     open: (w) async {
-      await w.openSettings();
-      await w.tapText(_l10n.settingsBridgesTitle);
+      await w.openSettingsPage(SettingsPage.messengers);
+      await w.tapText(_l10n.settingsMessengersManageTitle);
     },
     arrival: () => find.byType(BridgesScreen),
     settles: false,
@@ -556,8 +557,7 @@ final List<RouteStep> routeSteps = [
   RouteStep(
     label: '32-notifications',
     open: (w) async {
-      await w.openSettings();
-      await w.tapText(_l10n.settingsNotificationsTitle);
+      await w.openSettingsPage(SettingsPage.notifications);
     },
     arrival: () => find.byType(NotificationsScreen),
     settles: false,
@@ -565,16 +565,14 @@ final List<RouteStep> routeSteps = [
   RouteStep(
     label: '32a-ai',
     open: (w) async {
-      await w.openSettings();
-      await w.tapText(_l10n.settingsAiTitle);
+      await w.openSettingsPage(SettingsPage.ai);
     },
     arrival: () => find.byType(AiSettingsScreen),
   ),
   RouteStep(
     label: '33-endpoints',
     open: (w) async {
-      await w.openSettings();
-      await w.tapText(_l10n.settingsAiTitle);
+      await w.openSettingsPage(SettingsPage.ai);
       await w.tapText(_l10n.aiSetUpServer);
     },
     arrival: () => find.byType(EndpointsScreen),
@@ -582,9 +580,9 @@ final List<RouteStep> routeSteps = [
   RouteStep(
     label: '34-models',
     open: (w) async {
-      await w.openSettings();
-      await w.tapText(_l10n.settingsAiTitle);
-      await w.tapText(_l10n.aiAdvancedTitle);
+      await w.openSettingsPage(SettingsPage.ai);
+      await w.unfold(AdvancedArea.ai);
+      await w.tapText(_l10n.aiSplitTitle);
       // Search's and voice's rows both lead there; either will do.
       await w.tapText(_l10n.modelsTitle);
     },
@@ -594,8 +592,7 @@ final List<RouteStep> routeSteps = [
   RouteStep(
     label: '34a-auto-reply',
     open: (w) async {
-      await w.openSettings();
-      await w.tapText(_l10n.settingsAiTitle);
+      await w.openSettingsPage(SettingsPage.ai);
       await w.tapText(_l10n.aiFeaturesTitle);
       await w.tapText(_l10n.settingsAutoReplyTitle);
     },
@@ -604,8 +601,7 @@ final List<RouteStep> routeSteps = [
   RouteStep(
     label: '34b-auto-reply-editor',
     open: (w) async {
-      await w.openSettings();
-      await w.tapText(_l10n.settingsAiTitle);
+      await w.openSettingsPage(SettingsPage.ai);
       await w.tapText(_l10n.aiFeaturesTitle);
       await w.tapText(_l10n.settingsAutoReplyTitle);
       // No rules on a fresh demo profile, so the door into the editor is the
@@ -617,7 +613,7 @@ final List<RouteStep> routeSteps = [
   RouteStep(
     label: '35-link-previews',
     open: (w) async {
-      await w.openSettings();
+      await w.openSettingsPage(SettingsPage.privacy);
       await w.tapText(_l10n.settingsLinkPreviewsTitle);
     },
     arrival: () => find.byType(LinkPreviewsScreen),
@@ -625,7 +621,7 @@ final List<RouteStep> routeSteps = [
   RouteStep(
     label: '36-devices',
     open: (w) async {
-      await w.openSettings();
+      await w.openSettingsPage(SettingsPage.account);
       await w.tapText(_l10n.settingsDevicesTitle);
     },
     arrival: () => find.byType(DevicesScreen),
@@ -634,8 +630,8 @@ final List<RouteStep> routeSteps = [
   RouteStep(
     label: '37-encryption',
     open: (w) async {
-      await w.openSettings();
-      await w.tapText(_l10n.settingsEncryptionTitle);
+      await w.openSettingsPage(SettingsPage.privacy);
+      await w.tapText(_l10n.settingsRecoveryKeyTitle);
     },
     arrival: () => find.byType(SecurityScreen),
     settles: false,
@@ -643,7 +639,7 @@ final List<RouteStep> routeSteps = [
   RouteStep(
     label: '37a-backup',
     open: (w) async {
-      await w.openSettings();
+      await w.openSettingsPage(SettingsPage.privacy);
       await w.tapText(_l10n.settingsBackupTitle);
     },
     arrival: () => find.byType(BackupScreen),
@@ -655,7 +651,7 @@ final List<RouteStep> routeSteps = [
   RouteStep(
     label: '38-companion-surfaces',
     open: (w) async {
-      await w.openSettings();
+      await w.openSettingsPage(SettingsPage.look);
       await w.tapText(_l10n.settingsSurfacesTitle);
     },
     arrival: () => find.byType(SurfacesScreen),
@@ -663,7 +659,7 @@ final List<RouteStep> routeSteps = [
   RouteStep(
     label: '39-integrations',
     open: (w) async {
-      await w.openSettings();
+      await w.openSettingsPage(SettingsPage.tools);
       await w.tapText(_l10n.settingsIntegrationsTitle);
     },
     arrival: () => find.byType(IntegrationsScreen),
@@ -671,7 +667,7 @@ final List<RouteStep> routeSteps = [
   RouteStep(
     label: '40-mcp',
     open: (w) async {
-      await w.openSettings();
+      await w.openSettingsPage(SettingsPage.tools);
       await w.tapText(_l10n.settingsMcpTitle);
     },
     arrival: () => find.byType(McpScreen),
@@ -681,7 +677,7 @@ final List<RouteStep> routeSteps = [
     label: '41-keyboard-shortcuts',
     surfaces: _mac,
     open: (w) async {
-      await w.openSettings();
+      await w.openSettingsPage(SettingsPage.help);
       await w.tapText(_l10n.settingsShortcutsTitle);
     },
     arrival: () => find.text(_l10n.shortcutsTitle),
@@ -1116,6 +1112,30 @@ class RouteWalker {
       await tapTooltip(_l10n.commonMore);
       await tapText(_l10n.commonSettings);
     }
+  }
+
+  /// Goes to one of the settings' pages. Tools & connections is only listed
+  /// with the switch at the end of the start page on.
+  Future<void> openSettingsPage(SettingsPage page) async {
+    await openSettings();
+    final entry = find.byKey(ValueKey('settings-entry-${page.name}'));
+    if (page == SettingsPage.tools && entry.evaluate().isEmpty) {
+      await tapText(_l10n.settingsShowAdvancedTitle);
+    }
+    await tapText(page.title(_l10n));
+  }
+
+  Future<void> unfold(AdvancedArea area) async {
+    final fold = find.byKey(ValueKey('settings-advanced-${area.name}'));
+    // Open already with the switch on.
+    if (find
+        .descendant(of: fold, matching: find.byIcon(Icons.expand_more_rounded))
+        .evaluate()
+        .isEmpty) {
+      return;
+    }
+    await tester.ensureVisible(fold);
+    await tap(fold);
   }
 
   Future<void> tap(Finder finder) async {

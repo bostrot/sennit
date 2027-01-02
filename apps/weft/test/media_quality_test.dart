@@ -258,7 +258,7 @@ void main() {
     addTearDown(repository.dispose);
     await pumpWeft(
       tester,
-      const SettingsScreen(),
+      SettingsPage.chats.screen,
       size: const Size(420, 9000),
       repository: repository,
       stores: stores,

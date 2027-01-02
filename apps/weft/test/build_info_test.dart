@@ -9,6 +9,7 @@ import 'package:weft/features/settings/settings_screen.dart';
 import 'package:weft/services/backup/backup_service.dart' show kSennitVersion;
 
 import 'support/golden_harness.dart';
+import 'support/settings_pages.dart';
 
 File _repoFile(String relative) {
   for (final prefix in const ['', '../../']) {
@@ -67,7 +68,7 @@ void main() {
     });
   });
 
-  testWidgets('Settings → About shows the version and the build line', (
+  testWidgets('Settings → Help & about shows the version and the build line', (
     tester,
   ) async {
     await pumpWeft(
@@ -75,15 +76,8 @@ void main() {
       const SettingsScreen(),
       stores: WeftStores.inMemory(),
     );
+    await openSettingsPage(tester, SettingsPage.help);
     final about = find.text('About Sennit');
-    await tester.scrollUntilVisible(
-      about,
-      200,
-      // The list, not the search field's own scrollable.
-      scrollable: find.byType(Scrollable).first,
-    );
-    // scrollUntilVisible stops once any of the row is in the viewport, which
-    // can leave its centre — where tap() aims — below the window's edge.
     await tester.ensureVisible(about);
     await tester.pumpAndSettle();
     await tester.tap(about);

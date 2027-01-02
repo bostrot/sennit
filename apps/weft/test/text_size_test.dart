@@ -132,10 +132,10 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    final slider = find.byType(Slider).at(1);
+    final slider = find.byType(Slider).first;
     await tester.ensureVisible(slider);
     await tester.pumpAndSettle();
-    // The first text size slider, from 100 % to the far end: 160 %.
+    // From 100 % to the far end: 160 %.
     await tester.drag(slider, const Offset(400, 0));
     await tester.pumpAndSettle();
 

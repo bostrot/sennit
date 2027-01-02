@@ -6,6 +6,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 
 import '../../app/a11y.dart';
+import '../../app/advanced_settings.dart';
 import '../../app/localisation.dart';
 import '../../app/account_keys_setup.dart';
 import '../../app/recovery_keys.dart';
@@ -324,7 +325,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: WeftAppBar(
-        title: Text(context.l10n.securityTitle),
+        title: Text(context.l10n.settingsRecoveryKeyTitle),
         actions: [
           if (_stage == _Stage.status)
             IconButton(
@@ -429,13 +430,20 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
           ],
         ],
         if (status.state.exists)
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: context.colors.error,
-            ),
-            onPressed: _busy ? null : () => _setUp(replaceExisting: true),
-            icon: const Icon(Icons.autorenew_rounded, size: 18),
-            label: Text(context.l10n.securityReplaceKeyButton),
+          SettingsAdvanced(
+            area: AdvancedArea.recovery,
+            summary: context.l10n.settingsAdvancedRecoverySummary,
+            inset: true,
+            children: [
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.colors.error,
+                ),
+                onPressed: _busy ? null : () => _setUp(replaceExisting: true),
+                icon: const Icon(Icons.autorenew_rounded, size: 18),
+                label: Text(context.l10n.securityReplaceKeyButton),
+              ),
+            ],
           ),
       ],
     );

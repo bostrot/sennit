@@ -4,6 +4,7 @@ import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../../app/advanced_settings.dart';
 import '../../app/ai_features.dart';
 import '../../app/companion_providers.dart' show setCompanionOn;
 import '../../app/localisation.dart';
@@ -18,6 +19,7 @@ import 'occasions_screen.dart';
 import 'person_memory_settings_screen.dart';
 import 'quick_messages_screen.dart';
 import 'reply_reminders_screen.dart';
+import 'settings_section.dart';
 
 /// Every AI feature on one list, each with what it does and its own switch,
 /// and under Advanced the prompts the user may rewrite.
@@ -63,10 +65,22 @@ class AiFeaturesScreen extends ConsumerWidget {
       color: context.colors.onSurfaceVariant,
     );
 
+    Widget promptTile(AiFeatureSwitch feature, AiPrompt prompt) => _PromptTile(
+      key: ValueKey('ai-prompt-${prompt.id}'),
+      title: aiFeatureTitle(l10n, feature),
+      status: _promptStatus(
+        l10n,
+        storedAiPrompt(settings.aiPrompts, prompt),
+        prompt,
+      ),
+      broken: _broken(settings, prompt),
+      onTap: () => push(AiPromptScreen(feature: feature)),
+    );
+
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.aiFeaturesTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
           children: [
             Padding(
@@ -85,44 +99,31 @@ class AiFeaturesScreen extends ConsumerWidget {
                   null => null,
                 },
               ),
-            const Divider(height: WeftSpace.xl),
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                WeftSpace.lg,
-                WeftSpace.sm,
-                WeftSpace.lg,
-                WeftSpace.xs,
-              ),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  l10n.aiPromptsSectionTitle,
-                  style: context.text.titleSmall,
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                WeftSpace.lg,
-                0,
-                WeftSpace.lg,
-                WeftSpace.sm,
-              ),
-              child: Text(l10n.aiPromptsSectionIntro, style: introStyle),
-            ),
+            // One that cannot be used is not folded away.
             for (final feature in AiFeatureSwitch.values)
-              if (feature.prompt case final prompt?)
-                _PromptTile(
-                  key: ValueKey('ai-prompt-${prompt.id}'),
-                  title: aiFeatureTitle(l10n, feature),
-                  status: _promptStatus(
-                    l10n,
-                    storedAiPrompt(settings.aiPrompts, prompt),
-                    prompt,
+              if (feature.prompt case final prompt?
+                  when _broken(settings, prompt))
+                promptTile(feature, prompt),
+            SettingsAdvanced(
+              area: AdvancedArea.prompts,
+              summary: l10n.settingsAdvancedPromptsSummary,
+              children: [
+                SettingsGroupTitle(l10n.aiPromptsSectionTitle),
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    WeftSpace.lg,
+                    WeftSpace.sm,
+                    WeftSpace.lg,
+                    WeftSpace.sm,
                   ),
-                  broken: _broken(settings, prompt),
-                  onTap: () => push(AiPromptScreen(feature: feature)),
+                  child: Text(l10n.aiPromptsSectionIntro, style: introStyle),
                 ),
+                for (final feature in AiFeatureSwitch.values)
+                  if (feature.prompt case final prompt?
+                      when !_broken(settings, prompt))
+                    promptTile(feature, prompt),
+              ],
+            ),
           ],
         ),
       ),

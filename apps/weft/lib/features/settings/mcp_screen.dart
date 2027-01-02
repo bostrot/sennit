@@ -14,6 +14,7 @@ import '../../app/localisation.dart';
 import '../../app/mcp_service.dart';
 import '../../app/outgoing_tools_providers.dart'
     show companionToolSettingsProvider;
+import 'settings_section.dart' show SettingsList;
 
 /// The MCP server: on/off, API keys, tunnel, audit log.
 class McpScreen extends ConsumerStatefulWidget {
@@ -206,7 +207,7 @@ class _McpScreenState extends ConsumerState<McpScreen> {
     return Scaffold(
       appBar: WeftAppBar(title: Text(context.l10n.mcpTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             Text(
