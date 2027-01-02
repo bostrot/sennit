@@ -11,6 +11,7 @@ import '../data/demo_account.dart';
 import '../data/own_presence.dart';
 import '../data/remote_chat_repository.dart';
 import '../features/components/qr_scanner.dart';
+import '../services/account/account_deletion.dart' show localEraseFinished;
 import '../services/notifications/client_lease.dart';
 import '../services/now/now_web.dart';
 import '../services/web/phone_connection.dart';
@@ -168,6 +169,10 @@ final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
       // session that begins without the stores starts notifications, sync and
       // everything else that reads them, once, for nothing.
       await storesOpened(ref);
+    }
+    // Nor before an account that is to go is gone: this would sign it in.
+    if (_storesOpen(ref) && ref.read(storesProvider).db.eraseOwed) {
+      await localEraseFinished(ref);
     }
     final session = ref.watch(matrixSessionProvider);
     // Before the first sync, which would otherwise mark the user online.

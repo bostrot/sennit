@@ -21145,6 +21145,14 @@
       }
     }
   },
+  "eraseOwedTitle": "Not everything could be removed yet",
+  "@eraseOwedTitle": {
+    "description": "Full screen in place of the sign-in, after an account was removed or deleted: some of its data could not be erased from this device."
+  },
+  "eraseOwedBody": "Something from the account is still on this device, most likely because its storage is full. Free up some space, then try again. Until then, nobody can sign in here.",
+  "@eraseOwedBody": {
+    "description": "Under eraseOwedTitle, above a Try again button (settingsTryAgain). Erasing is also tried again at every start."
+  },
   "sampleChatsOpen": "Look around with sample chats",
   "@sampleChatsOpen": {
     "description": "Sample chats: invented chats somebody can look around in before they have an account. Quiet third choice on the welcome page, under \"Create account\" and \"Sign in\"."

@@ -18,6 +18,8 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart';
 
+import 'support/local_erase.dart';
+
 /// A bridge with a fixed set of logins, recording what was signed out.
 class _Bridge implements BridgeLoginBackend {
   _Bridge(this.ids, {this.fails = false});
@@ -258,6 +260,7 @@ void main() {
       WidgetTester tester, {
       List<BridgeSignOutTarget> bridges = const [],
       Future<void> Function(AccountReauth reauth)? deactivate,
+      LocalErase after = LocalErase.none,
     }) async {
       // Phone-width and tall enough for the whole form in the test font, whose
       // square glyphs wrap the consequence list to twice its real height.
@@ -282,6 +285,7 @@ void main() {
           overrides: [
             ownUserIdProvider.overrideWithValue('@alice:matrix.example.org'),
             accountDeletionProvider.overrideWithValue(deletion),
+            localEraseProvider.overrideWith(() => FixedLocalErase(after)),
           ],
           child: MaterialApp(
             localizationsDelegates: weftLocalizationsDelegates,
@@ -392,6 +396,16 @@ void main() {
       expect(run.log, ['bridges', 'deactivate', 'wipe']);
       expect(find.byType(DeleteAccountScreen), findsNothing);
       expect(find.text('Your account was deleted.'), findsOneWidget);
+    });
+
+    testWidgets('does not say it is done while something is left here', (
+      tester,
+    ) async {
+      final run = await pump(tester, after: LocalErase.owed);
+      await confirm(tester);
+      expect(run.log.last, 'wipe');
+      expect(find.byType(DeleteAccountScreen), findsNothing);
+      expect(find.text('Your account was deleted.'), findsNothing);
     });
 
     testWidgets('a wrong password is said, and asked again', (tester) async {

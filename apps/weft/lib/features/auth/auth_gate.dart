@@ -20,6 +20,8 @@ import '../../app/session_providers.dart';
 import '../../app/stores.dart';
 import '../inbox/inbox_shell.dart';
 import '../whats_new/whats_new.dart';
+import '../../services/account/account_deletion.dart'
+    show LocalErase, localEraseProvider;
 import '../../services/web/phone_connection_errors.dart';
 import 'connect_phone_screen.dart';
 import 'first_start_screen.dart';
@@ -141,6 +143,15 @@ class _AuthGateState extends ConsumerState<AuthGate> {
         key: const ValueKey('error'),
         error: stores.error!,
         onRetry: () => ref.invalidate(storesBootstrapProvider),
+      );
+    }
+    // Before anything that shows or takes an account. The note is looked at
+    // too: another window of the app may have left it, or an earlier start.
+    final erase = ref.watch(localEraseProvider);
+    if (erase == LocalErase.running) return const _Splash();
+    if (erase == LocalErase.owed || (stores.value?.db.eraseOwed ?? false)) {
+      return EraseOwedScreen(
+        onRetry: () => ref.read(localEraseProvider.notifier).erase(),
       );
     }
     if (state.error is SecretsUnavailable) {

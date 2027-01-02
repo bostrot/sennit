@@ -199,3 +199,14 @@ class IndexUnreadableException implements Exception {
       ? 'The key of the message index is missing'
       : 'The message index does not open with its key';
 }
+
+/// Not everything of an account that was removed from this device could be
+/// erased yet. What is left is erased by trying again, or at a later start.
+class IndexEraseException implements Exception {
+  const IndexEraseException([this.cause]);
+
+  final Object? cause;
+
+  @override
+  String toString() => 'Not everything could be erased yet';
+}

@@ -3695,6 +3695,8 @@
   "storageNotEncryptedYet": "Os dados das mensagens neste dispositivo ainda não estão criptografados. O Sennit precisa de espaço livre para isso e tenta de novo ao iniciar.",
   "backupNewIphoneTitle": "Mudar para um novo iPhone",
   "backupNewIphoneBody": "Um backup do iCloud não leva conversas mescladas, mensagens salvas e configurações para um novo iPhone. Ative “{setting}” antes de mudar, ou crie uma cópia aqui e restaure-a lá.",
+  "eraseOwedTitle": "Ainda não foi possível remover tudo",
+  "eraseOwedBody": "Ainda há dados da conta neste dispositivo, provavelmente porque o armazenamento está cheio. Libere espaço e tente de novo. Até lá, ninguém pode entrar aqui.",
   "sampleChatsOpen": "Dar uma olhada com chats de exemplo",
   "sampleChatsLabel": "Chats de exemplo",
   "sampleChatsLeave": "Voltar à página de boas-vindas",

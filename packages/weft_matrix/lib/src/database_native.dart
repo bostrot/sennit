@@ -822,3 +822,17 @@ String _newHexKey() {
   }
   return buffer.toString();
 }
+
+/// Deletes the closed database at [path] with what SQLite keeps beside it.
+/// Throws when one of them stays, as on Windows while somebody has it open.
+Future<void> deleteMatrixDatabaseFiles(String path) async {
+  if (path == inMemoryDatabasePath) return;
+  // The database first: without it the others are of no use to anybody.
+  for (final suffix in const ['', '-journal', '-wal', '-shm']) {
+    final file = '$path$suffix';
+    if (FileSystemEntity.typeSync(file) == FileSystemEntityType.notFound) {
+      continue;
+    }
+    await File(file).delete();
+  }
+}

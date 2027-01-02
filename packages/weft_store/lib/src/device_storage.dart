@@ -48,6 +48,9 @@ class DeviceStorage extends FlutterSecureStorage {
   bool get erasesLater =>
       _windows || (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux);
 
+  /// Whether an [erase] is still to be finished, and noted.
+  Future<bool> get eraseOwed => _eraseOwed();
+
   Future<bool> _eraseOwed() async => erasesLater && await _file.eraseOwed;
 
   /// Removes every entry but the database keys, where [erasesLater].

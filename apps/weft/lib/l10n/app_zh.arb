@@ -3695,6 +3695,8 @@
   "storageNotEncryptedYet": "此设备上的消息数据尚未加密。Sennit 需要可用空间才能加密，并会在启动时重试。",
   "backupNewIphoneTitle": "换到新 iPhone",
   "backupNewIphoneBody": "iCloud 备份不会把合并的聊天、收藏的消息和设置带到新 iPhone。请在更换前开启“{setting}”，或在这里创建备份并在新手机上恢复。",
+  "eraseOwedTitle": "尚未全部移除",
+  "eraseOwedBody": "此设备上仍有该账号的数据，很可能是因为存储空间已满。请清理出一些空间，然后重试。在此之前，无法在此登录。",
   "sampleChatsOpen": "用示例聊天随便看看",
   "sampleChatsLabel": "示例聊天",
   "sampleChatsLeave": "返回欢迎页面",
