@@ -120,9 +120,16 @@ const Set<String> kSettingsExcludedFromBackup = {
   ..._keptOverRestore,
 };
 
-/// Whether use may be counted on this device, and the day it last was: a
-/// restore neither brings them nor takes them away.
-const Set<String> _keptOverRestore = {'usage.allowed', 'usage.counted_day'};
+/// What was answered on this device and counts only here: whether use may be
+/// counted and the day it last was, whether messages may go to Sennit AI for
+/// search by meaning and what went there. A restore neither brings them nor
+/// takes them away.
+const Set<String> _keptOverRestore = {
+  'usage.allowed',
+  'usage.counted_day',
+  'ai.source.search_consent',
+  'ai.source.search_sent',
+};
 
 /// The answer about usage statistics and the note that it was given, as
 /// `WeftSettings` names them. A no given here outlives every restore, and one

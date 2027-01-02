@@ -288,6 +288,26 @@ void main() {
       );
     });
 
+    test('the answer about search by meaning stays with its device', () async {
+      SettingsStore(source).setString(WeftSettings.aiSearchConsent, 'all');
+      final bytes = await archive(source);
+      for (final mode in ImportMode.values) {
+        for (final answer in [null, 'unencrypted', 'declined']) {
+          final db = WeftDatabase.openAt(':memory:');
+          addTearDown(db.dispose);
+          if (answer != null) {
+            SettingsStore(db).setString(WeftSettings.aiSearchConsent, answer);
+          }
+          await restore(bytes, db, mode: mode);
+          expect(
+            SettingsStore(db).getString(WeftSettings.aiSearchConsent),
+            answer,
+            reason: '$mode over $answer',
+          );
+        }
+      }
+    });
+
     group('blocked screenshots', () {
       test('come back for somebody from before they were allowed', () async {
         seed(source);
