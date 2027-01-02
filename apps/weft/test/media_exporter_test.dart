@@ -68,6 +68,28 @@ void main() {
     });
   });
 
+  group('the save dialog', () {
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('opens in Downloads on Windows', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      expect(
+        await saveDialogFolder(
+          downloads: () async => Directory('/home/downloads'),
+        ),
+        '/home/downloads',
+      );
+    });
+
+    test('is left to itself elsewhere', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      expect(
+        await saveDialogFolder(downloads: () async => Directory('/x')),
+        isNull,
+      );
+    });
+  });
+
   group('PlatformMediaExporter on Android', () {
     late Directory dir;
     late File staged;
