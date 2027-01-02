@@ -22,6 +22,7 @@ import 'package:weft/features/chat/chat_view.dart';
 import 'package:weft/features/companion/companion_chat_screen.dart';
 import 'package:weft/features/schedule/scheduled_screen.dart';
 import 'package:weft/features/search/search_screen.dart';
+import 'package:weft/features/settings/backup_screen.dart';
 import 'package:weft/main.dart';
 import 'package:weft/services/share/staged_share_reader.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -286,6 +287,16 @@ void main() {
     await signIn(tester, account: '@ben:example.org');
     seesNoQuestion();
     expect(repository.lookedFor, isEmpty);
+  });
+
+  run('a tap on a long task waits for the sign-in', (tester) async {
+    await start(tester, WeftSessionState.loggedOut);
+    await comes(tester, 'weft://backup');
+    expect(find.text(_note), findsOneWidget);
+    expect(find.byType(BackupScreen), findsNothing);
+
+    await signIn(tester);
+    expect(find.byType(BackupScreen), findsOneWidget);
   });
 
   run('a chat link opens after the sign-in if the chat is there', (
