@@ -303,6 +303,8 @@ class NotificationActionHandler {
           payload: payload,
           actionId: WeftNotificationActions.reply,
           input: body,
+          after: after,
+          sendId: sendId,
         ),
       );
       return _noTarget(chatId);

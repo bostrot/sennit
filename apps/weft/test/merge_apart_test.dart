@@ -1041,11 +1041,16 @@ void main() {
             ),
             actionId: WeftNotificationActions.reply,
             input: 'for somebody else',
+            after: 'before',
+            sendId: 'kept',
           ),
         );
     expect(result, NotificationActionResult.failed);
     expect(sentTo, isEmpty);
     expect(told.single.input, 'for somebody else');
+    // Under the id it is kept under already, or its words are there twice.
+    expect(told.single.sendId, 'kept');
+    expect(told.single.after, 'before');
   });
 }
 
