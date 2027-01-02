@@ -11,6 +11,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_notify/weft_notify.dart' show DeviceMute, DeviceQuiet;
+import 'package:window_manager/window_manager.dart';
 import 'package:weft_share/weft_share.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
@@ -928,6 +929,11 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     service.onOpenLink = (url) {
       final link = WeftLink.parse(url);
       if (link != null) _handleLink(link);
+      // The phones and the Mac bring the app forward on a tap; Windows leaves
+      // a minimised or covered window where it is.
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+        unawaited(_raiseWindow());
+      }
     };
 
     // Reply, mark read and mute for an hour. Built here rather than in a
@@ -1154,6 +1160,13 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       );
       unawaited(navigator.push(route));
     }
+  }
+
+  Future<void> _raiseWindow() async {
+    await windowManager.ensureInitialized();
+    if (await windowManager.isMinimized()) await windowManager.restore();
+    await windowManager.show();
+    await windowManager.focus();
   }
 
   void _handleLink(WeftLink link) {

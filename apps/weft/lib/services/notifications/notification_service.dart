@@ -217,6 +217,28 @@ String windowsToastGuid(String executable) =>
     ? storeToastGuid
     : zipToastGuid;
 
+/// Tells Windows what to start when a notification is clicked and the zip copy
+/// is not running. The plugin registers the notification's COM class only while
+/// the app runs; the Store package declares its own in the manifest.
+Future<void> registerToastLaunch(
+  String executable, {
+  Future<ProcessResult> Function(String, List<String>) run = Process.run,
+}) async {
+  if (windowsToastGuid(executable) != zipToastGuid) return;
+  try {
+    await run('reg', [
+      'add',
+      'HKCU\\Software\\Classes\\CLSID\\{$zipToastGuid}\\LocalServer32',
+      '/ve',
+      '/d',
+      '"$executable" -ToastActivated',
+      '/f',
+    ]);
+  } on ProcessException catch (error) {
+    debugPrint('weft: could not register the notification launcher: $error');
+  }
+}
+
 /// [NotificationSink] over `flutter_local_notifications`.
 class LocalNotificationSink implements NotificationSink {
   LocalNotificationSink({FlutterLocalNotificationsPlugin? plugin})
@@ -278,6 +300,10 @@ class LocalNotificationSink implements NotificationSink {
           ? runBackgroundNotificationAction
           : null,
     );
+
+    if (Platform.isWindows) {
+      await registerToastLaunch(Platform.resolvedExecutable);
+    }
 
     final android = _plugin
         .resolvePlatformSpecificImplementation<
@@ -486,9 +512,12 @@ class LocalNotificationSink implements NotificationSink {
     if (response == null) return null;
     final payload = NotificationPayload.decode(response.payload);
     if (payload == null) return null;
+    // Windows reports a click on the notification itself as an action named
+    // after its payload.
+    final actionId = response.actionId;
     return NotificationActivation(
       payload: payload,
-      actionId: response.actionId,
+      actionId: actionId == response.payload ? null : actionId,
       input: response.input,
     );
   }
