@@ -46,13 +46,21 @@ import 'sign_in_note.dart';
 /// It also tells that queue when the chat list has been in front, untouched,
 /// for a moment; see [Attention.look].
 class InboxNotes extends ConsumerStatefulWidget {
-  const InboxNotes({super.key, required this.onSignIn, this.openerOf});
+  const InboxNotes({
+    super.key,
+    required this.onSignIn,
+    this.openerOf,
+    this.chatBeside = false,
+  });
 
   /// Opens the sign-in of a messenger that is signed out.
   final void Function(LostSignIn loss) onSignIn;
 
   /// What opens a messenger's own app, null where this device cannot.
   final OpenNetworkApp? Function(ChatNetwork network)? openerOf;
+
+  /// Whether the open chat shows next to the list, rather than over it.
+  final bool chatBeside;
 
   /// How long the chat list is at rest before anything asks for attention.
   static const Duration rest = Duration(seconds: 3);
@@ -122,10 +130,16 @@ class _InboxNotesState extends ConsumerState<InboxNotes>
 
   void _look() {
     if (!mounted || !_inFront) return;
+    // A chat was opened in this very moment, and no frame has shown it yet.
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
     final typing = _typing;
     final next = ref
         .read(attentionProvider.notifier)
-        .look(returned: _returned, typing: typing);
+        .look(
+          returned: _returned,
+          typing: typing,
+          chatBeside: widget.chatBeside,
+        );
     if (typing) _wait(InboxNotes._whileTyping);
     switch (next) {
       case AttentionKind.statistics:
@@ -150,6 +164,10 @@ class _InboxNotesState extends ConsumerState<InboxNotes>
 
   @override
   Widget build(BuildContext context) {
+    // The chat beside the list was closed: that is a quiet moment too.
+    ref.listen(selectedChatProvider, (_, chat) {
+      if (chat == null && widget.chatBeside && _inFront) _wait(InboxNotes.rest);
+    });
     if (ref.watch(signInNoteProvider) != null) {
       return SignInNote(onSignIn: widget.onSignIn, openerOf: widget.openerOf);
     }

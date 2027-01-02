@@ -31,6 +31,8 @@ import '../../sennit_features.dart';
 import '../bridges/bridges_screen.dart';
 import '../../services/backup/backup_service.dart' show kSennitVersion;
 import '../../services/account/account_deletion.dart';
+import '../../services/analytics/browser_stats.dart';
+import '../../services/analytics/usage_consent.dart';
 import '../../services/audio/voice_earpiece.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
@@ -300,11 +302,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               l10n.settingsSendOnEnterTitle,
               l10n.settingsSendOnEnterSubtitleOff,
             ),
-            row(
-              const _UsageStatsToggle(),
-              l10n.settingsUsageStatsTitle,
-              l10n.settingsUsageStatsSubtitle,
-            ),
+            // With an answer of today a browser is not counted.
+            if (UsageConsent.of(ref.read(storesProvider).settings) ==
+                UsageConsent.earlier)
+              row(
+                const _UsageStatsToggle(),
+                l10n.settingsUsageStatsTitle,
+                l10n.settingsUsageStatsEarlierYes,
+              ),
             tile(
               icon: Icons.link_off_rounded,
               title: l10n.sennitWebUnpairTitle,
@@ -422,7 +427,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               row(
                 const _UsageStatsToggle(),
                 l10n.settingsUsageStatsTitle,
-                l10n.settingsUsageStatsSubtitle,
+                l10n.usageStatsConsentBody,
               ),
             tile(
               icon: Icons.link_rounded,
@@ -827,7 +832,8 @@ class _ScreenShieldToggle extends ConsumerWidget {
 
 /// Whether anonymous usage statistics go to Sennit's Plausible server.
 ///
-/// Read at every event, so flipping it stops or starts the very next one.
+/// Read at every event, so flipping it stops or starts the very next one. In
+/// Sennit Web it can only take this browser out of what the phone allows.
 class _UsageStatsToggle extends ConsumerWidget {
   const _UsageStatsToggle();
 
@@ -841,16 +847,39 @@ class _UsageStatsToggle extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
+    final l10n = context.l10n;
+    final settings = stores.settings;
+    final consent = UsageConsent.of(settings);
+    if (kRemoteClient && consent != UsageConsent.earlier) {
+      return const SizedBox.shrink();
+    }
+    final allowed = consent != UsageConsent.none;
     return SwitchListTile(
       secondary: const Icon(Icons.insights_outlined),
-      title: Text(context.l10n.settingsUsageStatsTitle),
-      subtitle: Text(context.l10n.settingsUsageStatsSubtitle),
-      value: stores.settings.getBool(WeftSettings.usageStats),
+      title: Text(l10n.settingsUsageStatsTitle),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            consent == UsageConsent.earlier
+                ? l10n.settingsUsageStatsEarlierYes
+                : l10n.usageStatsConsentBody,
+          ),
+          if (consent == UsageConsent.earlier && !kRemoteClient)
+            Padding(
+              padding: const EdgeInsets.only(top: WeftSpace.sm),
+              child: Text(l10n.settingsUsageStatsEarlierNote),
+            ),
+        ],
+      ),
+      value: allowed && !(kRemoteClient && browserStatsOff),
       onChanged: (value) {
-        stores.settings
-          ..setBool(WeftSettings.usageStats, value: value)
-          // Answered here, so the first-start question never comes.
-          ..setBool(WeftSettings.usageStatsAsked, value: true);
+        if (kRemoteClient) {
+          browserStatsOff = !value;
+        } else {
+          // Answered here, so the question never comes.
+          answerUsageStats(settings, allowed: value);
+        }
         ref.read(settingsRevisionProvider.notifier).bump();
       },
     );

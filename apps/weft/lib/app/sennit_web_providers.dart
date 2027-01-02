@@ -9,6 +9,7 @@ import 'package:weft_domain/weft_domain.dart' show Chat;
 import 'package:weft_remote/weft_remote.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../services/analytics/usage_consent.dart' show UsageConsent;
 import '../services/backup/backup_service.dart' show kSennitVersion;
 import '../services/background/background_work.dart';
 import '../services/companion/companion.dart' show kCompanionPrefix;
@@ -416,12 +417,16 @@ class SennitWebController extends Notifier<SennitWebServing> {
   /// Every preference except this device's own pairing and sync state, the AI
   /// companion, whose conversation is not for the browser, and what waits to
   /// be sent: a browser that had the scheduled messages would send them as
-  /// well.
+  /// well. Nor this device's own answer about usage statistics, and an earlier
+  /// yes only while it applies here.
   @visibleForTesting
   static Map<String, String> sennitWebSettings(WeftStores stores) => {
     for (final row in stores.db.raw.select('SELECT key, value FROM settings'))
       if (!(row['key'] as String).startsWith('web.') &&
           !(row['key'] as String).startsWith('sync.') &&
+          !(row['key'] as String).startsWith('usage.') &&
+          (row['key'] != WeftSettings.usageStats ||
+              UsageConsent.of(stores.settings) == UsageConsent.earlier) &&
           !(row['key'] as String).startsWith(kCompanionPrefix) &&
           !(row['key'] as String).startsWith('schedule.') &&
           row['key'] != kOutgoingRequestsKey)

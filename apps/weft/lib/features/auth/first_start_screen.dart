@@ -16,14 +16,16 @@ import '../../app/notification_providers.dart';
 import '../../app/providers.dart';
 import '../../app/settings.dart';
 import '../../app/stores.dart';
+import '../../app/usage_question.dart';
 import '../../services/account/account_deletion.dart' show ownUserIdProvider;
+import '../../services/analytics/usage_consent.dart';
 import '../../services/notifications/push_registration.dart';
 import 'matrix_server_sheet.dart';
 
-enum _Page { design, messengers, notifications }
+enum _Page { design, messengers, notifications, statistics }
 
-/// The pages between signing in and the chat list: the look, the messengers
-/// and being told about messages.
+/// The pages between signing in and the chat list: the look, the messengers,
+/// being told about messages, and whether its use may be counted.
 ///
 /// Every one can be passed, and everything on them is in Settings later. An
 /// account that existed before skips the messengers; those it has are there
@@ -45,11 +47,18 @@ class _FirstStartScreenState extends ConsumerState<FirstStartScreen> {
     _Page.design,
     if (_created) _Page.messengers,
     if (NotificationPlatform.needsPermissionPrompt) _Page.notifications,
+    if (!_answered) _Page.statistics,
   ];
   late int _index = _start.page.clamp(0, _pages.length - 1);
 
+  /// Whether Sennit may count its use has an answer already, one that came
+  /// in meanwhile from another device among them.
+  bool get _answered =>
+      UsageConsent.answered(ref.read(storesProvider).settings);
+
   void _go(int index) {
-    if (index >= _pages.length) {
+    if (index >= _pages.length ||
+        (_pages[index] == _Page.statistics && _answered)) {
       _start.finish(ref.read(clockProvider)());
       ref.read(settingsRevisionProvider.notifier).bump();
       widget.onDone();
@@ -61,11 +70,16 @@ class _FirstStartScreenState extends ConsumerState<FirstStartScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final index = _index;
     final place = (
       step: _index,
       steps: _pages.length,
       onBack: _index > 0 ? () => _go(_index - 1) : null,
-      onNext: () => _go(_index + 1),
+      // Once: a page still fading out keeps the keyboard, and a second Enter
+      // there would pass the page after it unseen.
+      onNext: () {
+        if (index == _index) _go(index + 1);
+      },
     );
     return AnimatedSwitcher(
       duration: context.motion.normal,
@@ -76,6 +90,7 @@ class _FirstStartScreenState extends ConsumerState<FirstStartScreen> {
           _Page.design => _DesignPage(place),
           _Page.messengers => _MessengersPage(place),
           _Page.notifications => _NotificationsPage(place),
+          _Page.statistics => _StatisticsPage(place),
         },
       ),
     );
@@ -446,6 +461,46 @@ class _NotificationsPageState extends ConsumerState<_NotificationsPage> {
             title: l10n.setupConnectionTitle,
             body: l10n.setupConnectionBody,
           ),
+      ],
+    );
+  }
+}
+
+/// Whether Sennit may count how it is used: the last page, and the only time a
+/// new install is asked. Going on without an answer is a no.
+class _StatisticsPage extends ConsumerWidget {
+  const _StatisticsPage(this.place);
+
+  final _Place place;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final settings = ref.read(storesProvider).settings;
+    void goOn({required bool allowed}) {
+      answerUsageStats(settings, allowed: allowed);
+      place.onNext();
+    }
+
+    return FirstStartPage(
+      step: place.step,
+      steps: place.steps,
+      onBack: place.onBack,
+      // Not over an answer that came in from another device meanwhile.
+      onSkip: () => UsageConsent.answered(settings)
+          ? place.onNext()
+          : goOn(allowed: false),
+      title: l10n.usageStatsConsentTitle,
+      lead: l10n.usageStatsConsentBody,
+      actions: [UsageAnswers(onAnswer: goOn)],
+      children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FirstStartLink(
+            l10n.usageStatsConsentPolicy,
+            onPressed: openUsageStatsPolicy,
+          ),
+        ),
       ],
     );
   }

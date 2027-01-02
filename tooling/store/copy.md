@@ -75,10 +75,15 @@ and 16:9 tablet shots, `iphone_69_*` and `ipad_13_*` Apple's 6.9" iPhone and
 
 ## Data collection
 
-Both questionnaires: **optional usage data only** — anonymous usage
-statistics (screens opened and a few feature events) go to our self-hosted
-Plausible only if the user opts in; no crash SDKs, nothing linked to the
-user's identity, nothing used for tracking or advertising. Play Data safety:
-App activity → App interactions, collected, optional, analytics, not shared,
-encrypted in transit. App Store: Usage Data → Product Interaction, Analytics,
-not linked to the user, not used for tracking. See PRIVACY.md.
+Both questionnaires: **optional usage data only** — anonymous usage statistics
+(app starts, kinds of pages opened, messengers connected and features used,
+with app version and system, and the country and city, which Plausible derives
+from the IP address without keeping the address; for people who said yes up to
+1.0.53 also Sennit Pro bought and the screen width) go to our self-hosted
+Plausible only if the user opts in; no crash SDKs, nothing linked to the user's
+identity, nothing used for tracking or advertising. Play Data safety: App
+activity → App interactions, and Location → Approximate location (the country
+and city), collected, optional, analytics, not shared, encrypted in transit.
+App Store: Usage Data → Product Interaction, and Location → Coarse Location
+(the country and city), Analytics, not linked to the user, not used for
+tracking. See PRIVACY.md.

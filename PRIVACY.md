@@ -3,7 +3,7 @@
 *Published at <https://erictrenkel.com/apps/sennit/privacy.html> — that
 hosted copy is the one the app stores link to.*
 
-*Effective: 28 December 2026*
+*Effective: 30 December 2026*
 
 Sennit is a messenger for Matrix and the networks bridged into it. No ads, no
 tracking, and no telemetry unless you opt in to anonymous usage statistics.
@@ -24,36 +24,96 @@ described under *Sennit Pro* and *Push notifications* below.
 
 ## Anonymous usage statistics (opt-in)
 
-Sennit uses **Plausible Analytics**, a privacy-friendly, cookie-free analytics
-tool, **only if you opt in**. It is off until you say yes: Sennit asks once,
-after sign-in, and nothing is sent before you answer.
+Sennit uses [Plausible](https://plausible.io/data-policy), a
+privacy-friendly analytics tool without cookies, **only if you opt in**. It is
+off until you say yes: Sennit asks once on each device, as the last step of the
+first start, or once in the chat list if you had the app before and were never
+asked. Nothing is sent before you say yes. You do not have to answer: going on
+or closing the question is a no.
 
-- **What is sent:** the screens you open, named after the screen (for
-  example `/settings` or `/chat`, never which chat), and a few feature
-  events: a messenger connected (which network), an AI feature used
-  (translate, quick message or transcription), device sync switched on, and
-  Sennit Pro bought (store or licence key). Every event carries the app
-  version, the platform and the screen width. Plausible derives the country
-  from the connection and the device type from the screen width, and does
-  not store the IP address. If you have allowed usage statistics and leave
-  connecting a messenger without a connection, Sennit may ask what stopped
-  you; if you choose one of the four fixed answers, only that answer and the
-  name of the messenger are sent as the content of the event, and if you
-  skip the question, no answer is sent.
-- **What is never sent:** personal data, message content, contacts, names,
+If you say yes, this is all that is sent:
+
+- **App starts:** at most once per calendar day (UTC) that Sennit was opened on
+  the device, and each time you start it that the chat list was shown. The day
+  of the last count is kept on your device.
+- **Pages opened:** which kind of page, never which chat, person or messenger
+  it showed or what you searched for. There are only these: `/` (the chat list,
+  at a start), `/chat`, `/chat-info`, `/media`, `/search`, `/new-chat`,
+  `/requests`, `/threads`, `/saved-messages`, `/scheduled`, `/broadcasts`,
+  `/status`, `/call`, `/calendar`, `/todo`, `/ai-companion`, `/messengers`,
+  `/discover`, `/settings`, `/settings/ai`, `/settings/notifications`,
+  `/settings/security`, `/settings/backup`, `/settings/device-sync`,
+  `/settings/sennit-web` and `/settings/pro`. Other pages are not counted.
+- **Messengers connected:** that a messenger was connected, with its name (such
+  as Signal). Never your account, number or name there.
+- **Features used:** that an AI feature was used and which (translate, quick
+  message or transcription), and that device sync was switched on.
+- **With each of these:** the app version and the system (such as Android). The
+  daily count also has the system's main version number (such as 16; on Linux
+  the kernel's).
+
+What else there is to know:
+
+- **No lasting ID:** the app sends no ID of you, your device or your account.
+  As with every request, our server sees the IP address and the name the app
+  gives itself, which holds nothing but the system. From both, the site name
+  and a random value, Plausible calculates a value on the server, to tell how
+  many visitors there were on a day, and stores it with each event. So the
+  events of one day from one device can be linked with each other. The random
+  value is replaced every day and old ones are deleted, so the calculated value
+  changes daily and is not a lasting ID. Plausible does not store the IP
+  address.
+- **Country, region and city:** Plausible works them out from the IP address and
+  stores them with each event, and we see them. It does not store the IP
+  address itself. The place is approximate and can be wrong.
+- **What is never sent:** message content, search words, contacts, names,
   Matrix IDs, room IDs or anything you type. There are no cookies and no
-  identifier that follows you across apps, sites or devices.
+  identifier that follows you across apps, sites or days.
+- **Your answer is for one device.** Each of your devices asks for itself,
+  unless you said no to the earlier question (up to version 1.0.53): then you
+  are not asked again, and can switch it on in Settings → Privacy & security.
+  The answer and the day of the last count are neither synced nor put into a
+  backup.
+- **Sennit Web** is not counted with this answer: it is a window to your
+  phone, which is.
+- **If you said yes to the earlier question,** the one Sennit asked up to
+  version 1.0.53, that yes stays as it was, and you are not asked again. For
+  you the daily count leaves out the system's version number. Sennit also sends
+  every screen you open, named after the screen (for example `/ai-settings` or
+  `/chat`, never which chat), the messengers and features listed above, and
+  Sennit Pro bought (store or licence key). These carry the app version, the
+  system without its version number, and the screen width, from which Plausible
+  derives the kind of device. That answer syncs to your other devices if you
+  use device sync, and is part of a backup; a no you gave to the earlier
+  question always wins over a yes there. Sennit Web follows your phone in this:
+  a browser is counted once a day as well, with "web" as the system, and sends
+  the same events. Sennit leaves out the address it was opened at. A browser
+  adds some things to every request that no page can take out: its own name and
+  version, the kind of system it runs on, and your preferred languages.
+  Settings → Privacy & security shows which of the two applies to you.
+  Switching off ends the earlier yes on all devices that sync; if you switch it
+  on again, only what is listed at the top is sent, and only from that device.
+- **"What stopped you?"** If the earlier yes applies to you and you leave
+  connecting a messenger without a connection, Sennit may ask what stopped
+  you. The earlier question did not mention this, so nothing is sent by
+  itself: only if you pick one of the four fixed answers, that answer and the
+  name of the messenger are sent, as the question says. If you skip it,
+  nothing is sent.
 - **Where it goes:** Plausible Community Edition, self-hosted by us at
   `analytics.bostrot.com`, on our own server in Germany, reached through
-  Cloudflare. It is not shared with anyone and not used for advertising.
+  Cloudflare. It does not go to the company behind Plausible, is not shared
+  with anyone and not used for advertising. The linked policy describes how
+  Plausible works in their own hosted service.
 - **Legal basis:** your consent, Art. 6(1)(a) GDPR.
 - **Withdrawing:** switch off Settings → Privacy & security → *Share
-  anonymous usage statistics* at any time; it takes effect immediately. The
-  setting syncs to your other devices if you use device sync. In Sennit Web,
-  a browser set to send "Do Not Track" or Global Privacy Control sends
-  nothing, whatever the setting says.
-- **Retention:** Plausible keeps only aggregated counts, with no record of
-  you, for as long as the statistics are useful to us.
+  anonymous usage statistics* at any time, on each device you allowed it on; it
+  takes effect immediately. An earlier yes can also be switched off for one
+  browser in Sennit Web. There, a browser set to send "Do Not Track" or Global
+  Privacy Control sends nothing, whatever the setting says.
+- **Retention:** Plausible keeps each single event with its time, the country,
+  region and city and the value that changes daily, but not your IP address,
+  for as long as the statistics are useful to us. We look only at totals, not
+  at single events.
 
 ## Sennit Pro
 

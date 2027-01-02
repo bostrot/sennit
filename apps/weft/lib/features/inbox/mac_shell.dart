@@ -715,6 +715,7 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 InboxNotes(
+                  chatBeside: true,
                   onSignIn: (loss) =>
                       unawaited(reconnectLost(context, ref, loss)),
                   openerOf: (network) => networkAppOpener(context, network),

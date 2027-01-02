@@ -60,6 +60,9 @@ class _Local implements SyncLocal {
   SyncMerge? mergeFor(String key) => merges[key];
 
   @override
+  bool holds(String key, String value) => false;
+
+  @override
   bool expired(String key, String? value, Hlc? hlc) => false;
 
   @override

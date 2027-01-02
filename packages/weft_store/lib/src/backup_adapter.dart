@@ -107,7 +107,18 @@ const Set<String> kSettingsExcludedFromBackup = {
   'onboarding.first_steps',
   'onboarding.quiet_offered',
   'onboarding.quiet_done',
+  ..._keptOverRestore,
 };
+
+/// Whether use may be counted on this device, and the day it last was: a
+/// restore neither brings them nor takes them away.
+const Set<String> _keptOverRestore = {'usage.allowed', 'usage.counted_day'};
+
+/// The answer about usage statistics and the note that it was given, as
+/// `WeftSettings` names them. A no given here outlives every restore, and one
+/// in an archive counts too; see [StoreBackupSink].
+const String _usageStats = 'privacy.usage_stats';
+const String _usageStatsAsked = 'privacy.usage_stats_asked';
 
 /// Scheduled messages out of an archive, marked as nobody's here: since it was
 /// made they may have gone out, from another device or from this very one.
@@ -441,10 +452,28 @@ class StoreBackupSink implements BackupSink {
   bool _hasSettings = false;
   bool _hasDesign = false;
 
+  String? _setting(String key) {
+    final rows = _raw.select('SELECT value FROM settings WHERE key = ?', [key]);
+    return rows.isEmpty ? null : rows.first['value'] as String;
+  }
+
+  void _putSetting(String key, String value) => _raw.execute(
+    '''
+    INSERT INTO settings (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    ''',
+    [key, value],
+  );
+
   @override
   Future<void> begin(ImportMode mode) async {
     _raw.execute('BEGIN');
     _open = true;
+    // Asked and nothing noted is a no as well.
+    final stats = _setting(_usageStats);
+    final refused =
+        stats == 'false' ||
+        (stats == null && _setting(_usageStatsAsked) == 'true');
 
     if (mode == ImportMode.replace) {
       // Only the tables this archive covers. `search_embedding` and
@@ -457,10 +486,19 @@ class StoreBackupSink implements BackupSink {
         'merge_decision',
         'network_handle',
         'unified_contact',
-        'settings',
       ]) {
         _raw.execute('DELETE FROM $table');
       }
+      _raw.execute(
+        'DELETE FROM settings WHERE key NOT IN '
+        '(${_keptOverRestore.map((_) => '?').join(', ')})',
+        [..._keptOverRestore],
+      );
+    }
+    // Back before the archive's settings, none of which replaces a row.
+    if (refused) {
+      _putSetting(_usageStats, 'false');
+      _putSetting(_usageStatsAsked, 'true');
     }
   }
 
@@ -538,6 +576,10 @@ class StoreBackupSink implements BackupSink {
         _hasSettings = true;
         _hasDesign |= r.key == 'appearance.design';
         if (kSettingsExcludedFromBackup.contains(r.key)) return false;
+        if (r.key == _usageStats && r.value == 'false') {
+          _putSetting(r.key, r.value);
+          return true;
+        }
         _raw.execute(
           '''
           INSERT INTO settings (key, value) VALUES (?, ?)

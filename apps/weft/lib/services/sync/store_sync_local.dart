@@ -95,9 +95,24 @@ class StoreSyncLocal implements SyncLocal {
     '${SyncKeys.secret}${SecretStore.calendarIcsUrl}' => mergeIcsLines,
     '${SyncKeys.setting}${WeftSettings.acceptedRequests}' =>
       mergeAcceptedRequests,
+    _usageStats => _mergeUsageStats,
     _ when key.startsWith(_nowMark) => NowMarkStore.merge,
     _ => null,
   };
+
+  static const String _usageStats =
+      '${SyncKeys.setting}${WeftSettings.usageStats}';
+
+  /// A no to usage statistics wins on every device, whenever it was said.
+  static String? _mergeUsageStats({
+    String? base,
+    String? mine,
+    String? theirs,
+  }) => (mine ?? base) == 'false' || theirs == 'false' ? 'false' : theirs;
+
+  @override
+  bool holds(String key, String value) =>
+      key == _usageStats && value == 'false';
 
   static const String _nowMark = SyncKeys.setting + NowMarkStore.prefix;
 

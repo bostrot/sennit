@@ -62,6 +62,7 @@ import 'app/tip_providers.dart' show tipBiometricsProvider;
 import 'app/todo_gamification_providers.dart';
 import 'app/todo_providers.dart';
 import 'app/transcription_service.dart';
+import 'app/counts_opened.dart' show CountsOpened;
 import 'app/usage_stats_providers.dart';
 import 'app/settings.dart';
 import 'features/notifications/quiet_app_screen.dart';
@@ -240,11 +241,7 @@ void main(List<String> args) async {
           (ref) => AttentionParts(
             contactsDue: (ref) => ref.read(contactsNoteProvider),
             designDue: (ref) => ref.read(designNoteProvider),
-            askStatistics: (context) => askUsageStatsOnce(
-              context,
-              ref.read(storesProvider).settings,
-              onChanged: ref.read(settingsRevisionProvider.notifier).bump,
-            ),
+            askStatistics: (context) => askUsageStatsInChatList(context, ref),
             card: attentionCardFor,
           ),
         ),
@@ -269,7 +266,9 @@ void main(List<String> args) async {
           (target) => TargetChatView(target: target),
         ),
       ],
-      child: AppRestartScope(builder: (key) => WeftApp(key: key)),
+      child: CountsOpened(
+        child: AppRestartScope(builder: (key) => WeftApp(key: key)),
+      ),
     ),
   );
 }

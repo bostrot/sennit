@@ -17,6 +17,7 @@ import 'package:weft/app/sync_providers.dart';
 import 'package:weft/app/tip_providers.dart';
 import 'package:weft/app/usage_stats_providers.dart';
 import 'package:weft/data/demo_repository.dart';
+import 'package:weft/services/analytics/usage_consent.dart';
 import 'package:weft/services/analytics/usage_stats.dart';
 import 'package:weft/services/billing/entitlements.dart';
 import 'package:weft/services/bridges/lost_sign_ins.dart';
@@ -83,6 +84,9 @@ class AttentionScene {
   int ratings = 0;
   int statistics = 0;
 
+  /// Puts the real question instead of only counting it.
+  Future<void> Function(BuildContext context, Ref ref)? asks;
+
   void wait({int days = 0, int hours = 0}) =>
       now = now.add(Duration(days: days, hours: hours));
 
@@ -125,7 +129,7 @@ class AttentionScene {
     syncWorthwhileProvider.overrideWith((ref) async => otherDevice),
     usageStatsProvider.overrideWithValue(
       UsageStats(
-        allowed: () => false,
+        consent: () => UsageConsent.none,
         send: ({required name, required page, required props}) async {},
       ),
     ),
@@ -163,12 +167,13 @@ class AttentionScene {
       ref.watch(settingsRevisionProvider);
       return design && !settings.getBool(WeftSettings.designNoteClosed);
     }),
-    attentionPartsProvider.overrideWithValue(
-      AttentionParts(
+    attentionPartsProvider.overrideWith(
+      (ref) => AttentionParts(
         contactsDue: (ref) => ref.read(contactsNoteProvider),
         designDue: (ref) => ref.read(designNoteProvider),
-        askStatistics: (_) async {
+        askStatistics: (context) async {
           statistics++;
+          if (asks case final asks?) return asks(context, ref);
           settings.setBool(WeftSettings.usageStatsAsked, value: true);
         },
         card: attentionCardFor,
