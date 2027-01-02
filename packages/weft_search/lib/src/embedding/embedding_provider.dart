@@ -34,6 +34,10 @@ enum EmbeddingFailure {
   /// 429: throttled. Backfill retries on its own.
   rateLimited,
 
+  /// 402, or `budget_exceeded`: the key's allowance is spent. Nothing is
+  /// wrong with the text, and asking again soon does not help.
+  budget,
+
   /// 5xx: the endpoint itself failed.
   server,
 
@@ -79,6 +83,7 @@ class OpenAiCompatibleEmbeddingProvider implements EmbeddingProvider {
     required this.dimensions,
     this.apiKey,
     this.batchSize = 32,
+    this.maxTextLength,
     http.Client? httpClient,
   }) : _http = httpClient ?? http.Client(),
        _ownsClient = httpClient == null;
@@ -94,6 +99,19 @@ class OpenAiCompatibleEmbeddingProvider implements EmbeddingProvider {
 
   final String? apiKey;
   final int batchSize;
+
+  /// Longer texts are cut to this many characters, or null for no limit: a
+  /// model refuses a text past its context, and what a long message is about
+  /// is in its beginning.
+  final int? maxTextLength;
+
+  String _fit(String text) {
+    final max = maxTextLength;
+    if (max == null || text.length <= max) return text;
+    // Not through the middle of an emoji.
+    final split = text.codeUnitAt(max - 1) & 0xFC00 == 0xD800;
+    return text.substring(0, split ? max - 1 : max);
+  }
 
   final http.Client _http;
   final bool _ownsClient;
@@ -125,7 +143,10 @@ class OpenAiCompatibleEmbeddingProvider implements EmbeddingProvider {
               if (apiKey != null && apiKey!.isNotEmpty)
                 'authorization': 'Bearer $apiKey',
             },
-            body: jsonEncode({'model': modelId, 'input': batch}),
+            body: jsonEncode({
+              'model': modelId,
+              'input': [for (final text in batch) _fit(text)],
+            }),
           )
           .timeout(const Duration(seconds: 60));
     } on Exception catch (e) {
@@ -135,7 +156,7 @@ class OpenAiCompatibleEmbeddingProvider implements EmbeddingProvider {
     if (response.statusCode != 200) {
       throw EmbeddingException(
         _describeFailure(response),
-        failure: failureFor(response.statusCode),
+        failure: failureOf(response),
         statusCode: response.statusCode,
       );
     }
@@ -194,6 +215,18 @@ class OpenAiCompatibleEmbeddingProvider implements EmbeddingProvider {
     _ => EmbeddingFailure.other,
   };
 
+  /// [failureFor], with what only the body says: gateways answer a spent
+  /// budget with 400 or 422, which would otherwise read as a bad text.
+  static EmbeddingFailure failureOf(http.Response response) {
+    final status = response.statusCode;
+    if (status == 402 ||
+        (status == 400 || status == 422 || status == 429) &&
+            response.body.contains('budget_exceeded')) {
+      return EmbeddingFailure.budget;
+    }
+    return failureFor(status);
+  }
+
   /// The truncated response body, which the app needs for
   /// [EmbeddingFailure.other] and nothing else shows.
   static String truncatedBody(http.Response response) =>
@@ -202,7 +235,7 @@ class OpenAiCompatibleEmbeddingProvider implements EmbeddingProvider {
       : response.body;
 
   static String _describeFailure(http.Response response) =>
-      switch (failureFor(response.statusCode)) {
+      switch (failureOf(response)) {
         EmbeddingFailure.rejectedKey =>
           'The embedding endpoint rejected the API key.',
         EmbeddingFailure.notFound =>
@@ -210,6 +243,8 @@ class OpenAiCompatibleEmbeddingProvider implements EmbeddingProvider {
               '/v1.',
         EmbeddingFailure.rateLimited =>
           'The embedding endpoint is rate limiting. Backfill will retry.',
+        EmbeddingFailure.budget =>
+          'The allowance for the embedding endpoint is used up.',
         EmbeddingFailure.server =>
           'The embedding endpoint failed (${response.statusCode}).',
         EmbeddingFailure.other =>

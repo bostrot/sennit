@@ -87,8 +87,14 @@ own server, nothing is sent to Sennit AI at all.
 - **What is sent, and when.** Only what an AI feature you use needs — for
   example the recent messages of the chat you asked for a reply suggestion
   in, or the one picture you asked to have described — and only for that
-  request. Pictures are shrunk and their metadata (such as where they were
-  taken) removed first.
+  request; search by meaning, below, is the one exception. Pictures are
+  shrunk and their metadata (such as where they were taken) removed first.
+- **Search by meaning.** Only if you subscribe and agree to it in the app.
+  Then the text of your messages, old and new, and what you search for are
+  sent to Sennit AI, which turns them into numbers that describe their
+  meaning. The numbers are kept on your device only. You choose whether
+  end-to-end encrypted chats are included. Chats you left out of the AI are
+  never sent. You can switch it off at any time in Settings > AI.
 - **Where it goes.** To Sennit's gateway, run by the developer in Germany,
   and from there to an AI hosting provider, which runs an open model and
   processes the request on servers in the EU, only on the developer's behalf
