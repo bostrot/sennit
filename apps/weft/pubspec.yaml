@@ -312,7 +312,8 @@ msix_config:
   build_windows: false
   install_certificate: false
   os_min_version: 10.0.17763.0
-  capabilities: internetClient,privateNetworkClientServer,microphone,webcam,location
+  # No location: the Windows app offers no location sharing (attachment_picker).
+  capabilities: internetClient,privateNetworkClientServer,microphone,webcam
   languages: en-us,de-de,zh-hans,hi-in,es-es,ar-sa,fr-fr,pt-br
   # storeToastGuid in notification_service.dart; without it in the manifest a
   # click on a notification does not reach a packaged app.
