@@ -816,6 +816,10 @@ abstract final class WeftSettings {
   /// last said, and which the user was told about. This device's own.
   static const String lostSignIns = 'bridges.lost_sign_ins';
 
+  /// What each bridge last answered about one account's sign-ins, shown while
+  /// it is asked again. This device's own.
+  static const String lastKnownBridgeStates = 'bridges.last_known';
+
   /// Which of those notices were put away, by a number that names no account.
   /// Synced, so one put away here does not wait on the next device.
   static const String dismissedSignIns = 'inbox.dismissed_sign_ins';

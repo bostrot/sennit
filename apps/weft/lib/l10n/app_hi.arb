@@ -1376,6 +1376,7 @@
   "bridgesStatusConnecting": "{account}: जुड़ रहा है…",
   "bridgesStatusNotConnected": "जुड़ा नहीं",
   "bridgesStatusChats": "{count, plural, =1{1 चैट} other{{count} चैट}}",
+  "bridgesStatusChecking": "जाँच हो रही है…",
   "bridgesStatusOffline": "अभी जवाब नहीं दे रहा",
   "bridgesConnect": "जोड़ें",
   "bridgesReconnect": "फिर से जोड़ें",

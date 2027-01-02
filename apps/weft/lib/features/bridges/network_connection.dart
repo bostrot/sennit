@@ -9,6 +9,7 @@ import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/a11y.dart';
+import '../../app/bridge_state_providers.dart';
 import '../../app/localisation.dart';
 import '../../app/lost_sign_in_providers.dart';
 import '../../app/providers.dart' show connectedNetworksProvider;
@@ -37,7 +38,12 @@ class SignedOutNetworks extends Notifier<Map<ChatNetwork, BridgeLogin>> {
   static const _fresh = Duration(minutes: 2);
 
   @override
-  Map<ChatNetwork, BridgeLogin> build() => const {};
+  Map<ChatNetwork, BridgeLogin> build() {
+    // Another account starts from nothing.
+    ref.watch(bridgeAccountProvider);
+    _checkedAt.clear();
+    return const {};
+  }
 
   /// Takes in what [network]'s bridge answered.
   ///
@@ -47,6 +53,7 @@ class SignedOutNetworks extends Notifier<Map<ChatNetwork, BridgeLogin>> {
   void record(ChatNetwork network, BridgeWhoami whoami) {
     if (network == ChatNetwork.unknown) return;
     _checkedAt[network] = DateTime.now();
+    ref.read(lastKnownStatesProvider)?.save(network.id, whoami);
     ref
         .read(connectedNetworksProvider.notifier)
         .mark(network, connected: whoami.hasActiveLogin);
@@ -164,7 +171,10 @@ final failingBridgesProvider =
 
 class FailingBridges extends Notifier<Set<ChatNetwork>> {
   @override
-  Set<ChatNetwork> build() => const {};
+  Set<ChatNetwork> build() {
+    ref.watch(bridgeAccountProvider);
+    return const {};
+  }
 
   void mark(ChatNetwork network, {required bool failing}) {
     if (state.contains(network) == failing) return;

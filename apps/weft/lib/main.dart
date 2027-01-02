@@ -43,6 +43,8 @@ import 'app/localisation.dart';
 import 'app/link_hold.dart';
 import 'app/long_tasks_background.dart';
 import 'app/lost_sign_in_providers.dart';
+import 'app/bridge_state_providers.dart';
+import 'services/bridges/last_known_states.dart';
 import 'app/menus.dart';
 import 'app/message_scheduler.dart';
 import 'app/notification_providers.dart';
@@ -1710,6 +1712,14 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // Listened to rather than watched: this starts a service, it does not
     // decide what to draw, and a rebuild must not restart it.
     ref.listen(sessionStateProvider, (previous, next) {
+      // A session that began or ended may be another account's.
+      ref.invalidate(bridgeAccountProvider);
+      // What the bridges last said goes with the account at sign-out.
+      if (next.value == WeftSessionState.loggedOut) {
+        if (ref.read(storesBootstrapProvider).value case final stores?) {
+          LastKnownStates.forget(stores.settings);
+        }
+      }
       switch (next.value) {
         case WeftSessionState.unverified || WeftSessionState.ready
             when sessionBegins(previous?.value, next.value):

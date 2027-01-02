@@ -1376,6 +1376,7 @@
   "bridgesStatusConnecting": "{account}: جارٍ الاتصال…",
   "bridgesStatusNotConnected": "غير متصل",
   "bridgesStatusChats": "{count, plural, =1{محادثة واحدة} =2{محادثتان} few{{count} محادثات} other{{count} محادثة}}",
+  "bridgesStatusChecking": "جارٍ التحقق…",
   "bridgesStatusOffline": "لا يستجيب الآن",
   "bridgesConnect": "ربط",
   "bridgesReconnect": "إعادة الربط",

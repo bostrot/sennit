@@ -24,6 +24,7 @@ import '../services/attachments/attachment_outbox.dart';
 import '../services/attachments/media_shrinker.dart';
 import '../services/background/background_work.dart';
 import '../services/contacts/separated_chats.dart';
+import 'bridge_state_providers.dart';
 import 'separated_cleanup.dart';
 import '../services/sms/sms_platform.dart';
 
@@ -556,8 +557,10 @@ final connectedNetworksProvider =
     );
 
 class ConnectedNetworks extends Notifier<Set<ChatNetwork>> {
+  // Until the bridges answer, what they said last time for this account.
   @override
-  Set<ChatNetwork> build() => const {};
+  Set<ChatNetwork> build() =>
+      ref.watch(lastKnownStatesProvider)?.connected ?? const {};
 
   void mark(ChatNetwork network, {required bool connected}) {
     if (network == ChatNetwork.unknown) return;
