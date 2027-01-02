@@ -354,6 +354,11 @@ jobs:
         working-directory: apps/weft
       - run: flutter build windows --release ${{ env.DIRECT_DEFINES }} ${{ env.DIRECT_APP_DEFINES }}
         working-directory: apps/weft
+      # The linker's import libraries sit beside the app; nothing loads them.
+      # Before the zip, so the Store package made from this folder lacks them.
+      - name: Drop the linker's leftovers
+        shell: pwsh
+        run: Remove-Item apps/weft/build/windows/x64/runner/Release/* -Include *.exp, *.lib
       - name: Collect artifacts
         shell: pwsh
         run: |
