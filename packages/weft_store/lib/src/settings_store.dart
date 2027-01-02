@@ -85,6 +85,26 @@ class SettingsStore {
   void remove(String key) =>
       _db.raw.execute('DELETE FROM settings WHERE key = ?', [key]);
 
+  /// Puts [to] in the place of [from], or removes it when that is null. False
+  /// when [key] no longer is [from]: another isolate was there first.
+  bool replace(String key, String from, String? to) {
+    if (to == null) {
+      _db.raw.execute('DELETE FROM settings WHERE key = ? AND value = ?', [
+        key,
+        from,
+      ]);
+    } else {
+      _db.raw.execute(
+        'UPDATE settings SET value = ? WHERE key = ? AND value = ?',
+        [to, key, from],
+      );
+    }
+    return _db.raw.updatedRows > 0;
+  }
+
+  /// All that [change] does, or none of it.
+  T together<T>(T Function() change) => _db.transaction(change);
+
   /// Every stored preference, for device sync to compare against what it last
   /// shared.
   Map<String, String> all() => {
@@ -807,6 +827,10 @@ abstract final class WeftSettings {
   /// The attachments that are not sent yet, by the id they go out under, in
   /// order. Only on this device, where their files are.
   static const String sendFiles = 'send.files';
+
+  /// Replies typed into a notification and not known to be out, one entry
+  /// each, by an id of their own. Kept on this device; see `KeptReplies`.
+  static const String keptReplyPrefix = 'send.kept_reply.';
 
   /// Whether the first-start setup flow has run. It runs once per install —
   /// including once on the update that introduced it, which is deliberate:

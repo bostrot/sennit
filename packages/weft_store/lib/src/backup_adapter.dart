@@ -143,11 +143,14 @@ String _asForeign(String outbox) {
 ///
 /// `now.mark.` is whom the user put off or put away on the start tab;
 /// `attention.` and `tip_signs.` are when this device last showed a note, and
-/// what it counted to choose a tip.
+/// what it counted to choose a tip. `send.kept_reply.` is a reply on its way out
+/// of this device: restored it could go out again, and a chat can have another
+/// id elsewhere.
 const Set<String> kSettingPrefixesExcludedFromBackup = {
   'now.mark.',
   'attention.',
   'tip_signs.',
+  WeftSettings.keptReplyPrefix,
 };
 
 bool _leftOutOfBackup(String key) =>

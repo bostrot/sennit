@@ -66,7 +66,7 @@ class WeftSyncService : Service() {
     /// engine — is going down, but this process survives. The daemon takes
     /// over listening.
     override fun onTaskRemoved(rootIntent: Intent?) {
-        SyncEngineHolder.onUiGone(applicationContext)
+        SyncEngineHolder.takeOver(applicationContext)
         super.onTaskRemoved(rootIntent)
     }
 

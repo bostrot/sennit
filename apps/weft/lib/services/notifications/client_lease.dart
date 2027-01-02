@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:ui' show IsolateNameServer;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
 /// Who holds the Matrix client in this process.
 ///
 /// Every engine Sennit runs in one process — the app's, the sync daemon's, the
@@ -18,7 +21,8 @@ import 'dart:ui' show IsolateNameServer;
 /// Two names keep that from happening:
 ///
 /// - [kAppClientPortName] is held by the app's own client from before it
-///   opens until it closes. A headless boot asks [appClientAlive] first and
+///   opens until it closes. There is one window with one client at a time, see
+///   [waitUntilOnlyWindow]. A headless boot asks [appClientAlive] first and
 ///   stays out of the way while the answer is yes.
 /// - [kHeadlessClientPortName] is held by a headless boot from the moment it
 ///   starts opening. The app calls [releaseHeadlessClient] before it opens its
@@ -141,6 +145,25 @@ Future<_Answer> _askPort(
   } finally {
     replies.close();
     unawaited(answers.cancel());
+  }
+}
+
+/// Completes once this is Sennit's only window, at once almost always.
+///
+/// On Android each window has an engine and a client of its own. A second one
+/// closes before its engine runs (`OneWindow.kt`), but the last one can still be
+/// closing when the app is opened again. Its engine ends without a word to
+/// anyone here, so Android is asked, which knows. There is no limit on the
+/// wait: opening anyway is the one thing that must not happen, and a window
+/// that is closing always ends, with its process if not before.
+Future<void> waitUntilOnlyWindow() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+  try {
+    await const MethodChannel(
+      'com.bostrot.weft/window',
+    ).invokeMethod<void>('whenAlone');
+  } on MissingPluginException {
+    // No window behind this engine: a test.
   }
 }
 

@@ -115,6 +115,7 @@ graph BT
 | weft_bridges | 2,679 | 6 | no | Bridge login flows, bot protocol |
 | weft_call | 2,539 | 7 | no | Call state machine |
 | weft_attachments | 2,184 | 6 | no | Attachment planning |
+| weft_keep_alive | 80 | 0 | yes | Android service behind a notification's buttons |
 | others (11) | 11,048 | 38 | no | merge, mcp, search, share, sms, snapshot, remote, sync, transcribe, autoreply, crispasr |
 
 What already works well and should be kept:

@@ -274,6 +274,20 @@ void main() {
       });
     });
 
+    test('a reply on its way out of this device is not in it', () async {
+      seed(source);
+      SettingsStore(source)
+        ..setString('${WeftSettings.keptReplyPrefix}reply-1', '{"text":"Hi"}')
+        ..setString('draft.!club:example.org', 'Half a thought');
+      await restore(await archive(source), target);
+      final there = SettingsStore(target).all();
+      expect(there['draft.!club:example.org'], 'Half a thought');
+      expect(
+        there.keys.where((key) => key.startsWith(WeftSettings.keptReplyPrefix)),
+        isEmpty,
+      );
+    });
+
     group('blocked screenshots', () {
       test('come back for somebody from before they were allowed', () async {
         seed(source);

@@ -73,7 +73,11 @@ object SmsBridge {
     /// the user was still deciding. [SmsRole.outcomeFor] asks the system who
     /// holds the role instead, and falls back to `interrupted` rather than to a
     /// decline the user never made.
-    fun detach() {
+    ///
+    /// Not for a [host] whose place a newer window has taken: Android can
+    /// destroy the old one after the new one has started.
+    fun detach(host: Activity) {
+        if (activity !== host) return
         // The question is gone with the activity. Not answered means not sent.
         phoneState.answered()
         channel?.setMethodCallHandler(null)

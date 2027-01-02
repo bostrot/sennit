@@ -35,6 +35,7 @@ import 'app/native_calendar_providers.dart';
 import 'app/intents.dart';
 import 'app/design_strings.dart';
 import 'app/error_view.dart';
+import 'app/draft_providers.dart';
 import 'app/first_start.dart';
 import 'app/kept.dart';
 import 'app/l10n_labels.dart';
@@ -89,6 +90,7 @@ import 'data/chat_repository.dart';
 import 'data/first_sync.dart';
 import 'data/once_sender.dart';
 import 'data/people_directory.dart';
+import 'data/matrix_chat_repository.dart' show MatrixChatRepository;
 import 'features/chat/chat_view.dart';
 import 'features/companion/companion_chat_screen.dart';
 import 'features/chat/media_window.dart';
@@ -141,6 +143,7 @@ import 'services/notifications/background_push.dart';
 import 'services/notifications/background_sync.dart';
 import 'services/notifications/connection_policy.dart';
 import 'services/notifications/conversation_clearer.dart';
+import 'services/notifications/kept_replies.dart';
 import 'services/notifications/notification_actions.dart';
 import 'services/notifications/notification_permission.dart';
 import 'services/notifications/push_actions.dart';
@@ -958,6 +961,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // provider because it needs `service.dismissChat`, and a provider that
     // reached back into the one being built would be a cycle. It holds no
     // state, so constructing it alongside the service costs nothing.
+    final keptReplies = KeptReplies(ref.read(storesProvider).settings);
     final actions = NotificationActionHandler(
       repository: ref.read(chatRepositoryProvider),
       muteChat: ref.read(notificationPolicyProvider.notifier).muteChat,
@@ -983,8 +987,18 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
               ),
             );
       },
-      notSent: tellReplyNotSent,
+      notSent: (reply) => tellReplyNotSent(reply, keptReplies),
+      kept: keptReplies,
     );
+    // Those a process left behind that Android ended.
+    if (ref.read(chatRepositoryProvider) case final MatrixChatRepository chats
+        when NotificationPlatform.isAndroid) {
+      unawaited(
+        settleKeptReplies(keptReplies, chats).then(
+          (_) => mounted ? ref.read(draftsProvider.notifier).reload() : null,
+        ),
+      );
+    }
     service.onAction = (activation) => unawaited(actions.handle(activation));
     // Reply and mark read from the car, a watch or the lock screen arrive in
     // the plugin's own isolate. While this one is alive they are done here,

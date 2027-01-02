@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../services/notifications/kept_replies.dart';
 import '../services/sync/store_sync_local.dart';
 import 'stores.dart';
 
@@ -34,14 +35,31 @@ class DraftsNotifier extends Notifier<Map<String, String>> {
   Map<String, String> _read() {
     final settings = _settings;
     if (settings == null) return const {};
-    return {
+    final drafts = {
       for (final MapEntry(:key, :value) in settings.all().entries)
         if (key.startsWith(prefix)) key.substring(prefix.length): value,
     };
+    for (final reply in KeptReplies(settings).all) {
+      if (reply.state != KeptReplyState.unsent) continue;
+      drafts.update(
+        reply.chatId,
+        (draft) => '$draft\n${reply.text}',
+        ifAbsent: () => reply.text,
+      );
+    }
+    return drafts;
+  }
+
+  /// Moves replies from a notification that were not sent into the draft of
+  /// [chatIds]. Gives what was added, for a composer that is open.
+  String? takeUnsentReplies(Iterable<String> chatIds) {
+    final settings = _settings;
+    return settings == null ? null : KeptReplies(settings).takeUnsent(chatIds);
   }
 
   /// The draft for any of [chatIds], first match wins.
   String? draftFor(Iterable<String> chatIds) {
+    takeUnsentReplies(chatIds);
     for (final id in chatIds) {
       final text = _settings?.getString('$prefix$id');
       if (text != null) return text;
