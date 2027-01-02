@@ -9,6 +9,7 @@ import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft/data/matrix_chat_repository.dart';
 import 'package:weft/services/attachments/media_shrinker.dart';
 import 'package:weft_attachments/weft_attachments.dart';
+import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 
 /// A photo sent with a caption is in the chat, as a pending bubble with that
@@ -51,10 +52,12 @@ class _SignedInClient extends sdk.Client {
 class _Server {
   int uploads = 0;
   bool refuse = false;
+  bool refuseUploads = false;
   final events = <Map<String, Object?>>[];
 
   http.Client get client => MockClient((request) async {
     if (request.method == 'POST' && request.url.path.endsWith('/upload')) {
+      if (refuseUploads) return http.Response('{}', 403);
       uploads++;
       return http.Response(
         jsonEncode({'content_uri': 'mxc://example.org/file$uploads'}),
@@ -180,7 +183,7 @@ void main() {
   });
 
   test(
-    'a message that cannot be sent shows failed, and Retry sends it',
+    'a message that is refused says so in the chat, and Retry sends it',
     () async {
       final (repository, server, updates) = await open(
         'pending-event-fails',
@@ -193,27 +196,25 @@ void main() {
       await repository.sendAttachment(chatId, pick(), caption: 'look');
       await until(
         () =>
-            updates.isNotEmpty &&
-            updates.last.isNotEmpty &&
-            updates.last.single.state == UploadState.failed,
+            repository.sendFailures.values.firstOrNull ==
+            SendFailure.notAllowed,
       );
+      await until(() => updates.last.isEmpty);
 
-      final failed = updates.last.single;
-      expect(
-        failed.state,
-        UploadState.failed,
-        reason: 'not "Sending…" for good',
-      );
-      expect(failed.canRetry, isTrue);
+      // It is a message by now, and has the one way to send it again.
+      expect(updates.last, isEmpty, reason: 'no second bubble');
+      expect(repository.sendFailures, hasLength(1));
       expect(server.uploads, 1);
 
       server.refuse = false;
-      await repository.retryUpload(failed.id);
-      await until(() => server.events.isNotEmpty);
+      await repository.retryFailedSend(
+        roomId,
+        repository.sendFailures.keys.single,
+      );
 
       expect(server.uploads, 1, reason: 'the bytes are not uploaded twice');
       expect(server.events.single['body'], 'look');
-      expect(updates.last, isEmpty);
+      expect(repository.sendFailures, isEmpty);
     },
   );
 
@@ -224,7 +225,7 @@ void main() {
           ShrunkImage(bytes: smaller, mimeType: 'image/jpeg'),
     );
     final chatId = repository.chatForRoom(roomId)!.id;
-    server.refuse = true;
+    server.refuseUploads = true;
 
     await repository.sendAttachment(chatId, pick());
     await until(

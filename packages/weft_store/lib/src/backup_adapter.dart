@@ -66,6 +66,7 @@ const Set<String> kSettingsExcludedFromBackup = {
   // platforms give an app exactly one prompt; restoring a `true` onto a fresh
   // install spends that one chance without ever showing the rationale sheet.
   'notify.permission_asked',
+  'notify.task_asked',
   // Which sign-ins were lost when the backup was made says nothing about now.
   'bridges.lost_sign_ins',
   // Apple Reminders: the list's id and what this device last saw in it.
@@ -92,6 +93,9 @@ const Set<String> kSettingsExcludedFromBackup = {
   // to open. The credentials themselves are not in an archive.
   'secrets.kept',
   'secrets.failed_opens',
+  // Attachments on their way out. Their files are only on this device, and
+  // restored elsewhere they would be sent a second time.
+  'send.files',
   // Which device the scheduled messages in `schedule.outbox` are of. They do
   // travel, and are left to the user where they arrive: see [_asForeign].
   'schedule.device',

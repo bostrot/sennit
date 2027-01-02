@@ -113,6 +113,38 @@ void main() {
       expect(queue.task(task.id)!.state, UploadState.sent);
     });
 
+    test('one that waits says so and can be given up', () async {
+      var ready = false;
+      final queue = UploadQueue(transport: FakeTransport(autoComplete: true));
+      addTearDown(queue.dispose);
+      final task = queue.enqueue(
+        planFor(),
+        roomId: 'a',
+        loadPayload: () async {
+          if (!ready) throw const UploadNotReadyException();
+          return const UploadPayload(bytes: [1]);
+        },
+      );
+      expect(queue.task(task.id)!.waiting, isFalse);
+      await pump();
+      expect(queue.task(task.id)!.waiting, isTrue);
+
+      expect(queue.giveUp(task.id, UploadProblem.tooOld), isTrue);
+      expect(queue.task(task.id)!.state, UploadState.failed);
+      expect(queue.task(task.id)!.problem, UploadProblem.tooOld);
+      ready = true;
+      queue.resumeWaiting();
+      await pump();
+      expect(queue.task(task.id)!.state, UploadState.failed);
+
+      expect(queue.retry(task.id), isTrue);
+      await pump();
+      expect(queue.task(task.id)!.state, UploadState.sent);
+      expect(queue.task(task.id)!.waiting, isFalse);
+      expect(queue.task(task.id)!.problem, isNull);
+      expect(queue.giveUp(task.id, UploadProblem.tooOld), isFalse);
+    });
+
     test('an uploaded file can be prepared again', () async {
       var loads = 0;
       final queue = UploadQueue(transport: FakeTransport(autoComplete: true));
@@ -800,6 +832,47 @@ void main() {
       expect(attempts, 1);
       expect(task.shrinkFailed, isTrue);
       expect(task.canRetry, isTrue);
+    });
+  });
+
+  group('a problem on this device', () {
+    test('ends the task at once, with its name', () async {
+      final queue = UploadQueue(transport: FakeTransport());
+      addTearDown(queue.dispose);
+      var attempts = 0;
+      final task = queue.enqueue(
+        planFor(),
+        roomId: '!room:example.org',
+        loadPayload: () async {
+          attempts++;
+          throw const UploadProblemException(UploadProblem.noSpace);
+        },
+      );
+      await pump();
+      expect(attempts, 1);
+      expect(queue.task(task.id)!.state, UploadState.failed);
+      expect(queue.task(task.id)!.problem, UploadProblem.noSpace);
+    });
+
+    test('a task that failed before starts when it is retried', () async {
+      final transport = FakeTransport();
+      final queue = UploadQueue(transport: transport);
+      addTearDown(queue.dispose);
+      final task = queue.enqueue(
+        planFor(),
+        roomId: '!room:example.org',
+        loadPayload: payload(),
+        failed: true,
+        problem: UploadProblem.noSpace,
+      );
+      await pump();
+      expect(task.state, UploadState.failed);
+      expect(task.canRetry, isTrue);
+
+      expect(queue.retry(task.id), isTrue);
+      await pump();
+      expect(queue.task(task.id)!.state, UploadState.uploading);
+      expect(queue.task(task.id)!.problem, isNull);
     });
   });
 

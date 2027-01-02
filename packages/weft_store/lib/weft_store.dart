@@ -6,6 +6,8 @@
 library;
 
 export 'src/backup_adapter.dart';
+export 'src/file_lock.dart'
+    if (dart.library.js_interop) 'src/file_lock_web.dart';
 export 'src/identity_store.dart';
 export 'src/index_key.dart' hide isIndexKey, newIndexKey;
 export 'src/link_preview_store.dart';

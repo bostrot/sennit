@@ -27,6 +27,7 @@ import '../../app/a11y.dart';
 import '../../app/companion_providers.dart' show reloadAfterRestore;
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
+import '../../app/long_task_notice.dart';
 import '../../services/backup/backup_service.dart';
 import 'settings_section.dart';
 import '../../app/secret_on_screen.dart';
@@ -243,6 +244,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       builder: (_) => const _PassphraseDialog(),
     );
     if (passphrase == null || !mounted) return;
+    await askForTaskNotifications(context, ref);
+    if (!mounted) return;
 
     final progress = _ProgressController();
     final running = ref
@@ -328,6 +331,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       builder: (_) => _RestoreModeDialog(manifest: manifest),
     );
     if (mode == null || !mounted) return;
+    await askForTaskNotifications(context, ref);
+    if (!mounted) return;
 
     final progress = _ProgressController();
     final reload = reloadAfterRestore(ref);
@@ -470,6 +475,13 @@ class _ProgressDialog extends StatelessWidget {
                 context.l10n.backupProgressRecords(progress?.records ?? 0),
                 style: context.text.bodySmall,
               ),
+              if (defaultTargetPlatform == TargetPlatform.iOS) ...[
+                const SizedBox(height: WeftSpace.sm),
+                Text(
+                  context.l10n.longTaskMayPause,
+                  style: context.text.bodySmall,
+                ),
+              ],
             ],
           );
         },

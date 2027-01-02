@@ -3086,6 +3086,40 @@
     "description": "Status line for an upload that failed with no message from the server to show instead. Keep under ~20 chars.",
     "maxLength": 40
   },
+  "uploadNoSpace": "Not sent. Storage is full.",
+  "@uploadNoSpace": {
+    "description": "Status line for an attachment that was not sent because the device has no storage left. A Retry button is below it. Keep short.",
+    "maxLength": 48
+  },
+  "uploadFileGone": "Not sent. The file is gone.",
+  "@uploadFileGone": {
+    "description": "Status line for an attachment that was not sent because its file is not on the device any more. Keep short.",
+    "maxLength": 48
+  },
+  "uploadChatGone": "{count, plural, =1{An attachment was not sent. You are no longer in the chat.} other{{count} attachments were not sent. You are no longer in the chat.}}",
+  "@uploadChatGone": {
+    "description": "Message at the bottom of the screen: attachments that were still waiting to be sent were given up, because the user has left the chat or was removed from it.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many attachments.",
+        "example": "2"
+      }
+    }
+  },
+  "uploadTooOld": "Not sent within a day.",
+  "@uploadTooOld": {
+    "description": "Status line for an attachment that waited more than 24 hours for a connection and no longer goes out by itself. Buttons Send and Discard are below it. Keep short."
+  },
+  "uploadsTooOld": "{count, plural, =1{An attachment was not sent within a day. It is still in its chat.} other{{count} attachments were not sent within a day. They are still in their chats.}}",
+  "@uploadsTooOld": {
+    "description": "Message at the bottom of the screen: attachments that waited more than 24 hours for a connection no longer go out by themselves. They wait in their chats for the user to send or discard them.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "uploadFailedSignedOut": "Signed out. Sign in again to send",
   "@uploadFailedSignedOut": {
     "description": "Status line for an upload the server refused because the session has ended, even after renewing it. The user has to sign in again. Keep short.",
@@ -9541,7 +9575,7 @@
   "@notificationChannelBackground": {
     "description": "Name of the background-activity notification channel, shown in the operating system's notification settings. Keep under ~26 chars."
   },
-  "notificationChannelBackgroundDescription": "Syncing, bridge reconnections and finished uploads.",
+  "notificationChannelBackgroundDescription": "Downloads, backups, uploads and other tasks that take a while.",
   "@notificationChannelBackgroundDescription": {
     "description": "Description of the background channel, in the operating system's notification settings, naming what appears there."
   },
@@ -9562,14 +9596,100 @@
       }
     }
   },
-  "backgroundWorkMore": "{count, plural, =1{+1 more task} other{+{count} more tasks}}",
-  "@backgroundWorkMore": {
-    "description": "Small text beside the progress notification when more than one long task is running at once. Keep under ~20 chars.",
+  "backgroundWorkSeveral": "{count, plural, =1{1 task is running} other{{count} tasks are running}}",
+  "@backgroundWorkSeveral": {
+    "description": "Title of the progress notification while several long tasks run at once, always 2 or more; each has a line of its own below. Keep under ~30 chars.",
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
+  },
+  "backgroundWorkIndexing": "Preparing messages for search",
+  "@backgroundWorkIndexing": {
+    "description": "Title of the progress notification while messages are prepared for search by meaning. Keep under ~40 chars."
+  },
+  "backgroundWorkIndexed": "Your messages are ready to search",
+  "@backgroundWorkIndexed": {
+    "description": "Short notification when messages are prepared for search by meaning and the app is not open. Keep under ~40 chars."
+  },
+  "backgroundWorkModelDone": "{name} is ready to use",
+  "@backgroundWorkModelDone": {
+    "description": "Short notification when an AI model finished downloading and the app is not open. {name} is the model's own name.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Whisper small"
+      }
+    }
+  },
+  "backgroundWorkModelFailed": "{name} could not be downloaded",
+  "@backgroundWorkModelFailed": {
+    "description": "Notification when an AI model could not be downloaded. {name} is the model's own name.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Whisper small"
+      }
+    }
+  },
+  "backgroundWorkUploadsDone": "Your attachments were sent",
+  "@backgroundWorkUploadsDone": {
+    "description": "Short notification when attachments finished sending and the app is not open."
+  },
+  "backgroundWorkUploadsFailed": "Not every attachment was sent",
+  "@backgroundWorkUploadsFailed": {
+    "description": "Notification when at least one attachment could not be sent; the chat shows which."
+  },
+  "backgroundWorkBackedUp": "Your backup is ready. Open Sennit to save it.",
+  "@backgroundWorkBackedUp": {
+    "description": "Notification when a backup is written and the app is not open. Where it goes is chosen in the app, so it has to be opened."
+  },
+  "backgroundWorkBackupFailed": "The backup did not work",
+  "@backgroundWorkBackupFailed": {
+    "description": "Notification when a backup could not be written."
+  },
+  "backgroundWorkRestored": "Your backup is restored",
+  "@backgroundWorkRestored": {
+    "description": "Notification when a backup is restored and the app is not open."
+  },
+  "backgroundWorkRestoreFailed": "The backup was not restored. Nothing was changed.",
+  "@backgroundWorkRestoreFailed": {
+    "description": "Notification when a backup could not be restored. A restore that fails changes nothing."
+  },
+  "backgroundWorkPaused": "Paused. Open Sennit to go on.",
+  "@backgroundWorkPaused": {
+    "description": "Second line of the notification when the system stopped a long task in the background; the first line names the task."
+  },
+  "longTaskMayPause": "This may pause when you leave Sennit. It goes on when you open Sennit again.",
+  "@longTaskMayPause": {
+    "description": "iPhone and iPad only, beside the progress of a long task: iOS may stop it once the app is left."
+  },
+  "longTaskNotifyTitle": "Want to see how far it is?",
+  "@longTaskNotifyTitle": {
+    "description": "Heading of the sheet shown once when a long task (a download, a backup) was started and notifications are off. Keep under ~40 chars."
+  },
+  "longTaskNotifyBody": "This takes a while. With notifications on, Sennit quietly shows its progress and tells you when it is done. It goes on either way.",
+  "@longTaskNotifyBody": {
+    "description": "Paragraph of the sheet shown once when a long task was started and notifications are off."
+  },
+  "modelsWaitsForNetwork": "Waiting for the network",
+  "@modelsWaitsForNetwork": {
+    "description": "Status on a model card and in the download notification while there is no internet connection; the download goes on by itself. Keep under ~30 chars."
+  },
+  "searchIndexingHeld": "{count, plural, =1{Preparing for search is paused. 1 message is waiting.} other{Preparing for search is paused. {count} messages are waiting.}}",
+  "@searchIndexingHeld": {
+    "description": "Notice on the search screen after the user paused the preparation of messages for search by meaning. Keep under ~80 chars.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchIndexingGoOn": "Go on",
+  "@searchIndexingGoOn": {
+    "description": "Button that goes on with the paused preparation for search. Keep under ~16 chars.",
+    "maxLength": 32
   },
   "notificationChannelGroupMessages": "Messages",
   "@notificationChannelGroupMessages": {

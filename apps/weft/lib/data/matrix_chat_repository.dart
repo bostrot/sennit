@@ -17,9 +17,11 @@ import 'package:weft_richtext/weft_richtext.dart';
 import 'package:weft_sms/weft_sms.dart' show isSmsRoomId;
 import 'package:weft_store/weft_store.dart';
 
+import '../services/attachments/attachment_outbox.dart';
 import '../services/attachments/attachment_picker.dart'
     show attachmentSourceForFile;
 import '../services/attachments/background_upload.dart';
+import '../services/attachments/media_exporter.dart' show isNoSpace;
 import '../services/attachments/media_shrinker.dart';
 import '../services/attachments/video_poster.dart';
 import 'accepted_name.dart';
@@ -131,8 +133,14 @@ class MatrixChatRepository
     AttachmentBytesLoader readBytes = readAttachmentFile,
     VideoPosterLoader videoPoster = extractVideoPoster,
     MediaShrinker? shrinker,
+    AttachmentOutbox? outbox,
     SmsChatRepository? sms,
     void Function(List<UploadTask> tasks)? onUploads,
+    void Function({
+      required Map<String, bool?> messages,
+      required bool offline,
+    })?
+    onSending,
     void Function(List<Separation> separated)? onSeparated,
     void Function(List<Separation> separated)? onSeparatedHere,
     void Function(List<Separation> separated)? onSeparatedUnsure,
@@ -151,8 +159,10 @@ class MatrixChatRepository
        _readBytes = readBytes,
        _videoPoster = videoPoster,
        _shrinker = shrinker ?? MediaShrinker(),
+       _outbox = outbox,
        _sms = sms,
        _onUploads = onUploads,
+       _onSending = onSending,
        _onSeparated = onSeparated,
        _onSeparatedHere = onSeparatedHere,
        _onSeparatedUnsure = onSeparatedUnsure,
@@ -205,6 +215,13 @@ class MatrixChatRepository
     ];
     unawaited(_seedActivity());
     unawaited(_seedThreads());
+    if (_outbox != null) {
+      _restored = _restoreFiles();
+      // Not when only the session ended: the account is still here then.
+      _signedOutSub = _session.states
+          .where((state) => state == WeftSessionState.loggedOut)
+          .listen((_) => _forgetUploads());
+    }
 
     final sms = _sms;
     if (sms != null) {
@@ -253,6 +270,10 @@ class MatrixChatRepository
 
   final MediaShrinker _shrinker;
 
+  /// What was sent and is not in its chat yet, for after a restart. Null for
+  /// a repository that sends no files, like the one behind a notification.
+  final AttachmentOutbox? _outbox;
+
   /// The bytes of each photo scaled down for sending, held against the source
   /// that stands for them until the upload — and any retry of it — is over.
   final Expando<Uint8List> _shrunkBytes = Expando('shrunk photo');
@@ -265,6 +286,15 @@ class MatrixChatRepository
   /// uploads running — with their progress in a notification — after the user
   /// leaves it.
   final void Function(List<UploadTask> tasks)? _onUploads;
+
+  /// Told what became of the messages behind the uploads that are over, by the
+  /// same ids: true once one is out, false when it was refused, null while it
+  /// is on its way or waits. And whether there is no connection.
+  final void Function({
+    required Map<String, bool?> messages,
+    required bool offline,
+  })?
+  _onSending;
 
   /// Takes back what the user gave a contact from the chats that turned out
   /// not to be theirs, before anybody sees those chats on their own.
@@ -4688,8 +4718,6 @@ class MatrixChatRepository
   /// Uploads whose *event* send failed. See [dispatchableUploads].
   final Set<String> _undispatchable = {};
 
-  int _nextUploadId = 0;
-
   MatrixAttachmentTransport get _transport =>
       _transportOverride ??= MatrixAttachmentTransport.forClient(
         _client,
@@ -4707,6 +4735,7 @@ class MatrixChatRepository
         _transport,
         _preUploaded,
         onCancel: _shrinker.cancel,
+        answers: _serverAnswers,
       ),
     );
     _uploadSub = queue.updates.listen(_onUploadsChanged);
@@ -4760,17 +4789,107 @@ class MatrixChatRepository
         durationMs == null;
     if (prepared != null && !usable) _dropPrepared(prepared);
 
+    // What an earlier run left goes first, and keeps its place.
+    await _restored;
+
     // The id is allocated here rather than by the queue because the payload
     // loader needs it before `enqueue` returns: it is what the thumbnail's own
-    // upload is keyed to, and therefore what one `cancel` has to reach.
-    final taskId = 'upload-${_nextUploadId++}';
+    // upload is keyed to, and therefore what one `cancel` has to reach. The
+    // message goes out under it too, so that it can only go out once.
+    final taskId = _client.generateUniqueTransactionId();
+    // Written down before anything else: from here on it is not lost.
+    final plan = provisional as UploadPlan;
+    final file = OutgoingFile(
+      id: taskId,
+      account: _client.userID ?? '',
+      roomId: room.id,
+      network: target.network,
+      from: source.filename,
+      name: source.basename,
+      sizeBytes: source.sizeBytes,
+      mimeType: plan.mimeType,
+      quality: source.quality,
+      asFile: source.asFile,
+      isVoiceNote: isVoiceNote,
+      durationMs: durationMs,
+      caption: plan.caption,
+      sentAt: clock.now(),
+    );
+    if (_outbox != null) _asSent[taskId] = file;
+    var fits = true;
+    try {
+      _outbox?.add(file);
+    } on Object catch (error) {
+      if (!_isFull(error)) rethrow;
+      fits = false;
+      _unwritten[taskId] = file;
+    }
+    _enqueueFile(
+      taskId,
+      source,
+      plan: plan,
+      roomId: room.id,
+      network: target.network,
+      prepared: usable ? prepared : null,
+      problem: fits ? null : UploadProblem.noSpace,
+    );
+    // Returns on acceptance, not on arrival: awaiting the bytes here would put
+    // a twenty-photo share through the picker one file at a time. But with a
+    // copy: whoever picked the file may delete it now.
+    if (fits) await _keepFile(taskId, source).then((_) {}, onError: (_) {});
+  }
+
+  /// Puts [source] into the upload queue as [taskId].
+  ///
+  /// One [fromBefore] this run waits for a sync: only then is it known whether
+  /// the chat is still there, and what it is. One with a [problem], or
+  /// [failed] before, waits for the user.
+  void _enqueueFile(
+    String taskId,
+    AttachmentSource source, {
+    required UploadPlan plan,
+    required String roomId,
+    required ChatNetwork network,
+    _PreparedUpload? prepared,
+    bool fromBefore = false,
+    bool failed = false,
+    UploadProblem? problem,
+  }) {
     _pickedPaths[taskId] = source.filename;
     _uploads.enqueue(
-      provisional as UploadPlan,
-      roomId: room.id,
+      plan,
+      roomId: roomId,
       id: taskId,
-      loadPayload: () async {
+      failed: failed || problem != null,
+      problem: problem,
+      loadPayload: () => _naming(() async {
+        if (_unwritten[taskId] case final file?) {
+          _outbox?.add(file);
+          _unwritten.remove(taskId);
+        }
+        if (_outbox?.has(taskId) == false) {
+          // Another window had it too, and was faster.
+          _dropUpload(taskId, elsewhere: true);
+          throw const UploadNotReadyException();
+        }
+        if (fromBefore && !_synced) throw const UploadNotReadyException();
+        if (_outbox?.find(taskId) case final file?
+            when file.account != (_client.userID ?? '')) {
+          // Nobody was signed in when it was put back, and now somebody else.
+          _dropUpload(taskId);
+          throw const UploadNotReadyException();
+        }
+        // Tried again after the device slept for a day, say.
+        if (_outbox?.find(taskId)?.isTooOld ?? false) {
+          _sayTooOld(1);
+          throw const UploadProblemException(UploadProblem.tooOld);
+        }
+        final room = _client.getRoomById(roomId);
+        // [_dropGoneChats] says so.
+        if (room == null) throw const UploadNotReadyException();
+        final file = await _keepFile(taskId, source);
         final encrypted = await _encryptsFiles(room, taskId);
+        _noteBegun(taskId);
         // Got ready before the room was encrypted, or known to be.
         if (_uploads.task(taskId) case final task?
             when _readying.containsKey(taskId) &&
@@ -4782,14 +4901,14 @@ class MatrixChatRepository
         // Once per task: a retry reuses the smaller copy and its plan.
         final ready = await (_readying[taskId] ??=
             _readyUpload(
-              source,
+              file,
               room: room,
-              network: target.network,
+              network: network,
               taskId: taskId,
-              prepared: usable ? prepared : null,
-              isVoiceNote: isVoiceNote,
-              durationMs: durationMs,
-              caption: caption,
+              prepared: prepared,
+              isVoiceNote: plan.isVoiceNote,
+              durationMs: plan.durationMs,
+              caption: plan.caption,
             ).catchError((Object error) {
               _readying.remove(taskId);
               throw error;
@@ -4799,10 +4918,409 @@ class MatrixChatRepository
         return early == null
             ? _loadPayload(ready.plan, taskId)
             : _loadPreparedPayload(ready.plan, taskId, early);
-      },
+      }),
     );
-    // Returns on acceptance, not on arrival: awaiting the bytes here would put
-    // a twenty-photo share through the picker one file at a time.
+  }
+
+  // ── Attachments that outlive the app ────────────────────────────────────
+
+  /// Done once the files an earlier run left are in the queue.
+  Future<void> _restored = Future.value();
+
+  StreamSubscription<WeftSessionState>? _signedOutSub;
+
+  /// Whether a sync has come through in this run.
+  bool _synced = false;
+
+  /// Sennit's own copies of the files being sent, by task id.
+  final Map<String, Future<AttachmentSource>> _kept = {};
+
+  /// The same by what was picked: one file for ten chats is copied once.
+  final Expando<Future<AttachmentSource>> _copies = Expando('kept file');
+
+  /// Done once the copies begun so far are made.
+  Future<void> _copying = Future.value();
+
+  final _leftBehind = StreamController<int>();
+
+  /// How many attachments were given up because their chat is gone, each time
+  /// that happens. Kept until somebody listens.
+  Stream<int> get filesLeftBehind => _leftBehind.stream;
+
+  final _tooOld = StreamController<int>();
+
+  /// How many attachments no longer go out by themselves because they waited
+  /// for more than [kOutgoingMaxAge], each time that happens. Kept until
+  /// somebody listens.
+  Stream<int> get filesTooOld => _tooOld.stream;
+
+  /// Files the disk was too full to write down, by task id.
+  final Map<String, OutgoingFile> _unwritten = {};
+
+  /// The files sent in this run as they were written down, by task id.
+  final Map<String, OutgoingFile> _asSent = {};
+
+  /// [source] as Sennit's own copy, so that it is there until it is sent,
+  /// whatever happens to the one that was picked.
+  Future<AttachmentSource> _keepFile(String taskId, AttachmentSource source) =>
+      _outbox == null
+      ? Future.value(source)
+      : _kept[taskId] ??= _keep(taskId, source);
+
+  Future<AttachmentSource> _keep(String taskId, AttachmentSource source) async {
+    try {
+      final file = await _copyOf(source);
+      final path = file.filename;
+      if (_uploads.task(taskId) == null) {
+        // Given up meanwhile.
+        if (!identical(file, source)) _releaseCopy(path);
+        return file;
+      }
+      if (!identical(file, source)) _pickedPaths[taskId] = path;
+      final name = await _shrinker.nameOf(path);
+      if (name != null) {
+        final bytes = await File(path).length();
+        if (!_closed) _outbox?.copied(taskId, name, bytes);
+      }
+      return file;
+    } on Object catch (error) {
+      if (error is PathNotFoundException || _isFull(error)) {
+        // Another try copies again.
+        _kept.remove(taskId)?.ignore();
+        rethrow;
+      }
+      // It can still be sent from where it is.
+      debugPrint('weft: attachment not copied: ${error.runtimeType}');
+      return source;
+    }
+  }
+
+  Future<AttachmentSource> _copyOf(AttachmentSource source) async {
+    final made = _copies[source];
+    if (made != null) {
+      try {
+        final copy = await made;
+        // Not one that is being deleted this moment.
+        if ((identical(copy, source) || _releasable.contains(copy.filename)) &&
+            File(copy.filename).existsSync()) {
+          return copy;
+        }
+      } on Object {
+        // Tried again below.
+      }
+    }
+    // One after the other, like the files they are of.
+    final before = _copying;
+    final done = Completer<void>();
+    _copying = done.future;
+    return _copies[source] = () async {
+      final String path;
+      try {
+        await before;
+        path = await _shrinker.keep(source.filename);
+      } finally {
+        done.complete();
+      }
+      if (path == source.filename) return source;
+      _releasable.add(path);
+      return AttachmentSource(
+        filename: path,
+        sizeBytes: source.sizeBytes,
+        header: source.header,
+        declaredMimeType: source.declaredMimeType,
+        quality: source.quality,
+        asFile: source.asFile,
+      );
+    }();
+  }
+
+  /// Puts back what an earlier run could not finish, in its order.
+  Future<void> _restoreFiles() async {
+    final outbox = _outbox!;
+    unawaited(deleteOldOutgoingMedia());
+    try {
+      final files = <OutgoingFile>[];
+      for (final file in outbox.all) {
+        if (file.stopped == OutgoingStop.cancelled) {
+          outbox.drop(file.id);
+        } else {
+          files.add(file);
+        }
+      }
+      await _shrinker.sweep(
+        keep: {
+          for (final file in files)
+            // Picked into the folder, and ended before that was noted.
+            ?(file.copy ?? await _shrinker.nameOf(file.from)),
+        },
+      );
+      await _restoreEach(outbox, files);
+      // The first sync may have been faster.
+      if (_synced && !_disposed) _dropGoneChats();
+    } on Object catch (error) {
+      debugPrint('weft: attachments not restored: ${error.runtimeType}');
+    }
+  }
+
+  /// Puts [files] into the queue, and says how many of them are too old now.
+  Future<void> _restoreEach(
+    AttachmentOutbox outbox,
+    List<OutgoingFile> files,
+  ) async {
+    var old = 0;
+    for (final file in files) {
+      if (_disposed) return;
+      await _restoreFile(outbox, file);
+      if (file.stopped == null &&
+          _queue?.task(file.id)?.problem == UploadProblem.tooOld) {
+        old++;
+      }
+    }
+    _sayTooOld(old);
+  }
+
+  void _sayTooOld(int count) {
+    if (count > 0 && !_tooOld.isClosed) _tooOld.add(count);
+  }
+
+  /// Takes over what another window wrote down since. On Windows and Linux
+  /// Sennit can be started twice, and the one that sent it may be gone. While
+  /// both are there both send it, under the same transaction id: it arrives
+  /// once.
+  Future<void> _lookAgain() async {
+    final outbox = _outbox;
+    if (outbox == null || _lookingAgain) return;
+    _lookingAgain = true;
+    try {
+      await _restored;
+      if (_closed) return;
+      final files = [
+        for (final file in outbox.all)
+          if (file.stopped != OutgoingStop.cancelled &&
+              _uploads.task(file.id) == null)
+            file,
+      ];
+      if (files.isNotEmpty) await _restoreEach(outbox, files);
+    } on Object catch (error) {
+      debugPrint('weft: attachments not looked up: ${error.runtimeType}');
+    } finally {
+      _lookingAgain = false;
+    }
+  }
+
+  bool _lookingAgain = false;
+
+  /// Leaves the files that waited too long to the user.
+  void _giveUpOld() {
+    final outbox = _outbox;
+    if (outbox == null || _closed) return;
+    final idle = {
+      for (final task in _queue?.tasks ?? const <UploadTask>[])
+        if (!task.isTerminal && !task.state.isActive) task.id,
+    };
+    if (idle.isEmpty) return;
+    var old = 0;
+    for (final file in outbox.all) {
+      if (idle.contains(file.id) &&
+          file.isTooOld &&
+          _uploads.giveUp(file.id, UploadProblem.tooOld)) {
+        old++;
+      }
+    }
+    _sayTooOld(old);
+  }
+
+  Future<void> _restoreFile(AttachmentOutbox outbox, OutgoingFile file) async {
+    final own = _client.userID;
+    final room = _client.getRoomById(file.roomId);
+    // The message is written down already: the send queue has it from here.
+    if (own != null && own != file.account ||
+        room != null && await _knownSend(room, file.id) != null) {
+      if (_disposed) return;
+      outbox.drop(file.id);
+      if (file.copy case final copy?) {
+        _releaseCopy(await _shrinker.pathOf(copy));
+      }
+      return;
+    }
+    final copy = file.copy;
+    final path = copy == null ? file.from : await _shrinker.pathOf(copy);
+    AttachmentSource? source;
+    try {
+      source = await attachmentSourceForFile(
+        XFile(path, mimeType: file.mimeType),
+      );
+    } on Object {
+      // Said below.
+    }
+    var problem = file.stopped == null && file.isTooOld
+        ? UploadProblem.tooOld
+        : file.problem;
+    if (source == null ||
+        source.sizeBytes == 0 ||
+        copy != null &&
+            file.copyBytes != null &&
+            source.sizeBytes != file.copyBytes) {
+      // Not there, or not all of it: a power cut can do that.
+      problem = UploadProblem.fileGone;
+      source = AttachmentSource(
+        filename: file.name,
+        sizeBytes: file.sizeBytes,
+        header: Uint8List(0),
+        declaredMimeType: file.mimeType,
+      );
+    }
+    if (_disposed || _uploads.task(file.id) != null) return;
+    final plan = planUpload(
+      source.sentAs(quality: file.quality, asFile: file.asFile),
+      encrypted: room?.encrypted ?? false,
+      maxUploadBytes: 0,
+      isVoiceNote: file.isVoiceNote,
+      durationMs: file.durationMs,
+      caption: file.caption,
+    );
+    if (plan is! UploadPlan) {
+      // It was empty when it was sent, which is refused then.
+      outbox.drop(file.id);
+      return;
+    }
+    // Nobody but this entry knows a file picked into the folder any more.
+    if (copy != null || await _shrinker.nameOf(path) != null) {
+      _releasable.add(path);
+    }
+    _enqueueFile(
+      file.id,
+      plan.source,
+      plan: plan,
+      roomId: file.roomId,
+      network: file.network,
+      fromBefore: true,
+      // One that ended the app each time is not tried again by itself.
+      failed: file.stopped != null || file.starts >= kOutgoingMaxStarts,
+      problem: problem,
+    );
+    _pickedPaths[file.id] = path;
+  }
+
+  /// Runs a loader, with what is wrong on this device in the queue's words.
+  Future<T> _naming<T>(Future<T> Function() work) async {
+    try {
+      return await work();
+    } on PathNotFoundException {
+      throw const UploadProblemException(UploadProblem.fileGone);
+    } on Object catch (error) {
+      if (!_isFull(error)) rethrow;
+      throw const UploadProblemException(UploadProblem.noSpace);
+    }
+  }
+
+  /// Whether [error] is a full disk, from the file system or from SQLite.
+  static bool _isFull(Object error) => error is FileSystemException
+      ? isNoSpace(error.osError)
+      : '$error'.contains('database or disk is full');
+
+  /// Writes down which files wait for the user now, and which go on.
+  void _noteFiles(List<UploadTask> tasks) {
+    final outbox = _outbox;
+    if (outbox == null || _closed) return;
+    for (final task in tasks) {
+      try {
+        // This run lived to see the end of it.
+        if (_begun.contains(task.id) &&
+            !(_uploads.task(task.id)?.state.isActive ?? false)) {
+          _begun.remove(task.id);
+          outbox.ended(task.id);
+        }
+        if (_noted[task.id] == task.state) continue;
+        _noted[task.id] = task.state;
+        final stop = switch (task.state) {
+          UploadState.failed => OutgoingStop.failed,
+          UploadState.cancelled => OutgoingStop.cancelled,
+          // Only the user sets it going again: see [_noteAgain]. Another
+          // window may have cancelled it.
+          _ => null,
+        };
+        if (stop != null) outbox.settle(task.id, stop, task.problem);
+      } on Object catch (error) {
+        // Then it is tried again by itself after a restart.
+        debugPrint('weft: attachment not noted: ${error.runtimeType}');
+      }
+    }
+  }
+
+  /// Notes that the app is about to read [taskId], which may end it.
+  void _noteBegun(String taskId) {
+    if (_closed || _begun.contains(taskId)) return;
+    try {
+      _outbox?.begun(taskId);
+      _begun.add(taskId);
+    } on Object catch (error) {
+      debugPrint('weft: attachment not noted: ${error.runtimeType}');
+    }
+  }
+
+  /// The files being read or uploaded, as written down.
+  final Set<String> _begun = {};
+
+  /// Notes that the user sends [taskId] again.
+  void _noteAgain(String taskId) {
+    final outbox = _outbox;
+    if (outbox == null || _closed) return;
+    _noted.remove(taskId);
+    try {
+      if (outbox.has(taskId)) {
+        outbox.again(taskId);
+      } else if (_asSent[taskId] case final file?) {
+        // Another start cleared it away. The loader writes it down.
+        _unwritten[taskId] = file;
+      }
+    } on Object catch (error) {
+      debugPrint('weft: attachment not noted: ${error.runtimeType}');
+    }
+    final path = _pickedPaths[taskId];
+    // Gone with its entry, perhaps: copied again if the picked one is there.
+    if (path != null && !File(path).existsSync()) {
+      _kept.remove(taskId)?.ignore();
+      _releaseSmaller(taskId);
+      _thumbnails.remove(taskId);
+      _preUploaded.remove(taskId);
+    }
+  }
+
+  /// The state each task was last written down in.
+  final Map<String, UploadState> _noted = {};
+
+  /// Gives up the files for chats the user is no longer in, and says so: there
+  /// is no chat left to show it in.
+  void _dropGoneChats() {
+    var gone = 0;
+    for (final task in _queue?.tasks ?? const <UploadTask>[]) {
+      final room = _client.getRoomById(task.roomId);
+      if (room != null &&
+          room.membership != sdk.Membership.leave &&
+          room.membership != sdk.Membership.ban) {
+        continue;
+      }
+      _dropUpload(task.id);
+      gone++;
+    }
+    if (gone > 0 && !_leftBehind.isClosed) _leftBehind.add(gone);
+  }
+
+  /// Stops the upload [taskId] and forgets it. One another window sent or
+  /// cancelled ([elsewhere]) is only forgotten here: the rest is up to that
+  /// window.
+  void _dropUpload(String taskId, {bool elsewhere = false}) {
+    _uploads.cancel(taskId);
+    _forgetUpload(taskId, elsewhere: elsewhere);
+  }
+
+  /// Stops and forgets every attachment, for an account that leaves this
+  /// device: nothing of it may go out through the next one.
+  void _forgetUploads() {
+    for (final task in _queue?.tasks ?? const <UploadTask>[]) {
+      _dropUpload(task.id);
+    }
   }
 
   /// [encryptsFiles], in the queue's words: no answer and a room that is not
@@ -4811,6 +5329,9 @@ class MatrixChatRepository
   Future<bool> _encryptsFiles(sdk.Room room, String taskId) async {
     try {
       final encrypted = await encryptsFiles(room);
+      // A plain room was asked about just now. Without a connection an
+      // encrypted one has to wait just the same.
+      if (encrypted) await _askServer();
       _fileWaits.remove(taskId);
       return encrypted;
     } on sdk.MatrixException catch (error) {
@@ -4828,6 +5349,26 @@ class MatrixChatRepository
       // Tried again by hand, it has the whole time again.
       if (givenUp) _fileWaits.remove(taskId);
       throw UploadNotReadyException(givenUp: givenUp);
+    }
+  }
+
+  /// Throws unless the server answers, whatever it says.
+  Future<void> _askServer() async {
+    try {
+      await _client
+          .request(sdk.RequestType.GET, '/client/versions')
+          .timeout(const Duration(seconds: 10));
+    } on sdk.MatrixException {
+      // An answer too.
+    }
+  }
+
+  Future<bool> _serverAnswers() async {
+    try {
+      await _askServer();
+      return true;
+    } on Object {
+      return false;
     }
   }
 
@@ -4998,7 +5539,7 @@ class MatrixChatRepository
   @override
   Future<void> resendUpload(String taskId, {required bool smaller}) async {
     _resendSmaller[taskId] = smaller;
-    _uploads.retry(taskId);
+    _retry(taskId);
   }
 
   @override
@@ -5364,16 +5905,46 @@ class MatrixChatRepository
   final Set<String> _releasable = {};
 
   /// Forgets everything kept for an upload nobody can ask for again.
-  void _releaseUpload(String taskId) {
+  void _releaseUpload(String taskId, {bool elsewhere = false}) {
     _fileWaits.remove(taskId);
     _releaseSmaller(taskId);
     _resendSmaller.remove(taskId);
-    final path = _pickedPaths.remove(taskId);
-    if (path != null &&
-        !_pickedPaths.containsValue(path) &&
-        _releasable.remove(path)) {
-      unawaited(_shrinker.release(path));
+    _kept.remove(taskId)?.ignore();
+    _noted.remove(taskId);
+    _unwritten.remove(taskId);
+    _asSent.remove(taskId);
+    _begun.remove(taskId);
+    try {
+      if (!_closed && !elsewhere) _outbox?.drop(taskId);
+    } on Object catch (error) {
+      // The next start sees that it was sent, and tries this again.
+      debugPrint('weft: attachment not forgotten: ${error.runtimeType}');
     }
+    final path = _pickedPaths.remove(taskId);
+    if (path != null && _releasable.contains(path)) _releaseCopy(path);
+  }
+
+  /// Deletes Sennit's own copy at [path], unless another file still to be sent
+  /// is the same one.
+  void _releaseCopy(String path) {
+    if (_pickedPaths.containsValue(path)) return;
+    try {
+      final needed =
+          !_closed &&
+          (_outbox?.all.any((file) {
+                final copy = file.copy;
+                // The end of the path: the folder moves on an iPhone.
+                return copy != null && path.endsWith(copy);
+              }) ??
+              false);
+      if (needed) return;
+    } on Object catch (error) {
+      // The next start clears it away.
+      debugPrint('weft: copy left: ${error.runtimeType}');
+      return;
+    }
+    _releasable.remove(path);
+    unawaited(_shrinker.release(path));
   }
 
   /// Reads the file, uploads its preview once, and encrypts what goes on the
@@ -5417,7 +5988,9 @@ class MatrixChatRepository
   }
 
   void _onUploadsChanged(List<UploadTask> tasks) {
+    _tellSending();
     _onUploads?.call(tasks);
+    _noteFiles(tasks);
     // The inbox row stands on an upload until its event is away; see
     // [_uploadPreviewFor]. Rebuilt when that changes, not on every byte.
     final live = [
@@ -5434,12 +6007,25 @@ class MatrixChatRepository
     }
   }
 
+  /// The messages of uploads that are over, as [_onSending] is told.
+  final Map<String, bool?> _fileMessages = {};
+
+  void _tellSending() {
+    _onSending?.call(
+      messages: Map.of(_fileMessages),
+      offline: !_reachable || !_synced,
+    );
+    // Told once how they ended.
+    _fileMessages.removeWhere((_, out) => out != null);
+  }
+
   /// Sends the events for every upload at the head of [roomId]'s queue that has
   /// finished, oldest first, and drops each task once its event is away.
   Future<void> _dispatchRoom(String roomId) async {
     if (!_dispatching.add(roomId)) return;
     try {
       while (true) {
+        if (_disposed) return;
         // Kept as they are; [_onSyncStatus] looks again.
         final room = _client.getRoomById(roomId);
         if (room != null && await stillHoldsSends(room)) return;
@@ -5458,9 +6044,13 @@ class MatrixChatRepository
   Future<void> _sendUploadedEvent(UploadTask task) async {
     final room = _client.getRoomById(task.roomId);
     final uri = task.uri;
-    if (room == null || uri == null) {
-      // The room has gone, or a transport reported success without a URI.
-      // Either way there is nothing to send and nothing a retry would fix.
+    if (room == null) {
+      _dropGoneChats();
+      return;
+    }
+    if (uri == null) {
+      // A transport reported success without a URI. There is nothing to send
+      // and nothing a retry would fix.
       _forgetUpload(task.id);
       return;
     }
@@ -5470,11 +6060,37 @@ class MatrixChatRepository
       return;
     }
 
+    // The last look before it goes: another window may have cancelled it, or
+    // sent it and forgotten it. Or the upload took a day, asleep.
+    if (_outbox case final outbox? when !_closed) {
+      final file = outbox.find(task.id);
+      if (file == null || file.stopped == OutgoingStop.cancelled) {
+        _dropUpload(task.id, elsewhere: true);
+        return;
+      }
+      if (file.isTooOld) {
+        // The bytes are up: Send only sends the message.
+        _undispatchable.add(task.id);
+        _uploads.markFailed(task.id, problem: UploadProblem.tooOld);
+        _sayTooOld(1);
+        return;
+      }
+    }
+
     final thumbnail = _thumbnails[task.id];
     final measured = _measured[task.id];
+    // Not past what still waits in this chat: it goes out behind it.
+    final behind = _sendQueue.dueForRetry.any(
+      (waiting) =>
+          waiting.$2 == room.id &&
+          waiting.$1 != task.id &&
+          !_goingOut.contains(waiting.$1),
+    );
+    Object? failure;
+    var written = false;
     try {
-      await _queueIfHeld(
-        room,
+      final eventId = await _trackSend(
+        room.id,
         (txid) => room.sendEvent(
           task.plan.toEventContent(
             uri: uri,
@@ -5488,24 +6104,56 @@ class MatrixChatRepository
           ),
           txid: txid,
         ),
+        txid: task.id,
+        behind: behind,
       );
-      // The SDK's own local echo takes over from here — the event is in the
-      // room's timeline as `sending` before this returns — so the queue's task
-      // has done its job and would otherwise render as a second bubble.
-      _forgetUpload(task.id);
+      written = eventId != null;
     } on Object catch (error) {
-      // The bytes are on the server; only the event failed. The task keeps its
-      // uri and key material, so [retryUpload] re-sends the event without
-      // pushing a megabyte a second time, and blocking it here stops the rest
-      // of the batch queueing behind a send that will not recover on its own.
-      debugPrint(
-        'weft: attachment event for ${task.id} failed to send: $error',
-      );
-      _undispatchable.add(task.id);
-      // Failed, with a retry, on screen: left as it was, the bubble said
-      // "Sending…" for good.
-      _uploads.markFailed(task.id);
+      failure = error;
     }
+    // Written down, it is a message like any other, whatever became of it: in
+    // the chat, sent again by the send queue, and with its own word for a
+    // refusal. The task has done its job and would otherwise render as a
+    // second bubble, with a second way to send it.
+    try {
+      written = written || await _knownSend(room, task.id) != null;
+    } on Object catch (error) {
+      failure ??= error;
+    }
+    // The next client finds out, from the same two places.
+    if (_closes) return;
+    if (written) {
+      _fileMessages[task.id] = switch (_sendQueue.failures[task.id]) {
+        null => true,
+        SendFailure.offline => null,
+        _ => false,
+      };
+      _forgetUpload(task.id);
+      if (behind && _reachable) unawaited(_resendQueued());
+      return;
+    }
+    // The bytes are on the server; only the event failed. The task keeps its
+    // uri and key material, so [retryUpload] re-sends the event without
+    // pushing a megabyte a second time, and blocking it here stops the rest
+    // of the batch queueing behind a send that will not recover on its own.
+    debugPrint(
+      'weft: attachment event for ${task.id} failed to send: '
+      '${failure.runtimeType}',
+    );
+    try {
+      _forgetSend(task.id);
+    } on Object {
+      // A full disk. Without the message this says nothing.
+    }
+    _undispatchable.add(task.id);
+    // Failed, with a retry, on screen: left as it was, the bubble said
+    // "Sending…" for good.
+    _uploads.markFailed(
+      task.id,
+      problem: failure != null && _isFull(failure)
+          ? UploadProblem.noSpace
+          : null,
+    );
   }
 
   /// When the inbox first saw each upload, so its preview keeps one time
@@ -5541,9 +6189,9 @@ class MatrixChatRepository
     );
   }
 
-  void _forgetUpload(String taskId) {
+  void _forgetUpload(String taskId, {bool elsewhere = false}) {
     _uploads.remove(taskId);
-    _releaseUpload(taskId);
+    _releaseUpload(taskId, elsewhere: elsewhere);
     _thumbnails.remove(taskId);
     _measured.remove(taskId);
     _undispatchable.remove(taskId);
@@ -5573,13 +6221,23 @@ class MatrixChatRepository
     // it is the whole retry, and pushing the bytes again would leave an orphan
     // copy on the media repo.
     if (_undispatchable.remove(taskId)) {
+      _noteAgain(taskId);
       _uploads.markSent(taskId);
       final task = _uploads.task(taskId);
       if (task != null) await _sendUploadedEvent(task);
       return;
     }
     _fileWaits.remove(taskId);
-    _uploads.retry(taskId);
+    _retry(taskId);
+  }
+
+  void _retry(String taskId) {
+    final before = _uploads.task(taskId);
+    if (before == null || !before.canRetry) return;
+    _noteAgain(taskId);
+    if (_uploads.retry(taskId)) return;
+    // Its last try is not over yet. As it was.
+    _noteFiles([before]);
   }
 
   @override
@@ -5664,6 +6322,7 @@ class MatrixChatRepository
       _searchStore?.removeMessage(eventId: eventId, roomId: roomId);
       return;
     }
+    _fileMessages.remove(eventId);
     _forgetSend(eventId);
     final event = await _client.getRoomById(roomId)?.getEventById(eventId);
     if (event == null) return;
@@ -5698,11 +6357,17 @@ class MatrixChatRepository
         for (final waited in _fileWaits.values) {
           waited.stop();
         }
+        _tellSending();
       case sdk.SyncStatus.finished:
         _reachable = true;
         for (final waited in _fileWaits.values) {
           waited.start();
         }
+        _synced = true;
+        _dropGoneChats();
+        _giveUpOld();
+        _tellSending();
+        unawaited(_lookAgain());
         if (!_sendQueue.isEmpty) unawaited(_resendQueued());
         _queue?.resumeWaiting();
         for (final roomId in {
@@ -5837,6 +6502,16 @@ class MatrixChatRepository
 
   void _sendQueueChanged() {
     if (_closed) return;
+    if (_fileMessages.isNotEmpty) {
+      for (final id in [..._fileMessages.keys]) {
+        _fileMessages[id] = switch (_sendQueue.failures[id]) {
+          null => true,
+          SendFailure.offline => null,
+          _ => false,
+        };
+      }
+      _tellSending();
+    }
     final settings = _settings;
     if (settings != null) {
       if (_sendQueue.isEmpty) {
@@ -5873,6 +6548,7 @@ class MatrixChatRepository
     final room = _client.getRoomById(roomId);
     if (room == null) {
       // Left or forgotten: there is nowhere to send it any more.
+      _fileMessages.remove(eventId);
       _forgetSend(eventId);
       return;
     }
@@ -6418,12 +7094,15 @@ class MatrixChatRepository
     await _sendFailureChanges.close();
     await _smsSub?.cancel();
     await _uploadSub?.cancel();
+    await _signedOutSub?.cancel();
     _profileLane.close();
     _namesPause?.cancel();
     _rebuildDebounce?.cancel();
     // Cancels everything outstanding: an upload with no repository left to send
     // its event would push bytes nobody will ever reference.
     await _queue?.dispose();
+    unawaited(_leftBehind.close());
+    unawaited(_tooOld.close());
     _smallerVideos.keys.toList().forEach(_releaseSmaller);
     _transportOverride?.dispose();
     for (final chatId in _sources.keys.toList()) {
@@ -8881,7 +9560,11 @@ class _PreUploadedTransport implements AttachmentTransport {
     this._inner,
     this._preUploaded, {
     required this.onCancel,
+    required this.answers,
   });
+
+  /// Whether there is a connection to the server.
+  final Future<bool> Function() answers;
 
   /// Told first: a video may still be on its way to being smaller.
   final void Function(String uploadId) onCancel;
@@ -8907,12 +9590,24 @@ class _PreUploadedTransport implements AttachmentTransport {
       onProgress?.call(1, 1);
       return early;
     }
-    return _inner.upload(
-      bytes,
-      mimeType: mimeType,
-      uploadId: uploadId,
-      onProgress: onProgress,
-    );
+    try {
+      return await _inner.upload(
+        bytes,
+        mimeType: mimeType,
+        uploadId: uploadId,
+        onProgress: onProgress,
+      );
+    } on AttachmentTransportException catch (error) {
+      // Not refused, and nobody there: that is no failure, it waits.
+      if (error.retryable && error.statusCode == null && !await answers()) {
+        throw const UploadNotReadyException();
+      }
+      rethrow;
+    } on FileSystemException catch (error) {
+      // The system's transfer service sends from a file of its own.
+      if (!isNoSpace(error.osError)) rethrow;
+      throw const UploadProblemException(UploadProblem.noSpace);
+    }
   }
 
   @override

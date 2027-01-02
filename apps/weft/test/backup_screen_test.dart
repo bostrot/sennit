@@ -28,14 +28,17 @@ void main() {
   setUp(() => service = FakeBackupService());
 
   Future<void> pump(WidgetTester tester, {WeftStores? stores}) async {
+    if (stores == null) {
+      stores = WeftStores.inMemory();
+      addTearDown(stores.dispose);
+    }
+    final opened = stores;
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           backupServiceProvider.overrideWithValue(service),
-          if (stores != null) ...[
-            storesProvider.overrideWithValue(stores),
-            storesBootstrapProvider.overrideWith((ref) async => stores),
-          ],
+          storesProvider.overrideWithValue(opened),
+          storesBootstrapProvider.overrideWith((ref) async => opened),
         ],
         child: MaterialApp(
           localizationsDelegates: weftLocalizationsDelegates,

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -711,6 +713,16 @@ class _BackfillNotice extends StatelessWidget {
         final pending = backfill.pending;
         if (pending == 0) return const SizedBox.shrink();
         final reason = backfill.pausedReason;
+        if (backfill.held) {
+          return _Notice(
+            icon: Icons.pause_rounded,
+            text: context.l10n.searchIndexingHeld(pending),
+            action: TextButton(
+              onPressed: () => unawaited(backfill.retryNow()),
+              child: Text(context.l10n.searchIndexingGoOn),
+            ),
+          );
+        }
         if (reason != null) {
           return _Notice(
             icon: Icons.sync_problem_rounded,
@@ -724,7 +736,11 @@ class _BackfillNotice extends StatelessWidget {
         }
         return _Notice(
           icon: Icons.sync_rounded,
-          text: context.l10n.searchIndexingProgress(pending),
+          text: [
+            context.l10n.searchIndexingProgress(pending),
+            if (defaultTargetPlatform == TargetPlatform.iOS)
+              context.l10n.longTaskMayPause,
+          ].join('\n'),
           // Indeterminate until the first batch lands — the bar has nothing
           // to measure before the drain has a total.
           progress: backfill.progress,

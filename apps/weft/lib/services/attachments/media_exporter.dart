@@ -86,7 +86,7 @@ class MediaSaveException implements Exception {
 /// disk is a download that did not work.
 SaveFailure saveFailureOf(Object error, {required bool staging}) {
   if (error is MediaSaveException) return error.reason;
-  if (error is FileSystemException && _isNoSpace(error.osError)) {
+  if (error is FileSystemException && isNoSpace(error.osError)) {
     return SaveFailure.noSpace;
   }
   if (staging) return SaveFailure.download;
@@ -96,7 +96,7 @@ SaveFailure saveFailureOf(Object error, {required bool staging}) {
 
 /// ENOSPC on Linux, Android and Apple platforms; ERROR_HANDLE_DISK_FULL and
 /// ERROR_DISK_FULL on Windows.
-bool _isNoSpace(OSError? error) {
+bool isNoSpace(OSError? error) {
   final code = error?.errorCode;
   if (code == null) return false;
   if (!kIsWeb && Platform.isWindows) return code == 39 || code == 112;

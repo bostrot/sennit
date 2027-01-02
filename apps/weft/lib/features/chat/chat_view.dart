@@ -3944,12 +3944,14 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         ChatNetwork.matrix;
     final repository = ref.read(chatRepositoryProvider);
 
+    final message = uploadEchoMessage(
+      task,
+      network: network,
+      senderId: _localSenderId,
+    );
     return MessageBubble(
-      message: uploadEchoMessage(
-        task,
-        network: network,
-        senderId: _localSenderId,
-      ),
+      message: message,
+      delivery: message.deliveryState,
       content: UploadProgressBubble(
         task: task,
         own: true,

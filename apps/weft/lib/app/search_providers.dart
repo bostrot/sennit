@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:weft_search/weft_search.dart';
@@ -10,6 +9,8 @@ import 'package:weft_store/weft_store.dart';
 import 'package:weft_transcribe/weft_transcribe.dart';
 
 import '../features/settings/models_screen.dart';
+import '../services/ai/battery_budget.dart';
+import '../services/background/background_work.dart';
 import '../services/billing/entitlements.dart';
 import '../services/models/model_catalog.dart';
 import '../services/search/local_embedding_provider.dart';
@@ -24,6 +25,9 @@ import 'providers.dart' show chatRepositoryProvider;
 import 'l10n_labels.dart';
 import 'localisation.dart';
 import 'stores.dart';
+
+export '../services/background/background_work.dart'
+    show appInForegroundProvider;
 
 /// The embedding provider described by settings, or null when semantic search
 /// is not configured. Null is a supported state: the engine falls back to
@@ -271,22 +275,23 @@ final transcriptionProviderProvider = FutureProvider<TranscriptionProvider?>((
 /// Choosing a model or an endpoint is the consent — the text leaves the device
 /// at that moment or never — so asking again per batch protected nothing.
 ///
-/// Only while the app is in front. Search is read there and nowhere else, and
-/// the process a backgrounded Sennit lives in is the one the built-in
-/// connection posts notifications from. Draining there — and wrapping every
-/// drain of 100 or more in a foreground service — meant an endpoint the phone
-/// could not reach in Doze started that service and stopped it again within
-/// milliseconds, every retry, all night. Android crashes an app that stops a
-/// service before it was let call `startForeground`, and a process that crashes
-/// in the background does not get its connection back until it is opened.
+/// Starts only while the app is in front, and a drain that started there goes
+/// on after the app is left for as long as [BackgroundWork] may keep it
+/// running: a first run over a long history takes many minutes, and nobody
+/// waits in front of it. Nothing starts and nothing is retried in the
+/// background. It used to be, and an endpoint the phone could not reach in
+/// Doze meant a service started and stopped again on every retry, all night.
 class EmbeddingBackfill extends ChangeNotifier {
   EmbeddingBackfill({
     required this.store,
     required this.provider,
     this.foreground,
+    this.work,
     this.settle = const Duration(seconds: 2),
     this.firstRetry = const Duration(seconds: 30),
     this.maxRetry = const Duration(minutes: 30),
+    this.batteryLow = batteryTooLowForExtras,
+    this.batteryEvery = const Duration(minutes: 1),
   }) {
     foreground?.addListener(_onForegroundChanged);
   }
@@ -294,9 +299,13 @@ class EmbeddingBackfill extends ChangeNotifier {
   final SearchStore store;
   final EmbeddingProvider provider;
 
-  /// Whether the app is in front, which is the only time a drain runs. Null
+  /// Whether the app is in front, which is the only time a drain starts. Null
   /// drains regardless — tests, and anything with no lifecycle to follow.
   final ValueListenable<bool>? foreground;
+
+  /// Shows a drain that takes a while and keeps it running when the app is
+  /// left. Null stops it there.
+  final BackgroundWork? work;
 
   /// How long new work waits for more to arrive: opening a chat indexes a
   /// page of history at once, and one drain should take all of it.
@@ -304,6 +313,15 @@ class EmbeddingBackfill extends ChangeNotifier {
 
   final Duration firstRetry;
   final Duration maxRetry;
+
+  /// Whether the battery is to be spared, asked every [batteryEvery] while
+  /// the app is away: nobody watches it then, and a long history takes hours.
+  final Future<bool> Function() batteryLow;
+  final Duration batteryEvery;
+
+  /// Stopped to spare the battery, until the app is back.
+  bool _sparing = false;
+  Stopwatch? _batteryAsked;
 
   bool _running = false;
   bool _again = false;
@@ -316,6 +334,26 @@ class EmbeddingBackfill extends ChangeNotifier {
   int get pending => store.pendingEmbeddingCount;
 
   bool get _inForeground => foreground?.value ?? true;
+
+  BackgroundWorkHandle? _job;
+
+  /// Whether the drain under way may take another batch.
+  bool get _mayGoOn =>
+      !_disposed &&
+      !_held &&
+      !_sparing &&
+      (_inForeground || (_job != null && (work?.keepsRunning ?? false)));
+
+  /// Paused by the user, until they go on here or come back to the app.
+  bool get held => _held;
+  bool _held = false;
+
+  /// Stops after the batch under way: the notification's Pause.
+  void hold() {
+    if (_held || !_running) return;
+    _held = true;
+    _notify();
+  }
 
   /// Whether a drain is under way right now.
   bool get running => _running;
@@ -343,7 +381,7 @@ class EmbeddingBackfill extends ChangeNotifier {
   /// In the background it does nothing: coming back to the front drains
   /// whatever arrived meanwhile.
   void schedule([Duration? delay]) {
-    if (_disposed || !_inForeground) return;
+    if (_disposed || !_inForeground || _held) return;
     if (_running) {
       _again = true;
       return;
@@ -353,13 +391,16 @@ class EmbeddingBackfill extends ChangeNotifier {
     _timer = Timer(delay ?? settle, () => unawaited(_drain()));
   }
 
-  /// Leaving stops the clock — a drain under way finishes its batch and goes
-  /// no further — and coming back picks up where it left off: a retry still
-  /// waits out its backoff, anything else drains now.
+  /// Leaving stops the clock — a drain under way goes on only as long as
+  /// [work] keeps it — and coming back picks up where it left off: a retry
+  /// still waits out its backoff, anything else drains now.
   void _onForegroundChanged() {
     if (_disposed) return;
     _timer?.cancel();
+    _batteryAsked = null;
     if (!_inForeground) return;
+    _held = false;
+    _sparing = false;
     if (_pausedReason != null) {
       _retryAfter(_backoff ?? firstRetry);
     } else {
@@ -378,6 +419,7 @@ class EmbeddingBackfill extends ChangeNotifier {
   Future<void> retryNow() {
     _timer?.cancel();
     _pausedReason = null;
+    _held = false;
     _notify();
     return _drain();
   }
@@ -386,6 +428,17 @@ class EmbeddingBackfill extends ChangeNotifier {
     if (_running || _disposed || !_inForeground) return;
     _running = true;
     _total = pending;
+    if (_total > 0) {
+      final l10n = weftPlatformL10n();
+      _job = work?.begin(
+        l10n.backgroundWorkIndexing,
+        fraction: 0,
+        doneText: l10n.backgroundWorkIndexed,
+        link: 'weft://search',
+        onStop: hold,
+        stopLabel: l10n.commonPause,
+      );
+    }
     _notify();
     try {
       do {
@@ -393,10 +446,11 @@ class EmbeddingBackfill extends ChangeNotifier {
         await drainAll(
           onProgress: (remaining) {
             if (remaining > _total) _total = remaining;
+            _job?.update(fraction: progress);
             _notify();
           },
         );
-      } while (_again && !_disposed && _inForeground);
+      } while (_again && _mayGoOn);
       _backoff = null;
       _pausedReason = null;
     } on Exception catch (e) {
@@ -413,6 +467,10 @@ class EmbeddingBackfill extends ChangeNotifier {
       _timer?.cancel();
       if (!_disposed && _inForeground) _retryAfter(wait);
     } finally {
+      // Not from a store that may be closed by now.
+      final done = !_disposed && _pausedReason == null && pending == 0;
+      _job?.end(done ? BackgroundWorkEnd.done : BackgroundWorkEnd.quiet);
+      _job = null;
       _running = false;
       _notify();
     }
@@ -486,7 +544,8 @@ class EmbeddingBackfill extends ChangeNotifier {
 
   /// Keeps draining until the queue is empty or progress stops.
   Future<void> drainAll({void Function(int remaining)? onProgress}) async {
-    while (!_disposed && _inForeground) {
+    while (_mayGoOn) {
+      if (await _sparesBattery()) return;
       final wrote = await drainOnce();
       // Disposed while the batch was out: the stores may be closed by now,
       // and `pending` would query a database that is gone.
@@ -497,6 +556,18 @@ class EmbeddingBackfill extends ChangeNotifier {
       // event loop, and a frame should get in between every 32 messages.
       await Future<void>.delayed(const Duration(milliseconds: 16));
     }
+  }
+
+  Future<bool> _sparesBattery() async {
+    final asked = _batteryAsked;
+    if (_inForeground || (asked != null && asked.elapsed < batteryEvery)) {
+      return false;
+    }
+    _batteryAsked = Stopwatch()..start();
+    final low = await batteryLow();
+    // The app may be back, or this disposed, by now.
+    if (low && !_inForeground) _sparing = true;
+    return _sparing || _disposed;
   }
 
   void _notify() {
@@ -532,33 +603,8 @@ final embeddingBackfillProvider = Provider<EmbeddingBackfill?>((ref) {
     store: ref.watch(storesProvider).search,
     provider: provider,
     foreground: ref.watch(appInForegroundProvider),
+    work: ref.watch(backgroundWorkProvider),
   )..start();
   ref.onDispose(backfill.dispose);
   return backfill;
-});
-
-/// Whether the app is in front of the user, kept current as it comes and goes.
-///
-/// `inactive` counts as in front — a call banner or the notification shade
-/// pulled down over the app — and so does no state at all yet, which is an
-/// engine its activity has only just started. Hidden, paused and detached are
-/// the background.
-final appInForegroundProvider = Provider<ValueListenable<bool>>((ref) {
-  bool inFront(AppLifecycleState? state) => switch (state) {
-    null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
-    AppLifecycleState.hidden ||
-    AppLifecycleState.paused ||
-    AppLifecycleState.detached => false,
-  };
-  final foreground = ValueNotifier(
-    inFront(WidgetsBinding.instance.lifecycleState),
-  );
-  final listener = AppLifecycleListener(
-    onStateChange: (state) => foreground.value = inFront(state),
-  );
-  ref.onDispose(() {
-    listener.dispose();
-    foreground.dispose();
-  });
-  return foreground;
 });

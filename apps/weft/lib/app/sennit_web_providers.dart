@@ -364,6 +364,10 @@ class SennitWebController extends Notifier<SennitWebServing> {
         .read(backgroundWorkProvider)
         .begin(
           weftPlatformL10n().sennitWebServingBanner,
+          link: 'weft://web',
+          tellsPause: true,
+          // On for hours and mostly idle: a request wakes the phone.
+          keepAwake: false,
           detail: (state.urls.firstOrNull ?? state.relayAddress)?.toString(),
         );
   }

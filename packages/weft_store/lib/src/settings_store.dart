@@ -804,6 +804,10 @@ abstract final class WeftSettings {
   /// the failed echoes it describes exist only here.
   static const String sendQueue = 'send.queue';
 
+  /// The attachments that are not sent yet, by the id they go out under, in
+  /// order. Only on this device, where their files are.
+  static const String sendFiles = 'send.files';
+
   /// Whether the first-start setup flow has run. It runs once per install —
   /// including once on the update that introduced it, which is deliberate:
   /// existing installs get the same defaults offered the same way.
@@ -1272,6 +1276,9 @@ abstract final class WeftSettings {
   /// returns the previous answer without showing anything. This is what lets
   /// the rationale sheet be shown *before* that one chance is spent.
   static const String notifyPermissionAsked = 'notify.permission_asked';
+
+  /// Whether the note about notifications for long tasks was shown.
+  static const String notifyTaskAsked = 'notify.task_asked';
 
   /// Whether the built-in connection has had its one look against a working
   /// pusher. Turned off then if it was on; after that it is the user's alone.

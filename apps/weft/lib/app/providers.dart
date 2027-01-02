@@ -20,6 +20,7 @@ import '../data/name_merges.dart';
 import '../data/read_points.dart';
 import '../data/send_queue_source.dart';
 import '../data/sms_chat_repository.dart';
+import '../services/attachments/attachment_outbox.dart';
 import '../services/attachments/media_shrinker.dart';
 import '../services/background/background_work.dart';
 import '../services/contacts/separated_chats.dart';
@@ -100,8 +101,10 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     retention: stores.retention,
     settings: stores.settings,
     shrinker: ref.watch(mediaShrinkerProvider),
+    outbox: AttachmentOutbox(stores.settings),
     sms: ref.watch(smsRepositoryProvider),
     onUploads: ref.watch(backgroundWorkProvider).reflectUploads,
+    onSending: ref.watch(backgroundWorkProvider).reflectMessages,
     onSeparated: (separated) {
       holdBackFromSeparated(stores.settings, separated);
       settingsChanged();

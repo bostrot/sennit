@@ -33,6 +33,7 @@ void main() {
     'search.local_model': 'a downloaded model',
     'inbox.last_': 'where the inbox was left on this device',
     'notify.permission_asked': 'each system asks for itself',
+    'notify.task_asked': 'each system asks for itself',
     'notify.push_': 'each device registers for push itself',
     'notify.connection_': 'the connection of this device',
     'notify.reply_reminder_': 'reminders this device queued, and AI answers',

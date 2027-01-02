@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show SemanticsAction;
+import 'package:flutter/rendering.dart' show RenderParagraph, SemanticsAction;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1373,6 +1373,102 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Retry'), findsNothing);
+    });
+
+    for (final (problem, line, retry) in [
+      (UploadProblem.noSpace, 'Not sent. Storage is full.', findsOneWidget),
+      (UploadProblem.fileGone, 'Not sent. The file is gone.', findsNothing),
+    ]) {
+      testWidgets('a file stopped by ${problem.name} says so', (tester) async {
+        await pumpBubble(
+          tester,
+          UploadProgressBubble(
+            task: UploadTask(
+              id: 'upload-0',
+              roomId: roomId,
+              plan: planFor(photo()),
+              state: UploadState.failed,
+              problem: problem,
+            ),
+            own: true,
+            onCancel: () {},
+            onRetry: () {},
+          ),
+        );
+        expect(find.text(line), findsOneWidget);
+        expect(find.text('Retry'), retry);
+
+        // Both can be read on the bubble, which has the primary colour.
+        final bubble = WeftTheme.build().extension<WeftPalette>()!.ownBubble;
+        for (final text in [line, if (retry == findsOneWidget) 'Retry']) {
+          final ink = tester
+              .renderObject<RenderParagraph>(find.text(text))
+              .text
+              .style!
+              .color!;
+          expect(WeftContrast.meets(ink, bubble), isTrue, reason: text);
+        }
+      });
+    }
+
+    testWidgets('one that waited too long can be sent or discarded', (
+      tester,
+    ) async {
+      final chosen = <String>[];
+      await pumpBubble(
+        tester,
+        UploadProgressBubble(
+          task: UploadTask(
+            id: 'upload-0',
+            roomId: roomId,
+            plan: planFor(photo()),
+            state: UploadState.failed,
+            problem: UploadProblem.tooOld,
+          ),
+          own: true,
+          onCancel: () => chosen.add('discard'),
+          onRetry: () => chosen.add('send'),
+        ),
+      );
+      expect(find.text('Not sent within a day.'), findsOneWidget);
+      expect(find.text('Retry'), findsNothing);
+      final bubble = WeftTheme.build().extension<WeftPalette>()!.ownBubble;
+      for (final text in ['Not sent within a day.', 'Send', 'Discard']) {
+        final ink = tester
+            .renderObject<RenderParagraph>(find.text(text))
+            .text
+            .style!
+            .color!;
+        expect(WeftContrast.meets(ink, bubble), isTrue, reason: text);
+      }
+      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Discard'));
+      expect(chosen, ['send', 'discard']);
+    });
+
+    testWidgets('a file that was not sent has no delivered mark', (
+      tester,
+    ) async {
+      final repository = StubChatRepository(
+        history: const [],
+        uploads: [
+          UploadTask(
+            id: 'upload-0',
+            roomId: '!design_room:example.org',
+            plan: planFor(photo()),
+            state: UploadState.failed,
+          ),
+        ],
+      );
+      addTearDown(repository.dispose);
+      await pumpBubble(
+        tester,
+        const ChatView(chatId: '!design_room:example.org'),
+        repository: repository,
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(UploadProgressBubble), findsOneWidget);
+      expect(find.byIcon(Icons.done_all_rounded), findsNothing);
     });
 
     testWidgets('an upload refused for a session that ended says sign in', (

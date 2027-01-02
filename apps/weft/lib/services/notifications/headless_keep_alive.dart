@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../../app/localisation.dart';
-import '../background/background_work.dart' show kBackgroundWorkNotificationId;
 import 'notification_channels.dart';
 import 'notification_presentation.dart';
 
@@ -32,10 +31,9 @@ const Duration kHeadlessActionCap = Duration(minutes: 3);
 /// defers its notification for ten seconds, so an ordinary reply finishes
 /// before anything is shown.
 ///
-/// Best effort: when Android refuses the start, the work runs anyway. When a
-/// long job already holds the service (a backup's progress), it is left
-/// alone — the process is up, and stopping the service afterwards would end
-/// that job's.
+/// Best effort: when Android refuses the start, the work runs anyway. A long
+/// task's notification is no reason to do without: `LongTaskService` is a
+/// service of its own, and may be gone before the reply is out.
 Future<T> keepAliveWhile<T>(
   Future<T> Function() work, {
   required String title,
@@ -71,10 +69,6 @@ class _KeepAlive {
     final android = _android;
     if (android == null) return false;
     try {
-      final active = await android.getActiveNotifications();
-      if (active.any((n) => n.id == kBackgroundWorkNotificationId)) {
-        return false;
-      }
       final l10n = weftPlatformL10n();
       // A foreground service whose channel does not exist crashes on start.
       await android.createNotificationChannel(

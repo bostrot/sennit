@@ -231,8 +231,11 @@ class BackupService {
     try {
       await _tracked(
         weftPlatformL10n().backgroundWorkBackingUp,
+        weftPlatformL10n().backgroundWorkBackedUp,
+        weftPlatformL10n().backgroundWorkBackupFailed,
         onProgress,
-        (onProgress) async => exportArchiveToFile(
+        shouldContinue,
+        (onProgress, shouldContinue) async => exportArchiveToFile(
           source: _source(await _mediaDirectory()),
           passphrase: passphrase,
           target: target,
@@ -291,8 +294,11 @@ class BackupService {
     try {
       return await _tracked(
         weftPlatformL10n().backgroundWorkRestoring,
+        weftPlatformL10n().backgroundWorkRestored,
+        weftPlatformL10n().backgroundWorkRestoreFailed,
         onProgress,
-        (onProgress) async => importArchive(
+        shouldContinue,
+        (onProgress, shouldContinue) async => importArchive(
           reader: reader,
           sink: _PersonNoteSink(
             StoreBackupSink(
@@ -329,20 +335,30 @@ class BackupService {
   }
 
   /// Runs [body] as a background job titled [title], forwarding its progress
-  /// both to the screen's [onProgress] and to the notification.
+  /// both to the screen's [onProgress] and to the notification, whose Cancel
+  /// counts like the screen's.
   ///
   /// Only the archive work is tracked. The save dialog and share sheet after
   /// an export are the user's own to dismiss, and a notification saying
   /// "backing up" over a share sheet would be a job that is not running.
   Future<T> _tracked<T>(
     String title,
+    String doneText,
+    String failedText,
     void Function(BackupProgress progress)? onProgress,
-    Future<T> Function(void Function(BackupProgress progress) onProgress) body,
+    Future<bool> Function()? shouldContinue,
+    Future<T> Function(
+      void Function(BackupProgress progress) onProgress,
+      Future<bool> Function() shouldContinue,
+    )
+    body,
   ) {
+    Future<bool> goOn() async => await shouldContinue?.call() ?? true;
     final background = _background;
     if (background == null) {
-      return body((progress) => onProgress?.call(progress));
+      return body((progress) => onProgress?.call(progress), goOn);
     }
+    var cancelled = false;
     return background.run(
       title,
       (job) => body((progress) {
@@ -351,7 +367,13 @@ class BackupService {
           fraction: progress.fraction,
           indeterminate: progress.fraction == null,
         );
-      }),
+      }, () async => !cancelled && await goOn()),
+      doneText: doneText,
+      failedText: failedText,
+      link: 'weft://backup',
+      onStop: () => cancelled = true,
+      tellsPause: true,
+      isCancel: (error) => error is BackupCancelledException,
     );
   }
 

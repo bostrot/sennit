@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:clock/clock.dart';
+import 'package:background_downloader/background_downloader.dart'
+    show FileDownloader;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
@@ -37,6 +39,8 @@ import 'app/first_start.dart';
 import 'app/kept.dart';
 import 'app/l10n_labels.dart';
 import 'app/localisation.dart';
+import 'app/link_hold.dart';
+import 'app/long_tasks_background.dart';
 import 'app/lost_sign_in_providers.dart';
 import 'app/menus.dart';
 import 'app/message_scheduler.dart';
@@ -56,6 +60,7 @@ import 'app/shortcuts.dart';
 import 'app/snapshot_providers.dart';
 import 'app/status_bar.dart';
 import 'app/stores.dart';
+import 'app/unsent_attachments.dart';
 import 'app/update_providers.dart';
 import 'app/sync_providers.dart';
 import 'app/text_size.dart';
@@ -72,6 +77,7 @@ import 'features/notifications/quiet_app_screen.dart';
 import 'features/settings/debug_log_screen.dart';
 import 'features/settings/security_screen.dart';
 import 'features/settings/sennit_web_pairing_dialog.dart';
+import 'features/settings/sennit_web_screen.dart';
 import 'sennit_features.dart';
 import 'features/auth/auth_gate.dart';
 import 'features/auth/verification_screen.dart';
@@ -104,6 +110,7 @@ import 'features/notifications/call_apps_screen.dart';
 import 'features/notifications/notification_rationale_sheet.dart';
 import 'features/notifications/push_explanation_screen.dart';
 import 'features/settings/app_lock_screen.dart';
+import 'features/settings/backup_screen.dart';
 import 'features/settings/models_screen.dart';
 import 'features/settings/notifications_screen.dart';
 import 'features/settings/pro_screen.dart';
@@ -188,6 +195,12 @@ void main(List<String> args) async {
   if (args.contains('--calendar-mirror')) {
     DebugLog.install(DebugLogRole.calendar, version: kSennitVersion);
     await runCalendarMirrorBackground();
+    return;
+  }
+  // Downloads going on with the app closed. See `LongTaskEngine`.
+  if (args.contains('--long-tasks')) {
+    DebugLog.install(DebugLogRole.tasks, version: kSennitVersion);
+    await runLongTasksInBackground();
     return;
   }
   // Loads `intl`'s date symbols for every locale before anything can format a
@@ -341,6 +354,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // Only this isolate answers requests for the model on the phone; see
     // [OnDeviceLlm].
     ref.read(onDeviceLlmProvider);
+    unawaited(_resumeDownloads());
     // New versions for copies no store updates; signed in or not.
     unawaited(ref.read(updateControllerProvider.notifier).start());
   }
@@ -362,6 +376,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     _snapshotChats?.close();
     _embeddingBackfill?.close();
     _homeAssistantTodos?.close();
+    _uploadingRepository?.close();
+    _unsentAttachments.stop();
     super.dispose();
   }
 
@@ -471,6 +487,12 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   /// [_embeddingBackfill].
   ProviderSubscription<DeviceSyncRunner?>? _deviceSync;
   ProviderSubscription<HomeAssistantTodoSync?>? _homeAssistantTodos;
+
+  /// Attachments that did not go out by themselves, said wherever the user is.
+  ProviderSubscription<ChatRepository>? _uploadingRepository;
+  late final _unsentAttachments = UnsentAttachmentNotices(
+    () => _navigatorKey.currentContext,
+  );
 
   /// Clears a conversation the user read somewhere else.
   ///
@@ -1158,11 +1180,49 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     }
   }
 
+  /// The page of a long task, unless it is the one on screen: a backup shows
+  /// its progress there, and a second page would not.
+  void _openTaskPage(NavigatorState navigator, LongTaskPage page) {
+    final name = 'task/${page.name}';
+    Route<dynamic>? top;
+    navigator.popUntil((route) {
+      top ??= route;
+      return true;
+    });
+    if (top?.settings.name == name || (top is DialogRoute<dynamic>)) return;
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(
+          settings: RouteSettings(name: name),
+          builder: (_) => switch (page) {
+            LongTaskPage.models => const ModelsScreen(),
+            LongTaskPage.backup => const BackupScreen(),
+            LongTaskPage.web => const SennitWebScreen(),
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Downloads that were begun and not finished go on, whatever ended them.
+  Future<void> _resumeDownloads() async {
+    try {
+      final installer = ref.read(modelInstallerProvider);
+      if (NotificationPlatform.isAndroid || NotificationPlatform.isIOS) {
+        await installer.adoptOlder(FileDownloader());
+      }
+      await installer.resumeWanted();
+    } on Object catch (error) {
+      debugPrint('weft: downloads not resumed: ${error.runtimeType}');
+    }
+  }
+
   void _handleLink(WeftLink link) {
     final navigator = _navigatorKey.currentState;
     if (navigator == null) return;
     // Whatever is opened now is what the user wants to see.
     _chatArrival.cancel();
+    if (_linkHold.holds(link)) return;
 
     if (_needsAccount(link)) {
       if (!_canOpen) {
@@ -1217,6 +1277,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         navigator.push(
           MaterialPageRoute<void>(builder: (_) => const UpdatesScreen()),
         );
+      case OpenTaskLink(:final page):
+        _openTaskPage(navigator, page);
       case OpenCompanionLink():
         navigator.push(
           MaterialPageRoute<void>(builder: (_) => const CompanionChatScreen()),
@@ -1288,6 +1350,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     OpenScheduledLink() ||
     ComposeSmsLink() ||
     ComposeMessageLink() ||
+    OpenTaskLink() ||
     OpenSignInLink() => true,
     OpenInboxLink() || OpenUpdatesLink() || OpenUserLink() => false,
   };
@@ -1400,6 +1463,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     });
     WidgetsBinding.instance.scheduleFrame();
   });
+
+  /// Links from before the stores were open.
+  late final _linkHold = LinkHold(ref, _handleLink);
 
   /// The chat of a tapped push that the inbox does not have yet.
   late final _chatArrival = ChatArrival(
@@ -1668,6 +1734,12 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           }
           // The to-do list in Apple Reminders, when the user connected it.
           ref.read(reminderSyncProvider)?.start();
+          // Held: another session has a repository of its own.
+          _uploadingRepository ??= ref.listenManual(
+            chatRepositoryProvider,
+            (_, repository) => _unsentAttachments.follow(repository),
+            fireImmediately: true,
+          );
           // And in a Home Assistant list. Held, because another address or
           // token makes a new one, which has to start as well.
           _homeAssistantTodos ??= ref.listenManual(
@@ -1737,6 +1809,10 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           _homeAssistantTodos?.close();
           unawaited(ref.read(homeAssistantTodoSyncProvider)?.paused());
           _homeAssistantTodos = null;
+          // There is no repository while the next sign-in is still connecting.
+          _uploadingRepository?.close();
+          _uploadingRepository = null;
+          _unsentAttachments.stop();
         case _:
           break;
       }

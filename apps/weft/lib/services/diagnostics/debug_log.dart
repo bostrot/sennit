@@ -33,7 +33,8 @@ enum DebugLogRole {
   ui(512 * 1024),
   daemon(128 * 1024),
   push(128 * 1024),
-  calendar(64 * 1024);
+  calendar(64 * 1024),
+  tasks(64 * 1024);
 
   const DebugLogRole(this.cap);
 

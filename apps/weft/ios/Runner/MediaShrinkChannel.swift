@@ -91,6 +91,9 @@ enum WeftMediaShrinkChannel {
       case "cancel":
         if let id = arguments["id"] as? String { running[id]?.cancel() }
         result(nil)
+      case "excludeFromBackup":
+        guard let path = arguments["path"] as? String else { return result(nil) }
+        result(excludeFromBackup(path))
       #if !canImport(FlutterMacOS)
         case "pickMedia":
           guard let folder = arguments["folder"] as? String else { return result([String]()) }
@@ -99,6 +102,20 @@ enum WeftMediaShrinkChannel {
       default:
         result(FlutterMethodNotImplemented)
       }
+    }
+  }
+
+  /// Keeps the folder at `path`, with all that is in it, out of the backup of
+  /// the device. Returns an error, or nil.
+  static func excludeFromBackup(_ path: String) -> FlutterError? {
+    var folder = URL(fileURLWithPath: path, isDirectory: true)
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    do {
+      try folder.setResourceValues(values)
+      return nil
+    } catch {
+      return FlutterError(code: "failed", message: nil, details: nil)
     }
   }
 
