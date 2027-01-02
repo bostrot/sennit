@@ -382,6 +382,12 @@ Issues and pull requests are welcome — see
 [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: see
 [SECURITY.md](SECURITY.md).
 
+## Chat
+
+Questions or ideas? Join the Matrix room for all bostrot projects:
+[#bostrot:matrix.aachen.dev](https://matrix.to/#/#bostrot:matrix.aachen.dev).
+Please report bugs as issues.
+
 ## License
 
 [AGPL-3.0](LICENSE). You can self-host, modify and redistribute Sennit
