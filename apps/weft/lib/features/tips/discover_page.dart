@@ -69,7 +69,9 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
           final roomy = box.maxWidth >= 560;
           final side = roomy ? WeftSpace.xl : WeftSpace.md;
           return SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
+            padding: EdgeInsets.only(
+              bottom: WeftSpace.xxl + MediaQuery.paddingOf(context).bottom,
+            ),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 760),

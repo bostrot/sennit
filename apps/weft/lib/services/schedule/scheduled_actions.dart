@@ -7,6 +7,7 @@ import 'package:weft_store/weft_store.dart';
 
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
+import '../contacts/separated_chats.dart';
 import 'outgoing_person.dart';
 
 export 'outgoing_person.dart';
@@ -127,14 +128,41 @@ class ScheduledMessage {
   DateTime get dueAt => DateTime.fromMillisecondsSinceEpoch(dueAtMs);
 
   /// The same message with new words or a new time — what editing it in the
-  /// overview writes back. Whoever did not get it is tried again.
-  ScheduledMessage copyWith({String? body, DateTime? dueAt}) => _with(
-    body: body,
-    dueAtMs: dueAt?.millisecondsSinceEpoch,
-    failed: dueAt == null ? null : const {},
-    unsure: dueAt == null ? null : false,
-    separated: dueAt == null ? null : false,
-  );
+  /// overview writes back. Whoever did not get it is tried again, but not
+  /// somebody the user has yet to choose: see [givenTo].
+  ScheduledMessage copyWith({String? body, DateTime? dueAt}) {
+    final again = dueAt != null && !separated;
+    return _with(
+      body: body,
+      dueAtMs: dueAt?.millisecondsSinceEpoch,
+      failed: again ? const {} : null,
+      unsure: again ? false : null,
+    );
+  }
+
+  /// The same message, which goes to [person] instead of to [key], whose chat
+  /// is not part of the contact any more. The user has said so.
+  ScheduledMessage givenTo(String key, OutgoingPerson person) {
+    final left = {...failed}..remove(key);
+    return ScheduledMessage(
+      id: id,
+      chatId: isBroadcast ? chatId : person.chatId,
+      chatTitle: isBroadcast ? chatTitle : person.name,
+      body: body,
+      dueAtMs: dueAtMs,
+      networkId: isBroadcast ? networkId : person.network,
+      roomId: isBroadcast ? roomId : person.roomId,
+      people: [
+        for (final other in people)
+          if (other.key == key) person else if (other.key != person.key) other,
+      ],
+      done: done,
+      failed: left,
+      sending: sending,
+      unsure: unsure && left.isNotEmpty,
+      separated: left.isNotEmpty,
+    );
+  }
 
   ScheduledMessage _with({
     String? body,
@@ -160,11 +188,16 @@ class ScheduledMessage {
     separated: separated ?? this.separated,
   );
 
-  /// The same message, which goes to none of [rooms] by itself any more.
+  /// The same message, which goes to none of [rooms] by itself any more. With
+  /// [SeparatedChats.onlyMerged] before a room, one for that chat on its own
+  /// still does.
   ScheduledMessage heldBackFrom(Set<String> rooms) {
     final held = {
       for (final person in waiting)
-        if (rooms.contains(person.key)) person.key,
+        if (rooms.contains(person.key) ||
+            person.chatId != person.key &&
+                rooms.contains('${SeparatedChats.onlyMerged}${person.key}'))
+          person.key,
     };
     return held.isEmpty
         ? this

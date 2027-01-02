@@ -1,7 +1,7 @@
 {
   "about": "Imports in apps/weft/lib that break the folder rules and existed when tooling/scripts/deps_lint.dart was added. It may only shrink: remove an edge in the change that removes the import. See docs/architecture/modularization.md.",
   "counts": {
-    "features → features": 136,
+    "features → features": 135,
     "services → features": 2,
     "services → app": 65,
     "app → features": 17
@@ -37,7 +37,6 @@
       "features/chat/chat_view.dart → features/contact/contact_profile.dart",
       "features/chat/chat_view.dart → features/inbox/inbox_shell.dart",
       "features/chat/chat_view.dart → features/inbox/mute_sheet.dart",
-      "features/chat/chat_view.dart → features/merge/merge_screen.dart",
       "features/chat/chat_view.dart → features/settings/contacts_access.dart",
       "features/chat/chat_view.dart → features/settings/endpoints_screen.dart",
       "features/chat/chat_view.dart → features/settings/integrations_screen.dart",

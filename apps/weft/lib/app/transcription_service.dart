@@ -265,7 +265,7 @@ class TranscriptionService implements VoiceTranscripts {
     if (provider == null) {
       throw const TranscriptionNotSetUp(
         'No transcription set up yet. Either download a Whisper model under '
-        'Settings → Endpoints → Local models and switch it on for voice, or '
+        'Settings → AI → Local models and switch it on for voice, or '
         'configure an endpoint.',
       );
     }

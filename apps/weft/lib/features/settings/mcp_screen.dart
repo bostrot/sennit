@@ -16,6 +16,7 @@ import '../../app/mcp_service.dart';
 import '../../app/outgoing_tools_providers.dart'
     show companionToolSettingsProvider;
 import '../../app/secret_on_screen.dart';
+import 'settings_section.dart' show SettingsList;
 
 /// The MCP server: on/off, API keys, tunnel, audit log.
 class McpScreen extends ConsumerStatefulWidget {
@@ -82,6 +83,7 @@ class _McpScreenState extends ConsumerState<McpScreen> {
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: Text(context.l10n.mcpNewKeyTitle),
+          scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -106,6 +108,9 @@ class _McpScreenState extends ConsumerState<McpScreen> {
                     McpScope.read => context.l10n.mcpScopeRead,
                     McpScope.send => context.l10n.mcpScopeSend,
                     McpScope.admin => context.l10n.mcpScopeAdmin,
+                    McpScope.settings =>
+                      '${context.l10n.mcpScopeSettings}\n'
+                          '${context.l10n.mcpScopeSettingsBody}',
                   }),
                   value: scopes.contains(scope),
                   onChanged: (v) => setDialogState(() {
@@ -213,7 +218,7 @@ class _McpScreenState extends ConsumerState<McpScreen> {
     return Scaffold(
       appBar: WeftAppBar(title: Text(context.l10n.mcpTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             ShortText(

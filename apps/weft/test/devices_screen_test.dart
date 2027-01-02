@@ -93,13 +93,13 @@ void main() {
     await pump(tester);
 
     // The current device is verified: rename and sign out, nothing else.
-    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.tap(find.byType(WeftMenuButton<String>).first);
     await tester.pumpAndSettle();
     expect(find.text('Verify'), findsNothing);
     await tester.tapAt(const Offset(400, 40));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(PopupMenuButton<String>).at(1));
+    await tester.tap(find.byType(WeftMenuButton<String>).at(1));
     await tester.pumpAndSettle();
     expect(find.text('Verify'), findsOneWidget);
   });
@@ -107,7 +107,7 @@ void main() {
   testWidgets('renaming sends the new name to the homeserver', (tester) async {
     final manager = await pump(tester);
 
-    await tester.tap(find.byType(PopupMenuButton<String>).at(1));
+    await tester.tap(find.byType(WeftMenuButton<String>).at(1));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rename'));
     await tester.pumpAndSettle();
@@ -125,7 +125,7 @@ void main() {
   testWidgets('cancelling the rename dialog changes nothing', (tester) async {
     final manager = await pump(tester);
 
-    await tester.tap(find.byType(PopupMenuButton<String>).at(1));
+    await tester.tap(find.byType(WeftMenuButton<String>).at(1));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rename'));
     await tester.pumpAndSettle();

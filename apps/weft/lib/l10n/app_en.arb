@@ -250,10 +250,6 @@
     "description": "Title of a settings row that opens the appearance sheet. Keep under ~20 chars.",
     "maxLength": 40
   },
-  "settingsAppearanceSubtitle": "Theme, colour and density",
-  "@settingsAppearanceSubtitle": {
-    "description": "One-line subtitle under 'Appearance'. 'Density' = how tightly rows are packed. Keep under ~50 chars."
-  },
   "settingsNotificationsTitle": "Notifications",
   "@settingsNotificationsTitle": {
     "description": "Title of a settings row that opens the notifications screen. Keep under ~20 chars.",
@@ -363,6 +359,31 @@
   "settingsKeepArchivedSubtitle": "New messages don’t bring them back to the inbox.",
   "@settingsKeepArchivedSubtitle": {
     "description": "Subtitle under the 'Keep chats archived' switch: what it does when on, then what happens when it is off. 'Silent' means no notification. Two or three lines."
+  },
+  "separatedAskText": "Who is your unsent text for?",
+  "@separatedAskText": {
+    "description": "Title of a note at the top of the inbox and of the question it opens. A merged chat was separated on another device, which did not say who of them the contact is, and there is unsent text typed for the merged chat. The note shows the text below.",
+    "maxLength": 60
+  },
+  "separatedAskRest": "Who keeps the labels and the sound?",
+  "@separatedAskRest": {
+    "description": "The same note and question when there is no unsent text, only labels, a sound or other settings of the merged chat.",
+    "maxLength": 60
+  },
+  "separatedAskBody": "These chats were separated on another device.",
+  "@separatedAskBody": {
+    "description": "Below separatedAskRest, and in the question above the chats to choose from.",
+    "maxLength": 90
+  },
+  "separatedAskChoose": "Choose",
+  "@separatedAskChoose": {
+    "description": "Button of that note: opens the question where the user taps one of the chats.",
+    "maxLength": 24
+  },
+  "separatedAskNobody": "Nobody, delete it",
+  "@separatedAskNobody": {
+    "description": "Button in that question: none of the chats gets what the title asks about, and that is deleted: the unsent text, or under separatedAskRest the labels and the sound.",
+    "maxLength": 32
   },
   "separatedNoteTitle": "{count, plural, =1{1 chat is separate again} other{{count} chats are separate again}}",
   "@separatedNoteTitle": {
@@ -623,9 +644,13 @@
   "@settingsAgendaTitle": {
     "description": "Title of a switch row. When on, the app spots dates and times in messages and offers to add them to the calendar. Keep under ~30 chars."
   },
-  "settingsAgendaSubtitle": "Finds dates in messages, only on this device.",
+  "settingsAgendaSubtitle": "Calendar offers. AI may see chats.",
   "@settingsAgendaSubtitle": {
-    "description": "Two-line subtitle under the 'Detect appointments' switch. The quoted phrase is the label of the button that appears under such a message — translate it to match that button. The second sentence is the privacy reassurance. Use the language's own quotation marks."
+    "description": "Line under the 'Detect appointments' switch. The quoted phrase is the label of the button under such a message: match that button and use the language's own quotation marks. The second sentence says what may leave the device and must stay."
+  },
+  "settingsAgendaMore": "Dates in text are found on this device. A model that can see pictures gets recent ones from chats you open. A search server of your own gets messages whose date is not clear. When you tap the offer, your AI gets the messages around it to name the event.",
+  "@settingsAgendaMore": {
+    "description": "The rest of the line under 'Detect appointments', unfolded by 'More': what is read where."
   },
   "settingsHiddenNetworksTitle": "Hide networks from All",
   "@settingsHiddenNetworksTitle": {
@@ -958,17 +983,31 @@
   "@todoAiWarning": {
     "description": "Screen-reader hint on the AI switch: the privacy consequence of switching it on."
   },
-  "todoAiNeedsEndpoint": "Set up an AI endpoint in Settings → AI first.",
+  "todoAiNeedsEndpoint": "Set up an AI endpoint in {path} first.",
   "@todoAiNeedsEndpoint": {
-    "description": "Subtitle under the disabled AI switch when no AI endpoint is configured yet."
+    "description": "Subtitle under the disabled AI switch when no AI endpoint is configured yet.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "todoAiProblemUnreachable": "The assistant couldn’t reach the AI, so this list may be missing something. It tries again with the next message.",
   "@todoAiProblemUnreachable": {
     "description": "Quiet line on the to-do list when the assistant could not reach the AI (network error or timeout)."
   },
-  "todoAiProblemRefused": "The AI turned the assistant down, so this list may be missing something. Check Settings → AI.",
+  "todoAiProblemRefused": "The AI turned the assistant down, so this list may be missing something. Check {path}.",
   "@todoAiProblemRefused": {
-    "description": "Quiet line on the to-do list when the AI answered the assistant with an error (refused key, used-up allowance)."
+    "description": "Quiet line on the to-do list when the AI answered the assistant with an error (refused key, used-up allowance).",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "todoAiProblemUnreadable": "The AI’s last answer couldn’t be read, so this list may be missing something. It tries again with the next message.",
   "@todoAiProblemUnreadable": {
@@ -986,9 +1025,16 @@
   "@todoHaMore": {
     "description": "Unfolds under todoHaSubtitle when “More” is tapped: the sentences that go on after it."
   },
-  "todoHaNeedsSetup": "Connect it first in Settings → Integrations.",
+  "todoHaNeedsSetup": "Connect it first in {path}.",
   "@todoHaNeedsSetup": {
-    "description": "Subtitle under the disabled Home Assistant switch when Home Assistant is not connected yet."
+    "description": "Subtitle under the disabled Home Assistant switch when Home Assistant is not connected yet.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "todoHaListField": "Home Assistant list",
   "@todoHaListField": {
@@ -1058,9 +1104,15 @@
   "@todoHaUnreachable": {
     "description": "Home Assistant does not answer. A 'Try again' button is under it."
   },
-  "todoHaRefused": "Home Assistant no longer accepts the token. Enter a new one in Settings → Integrations.",
+  "todoHaRefused": "Home Assistant no longer accepts the token. Enter a new one in {path}.",
   "@todoHaRefused": {
-    "description": "Home Assistant does not accept the access token any more. A 'Try again' button is under it."
+    "description": "Home Assistant does not accept the access token any more. A 'Try again' button is under it.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "example": "Settings › Tools & connections › Integrations"
+      }
+    }
   },
   "todoHaNotReady": "This list is not available in Home Assistant right now. Nothing is changed until it is back.",
   "@todoHaNotReady": {
@@ -1114,9 +1166,9 @@
   "@todoRemindersTitle": {
     "description": "Switch title in the to-do settings on iPhone, iPad and Mac: keep the to-dos in Apple's Reminders app too. Use Apple's own name for the Reminders app in this language."
   },
-  "todoRemindersSubtitle": "Title and date go there, through iCloud.",
+  "todoRemindersSubtitle": "Title, date and your priority go there, through iCloud.",
   "@todoRemindersSubtitle": {
-    "description": "One line under the Apple Reminders switch: what it does, and that only a to-do's title and date reach Reminders and iCloud, never the text of the chat message."
+    "description": "One line under the Apple Reminders switch: what it does, and that only a to-do's title, its date and a priority the user set reach Reminders and iCloud, never the text of the chat message."
   },
   "todoRemindersMore": "Your to-dos are then in both apps. The chat message never goes there.",
   "@todoRemindersMore": {
@@ -3629,6 +3681,31 @@
   "@chatActionFailed": {
     "description": "Toast shown when an action on a message — reacting, deleting, retrying — threw. Deliberately vague: the underlying error is a transport detail the reader cannot act on."
   },
+  "chatChangedNotSent": "This chat has just been separated or merged. Check who you are writing to, then send again.",
+  "@chatChangedNotSent": {
+    "description": "Said instead of sending, when the chat was merged or separated at that moment and it is not clear any more who would get the message. The text is kept.",
+    "maxLength": 140
+  },
+  "chatChangedSendTitle": "Send to {name}?",
+  "@chatChangedSendTitle": {
+    "description": "Title of the question before something begun in a merged chat (a voice message, a photo, a poll) goes to the one person now on screen. The button is commonSend.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The name of the chat it would go to."
+      }
+    }
+  },
+  "chatChangedSendBody": "This chat was separated while you were at it. What you made would go to {name} only.",
+  "@chatChangedSendBody": {
+    "description": "Body of the question titled chatChangedSendTitle.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The name of the chat it would go to."
+      }
+    }
+  },
   "chatSentToHomeAssistant": "Sent to Home Assistant as a weft_message event.",
   "@chatSentToHomeAssistant": {
     "description": "Toast confirming a message was forwarded to Home Assistant. 'Home Assistant' is a product name and 'weft_message' is the literal event type it fires — neither is translated."
@@ -3966,12 +4043,7 @@
   "@chatCallNoHandler": {
     "description": "Toast shown when the call button was tapped and nothing on the device is registered to place that kind of call."
   },
-  "chatManageMerge": "Manage merge",
-  "@chatManageMerge": {
-    "description": "Tooltip on the merge button in a conversation that is already merged: opens the screen where merges are undone or changed. Keep under ~20 chars.",
-    "maxLength": 40
-  },
-  "chatMergeWith": "Merge with…",
+  "chatMergeWith": "Merge with another chat",
   "@chatMergeWith": {
     "description": "Tooltip on the merge button in a conversation that is not merged yet: offers to stitch it to another. The trailing ellipsis means a choice follows. Keep under ~20 chars.",
     "maxLength": 40
@@ -4971,7 +5043,7 @@
   "@smsRoleTitle": {
     "description": "Section heading on the SMS screen, above the description of everything Android's messaging role grants. Keep under ~26 chars."
   },
-  "smsRoleSubtitle": "Android gives it all at once.",
+  "smsRoleSubtitle": "Sennit becomes your whole SMS app, not just part of it.",
   "@smsRoleSubtitle": {
     "description": "The honest description of Android's messaging role: it is granted all at once and cannot be taken in parts. 'Sennit' is the app's name and is never translated."
   },
@@ -5597,7 +5669,7 @@
   "@mcpScopeSend": {
     "description": "What the 'send' scope grants an MCP key. 'As you' is the part that matters: messages go out under the reader's own account. Keep under ~30 chars."
   },
-  "mcpScopeAdmin": "Merge contacts, manage settings",
+  "mcpScopeAdmin": "Merge contacts",
   "@mcpScopeAdmin": {
     "description": "What the 'admin' scope grants an MCP key. Keep under ~36 chars."
   },
@@ -5983,11 +6055,6 @@
   "@commonNotNow": {
     "description": "The dismissing button of a prompt the app will offer again later. Deliberately not 'No' — nothing is being refused for good. Keep under ~16 chars.",
     "maxLength": 32
-  },
-  "securityTitle": "Encryption",
-  "@securityTitle": {
-    "description": "App bar title of the encryption screen, where the key backup and recovery key live. Keep under ~20 chars.",
-    "maxLength": 40
   },
   "securityPassphraseTitle": "Add a passphrase?",
   "@securityPassphraseTitle": {
@@ -6763,9 +6830,16 @@
   "@notificationsSmartRepliesSubtitle": {
     "description": "Subtitle under the reply-suggestions toggle when an LLM endpoint is configured. The last sentence is the cost, and it is the reason the toggle exists."
   },
-  "notificationsSmartRepliesDisabled": "Needs AI first: Settings → AI.",
+  "notificationsSmartRepliesDisabled": "Needs AI first: {path}.",
   "@notificationsSmartRepliesDisabled": {
-    "description": "Subtitle under the reply-suggestions toggle when it cannot be switched on yet, naming where to go. 'Settings → AI' is a path through this app: settingsTitle, then settingsAiTitle."
+    "description": "Subtitle under the reply-suggestions toggle when it cannot be switched on yet, naming where to go.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "notificationsBlockedTitle": "Notifications are off",
   "@notificationsBlockedTitle": {
@@ -8947,39 +9021,34 @@
     "description": "Both the button that starts a manual merge and the heading of the sheet it opens. Keep under ~24 chars.",
     "maxLength": 44
   },
-  "mergeIntro": "Join one person’s chats from several networks into one thread. Sennit suggests matches; only you confirm them.",
-  "@mergeIntro": {
-    "description": "The paragraph at the top of the merged-chats screen. The last clause is the reassurance: nothing merges without a confirmation. 'Sennit' is the app's name."
-  },
   "mergeSuggestions": "Suggestions",
   "@mergeSuggestions": {
     "description": "Section heading on the merged-chats screen, above the matches the app has proposed. Keep under ~20 chars.",
     "maxLength": 40
   },
-  "mergeNoSuggestions": "None right now. They appear when numbers, names or pictures match across networks.",
-  "@mergeNoSuggestions": {
-    "description": "Shown in place of the suggestion list when nothing matches yet, naming what would produce one."
-  },
   "mergeMergedSection": "Merged",
   "@mergeMergedSection": {
-    "description": "Section heading on the merged-chats screen, above the merges already confirmed. Keep under ~20 chars.",
-    "maxLength": 40
+    "description": "The short name of the merged chats page under its icon in the inbox's row of shortcuts."
   },
-  "mergeNothingMerged": "Nothing is merged yet.",
+  "mergeObstacleGroup": "Groups can’t be merged",
+  "@mergeObstacleGroup": {
+    "description": "Why a group cannot be picked to merge with. One line."
+  },
+  "mergeObstacleNotAPerson": "Not a person’s chat",
+  "@mergeObstacleNotAPerson": {
+    "description": "Why a bot, status or notes chat cannot be picked to merge with. One line."
+  },
+  "mergeObstacleMerged": "Already merged. Separate it first.",
+  "@mergeObstacleMerged": {
+    "description": "Why a chat that is merged already cannot be merged with another merged chat. One line."
+  },
+  "mergeSignalNameShared": "Part of the name matches",
+  "@mergeSignalNameShared": {
+    "description": "Why a chat may be the same person: they share a first or last name."
+  },
+  "mergeNothingMerged": "Nothing merged yet",
   "@mergeNothingMerged": {
     "description": "Shown in place of the merged list when nothing has been merged yet. Keep under ~30 chars."
-  },
-  "mergeScore": "{percent}%",
-  "@mergeScore": {
-    "description": "How confident the match is, at the end of a suggestion row. A bare percentage; the digits are localised.",
-    "placeholders": {
-      "percent": {
-        "type": "int",
-        "format": "decimalPattern",
-        "description": "Confidence, 0 to 100.",
-        "example": "82"
-      }
-    }
   },
   "mergeRejectSemantics": "Not the same person: keep {a} and {b} separate",
   "@mergeRejectSemantics": {
@@ -9023,7 +9092,47 @@
     "description": "The visible merge button on a suggestion. Keep under ~14 chars.",
     "maxLength": 28
   },
-  "mergeUnmergeSemantics": "Unmerge {handle} from {contact}",
+  "mergeEmptyBody": "Does someone write to you in two apps? Make it one chat.",
+  "@mergeEmptyBody": {
+    "description": "Empty merged chats page: why one would merge two chats. One short line or two."
+  },
+  "mergeLikely": "Probably the same person",
+  "@mergeLikely": {
+    "description": "Heading above the chats that likely belong to the same person, in the sheet to pick the chat to merge with."
+  },
+  "mergeRecent": "Recent chats",
+  "@mergeRecent": {
+    "description": "Heading above all other chats in the sheet to pick the chat to merge with."
+  },
+  "mergePreviewTitle": "This becomes one chat",
+  "@mergePreviewTitle": {
+    "description": "Title above the preview of what two chats become when merged."
+  },
+  "mergePreviewMuted": "The shared chat will be muted",
+  "@mergePreviewMuted": {
+    "description": "Preview of a merge: one of the two chats is muted, so the merged one will be."
+  },
+  "mergePreviewKeeps": "Messages will no longer delete themselves",
+  "@mergePreviewKeeps": {
+    "description": "Preview of a merge: only one of the two chats deleted its messages after a while; the merged one keeps them."
+  },
+  "mergeUndo": "Undo",
+  "@mergeUndo": {
+    "description": "Button in the bar shown after merging or separating chats."
+  },
+  "mergeSimilarName": "Similar name",
+  "@mergeSimilarName": {
+    "description": "Heading over the chats in the merge picker that only have a similar name. Must not say that they are the same person."
+  },
+  "mergePreviewUnproven": "Anyone can use this name. Check that both are the same person.",
+  "@mergePreviewUnproven": {
+    "description": "One line in the preview before merging two chats when only the name, or nothing, says that they belong to one person."
+  },
+  "mergeObstacleRequest": "Answer the request first",
+  "@mergeObstacleRequest": {
+    "description": "Why a chat request cannot be merged yet, under its name in the merge picker."
+  },
+  "mergeUnmergeSemantics": "Separate {handle} from {contact}",
   "@mergeUnmergeSemantics": {
     "description": "Screen-reader-only label for the button that pulls one handle back out of a merged contact.",
     "placeholders": {
@@ -9039,7 +9148,7 @@
       }
     }
   },
-  "mergeUnmerge": "Unmerge",
+  "mergeUnmerge": "Separate",
   "@mergeUnmerge": {
     "description": "The visible button that splits a handle back out of a merged contact. Keep under ~18 chars.",
     "maxLength": 36
@@ -9100,19 +9209,13 @@
       }
     }
   },
-  "mergeDone": "Merged {a} with {b}. They are now one conversation.",
+  "mergeDone": "{name} is one chat now",
   "@mergeDone": {
-    "description": "Toast after two conversations were merged into one.",
+    "description": "Said after two chats were merged; name is the person. Undo follows it.",
     "placeholders": {
-      "a": {
+      "name": {
         "type": "String",
-        "description": "A person and the network they are on, from mergeHandleLabel.",
-        "example": "Anna on WhatsApp"
-      },
-      "b": {
-        "type": "String",
-        "description": "A person and the network they are on, from mergeHandleLabel.",
-        "example": "Anna on WhatsApp"
+        "example": "Anna"
       }
     }
   },
@@ -9132,7 +9235,7 @@
       }
     }
   },
-  "mergeUnmerged": "{name} is a separate conversation again.",
+  "mergeUnmerged": "{name} is a separate chat again",
   "@mergeUnmerged": {
     "description": "Toast after one network was split out of a merged contact.",
     "placeholders": {
@@ -9185,14 +9288,6 @@
   "@contactNoLabels": {
     "description": "Shown in place of the label list when the conversation has none. One word. Keep under ~14 chars.",
     "maxLength": 28
-  },
-  "contactManageMerges": "Manage merges",
-  "@contactManageMerges": {
-    "description": "Row in the contact profile that opens the merged-chats screen. Keep under ~24 chars."
-  },
-  "contactManageMergesSubtitle": "Combine or split this contact''s chats",
-  "@contactManageMergesSubtitle": {
-    "description": "One-line subtitle under 'Manage merges'. Keep under ~46 chars."
   },
   "contactActionMessage": "Message",
   "@contactActionMessage": {
@@ -9373,9 +9468,16 @@
       }
     }
   },
-  "statusHideSubtitle": "Bring everyone back under Settings → Statuses.",
+  "statusHideSubtitle": "Bring everyone back under {path}.",
   "@statusHideSubtitle": {
-    "description": "Subtitle under 'Hide … statuses', naming where to undo it. 'Settings' and 'Statuses' are the app's own screen and row labels. Keep under ~50 chars."
+    "description": "Subtitle under 'Hide … statuses', naming where to undo it. 'Settings' and 'Statuses' are the app's own screen and row labels. Keep under ~50 chars.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "statusViewerCaption": "{sender} · {time}",
   "@statusViewerCaption": {
@@ -10733,7 +10835,7 @@
   "@settingsAutoReplyTitle": {
     "description": "Title of the settings row that opens the auto-reply screen. One line, keep under ~20 chars."
   },
-  "settingsAutoReplySubtitle": "Let your own model answer for you, and still keep the chat unread",
+  "settingsAutoReplySubtitle": "Your model answers, the chat stays unread",
   "@settingsAutoReplySubtitle": {
     "description": "One-line subtitle under the auto-reply settings row. Says what it does and the surprising part — the chat stays unread. Two short clauses."
   },
@@ -11902,28 +12004,7 @@
       }
     }
   },
-  "mergeSuggestionConfidence": "{percent}% confident",
-  "@mergeSuggestionConfidence": {
-    "description": "Screen-reader clause after a merge suggestion: how sure the app is, as a percentage.",
-    "placeholders": {
-      "percent": {
-        "type": "int",
-        "example": "85"
-      }
-    }
-  },
-  "mergeSuggestionBecause": "because {reasons}",
-  "@mergeSuggestionBecause": {
-    "description": "Screen-reader clause after a merge suggestion: the evidence for it.",
-    "placeholders": {
-      "reasons": {
-        "type": "String",
-        "description": "The matching signals, joined with commas.",
-        "example": "same phone number"
-      }
-    }
-  },
-  "mergeSignalPhone": "Same phone number",
+  "mergeSignalPhone": "Same number",
   "@mergeSignalPhone": {
     "description": "Evidence chip on a merge suggestion: phone numbers match. Also read out after \"because\". Keep under ~28 chars.",
     "maxLength": 44
@@ -13293,9 +13374,16 @@
       }
     }
   },
-  "deviceSyncStatusNoKey": "Unlock key backup on this device first, under Encryption.",
+  "deviceSyncStatusNoKey": "Unlock key backup on this device first, under {path}.",
   "@deviceSyncStatusNoKey": {
-    "description": "Device sync status: this device cannot read the key backup, which is what the sync key is made from. Points to the encryption screen."
+    "description": "Device sync status: this device cannot read the key backup, which is what the sync key is made from. Points to the encryption screen.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "deviceSyncStatusOtherKey": "Another device shared with a different key backup.",
   "@deviceSyncStatusOtherKey": {
@@ -13333,9 +13421,16 @@
   "@deviceSyncOfferAction": {
     "description": "Button that turns on device sync on this device. About 25 chars."
   },
-  "deviceSyncOfferDone": "Your settings are on their way. The switch is in Settings, under Sync between devices.",
+  "deviceSyncOfferDone": "Your settings are on their way. The switch is in {path}.",
   "@deviceSyncOfferDone": {
-    "description": "Short message after the button was tapped; names the settings page, see settingsDeviceSyncTitle."
+    "description": "Short message after the button was tapped; names the settings page, see settingsDeviceSyncTitle.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › Account"
+      }
+    }
   },
   "settingsSennitWebTitle": "Sennit Web",
   "@settingsSennitWebTitle": {
@@ -13421,9 +13516,16 @@
   "@sennitWebConnectTitle": {
     "description": "Title of Sennit Web's screen shown until the browser reaches its phone."
   },
-  "sennitWebConnectNotPaired": "Turn on Sennit Web on your phone (Settings → Sennit Web), then select Connect and pick the number shown here on your phone. Or scan the QR code from that screen.",
+  "sennitWebConnectNotPaired": "Turn on Sennit Web on your phone ({path}), then select Connect and pick the number shown here on your phone. Or scan the QR code from that screen.",
   "@sennitWebConnectNotPaired": {
-    "description": "Sennit Web connect screen: this browser is not paired yet; how to pair it."
+    "description": "Sennit Web connect screen: this browser is not paired yet; how to pair it.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "sennitWebConnectUnreachable": "Your phone did not answer. Check that Sennit Web is on there and that the phone is awake and reachable.",
   "@sennitWebConnectUnreachable": {
@@ -13477,9 +13579,16 @@
       }
     }
   },
-  "sennitWebPairUnavailable": "This address cannot connect by number. Scan the QR code in Settings → Sennit Web on your phone instead.",
+  "sennitWebPairUnavailable": "This address cannot connect by number. Scan the QR code in {path} on your phone instead.",
   "@sennitWebPairUnavailable": {
-    "description": "Sennit Web connect screen: this address (the relay) cannot pair by number; use the QR code."
+    "description": "Sennit Web connect screen: this address (the relay) cannot pair by number; use the QR code.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "sennitWebPairFailed": "Connecting did not work. Try again.",
   "@sennitWebPairFailed": {
@@ -13602,6 +13711,10 @@
         "example": "24 Nov 2026"
       }
     }
+  },
+  "sennitWebTwoPlacesStatus": "A browser was open in two places at once",
+  "@sennitWebTwoPlacesStatus": {
+    "description": "Under Sennit Web in the settings, in the colour of a warning: a paired browser was connected from two computers at the same moment. Its page says which one. About 50 chars."
   },
   "sennitWebTwoPlacesUnpair": "Unpair browser",
   "@sennitWebTwoPlacesUnpair": {
@@ -15098,31 +15211,6 @@
       }
     }
   },
-  "groupMemberMerge": "Merge with a contact",
-  "@groupMemberMerge": {
-    "description": "Row in a group member's sheet: merges the user's chat with this person with another contact, so they become one conversation. Keep under ~30 chars."
-  },
-  "groupMemberMergeWith": "Merge {name} with…",
-  "@groupMemberMergeWith": {
-    "description": "Title of the list of contacts to merge a group member with.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "groupMemberMerged": "Merged {name} with {other}.",
-  "@groupMemberMerged": {
-    "description": "Confirmation after merging a group member with another contact.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      },
-      "other": {
-        "type": "String"
-      }
-    }
-  },
   "chatGroupSubtitle": "{network} · {count, plural, =1{1 member} other{{count} members}}",
   "@chatGroupSubtitle": {
     "description": "Subtitle under a group chat's name in the chat header: the network it is on and how many people are in it. Keep short.",
@@ -15490,9 +15578,16 @@
       }
     }
   },
-  "calendarSharedLinksLost": "This device can no longer read your calendar links. Add them again under Settings › Integrations.",
+  "calendarSharedLinksLost": "This device can no longer read your calendar links. Add them again under {path}.",
   "@calendarSharedLinksLost": {
-    "description": "Notice on top of the calendar screen when the phone's secure storage lost the ICS links the user had added. The path names the Settings screen (settingsTitle) and the Integrations screen (integrationsTitle)."
+    "description": "Notice on top of the calendar screen when the phone's secure storage lost the ICS links the user had added. The path names the Settings screen (settingsTitle) and the Integrations screen (integrationsTitle).",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "calendarSharedReadOnly": "From your shared calendars. Sennit only reads them, so change it where the calendar is kept.",
   "@calendarSharedReadOnly": {
@@ -17470,7 +17565,7 @@
   },
   "todoGroupSoon": "Due soon",
   "@todoGroupSoon": {
-    "description": "Heading over the to-dos due today or within two weeks, followed by how many. Keep under ~16 chars."
+    "description": "Heading over the to-dos due within two weeks, followed by how many. Keep under ~16 chars."
   },
   "todoGroupLater": "Later",
   "@todoGroupLater": {
@@ -17479,6 +17574,177 @@
   "todoGroupNoDate": "No date",
   "@todoGroupNoDate": {
     "description": "Heading over the to-dos without a due day, followed by how many. Keep under ~16 chars."
+  },
+  "todoOrderTooltip": "Order",
+  "@todoOrderTooltip": {
+    "description": "Tooltip of the button that opens the menu with the orders of the to-do list. Keep under ~16 chars."
+  },
+  "todoOrderSmart": "Smart",
+  "@todoOrderSmart": {
+    "description": "In the order menu of the to-do list: what is late, due today and important first. Keep under ~16 chars."
+  },
+  "todoOrderDay": "By day",
+  "@todoOrderDay": {
+    "description": "In the order menu of the to-do list: by the day they are due. Keep under ~16 chars."
+  },
+  "todoOrderChat": "By chat",
+  "@todoOrderChat": {
+    "description": "In the order menu of the to-do list: grouped by the chat they came from. Keep under ~16 chars."
+  },
+  "todoOrderMine": "My order",
+  "@todoOrderMine": {
+    "description": "In the order menu of the to-do list: as the user dragged them. Keep under ~18 chars."
+  },
+  "todoOrderNote": "Your list is now sorted for you. Change the order at the top.",
+  "@todoOrderNote": {
+    "description": "A line over the to-do list, shown once after the update that sorts it, to people who had to-dos before. The order button is in the bar at the top. One short line that can be closed.",
+    "maxLength": 90
+  },
+  "todoSectionImportant": "Important",
+  "@todoSectionImportant": {
+    "description": "Heading over the to-dos with high priority that are not due yet, followed by how many. Keep under ~16 chars."
+  },
+  "todoPriorityLabel": "Priority",
+  "@todoPriorityLabel": {
+    "description": "Label over the choice of a to-do’s priority. Keep under ~16 chars."
+  },
+  "todoPriorityAuto": "Automatic",
+  "@todoPriorityAuto": {
+    "description": "Choice under todoPriorityLabel: Sennit works the priority out. Also the button that takes back a place set by hand. Keep under ~14 chars."
+  },
+  "todoPriorityHigh": "High",
+  "@todoPriorityHigh": {
+    "description": "Choice under todoPriorityLabel. Keep under ~10 chars."
+  },
+  "todoPriorityNormal": "Normal",
+  "@todoPriorityNormal": {
+    "description": "Choice under todoPriorityLabel. Keep under ~10 chars."
+  },
+  "todoPriorityLow": "Low",
+  "@todoPriorityLow": {
+    "description": "Choice under todoPriorityLabel. Keep under ~10 chars."
+  },
+  "todoPriorityHighMark": "High priority",
+  "@todoPriorityHighMark": {
+    "description": "Read out by a screen reader, and the tooltip, for the arrow up on a to-do."
+  },
+  "todoPriorityLowMark": "Low priority",
+  "@todoPriorityLowMark": {
+    "description": "Read out by a screen reader, and the tooltip, for the arrow down on a to-do."
+  },
+  "todoPlacedByHand": "Placed by hand",
+  "@todoPlacedByHand": {
+    "description": "For the pin on a to-do the user dragged to a place in the smart order, which it then keeps. Keep under ~24 chars."
+  },
+  "todoMove": "Move",
+  "@todoMove": {
+    "description": "Button that opens the ways to move a to-do in the list without dragging it. Keep under ~14 chars."
+  },
+  "todoWhyToday": "Due today",
+  "@todoWhyToday": {
+    "description": "Why a to-do has high priority. A few words."
+  },
+  "todoWhyTomorrow": "Due tomorrow",
+  "@todoWhyTomorrow": {
+    "description": "Why a to-do has high priority. A few words."
+  },
+  "todoWhyBy": "By {date}",
+  "@todoWhyBy": {
+    "description": "Why a to-do has high priority: a message or its title names this as the last day.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "14 Mar 2026"
+      }
+    }
+  },
+  "todoWhyAsked": "{count, plural, =1{{name} asked} =2{{name} asked twice} other{{name} asked {count} times}}",
+  "@todoWhyAsked": {
+    "description": "Why a to-do has high priority: how often the person asked for it.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      },
+      "name": {
+        "type": "String",
+        "example": "Nora"
+      }
+    }
+  },
+  "todoWhyAskedSomeone": "{count, plural, =1{Someone asked} =2{Asked for twice} other{Asked for {count} times}}",
+  "@todoWhyAskedSomeone": {
+    "description": "As todoWhyAsked, in a group, where no name is given.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "todoWhyWaiting": "{name} is waiting",
+  "@todoWhyWaiting": {
+    "description": "Why a to-do has high priority: this person asked days ago.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Nora"
+      }
+    }
+  },
+  "todoWhyWaitingSomeone": "Someone is waiting",
+  "@todoWhyWaitingSomeone": {
+    "description": "As todoWhyWaiting, in a group, where no name is given."
+  },
+  "todoWhyUrgent": "Sounds urgent",
+  "@todoWhyUrgent": {
+    "description": "Why a to-do has high priority: its title or a message has a word like \"urgent\"."
+  },
+  "todoWhyPromised": "You promised",
+  "@todoWhyPromised": {
+    "description": "Why a to-do has high priority: the user said in the chat they would do it."
+  },
+  "todoWhyOfficial": "Money or paperwork",
+  "@todoWhyOfficial": {
+    "description": "Why a to-do has high priority: a bill, rent, taxes, an application."
+  },
+  "todoWhyClose": "{name} matters to you",
+  "@todoWhyClose": {
+    "description": "Why a to-do has high priority: it is from somebody whose chat the user has pinned.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Nora"
+      }
+    }
+  },
+  "todoWhyNoRush": "No rush",
+  "@todoWhyNoRush": {
+    "description": "Why a to-do has low priority: somebody said there is no rush."
+  },
+  "todoWhyOld": "On the list for weeks",
+  "@todoWhyOld": {
+    "description": "Why a to-do has low priority: it has been on the list for over a month without a day, and nobody asked for it."
+  },
+  "todoWhyModel": "The assistant thinks so",
+  "@todoWhyModel": {
+    "description": "Why a to-do has a priority: the AI assistant that added it thought so."
+  },
+  "todoWhyByHand": "Set by you",
+  "@todoWhyByHand": {
+    "description": "Under the priority of a to-do: the user chose it."
+  },
+  "todoAutoPriorityTitle": "Automatic priority",
+  "@todoAutoPriorityTitle": {
+    "description": "Switch in the to-do settings."
+  },
+  "todoAutoPrioritySubtitle": "Worked out on this device from the day, the wording and who is waiting.",
+  "@todoAutoPrioritySubtitle": {
+    "description": "Under todoAutoPriorityTitle. It runs on the device and sends nothing anywhere."
+  },
+  "todoHaOrderStays": "Order and priority stay in Sennit.",
+  "@todoHaOrderStays": {
+    "description": "Shown under the Home Assistant list: neither the order nor the priority of the to-dos goes there."
   },
   "todoPointsOfGoal": "{points} of {goal} points",
   "@todoPointsOfGoal": {
@@ -18413,8 +18679,8 @@
   "@mainScreenShortcutsSubtitle": {
     "description": "Sentence under 'Shortcut icons'. 'More' is the overflow menu's name (commonMore)."
   },
-  "mainScreenShortcutsMore": "Not pinned",
-  "@mainScreenShortcutsMore": {
+  "mainScreenShortcutsNotPinned": "Not pinned",
+  "@mainScreenShortcutsNotPinned": {
     "description": "Small heading over the shortcuts that are not in the header.",
     "maxLength": 30
   },
@@ -19894,6 +20160,11 @@
   "@scheduledSeparated": {
     "description": "In the list of scheduled messages: held back because the chat it goes to had been merged into a contact automatically and is a separate chat again. The user sends, moves or deletes it."
   },
+  "scheduledChoosePerson": "Choose who gets it",
+  "@scheduledChoosePerson": {
+    "description": "Menu entry and title of a dialog in the list of scheduled messages: the message was for a merged chat that came apart, and the user picks the person it goes to.",
+    "maxLength": 40
+  },
   "scheduledPartly": "{sent} of {total} sent",
   "@scheduledPartly": {
     "description": "In the list of scheduled messages: how many people on a broadcast list already got it.",
@@ -20568,9 +20839,16 @@
     "description": "Quiet button on every feature tip: turns tips off for good. Keep under ~16 chars.",
     "maxLength": 36
   },
-  "tipNoMoreDone": "No more tips. You can turn them back on in Settings, under Discover.",
+  "tipNoMoreDone": "No more tips. You can turn them back on in {path}.",
   "@tipNoMoreDone": {
-    "description": "Message after 'No more tips'. Names the page in Settings that has the switch (discoverTitle)."
+    "description": "Message after 'No more tips'. Names the page in Settings that has the switch (discoverTitle).",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › Account"
+      }
+    }
   },
   "tipTurnedOn": "It’s on. You can change it in Settings.",
   "@tipTurnedOn": {
@@ -21394,6 +21672,82 @@
   "@backupNewIphoneBody": {
     "description": "Under backupNewIphoneTitle. {setting} is the name of the setting, settingsDeviceSyncTitle."
   },
+  "searchMeaningAskTitle": "Search by meaning, too?",
+  "@searchMeaningAskTitle": {
+    "description": "Title of the question whether Sennit AI may also be used to find messages by meaning, in a sheet, on the search page and in the AI settings. Keep under ~36 chars."
+  },
+  "searchMeaningAskBody": "Sennit AI then finds messages by what they mean, not only by their words. For this, the text of your messages, old and new, and what you search for are sent to Sennit AI on servers in the EU. Nothing is stored there. Chats you left out of AI are never sent.",
+  "@searchMeaningAskBody": {
+    "description": "In the sheet under searchMeaningAskTitle: what search by meaning does and what is sent for it. Must stay exact: old and new messages and the search terms are sent, and not stored there. 'Sennit AI' is a product name."
+  },
+  "searchMeaningAskEncrypted": "Most chats are end-to-end encrypted, usually also those from WhatsApp, Signal and other messengers. Their text leaves the encryption for this. Without them, search by meaning finds little.",
+  "@searchMeaningAskEncrypted": {
+    "description": "In the same sheet: which chats count as encrypted, because one of the answers leaves them out. WhatsApp and Signal are product names."
+  },
+  "searchMeaningAll": "All chats",
+  "@searchMeaningAll": {
+    "description": "Answer to searchMeaningAskTitle, on a button, and under the state in the settings: every chat, encrypted ones included."
+  },
+  "searchMeaningUnencrypted": "Only unencrypted chats",
+  "@searchMeaningUnencrypted": {
+    "description": "Answer to searchMeaningAskTitle, on a button, and under the state in the settings: only chats that are not end-to-end encrypted. Keep under ~36 chars."
+  },
+  "searchMeaningAskAction": "Choose",
+  "@searchMeaningAskAction": {
+    "description": "Button beside searchMeaningAskTitle on the search page: opens the question. Keep under ~12 chars."
+  },
+  "searchMeaningTitle": "Search by meaning",
+  "@searchMeaningTitle": {
+    "description": "Title of the row in the AI settings with the state of search by meaning. Keep under ~30 chars."
+  },
+  "searchMeaningReady": "Ready",
+  "@searchMeaningReady": {
+    "description": "State of search by meaning: every message that may be used is prepared."
+  },
+  "searchMeaningPreparing": "Preparing, {percent}%",
+  "@searchMeaningPreparing": {
+    "description": "State of search by meaning while the messages are being prepared.",
+    "placeholders": {
+      "percent": {
+        "type": "int",
+        "example": "40"
+      }
+    }
+  },
+  "searchMeaningWaiting": "Preparing, {percent}%. Continues on Wi-Fi with enough battery.",
+  "@searchMeaningWaiting": {
+    "description": "State of search by meaning while preparing waits: on mobile data, or the battery is low.",
+    "placeholders": {
+      "percent": {
+        "type": "int",
+        "example": "40"
+      }
+    }
+  },
+  "searchMeaningBudget": "Preparing, {percent}%. Continues next month, so this month’s AI is left for your replies.",
+  "@searchMeaningBudget": {
+    "description": "State of search by meaning while preparing waits for the next month, so that this month's Sennit AI allowance is left for replies.",
+    "placeholders": {
+      "percent": {
+        "type": "int",
+        "example": "40"
+      }
+    }
+  },
+  "searchMeaningUnavailable": "Not available. {reason}",
+  "@searchMeaningUnavailable": {
+    "description": "State of search by meaning when it does not work. {reason} is a whole translated sentence.",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "Sennit AI can’t be reached right now. Try again later."
+      }
+    }
+  },
+  "searchMeaningWordsOnly": "Search by meaning isn’t available right now. These results are by words only.",
+  "@searchMeaningWordsOnly": {
+    "description": "On the search page when the server for search by meaning did not answer: the results shown match by words only."
+  },
   "backupNewIphoneMore": "Turn on “{setting}” before you move, or create a backup here and restore it there.",
   "@backupNewIphoneMore": {
     "description": "Unfolds under backupNewIphoneBody when “More” is tapped: the sentences that go on after it.",
@@ -21576,6 +21930,578 @@
   "@connectStoppedThanks": {
     "description": "After an answer to connectStoppedTitle was tapped. The answer stands below it.",
     "maxLength": 48
+  },
+  "settingsLookTitle": "Look",
+  "@settingsLookTitle": {
+    "description": "Settings entry and page title: how the app looks. Very short."
+  },
+  "settingsToolsTitle": "Tools & connections",
+  "@settingsToolsTitle": {
+    "description": "Settings entry and page title: Sennit Web, integrations and the MCP server."
+  },
+  "settingsHelpTitle": "Help & about",
+  "@settingsHelpTitle": {
+    "description": "Settings entry and page title: feature tour, updates, report a problem, version."
+  },
+  "settingsAccountSummary": "Profile, devices, Sennit Pro",
+  "@settingsAccountSummary": {
+    "description": "Under the Account entry on the settings start page: what is inside."
+  },
+  "settingsLookSummary": "Design, colours, text size",
+  "@settingsLookSummary": {
+    "description": "Under the Look entry on the settings start page: what is inside."
+  },
+  "settingsChatsSummary": "Sending, media, labels",
+  "@settingsChatsSummary": {
+    "description": "Under the Chats entry on the settings start page: what is inside."
+  },
+  "settingsPrivacySummary": "Lock, backup, recovery key",
+  "@settingsPrivacySummary": {
+    "description": "Under the Privacy & security entry on the settings start page: what is inside."
+  },
+  "settingsToolsSummary": "Sennit Web, integrations, MCP server",
+  "@settingsToolsSummary": {
+    "description": "Under the Tools & connections entry on the settings start page: what is inside."
+  },
+  "settingsHelpSummary": "Updates, report a problem, version",
+  "@settingsHelpSummary": {
+    "description": "Under the Help & about entry on the settings start page: what is inside."
+  },
+  "settingsMessengersConnected": "{count, plural, =1{1 connected} other{{count} connected}}",
+  "@settingsMessengersConnected": {
+    "description": "Under the Messengers entry on the settings start page: how many messengers are connected.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Connected messengers.",
+        "example": "4"
+      }
+    }
+  },
+  "settingsMessengersSignedOut": "Signed out: {network}",
+  "@settingsMessengersSignedOut": {
+    "description": "Under the Messengers entry on the settings start page when a messenger lost its sign-in. {network} is one or more messenger names.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "Messenger names, joined.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "settingsMessengerStateConnected": "Connected",
+  "@settingsMessengerStateConnected": {
+    "description": "State of one messenger in the settings."
+  },
+  "settingsMessengerStateSignedOut": "Signed out. Tap to sign in again.",
+  "@settingsMessengerStateSignedOut": {
+    "description": "State of one messenger in the settings; the row opens the messengers screen."
+  },
+  "settingsMessengersManageTitle": "Connect or change messengers",
+  "@settingsMessengersManageTitle": {
+    "description": "Row that opens the screen where messengers are connected, reconnected and disconnected."
+  },
+  "settingsNotificationsOnQuiet": "On · quiet from {time}",
+  "@settingsNotificationsOnQuiet": {
+    "description": "Under the Notifications entry on the settings start page: notifications are on, and quiet hours start at {time}.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "description": "Start of quiet hours.",
+        "example": "22:00"
+      }
+    }
+  },
+  "settingsAiSummary": "{source} · {count, plural, =1{1 feature on} other{{count} features on}}",
+  "@settingsAiSummary": {
+    "description": "Under the AI entry on the settings start page: where the AI runs and how many AI features are on.",
+    "placeholders": {
+      "source": {
+        "type": "String",
+        "description": "Where the AI runs.",
+        "example": "Sennit AI"
+      },
+      "count": {
+        "type": "int",
+        "description": "AI features that are on.",
+        "example": "9"
+      }
+    }
+  },
+  "settingsAdvancedTitle": "Advanced",
+  "@settingsAdvancedTitle": {
+    "description": "The folded part at the end of a settings page with what few people need; also the badge on such an entry."
+  },
+  "settingsAdvancedChanged": "{count, plural, =1{1 changed} other{{count} changed}}",
+  "@settingsAdvancedChanged": {
+    "description": "On the folded Advanced part of a settings page: how many settings inside differ from their default.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Changed settings.",
+        "example": "2"
+      }
+    }
+  },
+  "settingsChangedBadge": "Changed",
+  "@settingsChangedBadge": {
+    "description": "Badge on a search result in the settings: this setting differs from its default."
+  },
+  "settingsShowAdvancedTitle": "Show advanced settings",
+  "@settingsShowAdvancedTitle": {
+    "description": "Switch at the bottom of the settings start page: opens the folded parts on all pages."
+  },
+  "settingsShowAdvancedOff": "Everything stays findable in search",
+  "@settingsShowAdvancedOff": {
+    "description": "Under the switch Show advanced settings while it is off."
+  },
+  "settingsShowAdvancedOn": "Opened on every page",
+  "@settingsShowAdvancedOn": {
+    "description": "Under the switch Show advanced settings while it is on."
+  },
+  "settingsTidyTitle": "The settings are simpler now",
+  "@settingsTidyTitle": {
+    "description": "Title of a note shown once to people who used the app before the settings were rearranged."
+  },
+  "settingsTidyBody": "Nothing you set changed. Rare settings are under “Advanced”.",
+  "@settingsTidyBody": {
+    "description": "Text of the note shown once after the settings were rearranged. The quoted words are the title of the switch and of the folded parts."
+  },
+  "settingsRecoveryKeyTitle": "Recovery key",
+  "@settingsRecoveryKeyTitle": {
+    "description": "Settings row and page title: the key that opens the encrypted messages on a new device."
+  },
+  "settingsRecoveryKeySubtitle": "Opens your messages on a new device",
+  "@settingsRecoveryKeySubtitle": {
+    "description": "Under Recovery key in the settings."
+  },
+  "settingsReportTitle": "Report a problem",
+  "@settingsReportTitle": {
+    "description": "Settings row and page title: send a log of recent errors."
+  },
+  "settingsReportSubtitle": "Send a log of recent errors",
+  "@settingsReportSubtitle": {
+    "description": "Under Report a problem in the settings."
+  },
+  "settingsAdvancedMessengersSummary": "Keep a messenger out of “All”",
+  "@settingsAdvancedMessengersSummary": {
+    "description": "On the folded Advanced part of the Messengers settings page: what is inside."
+  },
+  "settingsAdvancedNotificationsSummary": "Mentions, reactions, delivery, test",
+  "@settingsAdvancedNotificationsSummary": {
+    "description": "On the folded Advanced part of the Notifications settings page: what is inside."
+  },
+  "settingsAdvancedLookSummary": "Spacing, message text, chat list",
+  "@settingsAdvancedLookSummary": {
+    "description": "On the folded Advanced part of the Look settings page: what is inside."
+  },
+  "settingsAdvancedChatsSummary": "Return key, stickers",
+  "@settingsAdvancedChatsSummary": {
+    "description": "On the folded Advanced part of the Chats settings page: what is inside."
+  },
+  "settingsAdvancedStorageSummary": "Loading before you open a chat",
+  "@settingsAdvancedStorageSummary": {
+    "description": "On the folded Advanced part of the storage settings page: what is inside."
+  },
+  "settingsAdvancedPreviewsSummary": "Encrypted chats, messengers, stored previews",
+  "@settingsAdvancedPreviewsSummary": {
+    "description": "On the folded Advanced part of the link preview settings page: what is inside."
+  },
+  "settingsAdvancedRecoverySummary": "Replace the recovery key",
+  "@settingsAdvancedRecoverySummary": {
+    "description": "On the folded Advanced part of the recovery key page: what is inside."
+  },
+  "settingsAdvancedSyncSummary": "API keys and person notes",
+  "@settingsAdvancedSyncSummary": {
+    "description": "On the folded Advanced part of the device sync page: what is inside."
+  },
+  "settingsAdvancedWidgetsSummary": "What widgets and the watch show",
+  "@settingsAdvancedWidgetsSummary": {
+    "description": "On the folded Advanced part of the widgets and watch page: what is inside."
+  },
+  "settingsAdvancedCalendarSummary": "Copy Sennit’s entries to this phone",
+  "@settingsAdvancedCalendarSummary": {
+    "description": "On the folded Advanced part of the device calendar page: what is inside."
+  },
+  "settingsAdvancedAiSummary": "Tasks run elsewhere, voice, auto-reply",
+  "@settingsAdvancedAiSummary": {
+    "description": "On the folded Advanced part of the AI settings page: what is inside."
+  },
+  "settingsAdvancedPromptsSummary": "What each feature asks the AI",
+  "@settingsAdvancedPromptsSummary": {
+    "description": "On the folded Advanced part of the AI features page: what is inside."
+  },
+  "settingsAdvancedCompanionSummary": "Tools, instructions",
+  "@settingsAdvancedCompanionSummary": {
+    "description": "On the folded Advanced part of the AI companion page: what is inside."
+  },
+  "aiSplitTitle": "Where each task runs",
+  "@aiSplitTitle": {
+    "description": "AI settings row and page title: replies, search and voice messages can each run somewhere else."
+  },
+  "appearanceThemeHeading": "Theme",
+  "@appearanceThemeHeading": {
+    "description": "Heading over the choice between light and dark."
+  },
+  "appearanceAccentHeading": "Accent colour",
+  "@appearanceAccentHeading": {
+    "description": "Heading over the colour swatches."
+  },
+  "appearanceDensityHeading": "Spacing",
+  "@appearanceDensityHeading": {
+    "description": "Heading over the slider for how much space rows take."
+  },
+  "appearanceThemeAuto": "Auto",
+  "@appearanceThemeAuto": {
+    "description": "Theme choice: follow the device. Very short, on a segment."
+  },
+  "appearanceThemeLight": "Light",
+  "@appearanceThemeLight": {
+    "description": "Theme choice. Very short, on a segment."
+  },
+  "appearanceThemeDark": "Dark",
+  "@appearanceThemeDark": {
+    "description": "Theme choice. Very short, on a segment."
+  },
+  "appearanceDensityCompact": "Compact",
+  "@appearanceDensityCompact": {
+    "description": "Value of the spacing slider: rows close together."
+  },
+  "appearanceDensityDefault": "Default",
+  "@appearanceDensityDefault": {
+    "description": "Value of the spacing slider: as designed."
+  },
+  "appearanceDensityComfortable": "Comfortable",
+  "@appearanceDensityComfortable": {
+    "description": "Value of the spacing slider: rows further apart."
+  },
+  "appearanceMoreTitle": "All look settings",
+  "@appearanceMoreTitle": {
+    "description": "Row at the end of the quick look sheet that opens the whole Look page of the settings."
+  },
+  "settingsCheckNotificationsTitle": "Check notifications",
+  "@settingsCheckNotificationsTitle": {
+    "description": "Row under Help that opens the notification test."
+  },
+  "settingsCheckNotificationsSubtitle": "Send yourself a test message",
+  "@settingsCheckNotificationsSubtitle": {
+    "description": "Under Check notifications in the settings."
+  },
+  "aiSettingTheme": "Light or dark",
+  "@aiSettingTheme": {
+    "description": "On the AI's setting cards. Name of the light/dark setting. Keep under ~28 chars."
+  },
+  "aiSettingThemeSystem": "Like the phone",
+  "@aiSettingThemeSystem": {
+    "description": "On the AI's setting cards. Value of \"Light or dark\": follow the phone. Keep under ~20 chars."
+  },
+  "aiSettingThemeLight": "Light",
+  "@aiSettingThemeLight": {
+    "description": "On the AI's setting cards. Value of \"Light or dark\". One word."
+  },
+  "aiSettingThemeDark": "Dark",
+  "@aiSettingThemeDark": {
+    "description": "On the AI's setting cards. Value of \"Light or dark\". One word."
+  },
+  "aiSettingThemeBlack": "Black",
+  "@aiSettingThemeBlack": {
+    "description": "On the AI's setting cards. Value of \"Light or dark\": pure black for OLED screens. One word."
+  },
+  "aiSettingAccent": "Accent color",
+  "@aiSettingAccent": {
+    "description": "On the AI's setting cards. Name of the colour setting. Keep under ~24 chars."
+  },
+  "aiSettingAccentViolet": "Violet",
+  "@aiSettingAccentViolet": {
+    "description": "On the AI's setting cards. An accent color by name. One or two words."
+  },
+  "aiSettingAccentEmber": "Ember",
+  "@aiSettingAccentEmber": {
+    "description": "On the AI's setting cards. An accent color by name. One or two words."
+  },
+  "aiSettingAccentTeal": "Teal",
+  "@aiSettingAccentTeal": {
+    "description": "On the AI's setting cards. An accent color by name. One or two words."
+  },
+  "aiSettingAccentRose": "Rose",
+  "@aiSettingAccentRose": {
+    "description": "On the AI's setting cards. An accent color by name. One or two words."
+  },
+  "aiSettingAccentSlate": "Slate",
+  "@aiSettingAccentSlate": {
+    "description": "On the AI's setting cards. An accent color by name. One or two words."
+  },
+  "aiSettingAccentAmber": "Amber",
+  "@aiSettingAccentAmber": {
+    "description": "On the AI's setting cards. An accent color by name. One or two words."
+  },
+  "aiSettingAccentOwn": "Your own color",
+  "@aiSettingAccentOwn": {
+    "description": "On the AI's setting cards. Value of the accent color when it is one the user mixed. Keep under ~20 chars."
+  },
+  "aiSettingDensity": "Space between things",
+  "@aiSettingDensity": {
+    "description": "On the AI's setting cards. Name of the setting for how close things stand. Keep under ~28 chars."
+  },
+  "aiSettingDensityTightest": "Tightest",
+  "@aiSettingDensityTightest": {
+    "description": "On the AI's setting cards. A step of \"Space between things\". One or two words."
+  },
+  "aiSettingDensityTight": "Tight",
+  "@aiSettingDensityTight": {
+    "description": "On the AI's setting cards. A step of \"Space between things\". One or two words."
+  },
+  "aiSettingDensityNormal": "Normal",
+  "@aiSettingDensityNormal": {
+    "description": "On the AI's setting cards. A step of \"Space between things\". One or two words."
+  },
+  "aiSettingDensityRoomy": "Roomy",
+  "@aiSettingDensityRoomy": {
+    "description": "On the AI's setting cards. A step of \"Space between things\". One or two words."
+  },
+  "aiSettingDensityRoomiest": "Roomiest",
+  "@aiSettingDensityRoomiest": {
+    "description": "On the AI's setting cards. A step of \"Space between things\". One or two words."
+  },
+  "aiSettingHours": "{from} to {to}",
+  "@aiSettingHours": {
+    "description": "On the AI's setting cards. Hours as a value, such as quiet hours: 22:00 to 07:00.",
+    "placeholders": {
+      "from": {
+        "type": "String",
+        "example": "22:00"
+      },
+      "to": {
+        "type": "String",
+        "example": "07:00"
+      }
+    }
+  },
+  "aiSettingNotMuted": "Not muted",
+  "@aiSettingNotMuted": {
+    "description": "On the AI's setting cards. Value of a chat that is not muted. Keep under ~20 chars."
+  },
+  "aiSettingChatMuted": "Mute chat",
+  "@aiSettingChatMuted": {
+    "description": "On the AI's setting cards. Name of the setting that mutes one chat. Keep under ~28 chars."
+  },
+  "aiSettingChatSilent": "Chat without sound",
+  "@aiSettingChatSilent": {
+    "description": "On the AI's setting cards. Name of the setting for one chat: notify, but without sound. Keep under ~34 chars."
+  },
+  "aiSettingChatMentions": "Only mentions in this chat",
+  "@aiSettingChatMentions": {
+    "description": "On the AI's setting cards. Name of the setting for one chat: notify only for mentions. Keep under ~34 chars."
+  },
+  "aiSettingChatPassesQuiet": "This chat ignores quiet hours",
+  "@aiSettingChatPassesQuiet": {
+    "description": "On the AI's setting cards. Name of the setting for one chat: it notifies in quiet hours too. Keep under ~34 chars."
+  },
+  "aiSettingGreetingTime": "Time for greetings",
+  "@aiSettingGreetingTime": {
+    "description": "On the AI's setting cards. Name of the setting for the time of day at which birthday greetings are prepared. Keep under ~30 chars."
+  },
+  "aiSettingCompanionQuiet": "Quiet hours of the AI chat",
+  "@aiSettingCompanionQuiet": {
+    "description": "On the AI's setting cards. Name of the setting for hours in which the AI companion does not write first. Keep under ~34 chars."
+  },
+  "aiSettingUndo": "Undo",
+  "@aiSettingUndo": {
+    "description": "On the AI's setting cards. Button that puts a setting back to what it was. One word."
+  },
+  "aiSettingChange": "Change",
+  "@aiSettingChange": {
+    "description": "On the AI's setting cards. Button that agrees to the change on the card. One word."
+  },
+  "aiSettingOpenPage": "Open page",
+  "@aiSettingOpenPage": {
+    "description": "On the AI's setting cards. Button that opens the page of a setting only the user can change. Keep under ~18 chars."
+  },
+  "aiSettingFromTo": "From {before} to {after}",
+  "@aiSettingFromTo": {
+    "description": "On the AI's setting cards. Read out by a screen reader for \"old value, arrow, new value\".",
+    "placeholders": {
+      "before": {
+        "type": "String",
+        "example": "Light"
+      },
+      "after": {
+        "type": "String",
+        "example": "Dark"
+      }
+    }
+  },
+  "aiSettingStateChanged": "Changed, {time}",
+  "@aiSettingStateChanged": {
+    "description": "On the AI's setting cards. State line of a card whose setting was changed. {time} is a clock time, or a date and time. Keep short.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "14:05"
+      }
+    }
+  },
+  "aiSettingStateUndone": "Undone",
+  "@aiSettingStateUndone": {
+    "description": "On the AI's setting cards. State line of a card whose change was taken back. Keep under ~34 chars."
+  },
+  "aiSettingStateExpired": "No answer in time, nothing changed",
+  "@aiSettingStateExpired": {
+    "description": "On the AI's setting cards. State line of a card that nobody answered in time. Keep under ~44 chars."
+  },
+  "aiSettingStateFailed": "That didn’t work, nothing changed",
+  "@aiSettingStateFailed": {
+    "description": "On the AI's setting cards. State line of a card whose change did not work. Keep under ~44 chars."
+  },
+  "aiSettingStateAgain": "Changed again since then",
+  "@aiSettingStateAgain": {
+    "description": "On the AI's setting cards. Stands where Undo would be when the setting was changed once more since. Keep under ~36 chars."
+  },
+  "aiSettingStatePage": "Only you can change this",
+  "@aiSettingStatePage": {
+    "description": "On the AI's setting cards. State line of a card for a setting that no AI may change. Keep under ~44 chars."
+  },
+  "aiSettingHistoryTitle": "Changed by AI",
+  "@aiSettingHistoryTitle": {
+    "description": "AI settings: row and page title of the list of settings that the assistant or a connected program changed. Keep under ~24 chars."
+  },
+  "aiSettingHistorySubtitle": "Settings your assistant or a connected program changed",
+  "@aiSettingHistorySubtitle": {
+    "description": "Under \"Changed by AI\" in the AI settings. Keep under ~70 chars."
+  },
+  "aiSettingHistoryEmpty": "No AI has changed a setting yet. When one does, you see it here and can undo it.",
+  "@aiSettingHistoryEmpty": {
+    "description": "The page \"Changed by AI\" when there is nothing on it yet. Up to two sentences."
+  },
+  "aiSettingByProgram": "“{client}” over MCP",
+  "@aiSettingByProgram": {
+    "description": "\"Changed by AI\": who made a change, when it was a program connected over the MCP server. {client} is the name the user gave it.",
+    "placeholders": {
+      "client": {
+        "type": "String",
+        "example": "Notes app"
+      }
+    }
+  },
+  "aiSettingProgramAsks": "“{client}” wants to change a setting",
+  "@aiSettingProgramAsks": {
+    "description": "Title of the card over the app when a program connected over MCP wants to change a setting and waits for the tap. {client} is the name the user gave it.",
+    "placeholders": {
+      "client": {
+        "type": "String",
+        "example": "Notes app"
+      }
+    }
+  },
+  "aiSettingProgramChanged": "“{client}” changed a setting",
+  "@aiSettingProgramChanged": {
+    "description": "Title of the note over the app when a program connected over MCP changed a harmless setting. {client} is the name the user gave it.",
+    "placeholders": {
+      "client": {
+        "type": "String",
+        "example": "Notes app"
+      }
+    }
+  },
+  "aiSettingNoticeBody": "It wants to change a setting. Open Sennit to check.",
+  "@aiSettingNoticeBody": {
+    "description": "Body of the notification when a program connected over MCP wants to change a setting. It says neither which one nor its values. Keep under ~70 chars."
+  },
+  "companionToolsSettingsTitle": "Use Sennit: change settings",
+  "@companionToolsSettingsTitle": {
+    "description": "The AI companion’s settings, a switch under Tools: it may change Sennit’s settings when asked. Same form as \"Use Sennit: read\"."
+  },
+  "companionToolsSettingsBody": "Look and sounds, when you ask.",
+  "@companionToolsSettingsBody": {
+    "description": "Under \"Use Sennit: change settings\". Three things: looks and sounds at once, privacy after a tap, the rest never. Up to three short sentences."
+  },
+  "companionToolsSettingsMore": "Such changes have Undo. What others notice, what uses data or what touches privacy waits for your tap, and with “Ask every time” everything does. Lock, backups, accounts and deleting stay with you.",
+  "@companionToolsSettingsMore": {
+    "description": "Folded under the line of the switch that lets the assistant change settings: what still waits for a tap and what stays with the user."
+  },
+  "companionPrivacySettings": "Settings {name} looks up or changes for you are sent to this AI with their values.",
+  "@companionPrivacySettings": {
+    "description": "A sentence of the companion’s privacy text, shown while it may change settings. {name} is the companion’s name.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Sennit AI"
+      }
+    }
+  },
+  "companionToolFindSettings": "Settings",
+  "@companionToolFindSettings": {
+    "description": "Name of the tool that looks up settings, in \"Using …\" and on cards. Keep under ~24 chars."
+  },
+  "companionToolChangeSetting": "Change setting",
+  "@companionToolChangeSetting": {
+    "description": "Name of the tool that changes a setting, in \"Using …\". Keep under ~24 chars."
+  },
+  "companionToolUndoSetting": "Undo change",
+  "@companionToolUndoSetting": {
+    "description": "Name of the tool that takes the last change of a setting back, in \"Using …\". Keep under ~24 chars."
+  },
+  "mcpScopeSettings": "Change settings",
+  "@mcpScopeSettings": {
+    "description": "What the \"settings\" scope grants an MCP key; off unless ticked. Keep under ~30 chars."
+  },
+  "mcpScopeSettingsBody": "Look and sounds at once, with a note you can undo; with “Ask every time”, only after your tap. Privacy and data use always after your tap in Sennit; lock, accounts and access never.",
+  "@mcpScopeSettingsBody": {
+    "description": "Under \"Change settings\" when a key is made: what a program with it can do. Up to two sentences."
+  },
+  "aiSettingBringsGreetings": "“{setting}” is on: greetings are then sent without asking you.",
+  "@aiSettingBringsGreetings": {
+    "description": "On the card that asks to switch birthday and holiday greetings on, or to move their time. {setting} is the title of the setting that sends them (occasionsAutoSendTitle).",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "aiSettingBringsPoints": "“{setting}” is on: your contacts then see your points.",
+  "@aiSettingBringsPoints": {
+    "description": "On the card that asks to switch to-do points on. {setting} is the title of the setting that shares them (todoShareTitle).",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "aiSettingBringsReminders": "“{setting}” is on: your AI then reads waiting messages.",
+  "@aiSettingBringsReminders": {
+    "description": "On the card that asks to switch reply reminders on. {setting} is the title of the setting that lets the AI judge (replyRemindersAskAiTitle).",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "aiSettingBringsMoreReminders": "“{setting}” is on: your AI then reads more waiting messages.",
+  "@aiSettingBringsMoreReminders": {
+    "description": "On the card that asks to let reply reminders cover more chats: small groups, muted chats, or chats the user only reacted in. {setting} is the title of the setting that lets the AI judge (replyRemindersAskAiTitle).",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "aiSettingBringsPictures": "“{setting}” is on: your AI then also reads recent pictures in the chats you open.",
+  "@aiSettingBringsPictures": {
+    "description": "On the card that asks to switch the detection of appointments on. {setting} is the title of the setting that lets the AI read pictures (aiReadImagesTitle).",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "aiSettingBringsDates": "“{setting}” uses your server: it then also gets messages with a date.",
+  "@aiSettingBringsDates": {
+    "description": "On the card that asks to switch the detection of appointments on, when search runs on the user's own server. {setting} is the name of that feature (aiFeatureSearchTitle).",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
   },
   "sennitWebNewAddress": "New address",
   "@sennitWebNewAddress": {

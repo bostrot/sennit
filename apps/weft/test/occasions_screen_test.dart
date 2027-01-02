@@ -6,6 +6,7 @@ import 'package:weft/features/contact/birthday_tiles.dart';
 import 'package:weft/features/contact/contact_profile.dart';
 import 'package:weft/features/settings/occasions_screen.dart';
 import 'package:weft/services/occasions/occasions.dart';
+import 'package:weft_design/weft_design.dart';
 
 import 'support/golden_harness.dart';
 
@@ -67,7 +68,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('February').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<int>).last);
+    await tester.tap(find.byType(WeftDropdownField<int>).last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('29'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('29').last);
     await tester.pumpAndSettle();

@@ -111,6 +111,15 @@ class SettingsStore {
     for (final row in _db.raw.select('SELECT key, value FROM settings'))
       row['key'] as String: row['value'] as String,
   };
+
+  /// The keys that start with [prefix], for settings kept one row each.
+  List<String> keysUnder(String prefix) => [
+    for (final row in _db.raw.select(
+      'SELECT key FROM settings WHERE substr(key, 1, ?) = ?',
+      [prefix.length, prefix],
+    ))
+      row['key'] as String,
+  ];
 }
 
 /// Whether the window is kept out of screen capture; see
@@ -463,6 +472,18 @@ class KeptSecrets {
 abstract final class WeftSettings {
   static const String themeMode = 'appearance.theme_mode';
 
+  /// The user's answer to "Show advanced settings". Synced like the rest of
+  /// the look. Unset until it is touched: [advancedStart] answers until then.
+  static const String showAdvanced = 'appearance.show_advanced';
+
+  /// What the switch started as on this device, worked out once: on for
+  /// somebody who already used an advanced setting. Not synced, so that a
+  /// device working it out never speaks over a choice made on another.
+  static const String advancedStart = 'onboarding.advanced_start';
+
+  /// Set while the note about the new settings is still to be shown.
+  static const String advancedNote = 'onboarding.advanced_note';
+
   /// When false (the default), the network rail is single-select: tapping a
   /// network shows only it, tapping again returns to All.
   static const String railMultiSelect = 'rail.multi_select';
@@ -808,6 +829,22 @@ abstract final class WeftSettings {
   /// were seen to, so no other device does that again.
   static const String separatedPrefix = 'merge.separated.';
 
+  /// One row for each chat that is merged, by room: the labels, the sound and
+  /// the rest it had of its own before that. Synced, like those.
+  static const String beforeMergePrefix = 'merge.before.';
+
+  /// The merged chats that came apart while nobody has said yet who left, with
+  /// their rooms. This device's own; see `ChatStateCarrier`.
+  static const String separatedWaiting = 'rooms.separated_waiting';
+
+  /// The rooms of merged chats that are not listed under their id any more, by
+  /// that id. This device's own; see `SeparatedChats`.
+  static const String separatedFormer = 'rooms.separated_former';
+
+  /// The pairs that came apart while this device has not heard who left, with
+  /// their rooms. This device's own; see `SeparatedChats`.
+  static const String separatedOpen = 'rooms.separated_open';
+
   /// One row for each pair merged by itself whose numbers are in one entry of
   /// an address book, by pair key. Synced: a device without that address book
   /// would take them for merged by name alone.
@@ -1087,6 +1124,15 @@ abstract final class WeftSettings {
   static const String aiSourceChat = 'ai.source.chat';
   static const String aiSourceSearch = 'ai.source.search';
   static const String aiSourceVoice = 'ai.source.voice';
+
+  /// What the user answered to "Search by meaning, too?" for Sennit AI:
+  /// `all`, `unencrypted` or `declined`. Absent until they answer, and until
+  /// then no message is sent for search. Per device, like [aiSource].
+  static const String aiSearchConsent = 'ai.source.search_consent';
+
+  /// How much text this device sent to Sennit AI for search this month:
+  /// `{"month": "2026-12", "chars": 1234}`. Per device.
+  static const String aiSearchSent = 'ai.source.search_sent';
 
   /// Every auto-reply rule, as one JSON blob under a `rules` key.
   ///

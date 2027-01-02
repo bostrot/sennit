@@ -25,6 +25,7 @@ import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
 import 'support/notification_fixtures.dart';
+import 'support/settings_pages.dart';
 
 /// The screen is the only place a [NotificationPolicy] is *written* by a human,
 /// so what these tests pin is the round trip rather than the pixels: a control
@@ -119,6 +120,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final stores = WeftStores.inMemory();
+    showAdvanced(stores);
     addTearDown(stores.dispose);
     if (policy != null) {
       stores.settings.setJson(WeftSettings.notifyPolicy, policy.toJson());
@@ -650,10 +652,12 @@ void main() {
         // None of the muted chats is on the settings screen itself.
         expect(find.text('Grace'), findsNothing);
         expect(find.text('Unmute'), findsNothing);
-        // Push follows the row directly rather than a list of every mute.
+        // The fold follows the row directly rather than a list of every mute.
         final row = tester.getRect(find.text('Muted chats'));
-        final push = tester.getRect(find.text('Push'));
-        expect(push.top - row.bottom, lessThan(200));
+        final fold = tester.getRect(
+          find.byKey(const ValueKey('settings-advanced-notifications')),
+        );
+        expect(fold.top - row.bottom, lessThan(200));
       });
     });
 
@@ -779,6 +783,7 @@ void main() {
     testWidgets('Retry asks again', (tester) async {
       var attempts = 0;
       final stores = WeftStores.inMemory();
+      showAdvanced(stores);
       addTearDown(stores.dispose);
       tester.view.physicalSize = const Size(900, 4000);
       tester.view.devicePixelRatio = 1;

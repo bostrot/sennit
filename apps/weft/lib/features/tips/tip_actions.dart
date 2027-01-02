@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/search_by_meaning.dart';
+import '../../app/sennit_ai_search.dart';
 import '../../services/tips/tip.dart';
 
 /// The pages the tips open, out of other parts of the app.
@@ -36,6 +38,14 @@ void openTipPage(
   Tip tip, {
   required bool costsPro,
 }) {
+  // Sennit AI has the model; all that is missing is the answer to its
+  // question.
+  if (tip == Tip.searchByMeaning &&
+      (ref.read(searchByMeaningAsksProvider) ||
+          ref.read(searchByMeaningOffProvider))) {
+    unawaited(askSearchByMeaning(context));
+    return;
+  }
   final pages = ref.read(tipPagesProvider);
   final page = switch (tip) {
     Tip.mergedChats => pages.mergedChats,

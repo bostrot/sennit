@@ -85,6 +85,7 @@ extension WeftDomainLabels on AppL10n {
     MergeSignal.nameExact => mergeSignalNameExact,
     MergeSignal.nameMiddleDropped => mergeSignalNameMiddle,
     MergeSignal.nameSimilar => mergeSignalNameSimilar,
+    MergeSignal.nameShared => mergeSignalNameShared,
     MergeSignal.avatarSimilar => mergeSignalAvatar,
     MergeSignal.sharedGroups => mergeSignalSharedGroups,
   };
@@ -128,7 +129,7 @@ extension WeftFailureLabels on AppL10n {
     EmbeddingFailure.notFound => embeddingErrorNotFound,
     EmbeddingFailure.rateLimited => embeddingErrorRateLimited,
     EmbeddingFailure.server => embeddingErrorServer(error.statusCode ?? 0),
-    EmbeddingFailure.other => embeddingErrorOther(
+    EmbeddingFailure.budget || EmbeddingFailure.other => embeddingErrorOther(
       error.statusCode ?? 0,
       error.message,
     ),

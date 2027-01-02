@@ -12,6 +12,7 @@ import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_core/weft_core.dart' show SettingsSection;
 import 'package:weft_store/weft_store.dart';
 
+import '../../app/advanced_settings.dart';
 import '../../app/a11y.dart';
 import '../../app/ai_features.dart';
 import '../../app/llm_settings.dart';
@@ -19,6 +20,7 @@ import '../../app/localisation.dart';
 import '../../app/notification_providers.dart';
 import '../../app/providers.dart';
 import '../../app/session_providers.dart';
+import '../../app/settings_paths.dart';
 import '../../app/stores.dart';
 import '../../app/tip_providers.dart' show defaultQuietHours;
 import '../../sennit_features.dart';
@@ -88,6 +90,28 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   ({NotificationDecision decision, ChatNetwork network})? _test;
   bool _testing = false;
 
+  /// Whether the built-in connection and UnifiedPush were on when the page
+  /// was opened: what runs stands above the fold. Decided once, so that a row
+  /// does not move away under the finger that switched it.
+  bool _connectionOn = false;
+  late final bool _unifiedPushOn =
+      NotificationPlatform.isAndroid &&
+      ref.read(unifiedPushServiceProvider).isConfigured;
+
+  Future<void> _askConnection() async {
+    var on = false;
+    if (NotificationPlatform.isAndroid) {
+      try {
+        final status = await _BuiltInConnectionSectionState._channel
+            .invokeMethod<Map<Object?, Object?>>('status');
+        on = status?['enabled'] == true;
+      } on Object {
+        // No native side: nothing is running.
+      }
+    }
+    if (mounted) setState(() => _connectionOn = on);
+  }
+
   SettingsStore? get _settings {
     try {
       return ref.read(storesProvider).settings;
@@ -100,6 +124,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(_askConnection());
     // After the first frame, not during it: this writes a provider, and doing
     // that while the tree that reads it is building is the classic way to get a
     // rebuild-during-build assertion out of an otherwise harmless tidy-up.
@@ -259,8 +284,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             _NotAllowedNotice(onAllowed: _allowed),
-            const _BuiltInConnectionSection(),
-            const _UnifiedPushSection(),
+            const _PushProblem(),
+            if (_connectionOn) const _BuiltInConnectionSection(),
+            if (_unifiedPushOn) const _UnifiedPushSection(),
             SwitchListTile(
               title: Text(context.l10n.notificationsTitle),
               subtitle: Text(context.l10n.notificationsMasterSubtitle),
@@ -308,56 +334,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 title: context.l10n.notificationsWhatGetsThroughTitle,
                 subtitle: context.l10n.notificationsWhatGetsThroughSubtitle,
               ),
-              SwitchListTile(
-                title: Text(context.l10n.notificationsMentionsOnlyTitle),
-                subtitle: Text(context.l10n.notificationsMentionsOnlySubtitle),
-                value: policy.mentionsOnly,
-                onChanged: (v) => _update((p) => p.copyWith(mentionsOnly: v)),
-                contentPadding: EdgeInsets.zero,
-              ),
-              SwitchListTile(
-                title: Text(context.l10n.notificationsMentionsBypassTitle),
-                subtitle: Text(
-                  context.l10n.notificationsMentionsBypassSubtitle,
-                ),
-                value: policy.mentionsBypassMute,
-                onChanged: (v) =>
-                    _update((p) => p.copyWith(mentionsBypassMute: v)),
-                contentPadding: EdgeInsets.zero,
-              ),
               if (canChooseSoundFile) const NotificationSoundTile(),
-              _ReactionsRow(
-                mode: policy.reactionMode,
-                onChanged: (mode) =>
-                    _update((p) => p.copyWith(reactionMode: mode)),
-              ),
-              if (policy.reactionMode != ReactionNotifications.off)
-                canChooseChatSound
-                    // Android: the channel owns the sound, and only the user
-                    // can make a channel louder than it was created.
-                    ? ListTile(
-                        title: Text(
-                          context.l10n.notificationsReactionsSoundTitle,
-                        ),
-                        subtitle: Text(
-                          context.l10n.notificationsReactionsSoundAndroid,
-                        ),
-                        trailing: const Icon(Icons.open_in_new_rounded),
-                        onTap: () => unawaited(openReactionChannelSettings()),
-                        contentPadding: EdgeInsets.zero,
-                      )
-                    : SwitchListTile(
-                        title: Text(
-                          context.l10n.notificationsReactionsSoundTitle,
-                        ),
-                        subtitle: Text(
-                          context.l10n.notificationsReactionsSoundSubtitle,
-                        ),
-                        value: policy.reactionsMakeSound,
-                        onChanged: (v) =>
-                            _update((p) => p.copyWith(reactionsMakeSound: v)),
-                        contentPadding: EdgeInsets.zero,
-                      ),
               SwitchListTile(
                 title: Text(context.l10n.notificationsShowPreviewsTitle),
                 subtitle: Text(context.l10n.notificationsShowPreviewsSubtitle),
@@ -408,33 +385,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   title: context.l10n.notificationsQuietUntil,
                   onTap: () => _pickQuietHour(start: false),
                 ),
-                SwitchListTile(
-                  title: Text(context.l10n.notificationsLetMentionsThrough),
-                  value: quiet.allowMentions,
-                  onChanged: (v) => _update(
-                    (p) => p.copyWith(
-                      quietHours: (p.quietHours ?? quiet).copyWith(
-                        allowMentions: v,
-                      ),
-                    ),
-                  ),
-                  contentPadding: EdgeInsets.zero,
-                ),
-                SwitchListTile(
-                  title: Text(context.l10n.notificationsDeliverSilentlyTitle),
-                  subtitle: Text(
-                    context.l10n.notificationsDeliverSilentlySubtitle,
-                  ),
-                  value: quiet.deliverSilently,
-                  onChanged: (v) => _update(
-                    (p) => p.copyWith(
-                      quietHours: (p.quietHours ?? quiet).copyWith(
-                        deliverSilently: v,
-                      ),
-                    ),
-                  ),
-                  contentPadding: EdgeInsets.zero,
-                ),
               ],
 
               const Divider(height: WeftSpace.xl),
@@ -443,91 +393,200 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               const MutedChatsRow(),
             ],
 
-            const Divider(height: WeftSpace.xl),
-            SettingsSectionHeader(
-              title: context.l10n.notificationsPushTitle,
-              subtitle: context.l10n.notificationsPushSubtitle,
-            ),
-            const _PushStatus(),
-            RadioGroup<PushGatewayMode>(
-              groupValue: pushMode,
-              onChanged: _setPushMode,
-              child: Column(
-                children: [
-                  RadioListTile<PushGatewayMode>(
-                    value: PushGatewayMode.sennit,
-                    title: Text(context.l10n.notificationsPushModeSennit),
+            SettingsAdvanced(
+              area: AdvancedArea.notifications,
+              summary: context.l10n.settingsAdvancedNotificationsSummary,
+              inset: true,
+              children: [
+                if (policy.enabled) ...[
+                  SwitchListTile(
+                    title: Text(context.l10n.notificationsMentionsOnlyTitle),
                     subtitle: Text(
-                      context.l10n.notificationsPushModeSennitDetail,
+                      context.l10n.notificationsMentionsOnlySubtitle,
                     ),
+                    value: policy.mentionsOnly,
+                    onChanged: (v) =>
+                        _update((p) => p.copyWith(mentionsOnly: v)),
                     contentPadding: EdgeInsets.zero,
                   ),
-                  RadioListTile<PushGatewayMode>(
-                    value: PushGatewayMode.custom,
-                    title: Text(context.l10n.notificationsPushModeCustom),
+                  SwitchListTile(
+                    title: Text(context.l10n.notificationsMentionsBypassTitle),
                     subtitle: Text(
-                      context.l10n.notificationsPushModeCustomDetail,
+                      context.l10n.notificationsMentionsBypassSubtitle,
                     ),
+                    value: policy.mentionsBypassMute,
+                    onChanged: (v) =>
+                        _update((p) => p.copyWith(mentionsBypassMute: v)),
                     contentPadding: EdgeInsets.zero,
                   ),
-                  RadioListTile<PushGatewayMode>(
-                    value: PushGatewayMode.off,
-                    title: Text(context.l10n.notificationsPushModeOff),
-                    subtitle: Text(context.l10n.notificationsPushModeOffDetail),
-                    contentPadding: EdgeInsets.zero,
+                  _ReactionsRow(
+                    mode: policy.reactionMode,
+                    onChanged: (mode) =>
+                        _update((p) => p.copyWith(reactionMode: mode)),
+                  ),
+                  if (policy.reactionMode != ReactionNotifications.off)
+                    canChooseChatSound
+                        // Android: the channel owns the sound, and only the user
+                        // can make a channel louder than it was created.
+                        ? ListTile(
+                            title: Text(
+                              context.l10n.notificationsReactionsSoundTitle,
+                            ),
+                            subtitle: Text(
+                              context.l10n.notificationsReactionsSoundAndroid,
+                            ),
+                            trailing: const Icon(Icons.open_in_new_rounded),
+                            onTap: () =>
+                                unawaited(openReactionChannelSettings()),
+                            contentPadding: EdgeInsets.zero,
+                          )
+                        : SwitchListTile(
+                            title: Text(
+                              context.l10n.notificationsReactionsSoundTitle,
+                            ),
+                            subtitle: Text(
+                              context.l10n.notificationsReactionsSoundSubtitle,
+                            ),
+                            value: policy.reactionsMakeSound,
+                            onChanged: (v) => _update(
+                              (p) => p.copyWith(reactionsMakeSound: v),
+                            ),
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                  if (quiet != null) ...[
+                    const Divider(height: WeftSpace.xl),
+                    SettingsSectionHeader(
+                      title: context.l10n.notificationsQuietHoursTitle,
+                      subtitle: context.l10n.notificationsQuietHoursSubtitle,
+                    ),
+                    SwitchListTile(
+                      title: Text(context.l10n.notificationsLetMentionsThrough),
+                      value: quiet.allowMentions,
+                      onChanged: (v) => _update(
+                        (p) => p.copyWith(
+                          quietHours: (p.quietHours ?? quiet).copyWith(
+                            allowMentions: v,
+                          ),
+                        ),
+                      ),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                    SwitchListTile(
+                      title: Text(
+                        context.l10n.notificationsDeliverSilentlyTitle,
+                      ),
+                      subtitle: Text(
+                        context.l10n.notificationsDeliverSilentlySubtitle,
+                      ),
+                      value: quiet.deliverSilently,
+                      onChanged: (v) => _update(
+                        (p) => p.copyWith(
+                          quietHours: (p.quietHours ?? quiet).copyWith(
+                            deliverSilently: v,
+                          ),
+                        ),
+                      ),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ],
+                  const Divider(height: WeftSpace.xl),
+                ],
+                if (!_connectionOn) const _BuiltInConnectionSection(),
+                if (!_unifiedPushOn) const _UnifiedPushSection(),
+                SettingsSectionHeader(
+                  title: context.l10n.notificationsPushTitle,
+                  subtitle: context.l10n.notificationsPushSubtitle,
+                ),
+                if (!_pushFailing(ref)) const _PushStatus(),
+                RadioGroup<PushGatewayMode>(
+                  groupValue: pushMode,
+                  onChanged: _setPushMode,
+                  child: Column(
+                    children: [
+                      RadioListTile<PushGatewayMode>(
+                        value: PushGatewayMode.sennit,
+                        title: Text(context.l10n.notificationsPushModeSennit),
+                        subtitle: Text(
+                          context.l10n.notificationsPushModeSennitDetail,
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                      RadioListTile<PushGatewayMode>(
+                        value: PushGatewayMode.custom,
+                        title: Text(context.l10n.notificationsPushModeCustom),
+                        subtitle: Text(
+                          context.l10n.notificationsPushModeCustomDetail,
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                      RadioListTile<PushGatewayMode>(
+                        value: PushGatewayMode.off,
+                        title: Text(context.l10n.notificationsPushModeOff),
+                        subtitle: Text(
+                          context.l10n.notificationsPushModeOffDetail,
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ],
+                  ),
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: () => showPushExplanation(context, ask: false),
+                    child: Text(context.l10n.notificationsPushWhatIsSent),
+                  ),
+                ),
+                if (pushMode == PushGatewayMode.custom) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: WeftSpace.md),
+                    child: TextField(
+                      controller: _gateway,
+                      inputFormatters: const [TabMovesFocusFormatter()],
+                      autocorrect: false,
+                      keyboardType: TextInputType.url,
+                      decoration: InputDecoration(
+                        labelText: context.l10n.notificationsGatewayField,
+                        hintText:
+                            'https://sygnal.example.org/_matrix/push/v1/notify',
+                      ),
+                      onSubmitted: (_) => _saveGateway(),
+                    ),
+                  ),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: FilledButton.tonal(
+                      onPressed: _saveGateway,
+                      child: Text(context.l10n.notificationsSaveGateway),
+                    ),
                   ),
                 ],
-              ),
-            ),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton(
-                onPressed: () => showPushExplanation(context, ask: false),
-                child: Text(context.l10n.notificationsPushWhatIsSent),
-              ),
-            ),
-            if (pushMode == PushGatewayMode.custom) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: WeftSpace.md),
-                child: TextField(
-                  controller: _gateway,
-                  inputFormatters: const [TabMovesFocusFormatter()],
-                  autocorrect: false,
-                  keyboardType: TextInputType.url,
-                  decoration: InputDecoration(
-                    labelText: context.l10n.notificationsGatewayField,
-                    hintText:
-                        'https://sygnal.example.org/_matrix/push/v1/notify',
-                  ),
-                  onSubmitted: (_) => _saveGateway(),
-                ),
-              ),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: FilledButton.tonal(
-                  onPressed: _saveGateway,
-                  child: Text(context.l10n.notificationsSaveGateway),
-                ),
-              ),
-            ],
 
-            const Divider(height: WeftSpace.xl),
-            SettingsSectionHeader(
-              title: context.l10n.notificationsTestTitle,
-              subtitle: context.l10n.notificationsTestSubtitle,
+                const Divider(height: WeftSpace.xl),
+                SettingsSectionHeader(
+                  title: context.l10n.notificationsTestTitle,
+                  subtitle: context.l10n.notificationsTestSubtitle,
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FilledButton.icon(
+                    onPressed: _testing ? null : () => unawaited(_sendTest()),
+                    icon: const Icon(
+                      Icons.notifications_active_outlined,
+                      size: 18,
+                    ),
+                    label: Text(context.l10n.notificationsSendTest),
+                  ),
+                ),
+                if (_test case final result?) ...[
+                  const SizedBox(height: WeftSpace.md),
+                  _TestResult(
+                    decision: result.decision,
+                    network: result.network,
+                  ),
+                ],
+              ],
             ),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilledButton.icon(
-                onPressed: _testing ? null : () => unawaited(_sendTest()),
-                icon: const Icon(Icons.notifications_active_outlined, size: 18),
-                label: Text(context.l10n.notificationsSendTest),
-              ),
-            ),
-            if (_test case final result?) ...[
-              const SizedBox(height: WeftSpace.md),
-              _TestResult(decision: result.decision, network: result.network),
-            ],
           ],
         ),
       ),
@@ -730,6 +789,36 @@ class _PushStatus extends ConsumerWidget {
   }
 }
 
+bool _pushFailing(WidgetRef ref) {
+  final outcome = ref.watch(pushRegistrationProvider);
+  return outcome.hasError ||
+      outcome.value?.status == PushRegistrationStatus.failed;
+}
+
+/// Says above the fold that push does not work: its settings are folded away,
+/// a failure is not.
+class _PushProblem extends ConsumerWidget {
+  const _PushProblem();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!_pushFailing(ref)) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: WeftSpace.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingsSectionHeader(
+            title: context.l10n.notificationsPushTitle,
+            subtitle: context.l10n.notificationsPushSubtitle,
+          ),
+          const _PushStatus(),
+        ],
+      ),
+    );
+  }
+}
+
 /// What the test notification decided, in the user's terms.
 class _TestResult extends StatelessWidget {
   const _TestResult({required this.decision, required this.network});
@@ -869,7 +958,9 @@ class _SmartRepliesTile extends ConsumerWidget {
       subtitle: Text(
         configured
             ? context.l10n.notificationsSmartRepliesSubtitle
-            : context.l10n.notificationsSmartRepliesDisabled,
+            : context.l10n.notificationsSmartRepliesDisabled(
+                SettingsPaths.ai(context.l10n),
+              ),
       ),
       value: enabled && configured,
       onChanged: !configured || settings == null

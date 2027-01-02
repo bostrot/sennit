@@ -420,4 +420,55 @@ void main() {
       expect(candidate!.signals, contains(MergeSignal.phoneExact));
     });
   });
+
+  group('resemblances', () {
+    const scorer = MergeScorer();
+    List<MergeSignal> of(NetworkHandle a, NetworkHandle b) =>
+        scorer.resemblances(a, b);
+
+    test('a shared name is a reason, but never a suggestion', () {
+      final a = handle('a', ChatNetwork.whatsapp, displayName: 'Mara Lindholm');
+      final b = handle('b', ChatNetwork.signal, displayName: 'Mara L.');
+      expect(of(a, b), [MergeSignal.nameShared]);
+      expect(scorer.score(a, b), isNull);
+    });
+
+    test('the strongest reason comes first', () {
+      const phone = '+4917139200120';
+      final a = handle(
+        'a',
+        ChatNetwork.whatsapp,
+        displayName: 'Mara Lindholm',
+        phone: phone,
+      );
+      final b = handle(
+        'b',
+        ChatNetwork.signal,
+        displayName: 'Mara L.',
+        phone: phone,
+      );
+      expect(of(a, b), [MergeSignal.phoneExact, MergeSignal.nameShared]);
+    });
+
+    test('an identical name is not also a shared one', () {
+      final a = handle('a', ChatNetwork.whatsapp, displayName: 'Mara Lindholm');
+      final b = handle('b', ChatNetwork.signal, displayName: 'Mara Lindholm');
+      expect(of(a, b), [MergeSignal.nameExact]);
+    });
+
+    test('strangers and numbers have nothing in common', () {
+      final a = handle('a', ChatNetwork.whatsapp, displayName: 'Mara Lindholm');
+      expect(
+        of(a, handle('b', ChatNetwork.signal, displayName: 'Bo Achterberg')),
+        isEmpty,
+      );
+      expect(
+        of(
+          handle('c', ChatNetwork.whatsapp, displayName: '+49 171 39200'),
+          handle('d', ChatNetwork.signal, displayName: '+49 171 39201'),
+        ),
+        isEmpty,
+      );
+    });
+  });
 }

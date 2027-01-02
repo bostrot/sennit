@@ -23,6 +23,8 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 
+import 'support/settings_pages.dart';
+
 WeftMessage _message({
   String body = 'look at https://example.org/a',
   String? formattedBody,
@@ -517,6 +519,7 @@ void main() {
     setUp(() {
       demo = DemoChatRepository(uploadTick: Duration.zero);
       stores = WeftStores.inMemory();
+      showAdvanced(stores);
     });
     tearDown(() {
       demo.dispose();
@@ -620,6 +623,8 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(find.text(ChatNetwork.signal.label));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(ChatNetwork.signal.label));
       await tester.pumpAndSettle();
 
@@ -658,6 +663,8 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(find.text('Clear cached previews'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Clear cached previews'));
       await tester.pumpAndSettle();
 

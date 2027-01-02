@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'accent_gradient.dart';
 import 'contrast.dart';
 
 /// The colours of one kind of to-do card.
@@ -58,6 +59,7 @@ class WeftTodoColors extends ThemeExtension<WeftTodoColors> {
     required this.medium,
     required this.hard,
     required this.heroGradient,
+    required this.markGradient,
     required this.onHero,
     required this.heroRing,
     required this.heroTrack,
@@ -78,6 +80,7 @@ class WeftTodoColors extends ThemeExtension<WeftTodoColors> {
     ColorScheme scheme, {
     bool amoled = false,
     bool highContrast = false,
+    WeftAccentGradient gradient = const WeftAccentGradient(),
   }) {
     final dark = scheme.brightness == Brightness.dark;
 
@@ -115,24 +118,10 @@ class WeftTodoColors extends ThemeExtension<WeftTodoColors> {
       );
     }
 
-    // White on every stop, whatever the accent: a yellow one is darkened
-    // until it carries it. Blending two such stops never comes out lighter
-    // than the lighter of them, so the whole gradient holds.
-    const onHero = Color(0xFFFFFFFF);
-    final accent = HSLColor.fromColor(scheme.primary);
-    Color stop(double turn) => WeftContrast.ensure(
-      HSLColor.fromAHSL(
-        1,
-        (accent.hue + turn) % 360,
-        accent.saturation.clamp(0.0, 0.62),
-        dark ? 0.36 : 0.48,
-      ).toColor(),
-      onHero,
-    );
     final hero = highContrast
         ? [scheme.primary, scheme.primary]
-        : [stop(0), stop(32), stop(76)];
-    final heroInk = highContrast ? scheme.onPrimary : onHero;
+        : gradient.hero(scheme.primary, dark: dark);
+    final heroInk = highContrast ? scheme.onPrimary : const Color(0xFFFFFFFF);
 
     Color ringOn(Color color) => hero.fold(
       color,
@@ -150,6 +139,7 @@ class WeftTodoColors extends ThemeExtension<WeftTodoColors> {
       medium: effort(_mediumHue),
       hard: effort(_hardHue),
       heroGradient: hero,
+      markGradient: gradient.mark(scheme),
       onHero: heroInk,
       heroRing: highContrast ? heroInk : ringOn(const Color(0xFFFFD45E)),
       heroTrack: heroInk.withValues(alpha: 0.28),
@@ -190,6 +180,9 @@ class WeftTodoColors extends ThemeExtension<WeftTodoColors> {
 
   /// The weekly points card, from its leading edge to its trailing one.
   final List<Color> heroGradient;
+
+  /// Small pictures with an icon on them, such as the AI's.
+  final List<Color> markGradient;
 
   /// The gradient's far end as a line or a ring on [background]: the accent
   /// of what is chosen or new. At least 3:1.
@@ -240,6 +233,7 @@ class WeftTodoColors extends ThemeExtension<WeftTodoColors> {
     WeftTodoTone? medium,
     WeftTodoTone? hard,
     List<Color>? heroGradient,
+    List<Color>? markGradient,
     Color? onHero,
     Color? heroRing,
     Color? heroTrack,
@@ -258,6 +252,7 @@ class WeftTodoColors extends ThemeExtension<WeftTodoColors> {
     medium: medium ?? this.medium,
     hard: hard ?? this.hard,
     heroGradient: heroGradient ?? this.heroGradient,
+    markGradient: markGradient ?? this.markGradient,
     onHero: onHero ?? this.onHero,
     heroRing: heroRing ?? this.heroRing,
     heroTrack: heroTrack ?? this.heroTrack,
@@ -281,6 +276,7 @@ class WeftTodoColors extends ThemeExtension<WeftTodoColors> {
       medium: WeftTodoTone.lerp(medium, other.medium, t),
       hard: WeftTodoTone.lerp(hard, other.hard, t),
       heroGradient: t < 0.5 ? heroGradient : other.heroGradient,
+      markGradient: t < 0.5 ? markGradient : other.markGradient,
       onHero: Color.lerp(onHero, other.onHero, t)!,
       heroRing: Color.lerp(heroRing, other.heroRing, t)!,
       heroTrack: Color.lerp(heroTrack, other.heroTrack, t)!,

@@ -10,6 +10,7 @@ import '../../app/person_memory_providers.dart';
 import '../../services/ai/conversation_context.dart' show kAiContextMessages;
 import '../../services/ai/writing_style.dart' show kOwnStyleKey;
 import '../contact/person_memory_screen.dart' show LearnedFactTile;
+import 'settings_section.dart' show SettingsList;
 
 /// The full explanation of personal memory: the two layers, when learning
 /// runs and what it sends, where it is all kept.
@@ -86,7 +87,7 @@ class PersonMemorySettingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.personMemorySettingsTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
           children: [
             Padding(

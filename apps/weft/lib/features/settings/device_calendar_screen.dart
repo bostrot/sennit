@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../../app/advanced_settings.dart';
 import '../../app/calendar_labels.dart';
 import '../../app/calendar_providers.dart' show icsCalendarProvider;
 import '../../app/localisation.dart';
@@ -85,7 +86,13 @@ class _DeviceCalendarScreenState extends ConsumerState<DeviceCalendarScreen> {
             if (access.value case final value?
                 when value != CalendarAccess.unsupported &&
                     value != CalendarAccess.restricted)
-              _PhoneCalendar(onRequest: _request),
+              if (ref.watch(calendarMirrorProvider) != null)
+                SettingsAdvanced(
+                  area: AdvancedArea.calendar,
+                  summary: l10n.settingsAdvancedCalendarSummary,
+                  inset: true,
+                  children: [_PhoneCalendar(onRequest: _request)],
+                ),
           ],
         ),
       ),
@@ -373,7 +380,6 @@ class _PhoneCalendarState extends ConsumerState<_PhoneCalendar> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Divider(height: WeftSpace.xl),
         MoreTile(
           key: const ValueKey('phone-calendar'),
           contentPadding: EdgeInsets.zero,

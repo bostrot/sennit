@@ -17,10 +17,13 @@ void main() {
     'apps/weft/lib/features/settings/design_picker.dart',
     // The same choice at the first start: what a new user begins with, the
     // names, the page and the chat list drawn in each.
+    'apps/weft/lib/features/settings/look_screen.dart',
     'apps/weft/lib/app/first_start.dart',
     'apps/weft/lib/app/design_words.dart',
     'apps/weft/lib/features/auth/first_start_screen.dart',
     'apps/weft/lib/features/inbox/inbox_preview.dart',
+    // The chats to try before an account, in the design it will begin with.
+    'apps/weft/lib/features/inbox/sample_chats.dart',
     // The picture of a design, and the theme that asks it for its colours.
     'packages/weft_design/lib/src/components/design_preview.dart',
     'packages/weft_design/lib/src/theme.dart',

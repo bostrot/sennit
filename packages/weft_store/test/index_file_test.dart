@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -281,6 +282,52 @@ void main() {
       db.dispose();
       expect(_names(directory), {'weft.db', 'weft.db.lock'});
       expect(_readable(directory, _word), isEmpty);
+    });
+
+    test('keeps what search by meaning made, and what still waits', () async {
+      writePlain();
+      const model = 'model';
+      List<List<Object?>> rows(WeftDatabase db, String table) => [
+        for (final row in db.raw.select(
+          'SELECT * FROM $table ORDER BY message_rowid',
+        ))
+          row.values,
+      ];
+      final plain = WeftDatabase.openAt(path);
+      final store = SearchStore(plain);
+      final done = store.nextEmbeddingBatch(limit: 100);
+      for (final (i, item) in done.indexed) {
+        store.saveEmbedding(
+          rowId: item.rowId,
+          vector: Int8List.fromList([i - 50, 127, -128, 0]),
+          model: model,
+        );
+      }
+      store.recordEmbeddingFailure(
+        store.nextEmbeddingBatch(limit: 1).single.rowId,
+        'refused',
+      );
+      final embedded = rows(plain, 'search_embedding');
+      final queued = rows(plain, 'embedding_queue');
+      expect(embedded, hasLength(100));
+      expect(queued, hasLength(200));
+      plain.dispose();
+
+      final db = await open();
+      expect(db.encrypted, isTrue);
+      expect(rows(db, 'search_embedding'), embedded);
+      expect(rows(db, 'embedding_queue'), queued);
+
+      // And both go on working: nothing is made twice, the rest is handed out.
+      final after = SearchStore(db);
+      expect(after.embeddedCount(model), 100);
+      expect(after.pendingEmbeddingCount, 200);
+      final vectors = await after.streamVectors(model: model).toList();
+      expect(vectors.map((v) => v.messageRowId), done.map((d) => d.rowId));
+      final next = after.nextEmbeddingBatch(limit: 1).single;
+      after.saveEmbedding(rowId: next.rowId, vector: Int8List(4), model: model);
+      expect(after.pendingEmbeddingCount, 199);
+      db.dispose();
     });
 
     test('is converted with changes that are still in its log', () async {

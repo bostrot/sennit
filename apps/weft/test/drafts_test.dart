@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/draft_providers.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/app/taken_out.dart';
 import 'package:weft/features/chat/chat_view.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/services/notifications/kept_replies.dart';
@@ -190,12 +191,17 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(stores.settings.getString('draft.$mergedId'), 'see you at');
 
+    container.read(takenOutProvider).addRooms([second]);
     repository.comeApart();
     await tester.pumpAndSettle();
-    await tester.enterText(composer().last, 'see you at the pier');
     await tester.pump(const Duration(seconds: 2));
-    expect(stores.settings.getString('draft.$first'), 'see you at the pier');
+    expect(stores.settings.getString('draft.$first'), 'see you at');
     expect(stores.settings.getString('draft.$second'), isNull);
+    // What is typed from here on is for the chat on screen.
+    await tester.enterText(composer().last, 'who is this?');
+    await tester.pump(const Duration(seconds: 2));
+    expect(stores.settings.getString('draft.$first'), 'see you at');
+    expect(stores.settings.getString('draft.$second'), 'who is this?');
     expect(stores.settings.getString('draft.$mergedId'), isNull);
   });
 }

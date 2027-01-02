@@ -444,7 +444,7 @@ class _EventSheetState extends ConsumerState<EventSheet> {
             ),
             if (direct && writable.length > 1) ...[
               const SizedBox(height: WeftSpace.sm),
-              DropdownButtonFormField<String>(
+              WeftDropdownField<String>(
                 key: const ValueKey('event-calendar'),
                 initialValue: _calendarId,
                 isExpanded: true,

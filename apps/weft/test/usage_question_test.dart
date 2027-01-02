@@ -18,13 +18,13 @@ import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/lock/app_lock.dart';
 import 'package:weft/features/lock/lock_screen.dart';
 import 'package:weft/features/settings/settings_screen.dart';
-import 'package:weft/features/settings/settings_search.dart';
 import 'package:weft/features/settings/usage_stats_consent.dart';
 import 'package:weft/services/analytics/usage_consent.dart';
 import 'package:weft/services/review/review_prompt.dart';
 import 'package:weft/services/tips/attention.dart';
 import 'package:weft_store/weft_store.dart';
 
+import 'support/settings_pages.dart';
 import 'support/attention_scene.dart';
 import 'support/golden_harness.dart';
 
@@ -332,11 +332,7 @@ void main() {
       size: const Size(500, 2400),
       stores: scene.stores,
     );
-    await tester.enterText(
-      find.byType(SettingsSearchField),
-      en.settingsUsageStatsTitle,
-    );
-    await tester.pumpAndSettle();
+    await openFoundSetting(tester, en.settingsUsageStatsTitle);
     final toggle = find.widgetWithText(
       SwitchListTile,
       en.settingsUsageStatsTitle,

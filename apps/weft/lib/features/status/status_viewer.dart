@@ -10,6 +10,7 @@ import 'package:weft_domain/weft_domain.dart';
 import '../../app/localisation.dart';
 
 import '../../app/providers.dart';
+import '../../app/settings_paths.dart';
 import '../../data/story_reply_transport.dart';
 import '../../services/attachments/media_store.dart';
 import '../../services/attachments/video_surface.dart';
@@ -223,7 +224,11 @@ class _PersonStoriesState extends ConsumerState<_PersonStories>
         child: ListTile(
           leading: const Icon(Icons.visibility_off_outlined),
           title: Text(context.l10n.statusHideSender(widget.entry.senderName)),
-          subtitle: Text(context.l10n.statusHideSubtitle),
+          subtitle: Text(
+            context.l10n.statusHideSubtitle(
+              SettingsPaths.statuses(context.l10n),
+            ),
+          ),
           onTap: () => Navigator.of(context).pop(true),
         ),
       ),

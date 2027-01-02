@@ -6,6 +6,7 @@ import 'package:weft_design/weft_design.dart';
 import '../../app/localisation.dart';
 
 import '../../app/providers.dart';
+import '../../app/settings_paths.dart';
 import '../../services/status/status_feed.dart';
 import 'status_viewer.dart';
 
@@ -66,7 +67,11 @@ class StatusBar extends ConsumerWidget {
                     title: Text(
                       context.l10n.statusHideSender(entry.senderName),
                     ),
-                    subtitle: Text(context.l10n.statusHideSubtitle),
+                    subtitle: Text(
+                      context.l10n.statusHideSubtitle(
+                        SettingsPaths.statuses(context.l10n),
+                      ),
+                    ),
                     onTap: () => Navigator.of(context).pop(true),
                   ),
                 ),
@@ -90,50 +95,47 @@ Future<void> showStatusMenu(
   BuildContext context,
   WidgetRef ref,
   StatusEntry entry, {
+  required Rect anchor,
   required VoidCallback onPeek,
 }) async {
   final hidden = ref.read(hiddenStatusSendersProvider.notifier);
   final entries = ref.read(statusFeedProvider).value ?? [entry];
   final l10n = context.l10n;
-  final chosen = await showWeftPanel<VoidCallback>(
-    context: context,
-    showDragHandle: true,
-    builder: (sheet) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.donut_large_rounded),
-            title: Text(l10n.statusView),
-            onTap: () => Navigator.of(sheet).pop(
-              () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => StatusViewer(
-                    entries: entries,
-                    initialIndex: math.max(
-                      0,
-                      entries.indexWhere((e) => e.key == entry.key),
-                    ),
-                  ),
+  final chosen = await showWeftMenu<VoidCallback>(
+    context,
+    anchor: anchor,
+    groups: [
+      [
+        WeftMenuEntry(
+          value: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => StatusViewer(
+                entries: entries,
+                initialIndex: math.max(
+                  0,
+                  entries.indexWhere((e) => e.key == entry.key),
                 ),
               ),
             ),
           ),
-          ListTile(
-            leading: const Icon(Icons.visibility_outlined),
-            title: Text(l10n.inboxMenuPeek),
-            onTap: () => Navigator.of(sheet).pop(onPeek),
-          ),
-          ListTile(
-            leading: const Icon(Icons.visibility_off_outlined),
-            title: Text(l10n.statusHideSender(entry.senderName)),
-            subtitle: Text(l10n.statusHideSubtitle),
-            onTap: () =>
-                Navigator.of(sheet).pop(() => hidden.hideAll(entry.senderIds)),
-          ),
-        ],
-      ),
-    ),
+          icon: Icons.donut_large_rounded,
+          label: l10n.statusView,
+        ),
+        WeftMenuEntry(
+          value: onPeek,
+          icon: Icons.visibility_outlined,
+          label: l10n.inboxMenuPeek,
+        ),
+      ],
+      [
+        WeftMenuEntry(
+          value: () => hidden.hideAll(entry.senderIds),
+          icon: Icons.visibility_off_outlined,
+          label: l10n.statusHideSender(entry.senderName),
+          detail: l10n.statusHideSubtitle(SettingsPaths.statuses(l10n)),
+        ),
+      ],
+    ],
   );
   if (context.mounted) chosen?.call();
 }

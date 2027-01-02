@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/a11y.dart';
+import '../../app/advanced_settings.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
 import '../../app/stores.dart';
@@ -48,71 +49,78 @@ class LinkPreviewsScreen extends ConsumerWidget {
               contentPadding: EdgeInsets.zero,
             ),
 
-            if (settings.enabled) ...[
-              MoreTile(
-                title: PrivacyGatedTitle(
-                  title: context.l10n.linkPreviewsEncryptedTitle,
-                  warning: context.l10n.linkPreviewsEncryptedWarning,
-                ),
-                // What it costs is the line itself, so nothing folds it away.
-                text: context.l10n.linkPreviewsEncryptedWarning,
-                more: context.l10n.linkPreviewsEncryptedMore,
-                value: settings.encryptedRooms,
-                // Switching it off empties the cache for the same reason the
-                // master switch does: rows left behind would keep drawing
-                // cards for encrypted chats from consent just withdrawn. The
-                // cache is keyed by url alone, so it cannot forget only those.
-                onChanged: (v) => _write(
-                  ref,
-                  settings.copyWith(encryptedRooms: v),
-                  clearCache: !v,
-                ),
-                contentPadding: EdgeInsets.zero,
-              ),
+            if (settings.enabled)
+              SettingsAdvanced(
+                area: AdvancedArea.previews,
+                summary: context.l10n.settingsAdvancedPreviewsSummary,
+                inset: true,
+                children: [
+                  MoreTile(
+                    title: PrivacyGatedTitle(
+                      title: context.l10n.linkPreviewsEncryptedTitle,
+                      warning: context.l10n.linkPreviewsEncryptedWarning,
+                    ),
+                    // What it costs is the line itself, so nothing folds it
+                    // away.
+                    text: context.l10n.linkPreviewsEncryptedWarning,
+                    more: context.l10n.linkPreviewsEncryptedMore,
+                    value: settings.encryptedRooms,
+                    // Switching it off empties the cache for the same reason the
+                    // master switch does: rows left behind would keep drawing
+                    // cards for encrypted chats from consent just withdrawn. The
+                    // cache is keyed by url alone, so it cannot forget only those.
+                    onChanged: (v) => _write(
+                      ref,
+                      settings.copyWith(encryptedRooms: v),
+                      clearCache: !v,
+                    ),
+                    contentPadding: EdgeInsets.zero,
+                  ),
 
-              const Divider(height: WeftSpace.xl),
-              SettingsSectionHeader(
-                title: context.l10n.settingsNetworksSectionTitle,
-                subtitle: context.l10n.linkPreviewsNetworksSubtitle,
-              ),
-              for (final network in networks)
-                NetworkToggleRow(
-                  network: network,
-                  allowed: !settings.excludedNetworks.contains(network.id),
-                  onChanged: (allowed) => _write(
-                    ref,
-                    settings.copyWith(
-                      excludedNetworks: {
-                        ...settings.excludedNetworks.where(
-                          (id) => id != network.id,
+                  const Divider(height: WeftSpace.xl),
+                  SettingsSectionHeader(
+                    title: context.l10n.settingsNetworksSectionTitle,
+                    subtitle: context.l10n.linkPreviewsNetworksSubtitle,
+                  ),
+                  for (final network in networks)
+                    NetworkToggleRow(
+                      network: network,
+                      allowed: !settings.excludedNetworks.contains(network.id),
+                      onChanged: (allowed) => _write(
+                        ref,
+                        settings.copyWith(
+                          excludedNetworks: {
+                            ...settings.excludedNetworks.where(
+                              (id) => id != network.id,
+                            ),
+                            if (!allowed) network.id,
+                          },
                         ),
-                        if (!allowed) network.id,
-                      },
+                      ),
+                    ),
+                  if (networks.isEmpty)
+                    Text(
+                      context.l10n.settingsNoBridgesToExclude,
+                      style: context.text.bodySmall?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                      ),
+                    ),
+
+                  const Divider(height: WeftSpace.xl),
+                  SettingsSectionHeader(
+                    title: context.l10n.linkPreviewsCacheTitle,
+                    subtitle: context.l10n.linkPreviewsCacheSubtitle,
+                  ),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                      label: Text(context.l10n.linkPreviewsClearCache),
+                      onPressed: () => _clearCache(context, ref),
                     ),
                   ),
-                ),
-              if (networks.isEmpty)
-                Text(
-                  context.l10n.settingsNoBridgesToExclude,
-                  style: context.text.bodySmall?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-
-              const Divider(height: WeftSpace.xl),
-              SettingsSectionHeader(
-                title: context.l10n.linkPreviewsCacheTitle,
-                subtitle: context.l10n.linkPreviewsCacheSubtitle,
+                ],
               ),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                  label: Text(context.l10n.linkPreviewsClearCache),
-                  onPressed: () => _clearCache(context, ref),
-                ),
-              ),
-            ],
           ],
         ),
       ),

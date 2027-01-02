@@ -1,3 +1,5 @@
+import 'package:weft_domain/weft_domain.dart';
+
 /// Told that a message is written down: it goes out from there, also from the
 /// next client. [rest] is what still has to be, under [restId]; empty at the
 /// end.
@@ -18,6 +20,7 @@ abstract interface class SendOrder {
     String? id,
     String? after,
     SendTaken? onTaken,
+    ChatNetwork? via,
   });
 
   /// Whether the message begun as [id] in [chatId] was written down, wherever

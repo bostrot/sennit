@@ -10,6 +10,7 @@ import '../services/account/account_deletion.dart' show finishLocalErase;
 import '../services/backup/backup_service.dart' show kSennitVersion;
 import '../services/notifications/client_lease.dart' show releaseHeadlessStores;
 import '../services/review/review_prompt.dart';
+import 'advanced_settings.dart' show decideAdvancedStart;
 import 'session_providers.dart';
 
 /// Every store, opened once at startup.
@@ -527,6 +528,12 @@ final storesBootstrapProvider = FutureProvider<WeftStores>(retry: _retryIndex, (
   // mostly the reason for it, the app would not start.
   if (!kNoMatrix && !stores.db.eraseOwed) {
     recordLaunchVersion(stores.settings, kSennitVersion);
+    decideAdvancedStart(
+      stores.settings,
+      calendarLinks:
+          stores.calendarLinksLost ||
+          (stores.calendarIcsUrl ?? '').trim().isNotEmpty,
+    );
     // Today counts as a day Sennit was used, for the rating prompt.
     ReviewPrompter(
       stores.settings,

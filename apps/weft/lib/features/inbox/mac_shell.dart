@@ -520,7 +520,12 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
 
   Widget _list(WidgetRef ref, double width) {
     final chats = ref.watch(visibleChatsProvider);
-    final selectedChatId = ref.watch(selectedChatProvider);
+    // As the inbox has it now: a chat merged while it is open keeps its row
+    // marked.
+    final selectedChatId = switch (ref.watch(selectedChatProvider)) {
+      final id? => ref.read(chatRepositoryProvider).chatForRoom(id)?.id ?? id,
+      null => null,
+    };
     final mediaHeaders = ref.watch(mediaHeadersProvider);
     final selection = ref.watch(chatSelectionProvider);
     final selecting = ref.read(chatSelectionProvider.notifier).isActive;

@@ -47,20 +47,18 @@ void main() {
       return repository;
     }
 
-    testWidgets('a suggestion is one sentence, not seven nodes', (
+    testWidgets('a suggestion says who is on which network, and why', (
       tester,
     ) async {
       final handle = tester.ensureSemantics();
       await pumpMerge(tester);
 
-      // Two handles, a percentage and a row of evidence chips, announced in
-      // layout order, are the parts of a sentence with the sentence taken out.
       final proposal = labelsIn(
         tester,
       ).firstWhere((label) => label.contains('may be the same person'));
-      expect(proposal, contains('Michael Johnson on WhatsApp'));
-      expect(proposal, contains('% confident'));
-      expect(proposal, contains('Identical name'));
+      expect(proposal, contains('Konrad Majewski on WhatsApp'));
+      expect(proposal, contains('Konrad Majewski on Signal'));
+      expect(proposal, contains('Same number'));
       handle.dispose();
     });
 
@@ -70,22 +68,18 @@ void main() {
       final handle = tester.ensureSemantics();
       await pumpMerge(tester);
 
-      final labels = labelsIn(tester);
-      expect(
-        labels.where((l) => l.startsWith('Merge ') && l.contains(' with ')),
-        isNotEmpty,
-        reason: 'a bare "Merge" is four identical buttons on a busy screen',
-      );
-      expect(
-        labels.where(
-          (l) => l.startsWith('Not the same person:') && l.contains('separate'),
-        ),
-        isNotEmpty,
-      );
-      // Anna's three legs would otherwise be three buttons saying "Unmerge".
-      final unmerges = labels.where((l) => l.startsWith('Unmerge '));
-      expect(unmerges, hasLength(3));
-      expect(unmerges.toSet(), hasLength(3), reason: 'one per leg, named');
+      for (final start in [
+        'Merge Konrad',
+        'Not the same person: keep Konrad',
+      ]) {
+        expect(find.bySemanticsLabel(RegExp('^$start')), findsOneWidget);
+      }
+      // Three networks would otherwise be three buttons saying "Separate".
+      await tester.tap(find.text('Anna Maven'));
+      await tester.pumpAndSettle();
+      final separate = labelsIn(tester).where((l) => l.startsWith('Separate '));
+      expect(separate, hasLength(3));
+      expect(separate.toSet(), hasLength(3), reason: 'one each, named');
       handle.dispose();
     });
 
@@ -100,19 +94,17 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('merging says what it merged', (tester) async {
+    testWidgets('separating says what it separated', (tester) async {
       final handle = tester.ensureSemantics();
       await pumpMerge(tester);
+      await tester.tap(find.text('Anna Maven'));
+      await tester.pumpAndSettle();
       final announced = watchAnnouncements(tester);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Merge'));
+      await tester.tap(find.text('Separate').first);
       await tester.pumpAndSettle();
 
-      // The card vanishing is the whole report a sighted user gets. A reader
-      // is left on whatever moved up into the gap.
-      expect(announced, hasLength(1));
-      expect(announced.single, contains('Merged Michael Johnson on WhatsApp'));
-      expect(announced.single, contains('now one conversation'));
+      expect(announced, ['Anna Maven on WhatsApp is a separate chat again']);
       handle.dispose();
     });
 

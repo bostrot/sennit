@@ -8,7 +8,6 @@ import 'package:weft/app/stores.dart';
 import 'package:weft/app/usage_question.dart';
 import 'package:weft/app/usage_stats_providers.dart';
 import 'package:weft/features/settings/settings_screen.dart';
-import 'package:weft/features/settings/settings_search.dart';
 import 'package:weft/features/settings/usage_stats_consent.dart';
 import 'package:weft/services/analytics/usage_consent.dart';
 import 'package:weft/services/analytics/usage_stats.dart';
@@ -17,6 +16,7 @@ import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
 import 'support/golden_harness.dart';
+import 'support/settings_pages.dart';
 
 /// Anonymous usage statistics.
 ///
@@ -290,11 +290,7 @@ void main() {
         size: const Size(500, 2400),
         stores: stores,
       );
-      await tester.enterText(
-        find.byType(SettingsSearchField),
-        en.settingsUsageStatsTitle,
-      );
-      await tester.pumpAndSettle();
+      await openFoundSetting(tester, en.settingsUsageStatsTitle);
 
       final toggle = find.widgetWithText(
         SwitchListTile,

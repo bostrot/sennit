@@ -213,7 +213,7 @@ class _BlockDialogState extends State<BlockDialog> {
                   start: WeftSpace.xl,
                   bottom: WeftSpace.sm,
                 ),
-                child: DropdownButtonFormField<ReportReason>(
+                child: WeftDropdownField<ReportReason>(
                   key: const ValueKey('block-report-reason'),
                   initialValue: _reason,
                   isExpanded: true,

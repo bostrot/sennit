@@ -14,12 +14,12 @@ import 'package:weft/features/lock/lock_screen.dart';
 import 'package:weft/features/lock/screen_shield.dart';
 import 'package:weft/features/settings/settings_section.dart';
 import 'package:weft/features/settings/settings_screen.dart';
-import 'package:weft/features/settings/settings_search.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 import 'package:weft_sync/weft_sync.dart';
 
 import 'support/golden_harness.dart';
+import 'support/settings_pages.dart';
 
 class _FakeShield implements ScreenShieldPlatform {
   final applied = <bool>[];
@@ -252,11 +252,7 @@ void main() {
       size: const Size(500, 2400),
       stores: stores,
     );
-    await tester.enterText(
-      find.byType(SettingsSearchField),
-      en.settingsScreenShieldTitle,
-    );
-    await tester.pumpAndSettle();
+    await openFoundSetting(tester, en.settingsScreenShieldTitle);
 
     final toggle = find.widgetWithText(MoreTile, en.settingsScreenShieldTitle);
     expect(tester.widget<MoreTile>(toggle).value, isFalse);
@@ -285,6 +281,7 @@ void main() {
           size: const Size(500, 9000),
           stores: stores,
         );
+        await openSettingsPage(tester, SettingsPage.privacy);
         // The line ends in "More".
         expect(find.textContaining(text), findsOneWidget);
       } finally {
@@ -300,6 +297,7 @@ void main() {
       size: const Size(500, 9000),
       stores: stores,
     );
+    await openSettingsPage(tester, SettingsPage.privacy);
     final lock = tester.getRect(
       find.widgetWithText(ListTile, en.settingsAppLockTitle),
     );

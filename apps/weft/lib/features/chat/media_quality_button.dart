@@ -34,53 +34,26 @@ class MediaQualityButton extends StatelessWidget {
 
     // One node, as `SendNetworkChip` explains.
     return MergeSemantics(
-      child: PopupMenuButton<MediaChoice>(
+      child: WeftMenuButton<MediaChoice>(
         key: const ValueKey('media-quality'),
         tooltip: l10n.attachmentQualityTooltip(label),
         onSelected: onPick,
-        itemBuilder: (context) => [
-          for (final choice in <MediaChoice>[
-            for (final quality in MediaQuality.values)
-              (quality: quality, asFile: false),
-            (quality: null, asFile: true),
-          ])
-            PopupMenuItem(
-              value: choice,
-              child: Semantics(
+        groups: (_) => [
+          [
+            for (final choice in <MediaChoice>[
+              for (final quality in MediaQuality.values)
+                (quality: quality, asFile: false),
+              (quality: null, asFile: true),
+            ])
+              WeftMenuEntry(
+                value: choice,
+                label: _label(l10n, choice),
+                detail: choice.asFile
+                    ? l10n.mediaQualityAsFileHint
+                    : l10n.mediaQualityHint(choice.quality!),
                 selected: choice == current,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(_label(l10n, choice)),
-                          Text(
-                            choice.asFile
-                                ? l10n.mediaQualityAsFileHint
-                                : l10n.mediaQualityHint(choice.quality!),
-                            style: context.text.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: WeftSpace.sm),
-                    // Kept free on every row, so the words line up.
-                    Opacity(
-                      opacity: choice == current ? 1 : 0,
-                      child: Icon(
-                        Icons.check_rounded,
-                        size: 18,
-                        color: colors.primary,
-                      ),
-                    ),
-                  ],
-                ),
               ),
-            ),
+          ],
         ],
         child: WeftTapTarget(
           child: Container(

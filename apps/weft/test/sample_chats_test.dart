@@ -227,12 +227,12 @@ void main() {
     await tester.pumpAndSettle();
     await tapText(tester, 'To-do list');
     expect(find.byType(TodoCard), findsNWidgets(3));
-    await tester.tap(find.byType(Checkbox).first);
-    await tester.pumpAndSettle();
     expect(find.byTooltip('Edit to-do'), findsNothing);
     await tapText(tester, 'Book a table for Friday');
     expect(inChat('Dinner on Friday?'), findsOneWidget);
     await back(tester);
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
     await back(tester);
 
     // What needs an account says so.
@@ -398,9 +398,9 @@ void main() {
     expect(find.byType(EmojiPicker), findsOneWidget);
     expect(find.text('🦄'), findsNothing);
 
-    await tester.tap(find.byType(PopupMenuButton<int>));
+    await tester.tap(find.byType(WeftMenuButton<int>));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(PopupMenuItem<int>).at(3));
+    await tester.tap(find.byType(WeftMenuItem<int>).at(3));
     await tester.pumpAndSettle();
     expect('${stores.settings.all()}', before);
     // Over the page, below the line.

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:weft/services/todo/reminders/apple_reminders.dart';
 import 'package:weft/services/todo/sync/todo_plan.dart';
+import 'package:weft/services/todo/todo_marks.dart';
 
 /// One iCloud account's reminders, as every device signed in to it sees them.
 class FakeICloud {
@@ -33,6 +34,7 @@ class FakeICloud {
     bool repeating = false,
     bool linkable = true,
     bool done = false,
+    TodoImportance? level,
   }) {
     final id = 'rem-${_next++}';
     final reminder = ListEntry(
@@ -46,6 +48,7 @@ class FakeICloud {
       todoId: todoId,
       linkable: linkable,
       repeating: repeating,
+      level: level,
     );
     (stored[list] ??= []).add(reminder);
     changes.add(null);
@@ -61,6 +64,8 @@ class FakeICloud {
     bool? done,
     DateTime? doneAt,
     String? todoId,
+    TodoImportance? level,
+    bool setLevel = false,
   }) {
     for (final list in stored.values) {
       final at = list.indexWhere((r) => r.id == id);
@@ -79,6 +84,7 @@ class FakeICloud {
         todoId: todoId ?? old.todoId,
         linkable: old.linkable,
         repeating: old.repeating,
+        level: setLevel ? level : old.level,
       );
     }
     changes.add(null);
@@ -170,7 +176,13 @@ class FakeAppleReminders implements AppleReminders {
     for (final write in writes) {
       switch (write) {
         case CreateEntry():
-          cloud.add(listId, write.title, due: write.due, todoId: write.todoId);
+          cloud.add(
+            listId,
+            write.title,
+            due: write.due,
+            todoId: write.todoId,
+            level: write.level,
+          );
         case UpdateEntry():
           if (!inList.contains(write.id)) continue;
           cloud.edit(
@@ -181,6 +193,8 @@ class FakeAppleReminders implements AppleReminders {
             done: write.done,
             doneAt: write.doneAt,
             todoId: write.linkTo,
+            level: write.level,
+            setLevel: write.setLevel,
           );
         case DeleteEntry():
           if (inList.contains(write.id)) cloud.remove(write.id);

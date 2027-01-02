@@ -119,6 +119,7 @@ abstract class TodoListSync<P extends Enum> {
     Map<String, EntryLink> links, {
     String Function(String externalId) importId = importedTodoId,
     bool dates = true,
+    bool levels = false,
     bool holdLookalikes = false,
     bool askAtHalf = false,
     bool goneConfirmed = false,
@@ -146,6 +147,7 @@ abstract class TodoListSync<P extends Enum> {
       unreadable: unreadable,
       importId: importId,
       dates: dates,
+      levels: levels,
       holdLookalikes: holdLookalikes,
       askAtHalf: askAtHalf,
       goneConfirmed: goneConfirmed,

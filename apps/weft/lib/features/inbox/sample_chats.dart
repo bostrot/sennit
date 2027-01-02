@@ -491,7 +491,7 @@ class _SampleInbox extends ConsumerWidget {
               ),
               child: Row(children: before),
             ),
-            statusMenu: (chat, _) => open(chat),
+            statusMenu: (_, chat, _) => open(chat),
             filters: layout.rail
                 ? const Padding(
                     padding: EdgeInsets.symmetric(vertical: WeftSpace.sm),

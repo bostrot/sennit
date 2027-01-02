@@ -47,20 +47,25 @@ void main() {
     );
   });
 
-  test('Discover sits under About', () {
+  test('Discover sits on the start page', () {
     expect(
       registry
-          .settingsEntries(c, section: SettingsSection.about)
+          .settingsEntries(c, section: SettingsSection.start)
           .map((e) => e.id),
       ['tips/discover'],
     );
   });
 
-  test('every entry draws its own row but the companion', () {
+  test('an entry draws its row, or what stands under its title', () {
     for (final entry in registry.settingsEntries(c)) {
       expect(
         entry.tile != null,
-        entry.section != SettingsSection.aiFeatures,
+        entry.section == SettingsSection.notifications,
+        reason: entry.id,
+      );
+      expect(
+        entry.summary != null,
+        entry.section == SettingsSection.start,
         reason: entry.id,
       );
       expect(entry.searchRows, isNotNull, reason: entry.id);

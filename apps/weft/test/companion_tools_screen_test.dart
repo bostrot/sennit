@@ -13,6 +13,7 @@ import 'package:weft_mcp/weft_mcp.dart';
 import 'support/companion_fixtures.dart';
 import 'support/companion_tools_fixtures.dart';
 import 'support/golden_harness.dart';
+import 'support/settings_pages.dart';
 
 /// What a tap does: the switches, the mode, a server, and the cards.
 void main() {
@@ -35,14 +36,17 @@ void main() {
     WeftStores stores, {
     FakeLlmClient? ai,
     FakeMcpServer? server,
-  }) => pumpWeft(
-    tester,
-    const CompanionScreen(),
-    size: const Size(620, 3200),
-    stores: stores,
-    companionAi: ai ?? FakeLlmClient(),
-    companionServer: server,
-  );
+  }) {
+    showAdvanced(stores);
+    return pumpWeft(
+      tester,
+      const CompanionScreen(),
+      size: const Size(620, 3200),
+      stores: stores,
+      companionAi: ai ?? FakeLlmClient(),
+      companionServer: server,
+    );
+  }
 
   testWidgets('everything is off, and the subtitle says what the switch is', (
     tester,

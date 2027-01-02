@@ -157,6 +157,19 @@ DateTime? _untilOf(String raw) {
   }
 }
 
+/// Files [until] as the end of [chatId]'s snooze, or takes the snooze away.
+void writeSnooze(SettingsStore settings, String chatId, DateTime? until) {
+  final key = WeftSettings.snoozePrefix + chatId;
+  if (until == null) {
+    settings.remove(key);
+  } else {
+    settings.setString(
+      key,
+      jsonEncode({'until': until.millisecondsSinceEpoch}),
+    );
+  }
+}
+
 /// Snoozes each of [chatIds] until [until].
 ///
 /// Also mutes each for the same span, unless it is already muted for longer:
@@ -202,10 +215,7 @@ void _snooze(_Read read, Iterable<String> chatIds, DateTime until) {
   );
   final policy = read(notificationPolicyProvider.notifier);
   for (final id in chatIds.toList()) {
-    settings.setString(
-      WeftSettings.snoozePrefix + id,
-      jsonEncode({'until': end.millisecondsSinceEpoch}),
-    );
+    writeSnooze(settings, id, end);
     final override = read(notificationPolicyProvider).overrideFor(id);
     final mutedUntil = override.mutedUntil;
     final mutedLonger =

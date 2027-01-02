@@ -367,17 +367,17 @@ void main() {
     });
 
     test('Pause holds it until the user goes on', () async {
-      provider.onEmbed = () => kept.hold();
+      provider.onEmbed = () => kept.pause();
       kept.start();
       await until(() => provider.calls == 1 && !kept.running);
       index(r'$more', 'one more');
       await Future<void>.delayed(const Duration(milliseconds: 30));
-      expect(kept.held, isTrue);
+      expect(kept.paused, isTrue);
       expect(provider.calls, 1);
 
       provider.onEmbed = null;
       await kept.retryNow();
-      expect(kept.held, isFalse);
+      expect(kept.paused, isFalse);
       expect(kept.pending, 0);
     });
   });

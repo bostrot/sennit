@@ -18,6 +18,7 @@ import 'package:weft_mcp/weft_mcp.dart';
 import '../support/companion_fixtures.dart';
 import '../support/companion_tools_fixtures.dart';
 import '../support/golden_harness.dart';
+import '../support/settings_pages.dart';
 
 /// Goldens for the companion's tools: the settings, a server, the mode and
 /// its warning, and the cards in the chat. Everybody in them is invented.
@@ -101,6 +102,7 @@ void main() {
     List<CompanionMessage> conversation = const [],
   }) {
     final stores = toolsStores(tools);
+    showAdvanced(stores);
     stores.settings
       ..setJson(
         kCompanionSettingsKey,

@@ -7,6 +7,7 @@ import 'package:weft/services/contacts/separated_chats.dart';
 import 'package:weft/services/occasions/occasions.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
+import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 import 'package:weft_sync/weft_sync.dart' show SyncPolicy;
 
@@ -132,6 +133,53 @@ void main() {
       expect(settings.getString('$prefix$maraSignalRoom'), value);
       expect(settings.getString('$prefix$otherRoom'), isNull);
     }
+  });
+
+  test('labels, sound, calendar and the way through quiet hours too', () async {
+    await merged();
+    const contact = ['merged:contact_mia', maraSignalRoom];
+    settings
+      ..setJson(WeftSettings.chatLabels, {
+        'chats': {
+          for (final id in contact) id: ['Family'],
+          otherRoom: ['Family', 'Work'],
+        },
+      })
+      ..setJson(WeftSettings.calendarChatPins, {
+        for (final id in [...contact, otherRoom]) id: 'family',
+      });
+    var policy = NotificationPolicy();
+    for (final id in [...contact, otherRoom]) {
+      policy = policy.withChatOverride(
+        id,
+        ChatNotificationOverride(
+          muted: id == otherRoom,
+          bypassQuietHours: true,
+          sound: 'harp',
+        ),
+      );
+    }
+    settings.setJson(WeftSettings.notifyPolicy, policy.toJson());
+    await start();
+
+    final labels = LabelSchedules.labelsFromJson(
+      settings.getJson(WeftSettings.chatLabels),
+    );
+    expect(labels[maraSignalRoom], {'Family'});
+    expect(labels[otherRoom], {'Work'});
+    final pins = settings.getJson(WeftSettings.calendarChatPins)!;
+    expect(pins[maraSignalRoom], 'family');
+    expect(pins[otherRoom], isNull);
+    final after = NotificationPolicy.fromJson(
+      settings.getJson(WeftSettings.notifyPolicy),
+    );
+    expect(after.overrideFor(maraSignalRoom).bypassQuietHours, isTrue);
+    expect(after.overrideFor(maraSignalRoom).sound, 'harp');
+    // Still muted: that lets nobody in.
+    expect(
+      after.overrideFor(otherRoom),
+      const ChatNotificationOverride(muted: true),
+    );
   });
 
   test('what the chat was given itself stays', () async {

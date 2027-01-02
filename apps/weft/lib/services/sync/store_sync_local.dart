@@ -6,6 +6,7 @@ import '../../app/stores.dart';
 import '../agenda/ics_calendar.dart' show mergeIcsLines;
 import '../ai/person_memory.dart' show MemoryBook;
 import '../now/now_marks.dart';
+import '../todo/todo_marks.dart' show TodoSignals;
 import '../todo/todo_store.dart';
 import 'accepted_requests.dart';
 
@@ -109,6 +110,8 @@ class StoreSyncLocal implements SyncLocal {
     _usageStats => _mergeUsageStats,
     '${SyncKeys.secret}${SecretStore.personMemory}' => MemoryBook.merge,
     _ when key.startsWith(_nowMark) => NowMarkStore.merge,
+    // Each device may have seen a message the other has not.
+    _ when key.startsWith(_todoSignal) => TodoSignals.mergeRows,
     _ => null,
   };
 
@@ -127,6 +130,7 @@ class StoreSyncLocal implements SyncLocal {
       key == _usageStats && value == 'false';
 
   static const String _nowMark = SyncKeys.setting + NowMarkStore.prefix;
+  static const String _todoSignal = SyncKeys.setting + TodoStore.signalPrefix;
 
   @override
   bool expired(String key, String? value, Hlc? hlc) =>

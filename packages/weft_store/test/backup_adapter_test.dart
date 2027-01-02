@@ -342,6 +342,7 @@ void main() {
         final settings = SettingsStore(source);
         for (final key in const [
           'companion.tools',
+          'companion.setting_changes',
           'companion.tools_account',
           'companion.tool_sends',
           'companion.tool_support',

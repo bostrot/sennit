@@ -24,19 +24,21 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/android/app/src/main/AndroidManifest.xml` | 130 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/app/first_start_page.dart` | 411 | `'$number'` | a step number, the same in every language. |
 | `apps/weft/lib/app/menus.dart` | 130 | `'Sennit'` | macOS replaces this with the app's own name. |
+| `apps/weft/lib/app/search_by_meaning.dart` | 138 | `'$status\n$covers'` | two translated lines, one under the other. |
 | `apps/weft/lib/app/shortcuts.dart` | 922 | `'${value.text}\n'` | the user's own draft with a line break added. |
 | `apps/weft/lib/app/show_more.dart` | 121 | `'$shown '` | the text shown, translated already, and a space. |
 | `apps/weft/lib/app/show_more.dart` | 158 | `'${label?.call(shown) ?? shown} $action'` | two translated texts, one after the other. |
-| `apps/weft/lib/data/demo_repository.dart` | 1096 | `'Anna Maven'` | demo fixture, never shipped to a real inbox. |
-| `apps/weft/lib/data/demo_repository.dart` | 1125 | `'Konrad Majewski'` | demo fixture, never shipped to a real inbox. |
-| `apps/weft/lib/data/demo_repository.dart` | 1144 | `'Sofia Martinez'` | demo fixture, never shipped to a real inbox. |
-| `apps/weft/lib/data/demo_repository.dart` | 1187 | `'Dr. James Anderson'` | demo fixture, never shipped to a real inbox. |
-| `apps/weft/lib/data/demo_repository.dart` | 1206 | `'Isabella Garcia'` | demo fixture, never shipped to a real inbox. |
-| `apps/weft/lib/data/demo_repository.dart` | 1225 | `'Michael Johnson'` | demo fixture, never shipped to a real inbox. |
-| `apps/weft/lib/data/demo_repository.dart` | 1247 | `'Prof. David Wilson'` | demo fixture, never shipped to a real inbox. |
-| `apps/weft/lib/data/demo_repository.dart` | 1265 | `'Alexandra Thompson'` | demo fixture, never shipped to a real inbox. |
-| `apps/weft/lib/data/demo_repository.dart` | 1283 | `'Emma Robinson'` | demo fixture, never shipped to a real inbox. |
-| `apps/weft/lib/data/demo_repository.dart` | 1301 | `'Design Team'` | demo fixture, never shipped to a real inbox. |
+| `apps/weft/lib/app/waiting_separations.dart` | 122 | `'\u2066${found.join(', ')}\u2069'` | addresses alone, kept left to right. |
+| `apps/weft/lib/data/demo_repository.dart` | 1222 | `'Anna Maven'` | demo fixture, never shipped to a real inbox. |
+| `apps/weft/lib/data/demo_repository.dart` | 1251 | `'Konrad Majewski'` | demo fixture, never shipped to a real inbox. |
+| `apps/weft/lib/data/demo_repository.dart` | 1270 | `'Sofia Martinez'` | demo fixture, never shipped to a real inbox. |
+| `apps/weft/lib/data/demo_repository.dart` | 1313 | `'Dr. James Anderson'` | demo fixture, never shipped to a real inbox. |
+| `apps/weft/lib/data/demo_repository.dart` | 1332 | `'Isabella Garcia'` | demo fixture, never shipped to a real inbox. |
+| `apps/weft/lib/data/demo_repository.dart` | 1351 | `'Michael Johnson'` | demo fixture, never shipped to a real inbox. |
+| `apps/weft/lib/data/demo_repository.dart` | 1374 | `'Prof. David Wilson'` | demo fixture, never shipped to a real inbox. |
+| `apps/weft/lib/data/demo_repository.dart` | 1392 | `'Alexandra Thompson'` | demo fixture, never shipped to a real inbox. |
+| `apps/weft/lib/data/demo_repository.dart` | 1410 | `'Emma Robinson'` | demo fixture, never shipped to a real inbox. |
+| `apps/weft/lib/data/demo_repository.dart` | 1428 | `'Design Team'` | demo fixture, never shipped to a real inbox. |
 | `apps/weft/lib/features/auth/auth_gate.dart` | 313 | `'$error'` | the underlying error, in English, from the SDK. |
 | `apps/weft/lib/features/auth/login_look.dart` | 187 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/features/bridges/bridge_external_sign_in.dart` | 243 | `'Google'` | a product name, as Mattermost's login page shows it. |
@@ -47,17 +49,16 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/features/chat/media_window.dart` | 66 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/features/chat/thread_indicator.dart` | 108 | `'$title · $count'` | an interpolation of a room name and a count already formatted. |
 | `apps/weft/lib/features/chat/thread_indicator.dart` | 180 | `'$count'` | a bare number, not a sentence. |
-| `apps/weft/lib/features/companion/companion_chat_screen.dart` | 324 | `'${line.number} · ${line.note}'` | a helpline's number and its own note. |
+| `apps/weft/lib/features/companion/companion_chat_screen.dart` | 327 | `'${line.number} · ${line.note}'` | a helpline's number and its own note. |
 | `apps/weft/lib/features/inbox/layouts/bold_unread_cards.dart` | 243 | `'@ ${l10n.inboxHeaderNew(chat.unreadCount)}'` | the sign of a mention, before translated words. |
-| `apps/weft/lib/features/merge/merge_screen.dart` | 339 | `'\u2066$address\u2069'` | a Matrix address, kept left to right. |
 | `apps/weft/lib/features/merge/name_merge_chat.dart` | 64 | `'\u2066@$username\u2069'` | a user name, kept left to right. |
 | `apps/weft/lib/features/merge/name_merge_chat.dart` | 74 | `'${_day(last.timestamp, ref.watch(clockProvider)())} · ${messageLine(context, last)}'` | a date and the message's own words. |
-| `apps/weft/lib/features/search/search_screen.dart` | 731 | `'${context.l10n.searchIndexingPaused(pending)}\n$reason'` | the second line is the endpoint's own error. |
+| `apps/weft/lib/features/search/search_screen.dart` | 766 | `'${context.l10n.searchIndexingPaused(pending)}\n$reason'` | the second line is the endpoint's own error. |
 | `apps/weft/lib/features/settings/endpoints_screen.dart` | 63 | `'${_settings.getInt('search.embedding_dimensions') ?? 1536}'` | a number in a text field. |
-| `apps/weft/lib/features/settings/mcp_screen.dart` | 333 | `'$entry'` | a machine-readable audit line; its screen-reader label is translated. |
+| `apps/weft/lib/features/settings/mcp_screen.dart` | 338 | `'$entry'` | a machine-readable audit line; its screen-reader label is translated. |
 | `apps/weft/lib/features/settings/pro_screen.dart` | 775 | `'BRAID-XXXXX-XXXXX-XXXXX-XXXXX'` | the shape of a licence key, not prose. |
 | `apps/weft/lib/features/settings/updates_screen.dart` | 98 | `'• $note'` | a bullet before a release-note line, which is English on the release page. |
-| `apps/weft/lib/main.dart` | 1902 | `'Sennit'` | the app's own name, never translated. |
+| `apps/weft/lib/main.dart` | 1926 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/services/backup/backup_service.dart` | 69 | `'Sennit backup'` | the name of Sennit's own file format, as the system file dialog lists it. |
 | `apps/weft/lib/services/notifications/waiting_pushes.dart` | 162 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/services/now/now_context.dart` | 155 | `'"$word"'` | a search for one word of the question, not shown. |

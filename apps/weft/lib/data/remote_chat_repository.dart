@@ -12,6 +12,7 @@ import '../services/remote/remote_protocol.dart';
 import 'chat_repository.dart';
 import 'counted_unread.dart';
 import 'formatted_text_sender.dart';
+import 'name_merges.dart';
 import 'note_to_self.dart';
 import 'person_blocker.dart';
 import 'send_queue_source.dart';
@@ -25,6 +26,7 @@ import 'send_queue_source.dart';
 class RemoteChatRepository
     implements
         ChatRepository,
+        HandSeparator,
         SendQueueSource,
         PersonBlocker,
         CountedUnread,
@@ -704,6 +706,19 @@ class RemoteChatRepository
   @override
   Future<void> unmergeHandle(String handleId) =>
       _act(RemoteMethods.unmergeHandle, {'handle': handleId});
+
+  /// A phone on an older Sennit only takes them apart.
+  @override
+  Future<NameMergeUndo?> separateByHand(
+    String handleId,
+    List<MergeDecision> verdicts,
+  ) async {
+    await _act(RemoteMethods.unmergeHandle, {
+      'handle': handleId,
+      'byHand': true,
+    });
+    return null;
+  }
 
   @override
   Future<void> rejectSuggestion(String handleIdA, String handleIdB) =>

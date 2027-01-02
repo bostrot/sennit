@@ -6,7 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_gamification_providers.dart';
 import 'package:weft/data/demo_repository.dart';
+import 'package:weft/app/todo_providers.dart';
 import 'package:weft/features/todo/todo_screen.dart';
+import 'package:weft/services/todo/todo_marks.dart';
+import 'package:weft/services/todo/todo_order.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../support/golden_harness.dart';
@@ -150,4 +153,38 @@ void main() {
       surface: WeftSurface.mac,
     );
   });
+
+  /// High, low and one dragged to its place, in the smart order; the handles
+  /// in the user's own.
+  for (final (name, order, mode) in [
+    ('priority_light', TodoOrder.smart, WeftThemeMode.light),
+    ('priority_dark', TodoOrder.smart, WeftThemeMode.dark),
+    ('my_order', TodoOrder.mine, WeftThemeMode.light),
+  ]) {
+    testWidgets(name, (tester) async {
+      TodoMarks set(TodoImportance level) =>
+          const TodoMarks().withLevel(level, at: todoNow);
+      final scene = {for (final item in todoScene()) item.id: item};
+      final marks = {
+        'songs': set(TodoImportance.high),
+        'attic': set(TodoImportance.low),
+        'bulbs': TodoMarks(
+          pin: pinBetween(
+            scene['bulbs']!,
+            above: null,
+            below: scene['voucher'],
+            levelOf: (_) => TodoImportance.normal,
+          ),
+        ),
+      };
+      final stores = todoStores(
+        items: [
+          for (final item in scene.values)
+            item.copyWith(marks: marks[item.id] ?? const TodoMarks()),
+        ],
+      );
+      stores.settings.setString(TodoSettings.order, order.name);
+      await shoot(tester, name, mode: mode, stores: stores);
+    });
+  }
 }

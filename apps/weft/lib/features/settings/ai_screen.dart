@@ -5,20 +5,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../../app/advanced_settings.dart';
 import '../../app/ai_features.dart';
 import '../../app/ai_sources.dart';
 import '../../app/billing_providers.dart';
 import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
+import '../../app/search_by_meaning.dart';
+import '../../app/sennit_ai_search.dart';
 import '../../app/stores.dart';
 import '../../services/ai/on_device/on_device_models.dart';
 import 'ai_advanced_screen.dart';
+import 'ai_changes_screen.dart';
 import 'ai_features_screen.dart';
 import 'ai_privacy_screen.dart';
+import 'auto_reply_screen.dart';
 import 'endpoints_screen.dart';
 import 'models_screen.dart';
 import 'pro_screen.dart' show SennitAiUsageLine, pushProScreen;
 import 'sennit_ai_free_sheet.dart';
+import 'settings_section.dart';
 
 /// Every AI setting behind one door, starting with the one question most
 /// people have: where does it run?
@@ -43,17 +49,19 @@ class AiSettingsScreen extends ConsumerWidget {
     final main = aiMainSourceOf(settings, sennitAiEnabled: sennitAiEnabled);
     final abilities = ref.watch(aiAbilitiesProvider);
 
+    // Sennit AI just picked, or subscribed to from here: the one question it
+    // comes with, asked once where it was turned on.
+    ref.listen(searchByMeaningAsksProvider, (before, asks) {
+      if (asks && before == false) unawaited(askSearchByMeaning(context));
+    });
+
     void push(Widget screen) => Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => screen));
 
     void choose(AiSource source) {
       if (source != main || !aiMainSourceChosen(settings)) {
-        changeAiSources(
-          stores,
-          (s) => setAiMainSource(s, source),
-          sennitAiEnabled: sennitAiEnabled,
-        );
+        changeAiSources(stores, (s) => setAiMainSource(s, source));
         ref.read(settingsRevisionProvider.notifier).bump();
       }
       // Picked but not usable yet: straight to where it is set up. Sennit AI
@@ -92,7 +100,7 @@ class AiSettingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.settingsAiTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
           children: [
             Padding(
@@ -162,24 +170,13 @@ class AiSettingsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: WeftSpace.md),
             const Divider(height: 1),
-            tile(
-              key: const ValueKey('ai-advanced'),
-              icon: Icons.tune_rounded,
-              title: l10n.aiAdvancedTitle,
-              subtitle: l10n.aiAdvancedSubtitle,
-              screen: const AiAdvancedScreen(),
-            ),
+            const SearchByMeaningTile(),
             tile(
               key: const ValueKey('ai-features'),
               icon: Icons.auto_awesome_outlined,
               title: l10n.aiFeaturesTitle,
               subtitle: l10n.aiFeaturesCount(
-                [
-                  for (final f in AiFeatureSwitch.values)
-                    if (abilities.canRun(f.need) &&
-                        aiFeatureOn(settings, f, abilities))
-                      f,
-                ].length,
+                aiFeaturesOn(settings, abilities),
                 AiFeatureSwitch.values.length,
               ),
               screen: const AiFeaturesScreen(),
@@ -190,6 +187,33 @@ class AiSettingsScreen extends ConsumerWidget {
               title: l10n.aiPrivacyTitle,
               subtitle: l10n.aiPrivacySubtitle,
               screen: const AiPrivacyScreen(),
+            ),
+            tile(
+              key: const ValueKey('ai-changes'),
+              icon: Icons.history_rounded,
+              title: l10n.aiSettingHistoryTitle,
+              subtitle: l10n.aiSettingHistorySubtitle,
+              screen: const AiChangesScreen(),
+            ),
+            SettingsAdvanced(
+              area: AdvancedArea.ai,
+              summary: l10n.settingsAdvancedAiSummary,
+              children: [
+                tile(
+                  key: const ValueKey('ai-advanced'),
+                  icon: Icons.call_split_rounded,
+                  title: l10n.aiSplitTitle,
+                  subtitle: l10n.aiAdvancedSubtitle,
+                  screen: const AiAdvancedScreen(),
+                ),
+                tile(
+                  key: const ValueKey('ai-auto-reply'),
+                  icon: Icons.smart_toy_outlined,
+                  title: l10n.settingsAutoReplyTitle,
+                  subtitle: l10n.settingsAutoReplySubtitle,
+                  screen: const AutoReplyScreen(),
+                ),
+              ],
             ),
           ],
         ),
@@ -213,6 +237,34 @@ class AiSettingsScreen extends ConsumerWidget {
         ? context.l10n.aiSourceServerNotSet
         : context.l10n.aiSourceServerStatus(host);
   }
+}
+
+/// How many AI features are on and can run.
+int aiFeaturesOn(SettingsStore settings, AiAbilities abilities) => [
+  for (final f in AiFeatureSwitch.values)
+    if (abilities.canRun(f.need) && aiFeatureOn(settings, f, abilities)) f,
+].length;
+
+/// Where the AI runs and how much of it is on, for the settings start page.
+/// Null while no AI is set up.
+String? aiSettingsSummary(BuildContext context, WidgetRef ref) {
+  ref.watch(settingsRevisionProvider);
+  final SettingsStore settings;
+  try {
+    settings = ref.watch(storesProvider).settings;
+  } on Object {
+    return null;
+  }
+  final abilities = ref.watch(aiAbilitiesProvider);
+  if (!abilities.chat) return null;
+  final source = aiMainSourceOf(
+    settings,
+    sennitAiEnabled: ref.watch(sennitAiEnabledProvider),
+  );
+  return context.l10n.settingsAiSummary(
+    aiSourceLabel(context.l10n, source),
+    aiFeaturesOn(settings, abilities),
+  );
 }
 
 /// One answer to "where should Sennit's AI run?": a card read and picked as

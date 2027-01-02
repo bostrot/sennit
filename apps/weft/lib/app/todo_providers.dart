@@ -15,7 +15,11 @@ import '../services/todo/todo_agent.dart';
 import '../services/todo/todo_assistant.dart';
 import '../services/todo/todo_difficulty.dart';
 import '../services/todo/todo_item.dart';
+import '../services/todo/todo_marks.dart';
+import '../services/todo/todo_order.dart';
+import '../services/todo/todo_sources.dart' show todoAskedAgain;
 import '../services/todo/todo_store.dart';
+import '../services/todo/todo_words.dart' show readTodoSignals;
 import 'ai_features.dart';
 import 'auto_reply_providers.dart' show autoReplyEndpointProvider;
 import 'home_assistant_providers.dart';
@@ -49,6 +53,12 @@ abstract final class TodoSettings {
   /// The chats the assistant never reads for to-dos, one row each — see
   /// [TodoStore.readExcluded]. Under `ai.`, with the other AI choices.
   static const String excludedPrefix = TodoStore.excludedPrefix;
+
+  /// The order of the list, a [TodoOrder]'s name.
+  static const String order = TodoStore.order;
+
+  /// Whether levels are worked out where the user set none. Unset, on.
+  static const String autoPriority = TodoStore.autoPriority;
 }
 
 /// The switches, read together.
@@ -60,6 +70,8 @@ class TodoPreferences {
     this.homeAssistantEntity,
     this.homeAssistantList = false,
     this.excludedChats = const {},
+    this.order = TodoOrder.smart,
+    this.autoPriority = true,
   });
 
   final bool aiEnabled;
@@ -73,6 +85,9 @@ class TodoPreferences {
   /// Chats whose messages never reach the model for the list. Their open
   /// entries stay; the assistant just neither adds nor ticks off any more.
   final Set<String> excludedChats;
+
+  final TodoOrder order;
+  final bool autoPriority;
 
   bool isExcluded(String chatId) => excludedChats.contains(chatId);
 
@@ -100,6 +115,9 @@ final todoPreferencesProvider = Provider<TodoPreferences>((ref) {
     homeAssistantList:
         stores.settings.getString(HomeAssistantTodoKeys.list) != null,
     excludedChats: readTodoExcludedChats(stores.settings),
+    order: TodoOrder.from(stores.settings.getString(TodoSettings.order)),
+    autoPriority:
+        stores.settings.getString(TodoSettings.autoPriority) != 'false',
   );
 });
 
@@ -231,6 +249,7 @@ class TodoList extends Notifier<List<TodoItem>> {
     bool fromAi = false,
     int? difficulty,
     List<TodoSource> sources = const [],
+    TodoSignals signals = const TodoSignals(),
   }) {
     final trimmed = title.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (trimmed.isEmpty) return null;
@@ -248,6 +267,7 @@ class TodoList extends Notifier<List<TodoItem>> {
       fromAi: fromAi,
       difficulty: todoDifficultyFrom(difficulty),
       sources: mergeTodoSources(const [], sources),
+      marks: TodoMarks(signals: signals),
     );
     ref.read(todosMadeHereProvider).add(item.id);
     _write(changed: [item]);
@@ -303,6 +323,8 @@ class TodoList extends Notifier<List<TodoItem>> {
           due: due,
           clearDue: due == null,
           difficulty: todoDifficultyFrom(difficulty),
+          // A place among to-dos of another day is not where it belongs now.
+          marks: due == item.due ? null : item.marks.withPin(null),
         ),
       ],
     );
@@ -314,6 +336,50 @@ class TodoList extends Notifier<List<TodoItem>> {
     final item = state.where((i) => i.id == id).firstOrNull;
     if (value == null || item == null || item.difficulty == value) return;
     _write(changed: [item.copyWith(difficulty: value)]);
+  }
+
+  void _mark(String id, TodoMarks Function(TodoMarks marks) change) {
+    final item = state.where((i) => i.id == id).firstOrNull;
+    if (item == null) return;
+    _write(changed: [item.copyWith(marks: change(item.marks))]);
+  }
+
+  /// Sets the priority of [id] by hand; null hands it back to the automatic,
+  /// its place in the smart order with it.
+  ///
+  /// Either way it leaves the place it was dragged to: the last thing the
+  /// user did is what counts.
+  void setPriority(String id, TodoImportance? level) => _mark(
+    id,
+    (marks) =>
+        (marks.level == level
+                ? marks
+                : marks.withLevel(level, at: DateTime.now()))
+            .withPin(null),
+  );
+
+  /// Puts [id] at [pin] in the smart order, and nothing else anywhere.
+  void pin(String id, TodoPin pin) => _mark(id, (marks) => marks.withPin(pin));
+
+  /// Lets [id] fall where the smart order has it.
+  void unpin(String id) => _mark(id, (marks) => marks.withPin(null));
+
+  /// Puts [id] at [place] in "My order".
+  void place(String id, String place) =>
+      _mark(id, (marks) => marks.withPlace(place));
+
+  /// Looks whether [message] asks for something already on the list, and
+  /// notes when it did.
+  void noticeAgain(Chat chat, WeftMessage message) {
+    final again = todoAskedAgain(
+      message,
+      openFor(chat.id),
+      chatTitle: chat.title,
+    );
+    if (again == null) return;
+    final signals = again.marks.signals.merge(readTodoSignals([message]));
+    if (signals == again.marks.signals) return;
+    _mark(again.id, (marks) => marks.withSignals(signals));
   }
 
   void remove(String id) => _write(removed: [id]);
@@ -403,6 +469,9 @@ class TodoList extends Notifier<List<TodoItem>> {
             title: title == null || title.isEmpty ? null : title,
             due: change.due,
             sources: mergeTodoSources(item.sources, change.sources),
+            marks: item.marks.withSignals(
+              item.marks.signals.merge(change.signals),
+            ),
           ),
         ],
       );
@@ -427,9 +496,18 @@ class TodoList extends Notifier<List<TodoItem>> {
       if (again != null) {
         if (!again.done && proposal.sources.isNotEmpty) {
           final sources = mergeTodoSources(again.sources, proposal.sources);
+          final signals = again.marks.signals.merge(proposal.signals);
           if (sources.length != again.sources.length ||
-              sources.last != again.latestSource) {
-            _write(changed: [again.copyWith(sources: sources)]);
+              sources.last != again.latestSource ||
+              signals != again.marks.signals) {
+            _write(
+              changed: [
+                again.copyWith(
+                  sources: sources,
+                  marks: again.marks.withSignals(signals),
+                ),
+              ],
+            );
           }
         }
         continue;
@@ -444,6 +522,7 @@ class TodoList extends Notifier<List<TodoItem>> {
         fromAi: true,
         difficulty: proposal.difficulty,
         sources: proposal.sources,
+        signals: proposal.signals,
       );
     }
   }
@@ -542,6 +621,10 @@ final todoAgentProvider = Provider<TodoAgent?>((ref) {
     onReviewed: (problem) =>
         ref.read(todoReviewProblemProvider.notifier).report(problem),
     voices: () => ref.read(transcriptionServiceProvider),
+    onMessage: (chat, message) {
+      if (!ref.read(todoPreferencesProvider).autoPriority) return;
+      ref.read(todoListProvider.notifier).noticeAgain(chat, message);
+    },
   );
 
   ref.onDispose(() => unawaited(agent.dispose()));

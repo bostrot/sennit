@@ -26,8 +26,10 @@ abstract class SearchBackend {
   /// empty is "the filters excluded everything".
   Future<Set<int>?> candidateRowIds(SearchQuery query);
 
-  /// Streams stored vectors for the flat index.
-  Stream<StoredVector> streamVectors();
+  /// Streams stored vectors for the flat index: those [model] made, or all of
+  /// them when null. Two models' vectors share no coordinate space, even at
+  /// the same length.
+  Stream<StoredVector> streamVectors({String? model});
 
   /// Loads full rows for fused hits, preserving their order.
   Future<List<SearchResult>> hydrate(List<FusedHit> hits, String queryText);
@@ -47,14 +49,26 @@ class SearchEngine {
     PeopleLookup people = nobodyKnown,
     this.rrfK = 60,
     this.candidateDepth = 200,
+    this.minSimilarity = -1,
+    this.onVectorSearch,
+    bool Function(String text)? wordsOnly,
   }) : _backend = backend,
        _embeddings = embeddings,
        _people = people,
-       _vectorIndex = vectorIndex ?? FlatVectorIndex(backend.streamVectors);
+       _wordsOnly = wordsOnly,
+       _vectorIndex =
+           vectorIndex ??
+           FlatVectorIndex(
+             () => backend.streamVectors(model: embeddings?.modelId),
+           );
 
   final SearchBackend _backend;
   final EmbeddingProvider? _embeddings;
   final PeopleLookup _people;
+
+  /// Queries that never go to the embedding provider, which may be a server,
+  /// whoever asks and in whatever mode: a phone number, say.
+  final bool Function(String text)? _wordsOnly;
   final VectorIndex _vectorIndex;
 
   final int rrfK;
@@ -63,10 +77,26 @@ class SearchEngine {
   /// it was given, so this is deliberately several times the display limit.
   final int candidateDepth;
 
+  /// The least similarity that counts as a match by meaning. Every query has
+  /// nearest neighbours, also one nothing in the history is about; how close
+  /// unrelated texts sit depends on the model.
+  final double minSimilarity;
+
+  /// Told how each query to the embedding provider went: null when it
+  /// answered, the error otherwise. Search itself falls back to keywords, so
+  /// without this nobody would know.
+  final void Function(Exception? error)? onVectorSearch;
+
   /// Whether semantic search is available at all. False until the user
   /// configures an embedding endpoint, which is why keyword search must always
   /// stand on its own.
   bool get semanticAvailable => _embeddings != null;
+
+  /// Whether a query of [text] is also searched for by meaning.
+  bool searchesByMeaning(String text) =>
+      semanticAvailable &&
+      text.trim().isNotEmpty &&
+      !(_wordsOnly?.call(text) ?? false);
 
   Future<List<SearchResult>> search(SearchQuery query) async {
     if (query.isEmpty) return const [];
@@ -75,13 +105,14 @@ class SearchEngine {
     if (restrictTo != null && restrictTo.isEmpty) return const [];
 
     // Fall back rather than returning nothing when semantic search was asked
-    // for but no endpoint is configured.
-    final mode = query.mode == SearchMode.semantic && !semanticAvailable
+    // for but no endpoint is configured, or the text may not go to one.
+    final byMeaning = searchesByMeaning(query.text);
+    final mode = query.mode == SearchMode.semantic && !byMeaning
         ? SearchMode.keyword
         : query.mode;
 
     final wantsKeyword = mode != SearchMode.semantic;
-    final wantsVector = mode != SearchMode.keyword && semanticAvailable;
+    final wantsVector = mode != SearchMode.keyword && byMeaning;
 
     final keyword = wantsKeyword && query.text.trim().isNotEmpty
         ? await _backend.keywordSearch(
@@ -91,7 +122,7 @@ class SearchEngine {
           )
         : const <RankedHit>[];
 
-    final vector = wantsVector && query.text.trim().isNotEmpty
+    final vector = wantsVector
         ? await _vectorSearch(query.text, restrictTo)
         : const <RankedHit>[];
 
@@ -192,8 +223,10 @@ class SearchEngine {
     final List<Int8List> vectors;
     try {
       vectors = await provider.embed(probes);
+      onVectorSearch?.call(null);
       if (vectors.isEmpty) return const [];
-    } on EmbeddingException {
+    } on Exception catch (error) {
+      onVectorSearch?.call(error);
       // A dead endpoint degrades search to keyword-only rather than failing
       // the whole query — partial results beat an error dialog.
       return const [];
@@ -202,13 +235,14 @@ class SearchEngine {
     // Merge by each row's best similarity across the probes. The full-query
     // vector is first, so a tie keeps its answer.
     final best = <int, double>{};
-    for (final vector in vectors) {
-      final hits = await _vectorIndex.search(
-        vector,
-        limit: candidateDepth,
-        restrictTo: restrictTo,
-      );
+    final found = await _vectorIndex.searchAll(
+      vectors,
+      limit: candidateDepth,
+      restrictTo: restrictTo,
+    );
+    for (final hits in found) {
       for (final hit in hits) {
+        if (hit.score < minSimilarity) continue;
         final existing = best[hit.id];
         if (existing == null || hit.score > existing) {
           best[hit.id] = hit.score;

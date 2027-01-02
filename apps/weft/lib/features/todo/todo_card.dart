@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:intl/intl.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -8,6 +9,9 @@ import 'package:weft_domain/weft_domain.dart';
 import '../../app/localisation.dart';
 import '../../services/todo/todo_groups.dart';
 import '../../services/todo/todo_item.dart';
+import '../../services/todo/todo_marks.dart' show TodoImportance;
+import '../../services/todo/todo_order.dart' show TodoSectionKind;
+import 'todo_priority_picker.dart' show todoLevelIcon;
 
 /// One to-do as a card in the colour of its effort: the checkbox, the title,
 /// who it came from, the effort as dots, the day it is due, the assistant's
@@ -26,10 +30,26 @@ class TodoCard extends StatelessWidget {
     this.onOpen,
     this.chat,
     this.imageHeaders,
+    this.level = TodoImportance.normal,
+    this.pinned = false,
+    this.handle,
+    this.actions,
   });
 
   final TodoItem item;
   final DateTime now;
+
+  /// How pressing it is. Normal shows nothing.
+  final TodoImportance level;
+
+  /// Whether the user dragged it to its place, against the order's own.
+  final bool pinned;
+
+  /// What it is moved by, at the end of the row.
+  final Widget Function(Color color)? handle;
+
+  /// What a screen reader offers on the card beside a tap.
+  final Map<CustomSemanticsAction, VoidCallback>? actions;
 
   /// Whether points are on. Off, nothing says how much work a to-do is, the
   /// colour included.
@@ -96,6 +116,19 @@ class TodoCard extends StatelessWidget {
                       runSpacing: WeftSpace.xs,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        if (!item.done && level != TodoImportance.normal)
+                          _LevelMark(level: level),
+                        if (!item.done && pinned)
+                          Tooltip(
+                            message: l10n.todoPlacedByHand,
+                            excludeFromSemantics: true,
+                            child: Icon(
+                              Icons.push_pin_outlined,
+                              size: 16,
+                              semanticLabel: l10n.todoPlacedByHand,
+                              color: tone.mutedInk,
+                            ),
+                          ),
                         _Source(
                           item: item,
                           chat: chat,
@@ -139,6 +172,7 @@ class TodoCard extends StatelessWidget {
                     color: tone.mutedInk,
                     onPressed: onEdit,
                   ),
+                ?handle?.call(tone.mutedInk),
               ],
             ),
           ],
@@ -156,14 +190,55 @@ class TodoCard extends StatelessWidget {
         ),
       ),
       child: open == null
-          ? Semantics(container: true, checked: item.done, child: row)
+          ? Semantics(
+              container: true,
+              checked: item.done,
+              customSemanticsActions: actions,
+              child: row,
+            )
           : Semantics(
               container: true,
+              customSemanticsActions: actions,
               onTapHint: item.latestSource == null
                   ? l10n.todoOpenChat
                   : l10n.todoOpenSourceHint,
               child: row,
             ),
+    );
+  }
+}
+
+/// That a to-do has high or low priority: an arrow up in a filled circle or
+/// one down in an empty one, so shape alone tells them apart.
+class _LevelMark extends StatelessWidget {
+  const _LevelMark({required this.level});
+
+  final TodoImportance level;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.todoColors;
+    final high = level == TodoImportance.high;
+    final label = high ? l10n.todoPriorityHighMark : l10n.todoPriorityLowMark;
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Container(
+        width: 20,
+        height: 20,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: high ? colors.dueNow : colors.due,
+          border: Border.all(color: high ? colors.dueNow : colors.dueBorder),
+        ),
+        child: Icon(
+          todoLevelIcon(level),
+          size: 16,
+          semanticLabel: label,
+          color: high ? colors.onDueNow : colors.onDue,
+        ),
+      ),
     );
   }
 }
@@ -324,26 +399,40 @@ class _DuePill extends StatelessWidget {
   }
 }
 
-/// The heading over a group of to-dos, with how many there are.
-class TodoGroupHeading extends StatelessWidget {
-  const TodoGroupHeading({super.key, required this.group, required this.count});
+/// The heading over a part of the list, with how many to-dos are in it.
+class TodoSectionHeading extends StatelessWidget {
+  const TodoSectionHeading({
+    super.key,
+    required this.kind,
+    required this.count,
+    this.chatTitle,
+  });
 
-  final TodoGroup group;
+  final TodoSectionKind kind;
   final int count;
+
+  /// For [TodoSectionKind.chat]; null for what the user typed.
+  final String? chatTitle;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.todoColors;
-    final color = switch (group) {
-      TodoGroup.overdue || TodoGroup.soon => colors.urgentHeading,
-      TodoGroup.later || TodoGroup.noDate => colors.heading,
+    final color = switch (kind) {
+      TodoSectionKind.overdue ||
+      TodoSectionKind.today ||
+      TodoSectionKind.important => colors.urgentHeading,
+      _ => colors.heading,
     };
-    final name = switch (group) {
-      TodoGroup.overdue => l10n.todoGroupOverdue,
-      TodoGroup.soon => l10n.todoGroupSoon,
-      TodoGroup.later => l10n.todoGroupLater,
-      TodoGroup.noDate => l10n.todoGroupNoDate,
+    final name = switch (kind) {
+      TodoSectionKind.overdue => l10n.todoGroupOverdue,
+      TodoSectionKind.today => l10n.todoDueToday,
+      TodoSectionKind.important => l10n.todoSectionImportant,
+      TodoSectionKind.soon => l10n.todoGroupSoon,
+      TodoSectionKind.later => l10n.todoGroupLater,
+      TodoSectionKind.noDate => l10n.todoGroupNoDate,
+      TodoSectionKind.chat => chatTitle ?? l10n.todoFromYou,
+      TodoSectionKind.all => '',
     };
     final number = NumberFormat.decimalPattern(
       Localizations.localeOf(context).toLanguageTag(),

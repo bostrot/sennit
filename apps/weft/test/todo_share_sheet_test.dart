@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/intents.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/share_opener.dart';
+import 'package:weft/app/stores.dart';
+import 'package:weft/app/todo_providers.dart';
 import 'package:weft/data/demo_repository.dart';
 import 'package:weft/data/formatted_text_sender.dart';
 import 'package:weft/features/share/share_target_sheet.dart';
 import 'package:weft/features/todo/todo_screen.dart';
 import 'package:weft/features/todo/todo_share_sheet.dart';
+import 'package:weft/services/todo/todo_order.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_richtext/weft_richtext.dart' show FormattedText;
 
@@ -81,6 +85,17 @@ void main() {
     await tap(tester, find.byKey(const ValueKey('todo-share')));
   }
 
+  void writeTodoOrder(WidgetTester tester, TodoOrder order) {
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(TodoScreen)),
+    );
+    container
+        .read(storesProvider)
+        .settings
+        .setString(TodoSettings.order, order.name);
+    container.read(settingsRevisionProvider.notifier).bump();
+  }
+
   String preview(WidgetTester tester) => tester
       .widget<Text>(
         find.descendant(
@@ -119,6 +134,11 @@ void main() {
   testWidgets('what was just typed is kept and shared', (tester) async {
     await open(tester);
     final row = find.byKey(const ValueKey('todo-row-bulbs'));
+    await tester.scrollUntilVisible(
+      row,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tap(
       tester,
       find.descendant(of: row, matching: find.byIcon(Icons.edit_outlined)),
@@ -157,6 +177,32 @@ void main() {
     // One the assistant took from a chat says so.
     await tap(tester, find.byKey(const ValueKey('todo-share-songs')));
     expect(find.byKey(const ValueKey('todo-share-from-chat')), findsOneWidget);
+  });
+
+  testWidgets('lists them in the order of the list, and holds it', (
+    tester,
+  ) async {
+    await open(tester);
+    List<String> listed() => [
+      for (final box in tester.widgetList<CheckboxListTile>(
+        find.byType(CheckboxListTile),
+      ))
+        (box.title! as Text).data!,
+    ];
+    final list = ProviderScope.containerOf(
+      tester.element(find.byType(TodoScreen)),
+    ).read(todoListProvider.notifier)..place('bulbs', '999');
+    writeTodoOrder(tester, TodoOrder.mine);
+    await tester.pumpAndSettle();
+    await share(tester, 'attic');
+    await tap(tester, find.byKey(const ValueKey('todo-share-add')));
+    final before = listed();
+    expect(before.take(2), ['Clear out the attic', 'Buy light bulbs']);
+
+    // As device sync would, while the boxes are being ticked.
+    list.place('bulbs', '000000000000001');
+    await tester.pumpAndSettle();
+    expect(listed(), before);
   });
 
   testWidgets('with nothing ticked there is nothing to send', (tester) async {

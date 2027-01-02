@@ -20,6 +20,7 @@ import 'package:weft/app/localisation.dart';
 import 'package:weft/app/show_more.dart';
 import 'package:weft/app/providers.dart' show chatsProvider;
 import 'package:weft/app/stores.dart';
+import 'package:weft/app/settings_paths.dart';
 import 'package:weft/app/todo_providers.dart';
 import 'package:weft/features/todo/todo_screen.dart';
 import 'package:weft/services/ai/auto_reply_service.dart'
@@ -337,17 +338,19 @@ void main() {
       await tester.tap(find.byTooltip(en.todoSettingsTooltip));
       await tester.pumpAndSettle();
 
-      expect(find.text(en.todoAiNeedsEndpoint), findsOneWidget);
-      expect(find.text(en.todoHaNeedsSetup), findsOneWidget);
-      // The assistant and Home Assistant; points need nothing set up.
+      expect(
+        find.text(en.todoAiNeedsEndpoint(SettingsPaths.ai(en))),
+        findsOneWidget,
+      );
+      expect(
+        find.text(en.todoHaNeedsSetup(SettingsPaths.integrations(en))),
+        findsOneWidget,
+      );
+      // The assistant; points need nothing set up.
       final assistant = tester
           .widgetList<MoreTile>(find.byType(MoreTile))
-          .where((s) => s.text == en.todoAiNeedsEndpoint);
+          .where((s) => s.text == en.todoAiNeedsEndpoint(SettingsPaths.ai(en)));
       expect(assistant.single.onChanged, isNull);
-      final homeAssistant = tester.widget<MoreTile>(
-        find.byKey(const ValueKey('todo-ha')),
-      );
-      expect(homeAssistant.onChanged, isNull);
     });
 
     testWidgets('a chat can be left out of the assistant and let back in', (

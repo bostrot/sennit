@@ -13,7 +13,7 @@ related:
 # Sennit Web pairing
 
 Sennit Web is the app in a browser, served by the phone: the phone runs a
-small web server on the local network (Settings → Sennit Web, off until
+small web server on the local network (Settings → Account → Sennit Web, off until
 switched on, only while the app runs) and the browser gets the page and then
 everything else from it. This note covers how a browser becomes trusted and
 how it talks to the phone afterwards.
@@ -65,7 +65,7 @@ Not protected against (stated so nobody assumes otherwise):
   yours, use the QR code over the relay, or do not use Sennit Web there.
 - **A compromised browser or computer.** The paired browser holds its key
   in the page's storage; malware there can use it. Revoke it in Settings →
-  Sennit Web → Paired browsers.
+  Account → Sennit Web → Paired browsers.
 - **Someone who has the unlocked phone**, who can pair anything.
 
 ## Protocol
@@ -112,7 +112,7 @@ Why each part:
   (`PairingGuard`): `{error: busy, wait: seconds}`.
   It also answers 5 requests a minute from one address, 12 in all. The
   prompt shows the browser and system (`browserNameOf`), and when many
-  requests make others wait, Settings → Sennit Web says so. Wrong picks on
+  requests make others wait, Settings → Account → Sennit Web says so. Wrong picks on
   the phone also lead to the pause, but do not count as many requests.
 - **Only from the page the phone serves**, opened under an IP address or a
   name of the local network; under any other name the answer is
@@ -151,7 +151,7 @@ of finding it counts.
   came back all look like this. The home network and the relay are two
   addresses, so there a browser has two keys and is never compared with itself.
 - Not found, by a page that did answer, three times in about half a minute:
-  two places. Settings → Sennit Web says so under that browser, with a button
+  two places. Settings → Account → Sennit Web says so under that browser, with a button
   to unpair it and one to keep it, and the icon in the inbox gets a dot.
   Nothing is disconnected or removed.
 - No answer: not known, and nothing is said. That is so for a page that is

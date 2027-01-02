@@ -82,6 +82,7 @@ const Set<String> kSettingsExcludedFromBackup = {
   // servers: said on this device, for this device. A restore starts with
   // every tool off. (The servers' addresses and tokens are in the keychain.)
   'companion.tools',
+  'companion.setting_changes',
   'companion.tools_account',
   'companion.tool_sends',
   'companion.tool_support',
@@ -112,6 +113,10 @@ const Set<String> kSettingsExcludedFromBackup = {
   'onboarding.first_steps',
   'onboarding.quiet_offered',
   'onboarding.quiet_done',
+  // What the switch for advanced settings started as here, and whether the
+  // note about it was shown.
+  'onboarding.advanced_start',
+  'onboarding.advanced_note',
   ..._keptOverRestore,
 };
 

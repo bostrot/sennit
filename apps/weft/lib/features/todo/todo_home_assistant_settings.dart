@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 
+import '../../app/home_assistant_providers.dart';
 import '../../app/home_assistant_todo_providers.dart';
 import '../../app/localisation.dart';
 import '../../app/show_more.dart';
+import '../../app/settings_paths.dart';
 import '../../app/todo_gamification_providers.dart';
 import '../../app/todo_providers.dart';
 import '../../services/integrations/home_assistant.dart';
@@ -146,17 +148,29 @@ class _TodoHomeAssistantSettingsState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(height: WeftSpace.xl),
-        MoreTile(
-          key: const ValueKey('todo-ha'),
-          contentPadding: EdgeInsets.zero,
-          title: Text(l10n.todoHaTitle),
-          text: status == null ? l10n.todoHaNeedsSetup : l10n.todoHaSubtitle,
-          more: status == null ? null : l10n.todoHaMore,
-          value: on,
-          onChanged: status == null || _busy
-              ? null
-              : (on) => _toggle(list, on: on),
-        ),
+        if (status == null)
+          // Straight there: the settings do not list the connections for
+          // everybody.
+          ListTile(
+            key: const ValueKey('todo-ha-connect'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.todoHaTitle),
+            subtitle: Text(
+              l10n.todoHaNeedsSetup(SettingsPaths.integrations(l10n)),
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => ref.read(integrationsOpenerProvider)?.call(context),
+          )
+        else
+          MoreTile(
+            key: const ValueKey('todo-ha'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.todoHaTitle),
+            text: l10n.todoHaSubtitle,
+            more: l10n.todoHaMore,
+            value: on,
+            onChanged: _busy ? null : (on) => _toggle(list, on: on),
+          ),
         if (status != null && status.oneWay && !on)
           _Line(
             key: const ValueKey('todo-ha-one-way'),
@@ -195,7 +209,7 @@ class _TodoHomeAssistantSettingsState
             note(l10n.todoHaNoLists)
           else ...[
             const SizedBox(height: WeftSpace.md),
-            DropdownButtonFormField<String>(
+            WeftDropdownField<String>(
               // A new field for each list in use: it keeps its own value.
               key: ValueKey('todo-ha-list-${list?.entity}-$_busy'),
               isExpanded: true,
@@ -218,6 +232,7 @@ class _TodoHomeAssistantSettingsState
             if (!features.dates) note(l10n.todoHaNoDates),
             if (!features.complete) note(l10n.todoHaLimited),
           ],
+          note(l10n.todoHaOrderStays),
           if (counts) note(l10n.todoHaPoints),
         ],
       ],
@@ -236,7 +251,10 @@ class _TodoHomeAssistantSettingsState
         l10n.todoHaUnreachable,
         [tryAgain],
       ),
-      HomeAssistantTodoProblem.refused => (l10n.todoHaRefused, [tryAgain]),
+      HomeAssistantTodoProblem.refused => (
+        l10n.todoHaRefused(SettingsPaths.integrations(l10n)),
+        [tryAgain],
+      ),
       HomeAssistantTodoProblem.notReady => (l10n.todoHaNotReady, [tryAgain]),
       HomeAssistantTodoProblem.listGone => (l10n.todoHaListGone, [tryAgain]),
       HomeAssistantTodoProblem.failed => (l10n.todoHaFailed, [tryAgain]),

@@ -7,6 +7,7 @@ import 'package:weft_design/weft_design.dart';
 import '../../app/a11y.dart' show showWeftMessage;
 import '../../app/attention_providers.dart';
 import '../../app/localisation.dart';
+import '../../app/settings_paths.dart';
 import '../../app/praise.dart';
 import '../../app/pro_badge.dart';
 import '../../app/tip_providers.dart';
@@ -69,7 +70,10 @@ class TipCard extends ConsumerWidget {
           key: stopKey,
           onTap: () {
             attention.stopTips();
-            showWeftMessage(context, l10n.tipNoMoreDone);
+            showWeftMessage(
+              context,
+              l10n.tipNoMoreDone(SettingsPaths.discover(l10n)),
+            );
           },
         ),
       ],

@@ -28,6 +28,8 @@ import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 import 'package:weft_search/weft_search.dart';
 
+import '../../app/merge_actions.dart';
+import '../../app/chat_state_carrier.dart';
 import '../../app/a11y.dart';
 import '../../app/ai_features.dart';
 import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
@@ -66,6 +68,7 @@ import '../../app/single_chat.dart';
 import '../../app/shortcuts.dart';
 import '../../app/sign_in_bot_chat.dart';
 import '../../app/stores.dart';
+import '../../app/waiting_separations.dart';
 import '../../app/transcription_service.dart';
 import '../../app/unverified_devices.dart';
 import '../../app/usage_stats_providers.dart';
@@ -132,7 +135,6 @@ import '../contact/block_flow.dart';
 import '../inbox/inbox_shell.dart' show formatLastSeen;
 import '../inbox/mute_sheet.dart' show chooseAndMute;
 import '../contact/contact_profile.dart';
-import '../merge/merge_screen.dart';
 import '../share/share_target_sheet.dart';
 import '../stickers/sticker_picker.dart';
 import '../stickers/sticker_providers.dart';
@@ -597,6 +599,9 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     );
     _open();
     _drafts = ref.read(draftsProvider.notifier);
+    _carrier = ref.read(chatStateCarrierProvider)
+      ..restored.addListener(_onStateRestored)
+      ..saving.addListener(_saveDraft);
     _restoreDraft();
     _prefill = ref.read(composerPrefillProvider)..addListener(_takePrefill);
     _takePrefill();
@@ -632,8 +637,41 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     if (!_keepsDraft) return;
     final chatId = _chatId;
     _draftChatId = chatId;
-    final text = _drafts.draftFor({chatId, widget.chatId});
+    // Typed for a merged chat of which nobody knows yet who it is now: it
+    // waits for that, and is not for whoever is on screen here.
+    final waits = _carrier.waitsUnder(widget.chatId);
+    final text = _drafts.draftFor({chatId, if (!waits) widget.chatId});
+    _savedText = '';
     if (text == null || composer.text.isNotEmpty) return;
+    _showDraft(text);
+  }
+
+  /// Each chat has its own unsent text again.
+  void _onStateRestored() {
+    final chatId = _draftChatId;
+    // Not where the chat on screen is another by now: [_followDraft] comes.
+    if (!mounted || chatId == null || chatId != _chatId) return;
+    if (composerContext?.mode == ComposerMode.edit) return;
+    final own = _drafts.draftFor({chatId}) ?? '';
+    final typed = composer.text;
+    if (typed == _savedText) return _showDraft(own);
+    // Typed in this moment: that stays, behind it.
+    _showDraft(
+      typed.startsWith(_savedText)
+          ? _joinTexts(own, typed.substring(_savedText.length))
+          : _joinTexts(own, typed),
+    );
+    _saveDraft();
+  }
+
+  /// What the composer held when it last was what is stored. Anything else in
+  /// it was typed since.
+  String _savedText = '';
+  late final ChatStateCarrier _carrier;
+
+  void _showDraft(String text) {
+    _savedText = text;
+    if (composer.text == text) return;
     composer.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
@@ -655,6 +693,21 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     );
   }
 
+  /// Merges this conversation with another the user picks. The view follows
+  /// it to its new id by itself.
+  void _mergeWithAnother(MergeSide side) {
+    // What was typed a moment ago is part of what is merged.
+    _saveDraft();
+    unawaited(
+      ref.read(mergeStarterProvider)(
+        context,
+        anchor: side,
+        // Clear of the composer, which has the unsent text in it.
+        lift: 88,
+      ),
+    );
+  }
+
   /// Keeps the composer's text as the draft; [leaving] also shows it in the
   /// inbox.
   ///
@@ -664,6 +717,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     _draftSave?.cancel();
     final chatId = _draftChatId;
     if (chatId == null || composerContext?.mode == ComposerMode.edit) return;
+    _savedText = composer.text;
     if (leaving) {
       _drafts.keep(chatId, composer.text);
     } else {
@@ -766,18 +820,117 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     );
   }
 
-  /// Goes on keeping the draft where its chat is listed now: a merge, or the
-  /// end of one, gave it another id. With the contact it was typed for, not
-  /// with a chat that was taken out from under this view.
+  /// Keeps the composer with the chat on screen after a merge, or the end of
+  /// one, gave it another id.
+  ///
+  /// What was typed stays with the chat it was typed for. Where that came
+  /// apart and the other side is on screen here, the text goes on with the
+  /// contact, and this one shows its own. While nobody has said who the
+  /// contact is, it waits under the id it was typed for.
+  ///
+  /// What was unsent in the chat this one was merged with arrives too.
   void _followDraft() {
     final old = _draftChatId;
     if (old == null) return;
-    final now = ref.read(chatRepositoryProvider).chatForRoom(old)?.id;
-    if (now == null || now == old) return;
-    _draftChatId = now;
-    if (composer.text.trim().isEmpty) return;
-    _drafts.save(old, '');
-    _saveDraft();
+    final repository = ref.read(chatRepositoryProvider);
+    final shown = _chatId;
+    if (shown == old || !_isListed(shown)) return;
+    _draftSave?.cancel();
+    final contact = repository.chatForRoom(old)?.id;
+    if (contact != shown) _stopWriting();
+    _carrier.follow();
+    _draftChatId = shown;
+
+    final composing = composerContext;
+    final owner = composing == null
+        ? null
+        : repository.chatForRoom(composing.message.roomId)?.id;
+    if (composing?.mode == ComposerMode.edit) {
+      if (owner == shown) return;
+      // The message that was being edited is not in this chat any more.
+      if (owner != null && composer.text.trim() != _textAtContext.trim()) {
+        _drafts.keep(
+          owner,
+          _joinTexts(_drafts.draftFor({owner}), composer.text),
+        );
+      }
+      _leaveComposerContext();
+      _showDraft(_drafts.draftFor({shown}) ?? '');
+      return;
+    }
+
+    // An answer is for whoever wrote what it answers. Begun over text that was
+    // there before, nobody can say.
+    final typedFor = contact ?? old;
+    final keeper = owner != null && _textAtContext.trim().isEmpty
+        ? owner
+        : typedFor;
+    _keepTyped(from: typedFor, to: keeper);
+    if (composing != null && (owner != shown || keeper != shown)) {
+      _leaveComposerContext();
+    }
+    _showDraft(_drafts.draftFor({shown}) ?? '');
+  }
+
+  /// Files what the composer holds under [to], and takes it from [from],
+  /// where it was until now.
+  void _keepTyped({required String from, required String to}) {
+    final text = composer.text.trim();
+    final had = _savedText.trim();
+    final stored = _drafts.draftFor({from}) ?? '';
+    final known = had.isNotEmpty && stored.contains(had);
+    if (from == to) {
+      if (text == had || (text.isNotEmpty && stored.contains(text))) return;
+      _drafts.keep(
+        to,
+        known ? stored.replaceFirst(had, text) : _joinTexts(stored, text),
+      );
+      return;
+    }
+    if (text.isEmpty) return;
+    if (known) _drafts.keep(from, stored.replaceFirst(had, '').trim());
+    _drafts.keep(to, _joinTexts(_drafts.draftFor({to}), text));
+  }
+
+  static String _joinTexts(String? first, String second) => [
+    for (final text in [first ?? '', second])
+      if (text.trim().isNotEmpty) text.trim(),
+  ].join('\n');
+
+  void _leaveComposerContext() {
+    _linkPreview.reset();
+    setState(() {
+      composerContext = null;
+      _replyNetwork = null;
+    });
+  }
+
+  /// Ends what the AI is writing into this composer: it is for a chat that is
+  /// not on screen any more.
+  void _stopWriting() {
+    if (_aiDraft != null) _dismissAiDraft();
+    if (_quick != null) _dismissQuickMessage();
+  }
+
+  /// The chat on screen, where everybody [begun] was with is still in it. What
+  /// was begun for a chat that came apart since must not go to one of them.
+  Chat? _stillFor(Chat begun) {
+    final now = _currentChat();
+    return now != null && now.roomIds.toSet().containsAll(begun.roomIds)
+        ? now
+        : null;
+  }
+
+  /// Whether to send what was begun in [begun]. Asks, naming who would get it,
+  /// when that chat came apart meanwhile.
+  Future<bool> _staysFor(Chat begun) async {
+    if (_stillFor(begun) != null) return true;
+    final now = _currentChat();
+    if (now == null) {
+      showMessage(context.l10n.chatChangedNotSent);
+      return false;
+    }
+    return await confirmSendTo(context, now.title) && mounted;
   }
 
   void _syncRefresh() {
@@ -904,7 +1057,20 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     _startAtNewest = true;
     // The composer's text and what it was answering belong to the chat that
     // was left; the next one gets its own draft back.
-    _saveDraft(leaving: true);
+    final left = _draftChatId;
+    final contact = left == null
+        ? null
+        : ref.read(chatRepositoryProvider).chatForRoom(left)?.id;
+    if (contact != null && contact != left) {
+      // It came apart, and the pane went on to one of the two before this
+      // view had looked.
+      _draftSave?.cancel();
+      if (composerContext?.mode != ComposerMode.edit) {
+        _keepTyped(from: contact, to: contact);
+      }
+    } else {
+      _saveDraft(leaving: true);
+    }
     _draftChatId = null;
     composer.clear();
     _linkPreview.reset();
@@ -934,6 +1100,9 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     _composerHandle.release(this);
     _latestHandle.release(this);
     _prefill.removeListener(_takePrefill);
+    _carrier
+      ..restored.removeListener(_onStateRestored)
+      ..saving.removeListener(_saveDraft);
     _reportOnScreen(null);
     _openingReadPoints.forget(widget.chatId);
     _unreadLineAbove.dispose();
@@ -1028,6 +1197,10 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         _unavailable = null;
         _view = timeline.view();
       });
+      _threadRoom ??= _view.messages
+          .where((m) => m.eventId == widget.threadRootId)
+          .firstOrNull
+          ?.roomId;
       if (_startAtNewest && threadScroll.hasClients) threadScroll.jumpTo(0);
       _startAtNewest = false;
       _readTo = _newestFromOthers;
@@ -2607,6 +2780,9 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         .previewFor(url, network: scope.network, encrypted: scope.encrypted);
   }
 
+  /// What the composer held when a reply or an edit was begun.
+  String _textAtContext = '';
+
   /// Puts the composer into [context] and the caret in it.
   ///
   /// The focus is the part that was missing, and it was missing invisibly:
@@ -2623,6 +2799,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   @override
   void enterComposerContext(ComposerContext context) {
     final chat = _currentChat();
+    _textAtContext = composer.text;
     setState(() {
       composerContext = context;
       _replyNetwork =
@@ -3377,6 +3554,13 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                   lastSeen: presence.lastSeen,
                   preview: widget.preview,
                   onSearch: openSearch,
+                  onMerge: switch (mergeSideOf(
+                    ref.read(chatRepositoryProvider),
+                    chat,
+                  )) {
+                    final side? => () => _mergeWithAnother(side),
+                    null => null,
+                  },
                   sign: sign,
                 ),
               ),
@@ -3962,8 +4146,10 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                           sendOnEnter: ref.watch(sendOnEnterProvider),
                           sendWithReturn: ref.watch(sendWithReturnProvider),
                           onPickNetwork: _pickNetwork,
-                          onRecordVoice: () =>
-                              setState(() => _recording = true),
+                          onRecordVoice: () => setState(() {
+                            _recordingFor = sending;
+                            _recording = true;
+                          }),
                           inThread: rootId != null,
                           aiButton: _aiButton(chat),
                           onEditLast: switch (_lastEditable()) {
@@ -4073,6 +4259,11 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   );
 
   Widget _unavailableScaffold(BuildContext context, String message) {
+    // It came apart, and nobody has said yet who of them it goes on as.
+    final waiting = ref
+        .watch(waitingSeparationsProvider)
+        .where((w) => w.id == widget.chatId)
+        .firstOrNull;
     return Scaffold(
       appBar: const WeftAppBar(),
       body: Center(
@@ -4087,15 +4278,28 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                 color: context.colors.onSurfaceVariant,
               ),
               const SizedBox(height: WeftSpace.lg),
-              Text(message, textAlign: TextAlign.center),
+              Text(
+                waiting == null ? message : context.l10n.separatedAskBody,
+                textAlign: TextAlign.center,
+              ),
               const SizedBox(height: WeftSpace.sm),
               Text(
-                _unavailableHint ?? context.l10n.chatUnavailableHint,
+                waiting != null
+                    ? waiting.text == null
+                          ? context.l10n.separatedAskRest
+                          : context.l10n.separatedAskText
+                    : _unavailableHint ?? context.l10n.chatUnavailableHint,
                 textAlign: TextAlign.center,
                 style: context.text.bodySmall?.copyWith(
                   color: context.colors.onSurfaceVariant,
                 ),
               ),
+              if (waiting != null)
+                TextButton(
+                  onPressed: () =>
+                      unawaited(askWhoStays(context, ref, waiting)),
+                  child: Text(context.l10n.separatedAskChoose),
+                ),
             ],
           ),
         ),
@@ -4248,8 +4452,16 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   /// Whether the composer row is currently the voice recorder.
   bool _recording = false;
 
+  /// The chat that was on screen when the recording began.
+  Chat? _recordingFor;
+
   Future<void> _sendVoiceNote(Chat chat, VoiceRecording recording) async {
+    // For the chat it was begun in, which may have come apart while the user
+    // was speaking.
+    final wanted = await _staysFor(_recordingFor ?? chat);
+    if (!mounted) return;
     setState(() => _recording = false);
+    if (!wanted) return;
     final problems = await sendAttachments(
       context.l10n,
       ref.read(chatRepositoryProvider),
@@ -4275,6 +4487,11 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       showMessage(context.l10n.chatTimeAlreadyPast);
       return;
     }
+    // The composer holds another chat's text by now.
+    if (_stillFor(chat) == null) {
+      showMessage(context.l10n.chatChangedNotSent);
+      return;
+    }
 
     ref
         .read(messageSchedulerProvider.notifier)
@@ -4298,11 +4515,39 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     );
   }
 
+  /// The room of the open thread, once its first message was seen.
+  String? _threadRoom;
+
+  /// Whether the rooms of [chat] are not those [composing] or the open thread
+  /// is about, or the chat is none at the moment.
+  bool _cameApart(Chat? chat, ComposerContext? composing) {
+    if (chat == null) {
+      return _timelineChatId == null || !_isListed(_chatId);
+    }
+    final rootId = widget.threadRootId;
+    if (rootId != null) {
+      _threadRoom ??= _view.messages
+          .where((m) => m.eventId == rootId)
+          .firstOrNull
+          ?.roomId;
+    }
+    return [
+      _threadRoom,
+      composing?.message.roomId,
+    ].nonNulls.any((room) => !chat.roomIds.contains(room));
+  }
+
   Future<void> _send() async {
     final text = composer.text.trim();
     if (text.isEmpty) return;
     final composing = composerContext;
     final chat = _currentChat();
+    final target = _chatId;
+    // Who would get it is not clear, or not who it was written to.
+    if (_cameApart(chat, composing)) {
+      showMessage(context.l10n.chatChangedNotSent);
+      return;
+    }
     final via = chat == null
         ? null
         : composerChat(chat, _replyNetwork).sendNetwork;
@@ -4328,6 +4573,16 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     final previews = linkPreview == null || repository is! LinkPreviewSender
         ? null
         : repository as LinkPreviewSender;
+    // Merged or taken apart in that moment.
+    final now = chat == null || !mounted ? chat : _stillFor(chat);
+    if (chat != null && now == null && mounted) {
+      final keeper = repository.chatForRoom(target)?.id ?? target;
+      _drafts.keep(keeper, _joinTexts(_drafts.draftFor({keeper}), text));
+      _onStateRestored();
+      showMessage(context.l10n.chatChangedNotSent);
+      return;
+    }
+    final chatId = now?.id ?? target;
     final rootId = widget.threadRootId;
     final bool sent;
     switch (composing?.mode) {
@@ -4335,13 +4590,13 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         await _run(
           () => previews != null
               ? previews.editMessage(
-                  _chatId,
+                  chatId,
                   composing!.message.eventId,
                   text,
                   linkPreview: linkPreview,
                 )
               : repository.editMessage(
-                  _chatId,
+                  chatId,
                   composing!.message.eventId,
                   text,
                 ),
@@ -4359,7 +4614,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         sent = await _run(
           () => previews != null
               ? previews.sendThreadReply(
-                  _chatId,
+                  chatId,
                   text,
                   threadRootId: rootId,
                   replyToEventId: composing!.message.eventId,
@@ -4367,7 +4622,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                   linkPreview: linkPreview,
                 )
               : repository.sendThreadReply(
-                  _chatId,
+                  chatId,
                   text,
                   threadRootId: rootId,
                   replyToEventId: composing!.message.eventId,
@@ -4381,14 +4636,14 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         sent = await _run(
           () => previews != null
               ? previews.sendReply(
-                  _chatId,
+                  chatId,
                   text,
                   replyToEventId: composing!.message.eventId,
                   via: via,
                   linkPreview: linkPreview,
                 )
               : repository.sendReply(
-                  _chatId,
+                  chatId,
                   text,
                   replyToEventId: composing!.message.eventId,
                   via: via,
@@ -4398,14 +4653,14 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         sent = await _run(
           () => previews != null
               ? previews.sendThreadReply(
-                  _chatId,
+                  chatId,
                   text,
                   threadRootId: rootId,
                   threadLatestEventId: _newestInThread(rootId),
                   linkPreview: linkPreview,
                 )
               : repository.sendThreadReply(
-                  _chatId,
+                  chatId,
                   text,
                   threadRootId: rootId,
                   threadLatestEventId: _newestInThread(rootId),
@@ -4414,8 +4669,17 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       case null:
         sent = await _run(
           () => previews != null
-              ? previews.send(_chatId, text, linkPreview: linkPreview)
-              : repository.send(_chatId, text),
+              ? previews.send(
+                  chatId,
+                  text,
+                  via: chatId == target ? null : via,
+                  linkPreview: linkPreview,
+                )
+              : repository.send(
+                  chatId,
+                  text,
+                  via: chatId == target ? null : via,
+                ),
         );
     }
     // A text that did not go out is nowhere in the chat, unlike a message with
@@ -4426,7 +4690,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     // The message is the retraction: nothing is being typed any more.
     _typingSent = false;
     unawaited(
-      repository.setTyping(_chatId, typing: false).catchError((Object e) {}),
+      repository.setTyping(chatId, typing: false).catchError((Object e) {}),
     );
     _noteSend();
     if (sent) ref.read(reviewPrompterProvider)?.noteMessageSent();
@@ -4583,7 +4847,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
 
     final confirmed = await _confirmAttachments(chat, images);
     if (confirmed == null || confirmed.sources.isEmpty || !mounted) return;
-    await _sendAttachments(confirmed);
+    await _sendAttachments(chat, confirmed);
   }
 
   Future<void> _attach(
@@ -4658,7 +4922,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       if (staged == null || !mounted) return;
       final confirmed = await _confirmAttachments(chat, [staged]);
       if (confirmed == null || confirmed.sources.isEmpty || !mounted) return;
-      await _sendAttachments(confirmed);
+      await _sendAttachments(chat, confirmed);
       return;
     }
 
@@ -4681,7 +4945,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     if (mounted) unawaited(tellIfPhotoNotKept(context));
     if (confirmed == null || confirmed.sources.isEmpty || !mounted) return;
 
-    await _sendAttachments(confirmed);
+    await _sendAttachments(chat, confirmed);
   }
 
   /// The composer's emoji and stickers panel. An emoji goes in at the caret;
@@ -4700,7 +4964,13 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       case EmojiPick(:final emoji):
         insertIntoComposer(emoji);
       case StickerPick(:final sticker):
-        await _sendSticker(target!, sticker);
+        if (!await _staysFor(chat) || !mounted) return;
+        await _sendSticker(
+          _stillFor(chat) == null
+              ? _stickerTarget(_currentChat()!) ?? target!
+              : target!,
+          sticker,
+        );
     }
   }
 
@@ -4777,7 +5047,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
           timeLimit: Duration(seconds: 20),
         ),
       );
-      if (!mounted) return;
+      if (!mounted || !await _staysFor(chat) || !mounted) return;
       await ref
           .read(chatRepositoryProvider)
           .sendLocation(
@@ -4917,6 +5187,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     // they are already busy.
     final when = await pickInviteTime(context, ref, from: DateTime.now());
     if (when == null || !mounted) return;
+    if (!await _staysFor(chat) || !mounted) return;
 
     await _run(
       () => ref
@@ -4936,6 +5207,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       builder: (context) => PollComposerDialog(support: support),
     );
     if (draft == null || !mounted) return;
+    if (!await _staysFor(chat) || !mounted) return;
     await _run(
       () => ref
           .read(chatRepositoryProvider)
@@ -5036,9 +5308,25 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     return confirmed;
   }
 
-  Future<void> _sendAttachments(ConfirmedAttachments confirmed) async {
+  Future<void> _sendAttachments(
+    Chat chat,
+    ConfirmedAttachments confirmed,
+  ) async {
     final sources = confirmed.sources;
     final repository = ref.read(chatRepositoryProvider);
+    if (_stillFor(chat) == null) {
+      // What is on its way up already was for the other rooms.
+      if (repository case final AttachmentPreparer preparer) {
+        preparer.discardPreparedAttachments(sources);
+      }
+      if (!await _staysFor(chat)) {
+        if (repository case final MediaSender sender) {
+          sender.releaseAttachments(sources);
+        }
+        return;
+      }
+      if (!mounted) return;
+    }
     final problems = await sendAttachments(
       context.l10n,
       repository,
@@ -5618,6 +5906,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.lastSeen,
     this.preview = false,
     this.onSearch,
+    this.onMerge,
     this.sign,
   });
 
@@ -5630,6 +5919,9 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   /// Turns the bar into this conversation's search.
   final VoidCallback? onSearch;
+
+  /// Null where there is nobody to merge: a group, a bot, a note to self.
+  final VoidCallback? onMerge;
 
   final Chat chat;
 
@@ -5853,11 +6145,11 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
               builder: (context, ref, _) =>
                   _call(context, ref) ?? const SizedBox.shrink(),
             ),
-          if (!folded.contains(ChatBarVerb.merge) && !chat.isNoteToSelf)
+          if (!folded.contains(ChatBarVerb.merge) && onMerge != null)
             _action(
-              tooltip: _mergeLabel(context),
+              tooltip: context.l10n.chatMergeWith,
               icon: Icons.merge_rounded,
-              onPressed: () => _openMerge(context),
+              onPressed: onMerge,
             ),
           // Within this conversation; search across every chat is on the
           // inbox.
@@ -5886,15 +6178,6 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
         ];
 
-  String _mergeLabel(BuildContext context) =>
-      chat.isMerged ? context.l10n.chatManageMerge : context.l10n.chatMergeWith;
-
-  void _openMerge(BuildContext context) => unawaited(
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const MergeScreen())),
-  );
-
   /// The overflow menu, under the button that opened it.
   Future<void> _openMenu(
     BuildContext button,
@@ -5902,70 +6185,53 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     required Set<ChatBarVerb> folded,
     required bool canBlock,
   }) async {
-    final box = button.findRenderObject()! as RenderBox;
-    final overlay = Overlay.of(button).context.findRenderObject()! as RenderBox;
-    final origin = box.localToGlobal(
-      box.size.bottomLeft(Offset.zero),
-      ancestor: overlay,
-    );
-    final error = Theme.of(button).colorScheme.error;
     // Read when the menu opens, from both places a mute can live, so a chat
     // muted for an hour from a notification offers Unmute here too.
     final muted = isChatMuted(ref, chat);
-    PopupMenuItem<String> item(
+    WeftMenuEntry<String> item(
       String value,
       IconData icon,
       String label, {
-      Color? color,
-    }) => PopupMenuItem(
+      bool destructive = false,
+    }) => WeftMenuEntry(
       key: ValueKey('chat-menu-$value'),
       value: value,
-      child: Row(
-        children: [
-          Icon(icon, color: color),
-          const SizedBox(width: WeftSpace.sm),
-          Flexible(
-            child: Text(
-              label,
-              style: color == null ? null : TextStyle(color: color),
-            ),
-          ),
-        ],
-      ),
+      icon: icon,
+      label: label,
+      destructive: destructive,
     );
-    final choice = await showMenu<String>(
-      context: button,
-      position: RelativeRect.fromRect(
-        origin & box.size,
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        if (folded.contains(ChatBarVerb.search) && onSearch != null)
-          item('search', Icons.search_rounded, button.l10n.chatSearch),
-        if (folded.contains(ChatBarVerb.merge) && !chat.isNoteToSelf)
-          item('merge', Icons.merge_rounded, _mergeLabel(button)),
-        // The inbox and the profile could mute a chat; the chat itself, where
-        // the noise is, could not.
-        if (muted)
-          item(
-            'unmute',
-            Icons.notifications_active_outlined,
-            button.l10n.commonUnmute,
-          )
-        else
-          // "Mute…": the ellipsis says a choice of how long follows.
-          item(
-            'mute',
-            Icons.notifications_off_outlined,
-            button.l10n.inboxMenuMuteFor,
-          ),
-        if (canBlock)
-          item(
-            'block',
-            Icons.block_rounded,
-            button.l10n.blockAction,
-            color: error,
-          ),
+    final choice = await showWeftMenu<String>(
+      button,
+      anchor: weftMenuAnchor(button),
+      groups: [
+        [
+          if (folded.contains(ChatBarVerb.search) && onSearch != null)
+            item('search', Icons.search_rounded, button.l10n.chatSearch),
+          if (folded.contains(ChatBarVerb.merge) && onMerge != null)
+            item('merge', Icons.merge_rounded, button.l10n.chatMergeWith),
+          // The inbox and the profile could mute a chat; the chat itself,
+          // where the noise is, could not.
+          if (muted)
+            item(
+              'unmute',
+              Icons.notifications_active_outlined,
+              button.l10n.commonUnmute,
+            )
+          else
+            // "Mute…": the ellipsis says a choice of how long follows.
+            item(
+              'mute',
+              Icons.notifications_off_outlined,
+              button.l10n.inboxMenuMuteFor,
+            ),
+          if (canBlock)
+            item(
+              'block',
+              Icons.block_rounded,
+              button.l10n.blockAction,
+              destructive: true,
+            ),
+        ],
       ],
     );
     if (!button.mounted) return;
@@ -5973,7 +6239,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
       case 'search':
         onSearch?.call();
       case 'merge':
-        _openMerge(button);
+        onMerge?.call();
       case 'mute':
         await chooseAndMute(button, ref, [chat.id]);
       case 'unmute':

@@ -283,10 +283,38 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
   static const String kGroupChatId = '!design_room:example.org';
 
   @override
-  int get timelineEpoch => 0;
+  int get timelineEpoch => _timelineEpoch;
+  int _timelineEpoch = 0;
 
   @override
-  Set<String> get serviceChatIds => const {};
+  Set<String> get serviceChatIds => _service;
+  Set<String> _service = const {};
+
+  /// An inbox of just these: a single conversation for each of [people], and
+  /// [others] as they are, those in [service] a bridge's own.
+  @visibleForTesting
+  DemoChatRepository.of(
+    List<NetworkHandle> people, {
+    List<Chat> others = const [],
+    Set<String> service = const {},
+  }) : _uploadTick = Duration.zero {
+    _graph = IdentityGraph(handles: people, idFactory: _ids());
+    _service = service;
+    _chats = [for (final handle in people) _chatOf(handle), ...others];
+  }
+
+  Chat _chatOf(NetworkHandle handle) {
+    final source = ChatSource(roomId: handle.roomId!, network: handle.network);
+    final title = handle.displayName ?? handle.remoteId;
+    return Chat(
+      id: source.roomId,
+      title: title,
+      contactId: _graph.contactIdOf(handle.id),
+      sources: [source],
+      avatarUrl: handle.avatarUrl,
+      lastMessage: historyFor(source, title).firstOrNull,
+    );
+  }
 
   /// [chats] in place of the fixtures, for a subclass with chats of its own.
   DemoChatRepository({Duration uploadTick = kDemoUploadTick, List<Chat>? chats})
@@ -295,6 +323,7 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
     // Anna is the showcase: the same person reachable three ways.
     _graph.merge('anna_wa', 'anna_sg');
     _graph.merge('anna_sg', 'anna_tg');
+    _graph.merge('michael_wa', 'michael_dc');
     _chats = chats ?? _buildChats();
   }
 
@@ -382,8 +411,15 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
   }
 
   @override
-  Chat? chatForRoom(String roomId) =>
-      _chats.where((c) => c.roomIds.contains(roomId)).firstOrNull;
+  Chat? chatForRoom(String roomId) {
+    final rooms = [roomId, ...?_formerRooms[roomId]];
+    return _chats
+        .where((c) => c.id == roomId || c.roomIds.any(rooms.contains))
+        .firstOrNull;
+  }
+
+  /// The rooms of merged chats that are separated by now, by the id they had.
+  final Map<String, List<String>> _formerRooms = {};
 
   @override
   Future<MergedTimeline> timelineFor(String chatId) async {
@@ -732,12 +768,101 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
 
   @override
   Future<void> mergeHandles(String handleIdA, String handleIdB) async {
-    _graph.merge(handleIdA, handleIdB);
+    final contact = _graph.merge(handleIdA, handleIdB);
+    final rooms = {
+      for (final handle in _graph.handlesInContact(contact)) ?handle.roomId,
+    };
+    final legs = [
+      for (final chat in _chats)
+        if (chat.roomIds.any(rooms.contains)) chat,
+    ]..sort(Chat.byActivity);
+    if (legs.isEmpty) return;
+    final shown = {for (final leg in legs) ...leg.roomIds};
+    final merged = legs.where((c) => c.isMerged).firstOrNull;
+    _replace(legs, [
+      Chat(
+        id: merged?.id ?? 'merged:$contact',
+        title: _graph.contacts().firstWhere((c) => c.id == contact).displayName,
+        contactId: contact,
+        sources: [
+          for (final leg in legs) ...leg.sources,
+          // An account that had no conversation in the inbox.
+          for (final handle in _graph.handlesInContact(contact))
+            if (handle.roomId case final room? when !shown.contains(room))
+              ChatSource(roomId: room, network: handle.network),
+        ],
+        avatarUrl: legs.map((c) => c.avatarUrl).nonNulls.firstOrNull,
+        lastMessage: legs.first.lastMessage,
+        unreadCount: legs.fold(0, (sum, c) => sum + c.unreadCount),
+        pinned: legs.any((c) => c.pinned),
+        muted: legs.every((c) => c.muted),
+        archived: legs.every((c) => c.archived),
+      ),
+    ]);
   }
 
   @override
   Future<void> unmergeHandle(String handleId) async {
+    final handle = _graph.handles.firstWhere((h) => h.id == handleId);
+    final contact = _graph.contactIdOf(handleId)!;
     _graph.unmerge(handleId);
+    final chat = _chats
+        .where((c) => c.isMerged && c.roomIds.contains(handle.roomId))
+        .firstOrNull;
+    if (chat == null) return;
+    _formerRooms[chat.id] = chat.roomIds;
+
+    Chat alone(ChatSource source) {
+      final owner = _graph.handles.firstWhere((h) => h.roomId == source.roomId);
+      final title = owner.displayName ?? owner.remoteId;
+      return Chat(
+        id: source.roomId,
+        title: title,
+        contactId: _graph.contactIdOf(owner.id),
+        sources: [source],
+        lastMessage: historyFor(source, title).firstOrNull,
+        muted: chat.muted,
+        archived: chat.archived,
+      );
+    }
+
+    final gone = chat.sources.firstWhere((s) => s.roomId == handle.roomId);
+    final left = [
+      for (final source in chat.sources)
+        if (source.roomId != handle.roomId) source,
+    ];
+    _replace(
+      [chat],
+      [
+        if (left.length > 1)
+          Chat(
+            id: chat.id,
+            title: chat.title,
+            contactId: contact,
+            sources: left,
+            avatarUrl: chat.avatarUrl,
+            lastMessage: chat.lastMessage,
+            unreadCount: chat.unreadCount,
+            pinned: chat.pinned,
+            muted: chat.muted,
+            archived: chat.archived,
+          )
+        else
+          alone(left.single),
+        alone(gone),
+      ],
+    );
+  }
+
+  /// Puts [now] where the first of [before] stood in the inbox.
+  void _replace(List<Chat> before, List<Chat> now) {
+    final at = _chats.indexWhere(before.contains);
+    _chats = [
+      for (final chat in _chats)
+        if (!before.contains(chat)) chat,
+    ]..insertAll(at, now);
+    _timelineEpoch++;
+    _controller.add(_chats);
   }
 
   @override
@@ -1041,28 +1166,29 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
     _handle('anna_wa', ChatNetwork.whatsapp, 'Anna Maven', '+4915112345678'),
     _handle('anna_sg', ChatNetwork.signal, 'Anna Maven', '+4915112345678'),
     _handle('anna_tg', ChatNetwork.telegram, 'Anna M.', '+4915112345678'),
-    _handle('konrad_wa', ChatNetwork.whatsapp, 'Konrad Majewski', null),
     _handle('sofia_tg', ChatNetwork.telegram, 'Sofia Martinez', null),
     _handle('james_ig', ChatNetwork.instagram, 'Dr. James Anderson', null),
     _handle('isabella_tg', ChatNetwork.telegram, 'Isabella Garcia', null),
     _handle('david_wa', ChatNetwork.whatsapp, 'Prof. David Wilson', null),
-    // Michael appears twice with the identical name — the exact signal a
-    // suggestion needs since resemblance alone stopped opening one. The demo
-    // scorer runs without auto-merge, so it stays a suggestion to exercise.
+    _handle('michael_wa', ChatNetwork.whatsapp, 'Michael Johnson', null),
+    _handle('michael_dc', ChatNetwork.discord, 'Michael Johnson', null),
+    // Konrad appears twice with one number, which is what a suggestion needs:
+    // a name alone is none. The demo scorer runs without auto-merge, so it
+    // stays a suggestion to exercise.
     // The hashes stay under 2^53, which is all the browser build's integers
     // can hold exactly; one bit apart either way.
     _handle(
-      'michael_wa',
+      'konrad_wa',
       ChatNetwork.whatsapp,
-      'Michael Johnson',
-      null,
+      'Konrad Majewski',
+      '+4915155500117',
       dHash: 0x000F0F0F0F0F0F0F,
     ),
     _handle(
-      'michael_dc',
-      ChatNetwork.discord,
-      'Michael Johnson',
-      null,
+      'konrad_sg',
+      ChatNetwork.signal,
+      'Konrad Majewski',
+      '+4915155500117',
       dHash: 0x000F0F0F0F0F0F0E,
     ),
     _handle('alex_sl', ChatNetwork.slack, 'Alexandra Thompson', null),
@@ -1223,6 +1349,7 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
         id: 'merged:michael',
         // l10n-ignore: demo fixture, never shipped to a real inbox.
         title: 'Michael Johnson',
+        contactId: _graph.contactIdOf('michael_wa'),
         sources: const [
           ChatSource(
             roomId: '!michael_wa_room:example.org',

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/settings_paths.dart';
 import 'package:weft/app/attention_providers.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/praise.dart';
@@ -215,7 +216,10 @@ void main() {
       expect(card, findsNothing);
       expect(log().enabled, isFalse);
       final l10n = lookupAppL10n(const Locale('en'));
-      expect(find.text(l10n.tipNoMoreDone), findsOneWidget);
+      expect(
+        find.text(l10n.tipNoMoreDone(SettingsPaths.discover(l10n))),
+        findsOneWidget,
+      );
       await leave(tester);
     });
 
@@ -407,14 +411,12 @@ void main() {
 
   group('in Settings', () {
     for (final store in ReviewStore.values) {
-      testWidgets('Discover, and where to say something nice: ${store.name}', (
-        tester,
-      ) async {
+      testWidgets('where to say something nice: ${store.name}', (tester) async {
         await pumpWeft(
           tester,
           ProviderScope(
             overrides: [praiseStoreProvider.overrideWithValue(store)],
-            child: const SettingsScreen(),
+            child: SettingsPage.help.screen,
           ),
           size: const Size(500, 5000),
           stores: scene.stores,
@@ -429,11 +431,22 @@ void main() {
           find.text(l10n.settingsRateTitle),
           direct ? findsNothing : findsOneWidget,
         );
-        await tester.tap(find.text(l10n.discoverTitle));
-        await tester.pumpAndSettle();
-        expect(find.byType(DiscoverPage), findsOneWidget);
       });
     }
+
+    testWidgets('Discover is on the start page', (tester) async {
+      await pumpWeft(
+        tester,
+        const SettingsScreen(),
+        size: const Size(500, 5000),
+        stores: scene.stores,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('settings-entry-tips/discover')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(DiscoverPage), findsOneWidget);
+    });
 
     testWidgets('the search finds the switch', (tester) async {
       await pumpWeft(

@@ -35,6 +35,7 @@ import 'package:weft/features/settings/settings_screen.dart';
 import 'package:weft/services/billing/billing_store.dart';
 import 'package:weft/services/billing/entitlements.dart';
 import 'package:weft/services/billing/license_client.dart';
+import 'support/settings_pages.dart';
 
 import 'support/shown_secret.dart';
 
@@ -1336,23 +1337,12 @@ void main() {
     ) async {
       await pump(tester, const SettingsScreen());
 
-      // AI, integrations and MCP each carry the badge.
-      expect(find.byType(ProBadge), findsNWidgets(3));
-      // The Pro row sits near the end of a list that builds lazily. The list
-      // is the first scrollable; a text field on the screen is another.
-      final list = find.byType(Scrollable).first;
-      await tester.scrollUntilVisible(
-        find.text(en.proTitle),
-        200,
-        scrollable: list,
-      );
-      expect(find.text(en.proTitle), findsOneWidget);
-
-      await tester.scrollUntilVisible(
-        find.text(en.settingsMcpTitle),
-        -200,
-        scrollable: list,
-      );
+      // AI carries the badge here, integrations and MCP on their page.
+      expect(find.byType(ProBadge), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('settings-show-advanced')));
+      await tester.pumpAndSettle();
+      await openSettingsPage(tester, SettingsPage.tools);
+      expect(find.byType(ProBadge), findsNWidgets(2));
       await tester.tap(find.text(en.settingsMcpTitle));
       await tester.pumpAndSettle();
       expect(find.byType(ProScreen), findsOneWidget);

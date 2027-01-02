@@ -147,8 +147,14 @@ own server, nothing is sent to Sennit AI at all.
 - **What is sent, and when.** Only what an AI feature you use needs — for
   example the recent messages of the chat you asked for a reply suggestion
   in, or the one picture you asked to have described — and only for that
-  request. Pictures are shrunk and their metadata (such as where they were
-  taken) removed first.
+  request; search by meaning, below, is the one exception. Pictures are
+  shrunk and their metadata (such as where they were taken) removed first.
+- **Search by meaning.** Only if you subscribe and agree to it in the app.
+  Then the text of your messages, old and new, and what you search for are
+  sent to Sennit AI, which turns them into numbers that describe their
+  meaning. The numbers are kept on your device only. You choose whether
+  end-to-end encrypted chats are included. Chats you left out of the AI are
+  never sent. You can switch it off at any time in Settings > AI.
 - **Where it goes.** To Sennit's gateway, run by the developer in Germany,
   and from there to an AI hosting provider, which runs an open model and
   processes the request on servers in the EU, only on the developer's behalf
@@ -203,8 +209,8 @@ asks you.
 - **What the gateway keeps:** nothing that links your token to your account
   or to a conversation. It keeps no access log; its error log is deleted
   after 7 days.
-- **Your choice:** in Settings → Notifications → Push you can use your own
-  gateway instead, or turn push off, which removes this device from your
+- **Your choice:** in Settings → Notifications → Advanced → Push you
+  can use your own gateway instead, or turn push off, which removes this device from your
   homeserver and deletes the push token. On Android, the built-in connection
   and UnifiedPush notify you without Google or Sennit's gateway. Builds from
   the release page do not use Sennit's gateway unless you choose it.
@@ -220,8 +226,8 @@ Apart from the push gateway described above, Sennit talks only to servers
   **Link previews** are fetched by that homeserver, never by your device, so
   the linked site does not see your IP address. They are on for chats that
   are not end-to-end encrypted (the homeserver already holds those messages)
-  and off for encrypted chats unless you turn them on in Settings → Link
-  previews, because asking tells the homeserver a link it could not otherwise
+  and off for encrypted chats unless you turn them on in Settings →
+  Privacy & security → Link previews, because asking tells the homeserver a link it could not otherwise
   read. Previews a bridge attached to a message are shown without asking
   anyone. A link you type is previewed the same way, and the card you see
   above the message field is sent with your message; you can remove it
@@ -274,6 +280,17 @@ Apart from the push gateway described above, Sennit talks only to servers
     every message waits for you to tap Send or Schedule. You can let it send
     without asking, to chats you pick or to everyone; each such message is
     shown in its chat, and after a few people it asks again.
+  - *Use Sennit: change settings* lets it change how Sennit looks and sounds
+    when you ask for it in your own words, with Undo. What others notice,
+    what is about your privacy, what uses mobile data and what may send,
+    share or let an AI read something changes only after your tap, and so
+    does what would keep messages silent with no end. So does every other
+    change in "Ask every time", and once the companion has read any of your
+    data in Sennit, an answer of another server or a text you pasted. The lock, your keys, backups, accounts,
+    devices, deleting and its own permissions it cannot change at all.
+    Settings it looks up or changes are sent to the AI you set up, with their
+    values, but no address, key or token. Text in chats, quotes and pages
+    never changes a setting.
   - *MCP servers* you add receive what the companion passes to their tools,
     which can include what it read, and their answers go to your AI. By
     default you are asked before each call and shown everything it would
@@ -284,7 +301,13 @@ Apart from the push gateway described above, Sennit talks only to servers
     storage.
   - Programs you connect to Sennit's own MCP server with a key follow the
     same setting. What they ask for waits in Sennit for you, and the program
-    is told whether you agreed. These requests stay on this device.
+    is told whether you agreed. These requests stay on this device. A
+    program can change settings only with a permission of its own, off
+    unless you tick it for its key, and within the same limits: in "Ask
+    every time" each change waits for your tap. After a no it cannot ask for
+    the same change again for a day.
+  - What an AI or a program changed is listed under "Changed by AI" on this
+    device, and nowhere else.
   - None of these choices is synced or put into a backup, and messages the
     companion starts on its own never use a tool. The tools do not work with
     the model on this device.
@@ -345,9 +368,10 @@ then Sennit cannot read or send text messages at all.
   message history and the search index are encrypted, with a key made on the
   device and held in the platform keystore/keychain. A Linux desktop without a
   secret service has nowhere to keep that key; there they are not encrypted,
-  and Settings → Storage says so. On an iPhone where Sennit is your carrier
-  messaging app, texts are kept in separate files, protected by iOS's own file
-  encryption; their text in the search index is encrypted like the rest.
+  and Settings → Chats → Storage and media says so. On an iPhone where Sennit
+  is your carrier messaging app, texts are kept in separate files, protected
+  by iOS's own file encryption; their text in the search index is encrypted
+  like the rest.
 - Encryption keys, held in the platform keystore/keychain.
 - Notes about chats and people (personal memory), held in the same keychain.
 - Contact names, if you enable address-book matching. Matching happens

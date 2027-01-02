@@ -31,6 +31,7 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_snapshot/weft_snapshot.dart';
 
 import 'support/semantics_probe.dart';
+import 'support/settings_pages.dart';
 import 'support/snapshot_fixtures.dart';
 
 void main() {
@@ -66,6 +67,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final stores = WeftStores.inMemory();
+    showAdvanced(stores);
     addTearDown(stores.dispose);
     settings?.writeTo(stores.settings);
 

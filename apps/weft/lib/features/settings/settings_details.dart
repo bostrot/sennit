@@ -18,4 +18,6 @@ Map<String, String> settingsDetails(AppL10n l10n) => {
   l10n.occasionsAutoSendTitle: l10n.occasionsAutoSendMore,
   l10n.occasionsUpcomingTitle: l10n.occasionsUpcomingMore,
   l10n.smsRoleTitle: l10n.smsRoleMore,
+  l10n.settingsNetworksSectionTitle: l10n.surfacesNetworksMore,
+  l10n.deviceCalendarMirrorTitle: l10n.deviceCalendarMirrorMore,
 };

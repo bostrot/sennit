@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -32,3 +33,12 @@ final homeAssistantProvider = Provider<HomeAssistantClient?>((ref) {
   ref.onDispose(client.dispose);
   return client;
 });
+
+/// Opens where Home Assistant is connected, for a feature outside the
+/// settings.
+///
+/// A port, so the to-do list does not import the settings' pages: the app puts
+/// the page behind it (`main.dart`).
+final integrationsOpenerProvider = Provider<void Function(BuildContext)?>(
+  (ref) => null,
+);

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/merge_actions.dart';
 import 'package:weft/app/phone_search.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/search_providers.dart';
@@ -163,6 +164,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          mergeStarterProvider.overrideWithValue(openMergeSheet),
           chatRepositoryProvider.overrideWithValue(
             repository = _Repository(demo, graph, chats),
           ),
@@ -332,11 +334,18 @@ void main() {
   testWidgets('the merge picker finds an account by number', (tester) async {
     final l10n = lookupAppL10n(const Locale('en'));
     await pump(tester, const MergeScreen());
-    await tester.tap(find.text(l10n.mergeTwoChats));
+    await tester.tap(find.byTooltip(l10n.mergeTwoChats));
     await tester.pumpAndSettle();
     await type(tester, '0170 98765');
-    expect(find.widgetWithText(ListTile, 'noah on SMS'), findsOneWidget);
-    expect(find.byType(ListTile), findsOneWidget);
+    final rows = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.byType(ListTile),
+    );
+    expect(rows, findsOneWidget);
+    expect(
+      find.descendant(of: rows, matching: find.text('Noah Muster')),
+      findsOneWidget,
+    );
   });
 
   group('the numbers of a chat', () {

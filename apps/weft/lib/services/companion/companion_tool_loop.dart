@@ -75,6 +75,7 @@ Future<CompanionResult> askCompanionWithTools({
   required String system,
   required List<CompanionMessage> conversation,
   bool systemHoldsSennitData = false,
+  bool systemHoldsOthersText = false,
   required CompanionToolKit kit,
   void Function({required bool usesTools})? onSupport,
   LlmBudget? budget,
@@ -97,6 +98,7 @@ Future<CompanionResult> askCompanionWithTools({
         'If the user asks for that, say so.',
     conversation: conversation,
     systemHoldsSennitData: systemHoldsSennitData,
+    systemHoldsOthersText: systemHoldsOthersText || kit.hasOthersText,
     budget: limits,
     client: llm,
     timeout: timeout,
@@ -114,6 +116,14 @@ Future<CompanionResult> askCompanionWithTools({
           maxChars: room.transcriptChars,
         )) {
       kit.noteSennitData();
+    }
+    if (systemHoldsOthersText ||
+        companionTurnsHoldOthersText(
+          conversation,
+          maxMessages: room.maxMessages.clamp(6, 40),
+          maxChars: room.transcriptChars,
+        )) {
+      kit.noteOthersText();
     }
     Map<String, Object?> instructions() => {
       'role': 'system',
@@ -203,6 +213,7 @@ Future<CompanionResult> askCompanionWithTools({
             remember: calls == 0 ? parsed.remember : const <String>[],
             crisis: parsed.crisis,
             fromSennit: kit.hasSennitData,
+            fromOthers: kit.hasOthersText,
           ),
           failure: null,
         );

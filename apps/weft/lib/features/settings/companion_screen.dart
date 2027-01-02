@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 
+import '../../app/advanced_settings.dart';
 import '../../app/ai_features.dart';
 import '../../app/companion_avatar.dart';
 import '../../app/companion_providers.dart';
@@ -350,11 +351,6 @@ class CompanionScreen extends ConsumerWidget {
                 ),
               ],
               const Divider(height: WeftSpace.xl),
-              // Sennit Web has the phone's chats and none of its tools.
-              if (!kRemoteClient) ...[
-                CompanionToolsSection(name: name),
-                const Divider(height: WeftSpace.xl),
-              ],
               ListTile(
                 key: const ValueKey('companion-memory'),
                 leading: const Icon(Icons.psychology_outlined),
@@ -367,18 +363,26 @@ class CompanionScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              ListTile(
-                key: const ValueKey('companion-prompt'),
-                leading: const Icon(Icons.edit_note_rounded),
-                title: Text(l10n.occasionsEditPrompt),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const AiPromptScreen(
-                      feature: AiFeatureSwitch.companion,
+              SettingsAdvanced(
+                area: AdvancedArea.companion,
+                summary: l10n.settingsAdvancedCompanionSummary,
+                children: [
+                  // Sennit Web has the phone's chats and none of its tools.
+                  if (!kRemoteClient) CompanionToolsSection(name: name),
+                  ListTile(
+                    key: const ValueKey('companion-prompt'),
+                    leading: const Icon(Icons.edit_note_rounded),
+                    title: Text(l10n.occasionsEditPrompt),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AiPromptScreen(
+                          feature: AiFeatureSwitch.companion,
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
             ],
           ],

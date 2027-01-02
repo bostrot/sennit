@@ -14,6 +14,7 @@ import '../../app/device_unlock_providers.dart';
 import '../../app/first_start.dart';
 import '../../app/first_steps.dart';
 import '../../app/localisation.dart';
+import '../../app/settings_paths.dart';
 import '../../app/lost_sign_in_providers.dart';
 import '../../app/occasion_providers.dart';
 import '../../app/providers.dart';
@@ -31,6 +32,7 @@ import 'inbox_note.dart';
 import 'inbox_shortcut_bar.dart';
 import 'name_merges_note.dart';
 import 'separated_note.dart';
+import 'waiting_separation_note.dart';
 import 'sign_in_note.dart';
 
 /// What the chat list has to say, one at a time: a messenger that is signed out
@@ -174,6 +176,9 @@ class _InboxNotesState extends ConsumerState<InboxNotes>
     if (ref.watch(separatedChatsProvider).isNotEmpty) {
       return const SeparatedNote();
     }
+    if (ref.watch(waitingNoteProvider) != null) {
+      return const WaitingSeparationNote();
+    }
     if (ref.watch(nameMergesNoteProvider)) return const NameMergesNote();
     if (ref.watch(unlockNoteProvider)) return const UnlockWaitingNote();
     if (ref.watch(settingsOfferProvider)) return const SettingsOfferNote();
@@ -267,7 +272,10 @@ class SettingsOfferNote extends ConsumerWidget {
       onAction: () {
         answer(WeftSettings.syncEnabled);
         ref.read(usageStatsProvider).deviceSyncOn();
-        showWeftMessage(context, l10n.deviceSyncOfferDone);
+        showWeftMessage(
+          context,
+          l10n.deviceSyncOfferDone(SettingsPaths.deviceSync(l10n)),
+        );
       },
       onClose: () => answer(WeftSettings.syncOfferClosed),
     );

@@ -45,7 +45,7 @@ class LocalEmbeddingProvider implements EmbeddingProvider {
       if (!model.existsSync() || !vocab.existsSync()) {
         throw const EmbeddingException(
           'The on-device search model is not installed. Download it under '
-          'Settings → Endpoints → Local models.',
+          'Settings → AI → Local models.',
         );
       }
       _tokenizer = WordPieceTokenizer.fromVocabText(await vocab.readAsString());

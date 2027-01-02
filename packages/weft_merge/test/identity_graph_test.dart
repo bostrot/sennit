@@ -198,6 +198,86 @@ void main() {
       expect(graph.suggestions(), isEmpty);
     });
 
+    test('the ones left stay together after a restart', () {
+      final handles = [
+        handle('a', ChatNetwork.whatsapp),
+        handle('b', ChatNetwork.signal),
+        handle('c', ChatNetwork.telegram),
+      ];
+      // Merged one after the other, so only b says that a and c are one.
+      final graph = IdentityGraph(handles: handles)
+        ..merge('a', 'b')
+        ..merge('b', 'c')
+        ..unmerge('b');
+      expect(graph.contactIdOf('a'), graph.contactIdOf('c'));
+
+      final restarted = IdentityGraph(
+        handles: [
+          for (final h in handles)
+            h.copyWith(unifiedContactId: graph.contactIdOf(h.id)),
+        ],
+        decisions: graph.decisions,
+      );
+      expect(restarted.contactIdOf('a'), restarted.contactIdOf('c'));
+      expect(restarted.contactIdOf('b'), isNot(restarted.contactIdOf('a')));
+    });
+
+    test('the ones left are the user’s word only where it was theirs', () {
+      for (final source in [
+        MergeDecisionSource.user,
+        MergeDecisionSource.auto,
+      ]) {
+        final graph = IdentityGraph(
+          handles: [
+            handle('a', ChatNetwork.whatsapp),
+            handle('b', ChatNetwork.signal),
+            handle('c', ChatNetwork.telegram),
+          ],
+        );
+        graph
+          ..merge('a', 'b')
+          ..merge('b', 'c', source: source)
+          ..unmerge('b');
+        final link = graph.decisions.singleWhere(
+          (d) => d.pair == pairKey('a', 'c'),
+        );
+        expect(link.verdict, MergeVerdict.merged);
+        expect(link.source, source);
+      }
+    });
+
+    for (final first in ['a', 'b']) {
+      test('gives $first no contact that had somebody else in it', () {
+        // Another device put a third chat in, and the contact goes on as that.
+        final graph = IdentityGraph(
+          handles: [
+            handle('c', ChatNetwork.telegram),
+            handle('a', ChatNetwork.whatsapp),
+            handle('b', ChatNetwork.signal),
+          ],
+          idFactory: counterIds(),
+        );
+        final old = graph.merge('a', 'b');
+        graph.merge('c', 'a');
+        expect(graph.contactIdOf('b'), isNot(old));
+        final second = first == 'a' ? 'b' : 'a';
+        expect(graph.unmerge(first), isNot(old));
+        expect(graph.unmerge(second), isNot(old));
+      });
+    }
+
+    test('gives back the contact a handle had before it was merged', () {
+      final graph = IdentityGraph(
+        handles: [
+          handle('a', ChatNetwork.whatsapp),
+          handle('b', ChatNetwork.signal),
+        ],
+      );
+      final before = graph.contactIdOf('b');
+      graph.merge('a', 'b');
+      expect(graph.unmerge('b'), before);
+    });
+
     test('leaves the remaining group intact', () {
       final graph = IdentityGraph(
         handles: [

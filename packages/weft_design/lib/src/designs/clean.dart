@@ -26,6 +26,7 @@ const cleanTokens = WeftDesignTokens(
     search: WeftHeroSearch.button,
   ),
   section: WeftSectionStyle(form: WeftSectionForm.card),
+  menu: WeftMenuStyle(radius: Radius.circular(24), accentIcons: true),
   bar: WeftBarStyle(
     form: WeftBarForm.pills,
     avatarShape: WeftAvatarShape.circle,

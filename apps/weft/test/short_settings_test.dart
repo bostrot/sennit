@@ -62,7 +62,6 @@ const _mayBeLonger = <String, String>{
   'sennitWebServeFailed': 'what is broken',
   'sennitWebServeSubtitle': 'who can reach the app',
   'sennitWebTwoPlaces': 'something may be wrong, and what to do',
-  'sennitWebUnpairSubtitle': 'what is lost',
   // Texts.
   'smsMissingPermissions': 'what is broken',
   'smsNoMms': 'what is lost',

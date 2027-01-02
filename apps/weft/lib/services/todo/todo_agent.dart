@@ -47,6 +47,7 @@ class TodoAgent {
     AiMemory? Function(Chat chat, List<WeftMessage> recent)? memory,
     void Function(TodoProblem? problem)? onReviewed,
     VoiceTranscripts? Function()? voices,
+    void Function(Chat chat, WeftMessage message)? onMessage,
     TodoProposer? proposer,
     Duration settle = kTodoSettle,
     DateTime Function()? now,
@@ -63,6 +64,7 @@ class TodoAgent {
        _memory = memory,
        _onReviewed = onReviewed,
        _voices = voices,
+       _onMessage = onMessage,
        _proposer = proposer ?? proposeTodoChanges,
        _settle = settle,
        _now = now ?? DateTime.now;
@@ -95,6 +97,11 @@ class TodoAgent {
   /// than just stay as it was.
   final void Function(TodoProblem? problem)? _onReviewed;
   final TodoProposer _proposer;
+
+  /// Told of every message the assistant may know of, whether or not there is
+  /// a model to ask: what the user already has on the list may be asked for
+  /// again. Not of those in chats left out of the list.
+  final void Function(Chat chat, WeftMessage message)? _onMessage;
 
   /// Turns a voice message into words, so "can you pick up the keys" said
   /// rather than typed is a to-do too. Null, or null from it, skips voice.
@@ -155,6 +162,8 @@ class TodoAgent {
     } else if (message.kind != MessageKind.text) {
       return;
     }
+
+    _onMessage?.call(chat, message);
 
     // Remembered even while the feature is off, so switching it on mid-way
     // through a conversation reads the conversation, not its last line.

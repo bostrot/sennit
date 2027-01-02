@@ -96,6 +96,15 @@ class CompanionToolsSection extends ConsumerWidget
           value: settings.write,
           onChanged: (on) => change((s) => s.copyWith(write: on)),
         ),
+        MoreTile(
+          key: const ValueKey('companion-tools-settings'),
+          leading: const Icon(Icons.tune_rounded),
+          title: Text(l10n.companionToolsSettingsTitle),
+          text: l10n.companionToolsSettingsBody,
+          more: l10n.companionToolsSettingsMore,
+          value: settings.changeSettings,
+          onChanged: (on) => change((s) => s.copyWith(changeSettings: on)),
+        ),
         if (settings.read || settings.write)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: WeftSpace.lg),

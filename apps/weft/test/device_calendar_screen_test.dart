@@ -13,6 +13,7 @@ import 'package:weft_store/weft_store.dart';
 
 import 'support/fake_native_calendar.dart';
 import 'support/golden_harness.dart';
+import 'support/settings_pages.dart';
 
 void main() {
   final en = lookupAppL10n(const Locale('en'));
@@ -48,6 +49,7 @@ void main() {
   ) async {
     final calendar = FakeNativeCalendar(accessNow: CalendarAccess.notAsked);
     final stores = WeftStores.inMemory();
+    showAdvanced(stores);
     await pumpWeft(
       tester,
       const DeviceCalendarScreen(),

@@ -6,7 +6,8 @@ import '../../app/localisation.dart';
 import '../../app/providers.dart'
     show ChatContent, chatsProvider, clockProvider;
 import '../../app/todo_providers.dart' show todoListProvider;
-import '../../services/todo/todo_groups.dart';
+import '../../services/todo/todo_order.dart';
+import '../../services/todo/todo_marks.dart';
 import 'todo_card.dart';
 
 /// The to-do list of the sample chats: the real cards, to tick off and to
@@ -21,31 +22,44 @@ class SampleTodoPage extends ConsumerWidget {
     final items = ref.watch(todoListProvider);
     final chats = ref.watch(chatsProvider).value;
     final now = ref.watch(clockProvider)();
+    // The list's own order, without what an account would tell it.
+    final rows = sortTodos(
+      items,
+      TodoOrder.smart,
+      now: now,
+      levelOf: (_) => TodoImportance.normal,
+    );
     return Scaffold(
       appBar: WeftAppBar(title: Text(context.l10n.todoTitle)),
       body: WeftReadingPane(
         child: ListView(
-          padding: const EdgeInsets.all(WeftSpace.lg),
+          // A list with its own padding adds the system's inset itself.
+          padding: EdgeInsets.fromLTRB(
+            WeftSpace.lg,
+            WeftSpace.lg,
+            WeftSpace.lg,
+            WeftSpace.lg + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
-            for (final MapEntry(key: group, value: items) in groupTodos(
-              items,
-              now: now,
-            ).entries) ...[
-              TodoGroupHeading(group: group, count: items.length),
-              for (final item in items)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: WeftSpace.sm),
-                  child: TodoCard(
-                    item: item,
-                    now: now,
-                    showEffort: false,
-                    chat: ChatContent.find(chats, item.chatId ?? '')?.chat,
-                    onChanged: (done) => ref
-                        .read(todoListProvider.notifier)
-                        .setDone(item.id, done: done),
-                    onOpen: () => onOpenChat(item.chatId!),
-                  ),
+            for (final (index, (:item, :section)) in rows.indexed) ...[
+              if (index == 0 || rows[index - 1].section != section)
+                TodoSectionHeading(
+                  kind: section.kind,
+                  count: rows.where((row) => row.section == section).length,
                 ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: WeftSpace.sm),
+                child: TodoCard(
+                  item: item,
+                  now: now,
+                  showEffort: false,
+                  chat: ChatContent.find(chats, item.chatId ?? '')?.chat,
+                  onChanged: (done) => ref
+                      .read(todoListProvider.notifier)
+                      .setDone(item.id, done: done),
+                  onOpen: () => onOpenChat(item.chatId!),
+                ),
+              ),
             ],
           ],
         ),

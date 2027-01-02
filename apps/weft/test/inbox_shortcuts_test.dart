@@ -145,7 +145,7 @@ void main() {
         } else {
           expect(
             find.descendant(
-              of: find.byType(PopupMenuItem<String>),
+              of: find.byType(BottomSheet),
               matching: find.text(_englishLabel[s]!),
             ),
             findsOneWidget,

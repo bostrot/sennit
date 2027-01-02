@@ -17,6 +17,8 @@ import 'package:weft_share/weft_share.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
 import 'app/account_keys_setup.dart';
+import 'app/ai_settings/program_setting_host.dart';
+import 'app/ai_settings/setting_spec.dart';
 import 'app/archive_settings.dart';
 import 'app/apple_reminders_providers.dart';
 import 'app/attention_providers.dart';
@@ -24,12 +26,15 @@ import 'app/auto_reply_providers.dart';
 import 'app/chat_arrival.dart';
 import 'app/companion_providers.dart';
 import 'app/first_steps.dart';
+import 'app/home_assistant_providers.dart' show integrationsOpenerProvider;
 import 'app/home_assistant_todo_providers.dart';
 import 'app/sennit_web_providers.dart' show sennitWebPairingPromptProvider;
 import 'app/a11y.dart' show showWeftMessage;
 import 'app/billing_providers.dart';
 import 'app/call_providers.dart' show pushedCallEventsProvider;
 import 'app/chat_opener.dart';
+import 'app/chat_state_carrier.dart';
+import 'app/merge_actions.dart';
 import 'app/chat_target.dart';
 import 'app/native_calendar_providers.dart';
 import 'app/intents.dart';
@@ -116,15 +121,18 @@ import 'features/notifications/push_explanation_screen.dart';
 import 'features/settings/app_lock_screen.dart';
 import 'features/settings/backup_screen.dart';
 import 'features/settings/models_screen.dart';
+import 'features/settings/integrations_screen.dart' show openIntegrations;
 import 'features/settings/notifications_screen.dart';
 import 'features/settings/pro_screen.dart';
 import 'features/settings/sennit_ai_limit_notice.dart';
+import 'features/settings/setting_page_opener.dart';
 import 'features/settings/surfaces_screen.dart';
 import 'features/settings/updates_screen.dart';
 import 'features/settings/usage_stats_consent.dart';
 import 'features/schedule/scheduled_screen.dart';
 import 'features/search/search_screen.dart';
 import 'features/share/share_target_sheet.dart';
+import 'features/tips/discover_page.dart';
 import 'features/tips/tip_actions.dart';
 import 'features/tips/tip_card.dart';
 import 'features/todo/sample_todo_page.dart';
@@ -231,10 +239,23 @@ void main(List<String> args) async {
             Navigator.of(context).push(chatRoute(chatId, eventId: eventId)),
           ),
         ),
+        mergeStarterProvider.overrideWithValue(openMergeSheet),
         shareOpenerProvider.overrideWithValue(showShareTargetSheet),
         singleChatOpenerProvider.overrideWithValue(openSingleChat),
+        integrationsOpenerProvider.overrideWith(
+          (ref) =>
+              (context) => openIntegrations(context, ref),
+        ),
         unlockScreenProvider.overrideWithValue(
           (onDone) => VerificationScreen(onContinue: onDone),
+        ),
+        // The button of the AI's setting cards that only the user can act on.
+        settingPageOpenerProvider.overrideWith(
+          (ref) => openSettingPage(
+            ref,
+            messengers: const BridgesScreen(),
+            discover: const DiscoverPage(),
+          ),
         ),
         askBridgeProvider.overrideWith(
           (ref) =>
@@ -545,6 +566,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           .applySettings(ref.read(snapshotSettingsProvider)),
     );
     ref.read(watchReplyHandlerProvider).start();
+    // What is kept about a chat follows it into a merge and out again, on
+    // whichever device that was made.
+    ref.read(chatStateCarrierProvider);
     _startNotificationShare();
     _startPushActions();
     _startBridgeStates();
@@ -1957,15 +1981,17 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
                   // Outermost, so nothing below it shows or takes a key while locked.
                   child: AppLockGate(
                     child: ScreenShieldGate(
-                      child: WeftMenuBar(
-                        navigatorKey: _navigatorKey,
-                        child: WeftShortcuts(
+                      child: ProgramSettingHost(
+                        child: WeftMenuBar(
                           navigatorKey: _navigatorKey,
-                          child: CallOverlay(
+                          child: WeftShortcuts(
                             navigatorKey: _navigatorKey,
-                            child: SennitAiLimitNotice(
+                            child: CallOverlay(
                               navigatorKey: _navigatorKey,
-                              child: child ?? const SizedBox.shrink(),
+                              child: SennitAiLimitNotice(
+                                navigatorKey: _navigatorKey,
+                                child: child ?? const SizedBox.shrink(),
+                              ),
                             ),
                           ),
                         ),
