@@ -10,13 +10,11 @@ import '../services/attachments/chat_prefetch.dart' show activeNetworkMetered;
 import 'ai_features.dart';
 import 'ai_sources.dart';
 import 'billing_providers.dart';
-import 'companion_tools_providers.dart' show readCompanionToolSettings;
 import 'localisation.dart';
 import 'providers.dart';
 import 'search_providers.dart';
 import 'session_providers.dart';
 import 'stores.dart';
-import 'todo_providers.dart' show readTodoExcludedChats;
 
 /// Messages in one request to Sennit AI's search model. It takes more, but
 /// the gateway counts tokens per minute as well.
@@ -69,26 +67,6 @@ final roomEncryptedProvider = Provider<bool Function(String roomId)>((ref) {
   };
 });
 
-/// Whether a chat is kept from AI, under any of [ids], or by its [network]:
-/// left out of the to-do assistant, which is where the user says the AI does
-/// not read a chat, or of the companion; or a room of a bridge's own, where
-/// sign-in codes go by.
-bool Function(Iterable<String> ids, String network) _keptFromAi(
-  SettingsStore settings,
-  Set<String> serviceChats,
-) {
-  final chats = {
-    ...readTodoExcludedChats(settings),
-    ...readCompanionToolSettings(settings).excludedChats,
-    ...serviceChats,
-  };
-  final networks = settings.getJson(
-    WeftSettings.remoteExcludedNetworks,
-  )?['networks'];
-  return (ids, network) =>
-      ids.any(chats.contains) || networks is List && networks.contains(network);
-}
-
 /// What goes to Sennit AI for search, and when: only chats the user's answer
 /// covers and that are not left out of AI, a history only on Wi-Fi with
 /// battery to spare, and never so much that the replies run out. Never a text
@@ -130,7 +108,7 @@ class SennitAiSearchPolicy implements EmbeddingPolicy {
   Set<String> rooms(SearchStore store) {
     final consent = aiSearchConsentOf(settings);
     if (consent == null || !consent.given) return const {};
-    final kept = _keptFromAi(settings, serviceChats());
+    final kept = keptFromAi(settings, serviceChats());
     return {
       for (final (:roomId, :chatId, :network) in store.embeddingQueueRooms)
         if (network != ChatNetwork.sms.id &&
