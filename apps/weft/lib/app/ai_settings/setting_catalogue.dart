@@ -389,6 +389,30 @@ final _reactionsKept = SettingKeep(
   ),
 );
 
+/// The yes there was, which is not always one to the question asked now.
+final _usageKept = SettingKeep(
+  (ref, _) {
+    final settings = storesOrNull(ref)?.settings;
+    return {
+      'consent': settings == null
+          ? UsageConsent.none.name
+          : UsageConsent.of(settings).name,
+    };
+  },
+  (ref, kept, _) => _store(ref, (s) {
+    if (kept['consent'] == UsageConsent.earlier.name) {
+      s
+        ..remove(WeftSettings.usageAllowed)
+        ..setBool(WeftSettings.usageStats, value: true);
+    } else {
+      answerUsageStats(
+        s,
+        allowed: kept['consent'] == UsageConsent.current.name,
+      );
+    }
+  }),
+);
+
 /// Of one chat, where nothing chosen means: like the whole app.
 final _chatMentionsKept = SettingKeep(
   (ref, id) => {
@@ -1642,6 +1666,7 @@ final List<SettingSpec> _privacy = [
       (ref, value, _) =>
           _store(ref, (s) => answerUsageStats(s, allowed: value == true)),
     ),
+    keep: _usageKept,
     available: (_) => !kDemoMode,
   ),
   SettingSpec(

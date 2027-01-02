@@ -13,6 +13,7 @@ import 'package:weft/app/reply_reminder_providers.dart';
 import 'package:weft/app/settings.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_gamification_providers.dart';
+import 'package:weft/services/analytics/usage_consent.dart';
 import 'package:weft/services/companion/companion_tool_desk.dart';
 import 'package:weft/services/companion/companion_tools.dart';
 import 'package:weft_ai/testing.dart';
@@ -715,4 +716,26 @@ void main() {
     expect(change.status, SettingChangeStatus.failed);
     expect(container.read(settingHistoryProvider), isEmpty);
   });
+
+  test(
+    'undoing an off brings back the yes there was, not a wider one',
+    () async {
+      for (final was in [UsageConsent.earlier, UsageConsent.current]) {
+        final w = ToolsWorld(tools: _on);
+        await w.ready();
+        final settings = w.container.read(storesProvider).settings;
+        if (was == UsageConsent.earlier) {
+          settings.setBool(WeftSettings.usageStats, value: true);
+        } else {
+          answerUsageStats(settings, allowed: true);
+        }
+        expect(UsageConsent.of(settings), was);
+        final off = w.ledger.ask(settingById('usage_statistics')!, false);
+        await w.ledger.approve(off.id);
+        expect(UsageConsent.of(settings), UsageConsent.none);
+        expect(await w.ledger.undo(off.id), isTrue);
+        expect(UsageConsent.of(settings), was);
+      }
+    },
+  );
 }
