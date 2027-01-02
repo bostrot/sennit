@@ -319,6 +319,41 @@ void main() {
       expect(sms.chats.single.unreadCount, 1);
     });
 
+    test('a picture message not loaded yet is no empty bubble', () async {
+      platform.threads = [smsThreadRow(unreadCount: 0)];
+      platform.messages = [smsRow(id: '11')];
+      await start();
+      final source = await sms.openTimeline('sms:thread:7');
+      await source!.loadMore();
+
+      await platform.emit('onSmsReceived', {
+        ...smsRow(id: 'mms-3', body: '', timestamp: 1700000005000),
+        'mms': 'waiting',
+        'unreadCount': 1,
+      });
+
+      expect(source.loaded.first.eventId, 'sms:msg:mms-3');
+      expect(source.loaded.first.mms?.state, MmsState.waiting);
+      expect(sms.chats.single.lastMessage?.mms?.state, MmsState.waiting);
+      expect(sms.chats.single.unreadCount, 1);
+    });
+
+    test(
+      'the inbox knows a picture message before the chat is opened',
+      () async {
+        // The provider has no snippet for one, only the message itself.
+        platform.threads = [
+          {
+            ...smsThreadRow(snippet: ''),
+            'last': {...smsRow(id: 'mms-3', body: ''), 'mms': 'expired'},
+          },
+        ];
+        await start();
+
+        expect(sms.chats.single.lastMessage?.mms?.state, MmsState.expired);
+      },
+    );
+
     test('a message for an unknown thread creates one', () async {
       // An SMS can start the process, so the first thing Weft ever learns
       // about a conversation is sometimes a message in it.

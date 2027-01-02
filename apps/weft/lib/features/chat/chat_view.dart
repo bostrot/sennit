@@ -687,7 +687,8 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   /// newest message changes neither the count nor the newest id when its
   /// clock turns into a tick. So is how many messages still wait for their
   /// key: one arriving decrypts a message in place, and nothing else here
-  /// moves when it does. And so is what everybody is called, which changes
+  /// moves when it does; a picture message that gets loaded is the same case.
+  /// And so is what everybody is called, which changes
   /// when the user merges or renames a contact.
   int _viewFingerprint(MergedTimelineView view) {
     var reactions = 0;
@@ -702,6 +703,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       if (m.isEdited) edited++;
       if (m.redacted) redacted++;
       if (m.undecryptable) locked++;
+      if (m.mms case final mms?) locked = Object.hash(locked, m.eventId, mms);
       if (m.isOwn) own = Object.hash(own, m.eventId, m.deliveryState);
     }
     return Object.hash(

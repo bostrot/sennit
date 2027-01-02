@@ -261,4 +261,23 @@ void main() {
       {'@mara:x': 'Mara'},
     );
   });
+
+  test('a picture message without its content survives', () {
+    final message = WeftMessage(
+      eventId: 'sms:msg:mms-1',
+      roomId: 'sms:thread:1',
+      network: ChatNetwork.sms,
+      senderId: '+15550100001',
+      senderName: 'Anna',
+      timestamp: DateTime.fromMillisecondsSinceEpoch(1000),
+      kind: MessageKind.text,
+      isOwn: false,
+      mms: MmsPlaceholder(
+        MmsState.expired,
+        sizeBytes: 180000,
+        expiresAt: DateTime.fromMillisecondsSinceEpoch(2000),
+      ),
+    );
+    expect(DomainCodec.messageFrom(DomainCodec.message(message)), message);
+  });
 }

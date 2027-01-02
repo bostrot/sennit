@@ -435,21 +435,85 @@ void main() {
       },
     );
 
-    test('an MMS push is surfaced rather than silently dropped', () async {
-      // Weft cannot download MMS yet. A push nobody is told about is a message
-      // the sender watched leave their phone and the recipient never hears of.
-      final pushes = <SmsMmsPush>[];
-      final subscription = sms.mmsPushes.listen(pushes.add);
+    test('a picture message that is not loaded says so', () async {
+      final received = <SmsMessage>[];
+      final subscription = sms.incoming.listen(received.add);
       addTearDown(subscription.cancel);
 
-      await platform.emit('onMmsPush', {
-        'receivedAt': 1700000000000,
-        'sizeBytes': 180,
+      await platform.emit('onSmsReceived', {
+        ...smsRow(id: 'mms-4', body: ''),
+        'mms': 'waiting',
+        'mmsSizeBytes': 180000,
+        'mmsExpiresAt': 1700600000000,
+      });
+      // From a platform side that knows more reasons than this Dart.
+      await platform.emit('onSmsReceived', {
+        ...smsRow(id: 'mms-5', body: ''),
+        'mms': 'somethingNewer',
       });
       await pumpEventQueue();
 
-      expect(pushes, hasLength(1));
-      expect(pushes.single.sizeBytes, 180);
+      expect(
+        received.first.toWeftMessage().mms,
+        MmsPlaceholder(
+          MmsState.waiting,
+          sizeBytes: 180000,
+          expiresAt: DateTime.fromMillisecondsSinceEpoch(1700600000000),
+        ),
+      );
+      expect(received.last.mms?.state, MmsState.waiting);
+    });
+
+    test('a time nobody can count to does not cost the inbox', () async {
+      final broken = {
+        ...smsRow(id: 'mms-4', body: ''),
+        'mms': 'waiting',
+        'mmsExpiresAt': 8640000000001000,
+        'timestamp': 9223372036854775807,
+      };
+      expect(smsMessageFromPlatform(broken)!.mms!.expiresAt, isNull);
+
+      platform
+        ..threads = [
+          {...smsThreadRow(id: '8', snippet: ''), 'last': broken},
+          {...smsThreadRow(), 'lastMessageAt': 8640000000001000},
+        ]
+        ..messagesByThread = {
+          '7': [broken, smsRow()],
+        };
+      final threads = await sms.threads();
+      expect(threads.map((t) => t.id), ['8', '7']);
+      expect(threads.first.last!.mms!.state, MmsState.waiting);
+      expect(await sms.messages('7'), hasLength(2));
+    });
+
+    test('a row that cannot be read costs only itself', () async {
+      final broken = {...smsRow(id: '12'), 'body': 5};
+      platform
+        ..threads = [
+          {...smsThreadRow(id: '8'), 'snippet': 5},
+          {...smsThreadRow(), 'last': broken},
+        ]
+        ..messagesByThread = {
+          '7': [broken, smsRow()],
+        }
+        ..pending = [
+          {'event': 'onSmsReceived', 'payload': broken},
+          {'event': 'onSmsReceived', 'payload': smsRow()},
+        ];
+      expect((await sms.threads()).single.last, isNull);
+      expect((await sms.messages('7')).single.id, '11');
+
+      final received = <SmsMessage>[];
+      final subscription = sms.incoming.listen(received.add);
+      addTearDown(subscription.cancel);
+      await sms.drainPending();
+      await pumpEventQueue();
+      expect(received.single.id, '11');
+    });
+
+    test('a loaded message has no such note', () {
+      expect(smsMessageFromPlatform(smsRow())!.mms, isNull);
     });
 
     test('an unknown event is ignored, not thrown on', () async {
@@ -471,35 +535,26 @@ void main() {
             'payload': smsRow(id: '50', body: 'first'),
           },
           {
-            'event': 'onMmsPush',
-            'payload': {'receivedAt': 1700000000001, 'sizeBytes': 12},
-          },
-          {
             'event': 'onSmsReceived',
             'payload': smsRow(id: '51', body: 'second'),
           },
         ];
 
         final received = <SmsMessage>[];
-        final pushes = <SmsMmsPush>[];
-        final subscriptions = [
-          sms.incoming.listen(received.add),
-          sms.mmsPushes.listen(pushes.add),
-        ];
-        addTearDown(() => Future.wait(subscriptions.map((s) => s.cancel())));
+        final subscription = sms.incoming.listen(received.add);
+        addTearDown(subscription.cancel);
 
         await sms.drainPending();
         await pumpEventQueue();
 
         expect(received.map((m) => m.body), ['first', 'second']);
-        expect(pushes, hasLength(1));
       },
     );
 
     test('a replayed event with no tag is dropped', () async {
       // The queue tags each entry with the method it would have been sent as.
-      // An untagged entry cannot be told from an MMS push with no body, and
-      // guessing turns a notification into a text message.
+      // An untagged entry could be anything, and guessing makes a message out
+      // of it.
       platform.pending = [
         {'payload': smsRow(id: '60')},
         {'event': 'onSmsReceived'},

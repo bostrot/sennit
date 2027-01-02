@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_sms/weft_sms.dart';
@@ -215,7 +214,6 @@ class SmsChatRepository {
   StreamSubscription<SmsMessage>? _statusSub;
   StreamSubscription<SmsMessage>? _sentSub;
   StreamSubscription<SmsUnreadCount>? _unreadSub;
-  StreamSubscription<SmsMmsPush>? _pushSub;
 
   /// Fires whenever the inbox's SMS rows changed. The composing repository
   /// rebuilds on it, exactly as it rebuilds on a Matrix sync.
@@ -302,7 +300,6 @@ class SmsChatRepository {
       (message) => _ingest(message, incoming: false),
     );
     _unreadSub = _gateway.unreadCounts.listen(_onUnreadCount);
-    _pushSub = _gateway.mmsPushes.listen(_onMmsPush);
 
     // Replayed first, then read: every replayed text is in the store too, and
     // the store's count of what is unread is the right one. The other way
@@ -574,6 +571,7 @@ class SmsChatRepository {
       addresses: thread.addresses,
       title: thread.title,
       snippet: thread.snippet,
+      last: thread.last,
       unreadCount: count,
       lastMessageAt: thread.lastMessageAt,
       archived: thread.archived,
@@ -587,7 +585,6 @@ class SmsChatRepository {
     await _statusSub?.cancel();
     await _sentSub?.cancel();
     await _unreadSub?.cancel();
-    await _pushSub?.cancel();
     _sources.clear();
     await _updates.close();
   }
@@ -613,16 +610,6 @@ class SmsChatRepository {
       _previews[roomId] = updated;
     }
     _emit();
-  }
-
-  void _onMmsPush(SmsMmsPush push) {
-    // Sennit cannot retrieve an MMS: Android exposes the transport but not the
-    // PDU parser. Writing a placeholder row would put a message in the thread
-    // that the rest of the phone would read as real, so this is logged and the
-    // thread is re-read instead — the notification itself is in the provider,
-    // and whatever the system did with it shows up there.
-    debugPrint('weft: sms mms push (${push.sizeBytes} bytes), not retrievable');
-    unawaited(refresh());
   }
 
   /// Files a message that has just appeared, creating its thread if need be.
@@ -730,6 +717,9 @@ class SmsChatRepository {
   /// it on the wrong side of the thread. Reading the thread replaces this with
   /// the real message, which does know.
   WeftMessage? _snippetPreview(SmsThread thread) {
+    if (thread.last case final last?) {
+      return _toWeftMessage(last, thread.roomId);
+    }
     final at = thread.lastMessageAt;
     if (at == null) return null;
     return WeftMessage(

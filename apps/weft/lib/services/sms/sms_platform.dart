@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_sms/weft_sms.dart';
 
 /// Whether SMS can be one of the networks in this device's inbox.
@@ -233,35 +234,6 @@ class SmsPlatformStatus {
       'SmsPlatformStatus(${availability.name}, permissions: $hasPermissions)';
 }
 
-/// An MMS that reached the device and cannot be fetched.
-///
-/// Sennit does not download MMS yet — Android exposes the transport but not the
-/// PDU parser, so retrieval means vendoring AOSP's — and this is what says so.
-/// It exists rather than being dropped because the alternative is a message the
-/// sender watched leave their phone and the recipient never hears about.
-@immutable
-class SmsMmsPush {
-  const SmsMmsPush({required this.receivedAt, this.sizeBytes = 0});
-
-  final DateTime receivedAt;
-
-  /// Bytes of the notification PDU — the pointer to the message, not the
-  /// message. Never the size of the photo somebody sent.
-  final int sizeBytes;
-
-  static SmsMmsPush? fromMap(Map<Object?, Object?> map) {
-    final at = map['receivedAt'];
-    if (at is! int) return null;
-    return SmsMmsPush(
-      receivedAt: DateTime.fromMillisecondsSinceEpoch(at),
-      sizeBytes: switch (map['sizeBytes']) {
-        final int size when size >= 0 => size,
-        _ => 0,
-      },
-    );
-  }
-}
-
 /// How many unread texts the phone counts in one thread.
 @immutable
 class SmsUnreadCount {
@@ -359,9 +331,6 @@ abstract interface class SmsGateway {
   /// wrong when a text is both read from the store and announced.
   Stream<SmsUnreadCount> get unreadCounts;
 
-  /// MMS notifications Sennit cannot retrieve.
-  Stream<SmsMmsPush> get mmsPushes;
-
   /// Replays anything that arrived before Dart was listening.
   Future<void> drainPending();
 }
@@ -397,8 +366,6 @@ class SmsPlatform implements SmsGateway {
       StreamController<SmsMessage>.broadcast();
   final StreamController<SmsUnreadCount> _unread =
       StreamController<SmsUnreadCount>.broadcast();
-  final StreamController<SmsMmsPush> _pushes =
-      StreamController<SmsMmsPush>.broadcast();
 
   @override
   Stream<SmsMessage> get incoming => _incoming.stream;
@@ -411,9 +378,6 @@ class SmsPlatform implements SmsGateway {
 
   @override
   Stream<SmsUnreadCount> get unreadCounts => _unread.stream;
-
-  @override
-  Stream<SmsMmsPush> get mmsPushes => _pushes.stream;
 
   @override
   Future<SmsPlatformStatus> status() async {
@@ -440,7 +404,8 @@ class SmsPlatform implements SmsGateway {
     final rows = await _invoke<List<Object?>>('getThreads', {'limit': limit});
     return [
       for (final row in rows ?? const [])
-        if (row is Map<Object?, Object?>) ?smsThreadFromPlatform(row),
+        if (row is Map<Object?, Object?>)
+          ?_readable(smsThreadFromPlatform, row),
     ];
   }
 
@@ -455,7 +420,8 @@ class SmsPlatform implements SmsGateway {
     });
     return [
       for (final row in rows ?? const [])
-        if (row is Map<Object?, Object?>) ?smsMessageFromPlatform(row),
+        if (row is Map<Object?, Object?>)
+          ?_readable(smsMessageFromPlatform, row),
     ];
   }
 
@@ -517,7 +483,6 @@ class SmsPlatform implements SmsGateway {
       _statuses.close(),
       _sentElsewhere.close(),
       _unread.close(),
-      _pushes.close(),
     ]);
   }
 
@@ -532,14 +497,14 @@ class SmsPlatform implements SmsGateway {
   void _dispatch(String? event, Map<Object?, Object?> payload) {
     switch (event) {
       case 'onSmsReceived':
-        final message = smsMessageFromPlatform(payload);
+        final message = _readable(smsMessageFromPlatform, payload);
         if (message == null || _incoming.isClosed) return;
         _incoming.add(message);
         if (payload['unreadCount'] case final int count) {
           _unread.add(SmsUnreadCount(threadId: message.threadId, count: count));
         }
       case 'onSmsSent':
-        final message = smsMessageFromPlatform(payload);
+        final message = _readable(smsMessageFromPlatform, payload);
         if (message != null && !_sentElsewhere.isClosed) {
           _sentElsewhere.add(message);
         }
@@ -548,11 +513,8 @@ class SmsPlatform implements SmsGateway {
           _unread.add(SmsUnreadCount(threadId: id, count: 0));
         }
       case 'onSmsStatus':
-        final message = smsMessageFromPlatform(payload);
+        final message = _readable(smsMessageFromPlatform, payload);
         if (message != null && !_statuses.isClosed) _statuses.add(message);
-      case 'onMmsPush':
-        final push = SmsMmsPush.fromMap(payload);
-        if (push != null && !_pushes.isClosed) _pushes.add(push);
       default:
         // An event from a newer platform side than this Dart. Ignored rather
         // than thrown on: the two halves ship together, but a stale engine
@@ -587,6 +549,30 @@ class SmsPlatform implements SmsGateway {
 /// method channel to draw a screenful. The platform applies the same default.
 const int kSmsReadLimit = 200;
 
+/// What [read] makes of [row], or null when it cannot be read.
+///
+/// A row holds what a stranger sent or another app stored. One that is not as
+/// expected must not take the whole list with it, at every start again.
+T? _readable<T>(
+  T? Function(Map<Object?, Object?>) read,
+  Map<Object?, Object?> row,
+) {
+  try {
+    return read(row);
+  } catch (error) {
+    debugPrint('weft: an sms row could not be read: ${error.runtimeType}');
+    return null;
+  }
+}
+
+/// A time in milliseconds since 1970, or null when it is none: Dart throws at
+/// one it cannot count to.
+DateTime? _time(Object? value) => switch (value) {
+  final int at when at > 0 && at <= 8640000000000000 =>
+    DateTime.fromMillisecondsSinceEpoch(at),
+  _ => null,
+};
+
 /// One provider row as [SmsMessage], or null when it cannot be placed.
 ///
 /// Null is returned for a row with no id or no thread — both are the provider's
@@ -613,10 +599,8 @@ SmsMessage? smsMessageFromPlatform(Map<Object?, Object?> map) {
     id: id,
     threadId: threadId,
     address: (map['address'] as String?) ?? '',
-    timestamp: DateTime.fromMillisecondsSinceEpoch(switch (map['timestamp']) {
-      final int at when at > 0 => at,
-      _ => 0,
-    }),
+    timestamp:
+        _time(map['timestamp']) ?? DateTime.fromMillisecondsSinceEpoch(0),
     // Everything that is not an inbox row was written by this device. Drafts
     // included: a draft is the user's own text, and the day one is rendered it
     // belongs on their side of the thread.
@@ -632,6 +616,24 @@ SmsMessage? smsMessageFromPlatform(Map<Object?, Object?> map) {
       final int size when size >= 0 => size,
       _ => null,
     },
+    mms: _mmsPlaceholder(map),
+  );
+}
+
+/// What stands in for an MMS without content, or null for any other message.
+///
+/// A state this Dart does not know is still a message that is not there, and
+/// must not become an empty bubble.
+MmsPlaceholder? _mmsPlaceholder(Map<Object?, Object?> map) {
+  final state = map['mms'];
+  if (state is! String) return null;
+  return MmsPlaceholder(
+    MmsState.values.asNameMap()[state] ?? MmsState.waiting,
+    sizeBytes: switch (map['mmsSizeBytes']) {
+      final int size when size > 0 => size,
+      _ => null,
+    },
+    expiresAt: _time(map['mmsExpiresAt']),
   );
 }
 
@@ -653,14 +655,15 @@ SmsThread? smsThreadFromPlatform(Map<Object?, Object?> map) {
         : (map['title'] as String?)?.trim(),
     // For a picture message the provider's snippet is its subject.
     snippet: smsWrittenText(map['snippet'] as String?),
+    last: switch (map['last']) {
+      final Map<Object?, Object?> row => _readable(smsMessageFromPlatform, row),
+      _ => null,
+    },
     unreadCount: switch (map['unreadCount']) {
       final int count when count >= 0 => count,
       _ => 0,
     },
-    lastMessageAt: switch (map['lastMessageAt']) {
-      final int at when at > 0 => DateTime.fromMillisecondsSinceEpoch(at),
-      _ => null,
-    },
+    lastMessageAt: _time(map['lastMessageAt']),
     archived: map['archived'] == true,
     e164: {
       for (final entry

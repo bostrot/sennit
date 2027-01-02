@@ -52,6 +52,13 @@ extension WeftDomainLabels on AppL10n {
     MessageKind.text => messageKindText,
   };
 
+  /// What a picture message without its content is called.
+  String mmsState(MmsState state) => switch (state) {
+    MmsState.waiting => mmsNotLoaded,
+    MmsState.expired => mmsExpired,
+    MmsState.empty => mmsEmpty,
+  };
+
   /// A message's delivery state in words.
   ///
   /// Read and delivered are drawn with the same double tick and differ only in

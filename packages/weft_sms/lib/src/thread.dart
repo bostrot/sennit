@@ -155,6 +155,7 @@ class SmsMessage {
     this.attachmentUri,
     this.attachmentMimeType,
     this.attachmentSizeBytes,
+    this.mms,
   });
 
   /// The provider row's `_id`.
@@ -193,6 +194,9 @@ class SmsMessage {
   final String? attachmentMimeType;
   final int? attachmentSizeBytes;
 
+  /// Why there is nothing in it, for an MMS that is not loaded.
+  final MmsPlaceholder? mms;
+
   bool get hasAttachment => attachmentUri != null;
 
   /// The message as the rest of Weft sees it.
@@ -216,6 +220,7 @@ class SmsMessage {
       deliveryState: deliveryState,
       attachmentUrl: attachmentUri,
       mediaSizeBytes: attachmentSizeBytes,
+      mms: mms,
     );
   }
 
@@ -224,10 +229,11 @@ class SmsMessage {
       other is SmsMessage &&
       other.id == id &&
       other.body == body &&
-      other.deliveryState == deliveryState;
+      other.deliveryState == deliveryState &&
+      other.mms == mms;
 
   @override
-  int get hashCode => Object.hash(id, body, deliveryState);
+  int get hashCode => Object.hash(id, body, deliveryState, mms);
 
   @override
   String toString() =>
@@ -242,6 +248,7 @@ class SmsThread {
     required this.addresses,
     this.title,
     this.snippet,
+    this.last,
     this.unreadCount = 0,
     this.lastMessageAt,
     this.archived = false,
@@ -262,6 +269,10 @@ class SmsThread {
 
   /// The provider's `snippet` — the last message's text, already truncated.
   final String? snippet;
+
+  /// The last message itself, when the provider had no words for it: a picture,
+  /// or one that is not loaded yet.
+  final SmsMessage? last;
 
   final int unreadCount;
   final DateTime? lastMessageAt;
@@ -314,6 +325,7 @@ class SmsThread {
       other.id == id &&
       other.title == title &&
       other.snippet == snippet &&
+      other.last == last &&
       other.unreadCount == unreadCount &&
       other.archived == archived &&
       const ListEquality<String>().equals(other.addresses, addresses) &&
