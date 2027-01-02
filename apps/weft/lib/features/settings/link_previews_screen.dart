@@ -33,7 +33,10 @@ class LinkPreviewsScreen extends ConsumerWidget {
         child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            PrivacyNotice(message: context.l10n.linkPreviewsNotice),
+            PrivacyNotice(
+              message: context.l10n.linkPreviewsNotice,
+              more: context.l10n.linkPreviewsNoticeMore,
+            ),
             const SizedBox(height: WeftSpace.lg),
 
             SwitchListTile(
@@ -46,12 +49,14 @@ class LinkPreviewsScreen extends ConsumerWidget {
             ),
 
             if (settings.enabled) ...[
-              SwitchListTile(
+              MoreTile(
                 title: PrivacyGatedTitle(
                   title: context.l10n.linkPreviewsEncryptedTitle,
                   warning: context.l10n.linkPreviewsEncryptedWarning,
                 ),
-                subtitle: Text(context.l10n.linkPreviewsEncryptedSubtitle),
+                // What it costs is the line itself, so nothing folds it away.
+                text: context.l10n.linkPreviewsEncryptedWarning,
+                more: context.l10n.linkPreviewsEncryptedMore,
                 value: settings.encryptedRooms,
                 // Switching it off empties the cache for the same reason the
                 // master switch does: rows left behind would keep drawing

@@ -220,8 +220,12 @@ class _CompanionServerScreenState extends ConsumerState<CompanionServerScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(l10n.companionServerIntro, style: muted),
-                  const SizedBox(height: WeftSpace.lg),
+                  ShortText(
+                    l10n.companionServerIntro,
+                    more: l10n.companionServerMore,
+                    style: muted,
+                    below: WeftSpace.lg,
+                  ),
                   TextField(
                     key: const ValueKey('companion-server-name'),
                     controller: _name,

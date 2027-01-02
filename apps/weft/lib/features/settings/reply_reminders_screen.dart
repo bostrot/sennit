@@ -64,9 +64,10 @@ class ReplyRemindersScreen extends ConsumerWidget {
               // Only with a model to ask: without one the switch would do
               // nothing, and every reminder comes as before.
               if (aiAvailable)
-                SwitchListTile(
+                MoreTile(
                   title: Text(context.l10n.replyRemindersAskAiTitle),
-                  subtitle: Text(context.l10n.replyRemindersAskAiSubtitle),
+                  text: context.l10n.replyRemindersAskAiSubtitle,
+                  more: context.l10n.replyRemindersAskAiMore,
                   value: settings.askAi,
                   onChanged: (v) => update((s) => s.copyWith(askAi: v)),
                   contentPadding: EdgeInsets.zero,
@@ -96,6 +97,7 @@ class ReplyRemindersScreen extends ConsumerWidget {
               SettingsSectionHeader(
                 title: context.l10n.replyRemindersWhichChatsTitle,
                 subtitle: context.l10n.replyRemindersWhichChatsSubtitle,
+                more: context.l10n.replyRemindersWhichChatsMore,
               ),
               SwitchListTile(
                 title: Text(context.l10n.replyRemindersIncludeGroupsTitle),

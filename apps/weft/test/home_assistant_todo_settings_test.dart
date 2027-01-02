@@ -67,9 +67,11 @@ void main() {
     );
   }
 
-  final theSwitch = find.byKey(const ValueKey('todo-ha'));
-  bool isOn(WidgetTester tester) =>
-      tester.widget<SwitchListTile>(theSwitch).value;
+  final theSwitch = find.descendant(
+    of: find.byKey(const ValueKey('todo-ha')),
+    matching: find.byType(Switch),
+  );
+  bool isOn(WidgetTester tester) => tester.widget<Switch>(theSwitch).value;
   Finder line(String name) => find.byKey(ValueKey('todo-ha-$name'));
   final menu = find.byWidgetPredicate(
     (w) =>
@@ -88,7 +90,7 @@ void main() {
     tester,
   ) async {
     await pump(tester, connected: false);
-    expect(tester.widget<SwitchListTile>(theSwitch).onChanged, isNull);
+    expect(tester.widget<Switch>(theSwitch).onChanged, isNull);
     expect(find.text(en.todoHaNeedsSetup), findsOneWidget);
   });
 
@@ -99,7 +101,7 @@ void main() {
     final container = await pump(tester);
     container.read(todoListProvider.notifier).add('Water the plants');
     expect(isOn(tester), isFalse);
-    expect(find.text(en.todoHaSubtitle), findsOneWidget);
+    expect(find.textContaining(en.todoHaSubtitle), findsOneWidget);
 
     await tester.tap(theSwitch);
     await tester.pumpAndSettle();

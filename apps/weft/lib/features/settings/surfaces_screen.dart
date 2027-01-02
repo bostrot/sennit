@@ -57,12 +57,13 @@ class SurfacesScreen extends ConsumerWidget {
               onChanged: (v) => _write(ref, settings.copyWith(widgets: v)),
               contentPadding: EdgeInsets.zero,
             ),
-            SwitchListTile(
+            MoreTile(
               title: PrivacyGatedTitle(
                 title: context.l10n.surfacesWatchTitle,
                 warning: context.l10n.surfacesWriteWarning,
               ),
-              subtitle: Text(context.l10n.surfacesWatchSubtitle),
+              text: context.l10n.surfacesWatchSubtitle,
+              more: context.l10n.surfacesWatchMore,
               value: settings.watch,
               onChanged: (v) => _write(ref, settings.copyWith(watch: v)),
               contentPadding: EdgeInsets.zero,
@@ -90,12 +91,7 @@ class SurfacesScreen extends ConsumerWidget {
                   title: context.l10n.surfacesNamesTitle,
                   warning: context.l10n.surfacesNamesWarning,
                 ),
-                subtitle: Text(
-                  // A row's networks are what it is called instead.
-                  context.l10n.surfacesNamesSubtitle(
-                    ChatNetwork.whatsapp.label,
-                  ),
-                ),
+                subtitle: Text(context.l10n.surfacesNamesSubtitle),
                 value: settings.includeSenderNames,
                 onChanged: (v) =>
                     _write(ref, settings.copyWith(includeSenderNames: v)),
@@ -106,6 +102,7 @@ class SurfacesScreen extends ConsumerWidget {
               SettingsSectionHeader(
                 title: context.l10n.settingsNetworksSectionTitle,
                 subtitle: context.l10n.surfacesNetworksSubtitle,
+                more: context.l10n.surfacesNetworksMore,
               ),
               for (final network in networks)
                 NetworkToggleRow(

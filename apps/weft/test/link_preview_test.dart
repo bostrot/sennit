@@ -549,19 +549,37 @@ void main() {
       // than behind a link — the same shape as the endpoints screen's notices.
       expect(find.byType(PrivacyNotice), findsOneWidget);
       expect(
-        find.textContaining('the homeserver learns a link it could otherwise'),
+        find.textContaining('your homeserver learns the links it previews'),
         findsOneWidget,
       );
-      final switches = tester
-          .widgetList<SwitchListTile>(find.byType(SwitchListTile))
-          .toList();
+      final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
       expect(switches.first.value, isTrue, reason: 'on for plain rooms');
       expect(
         switches[1].value,
         isFalse,
         reason: 'the disclosure that is not free starts closed',
       );
+      // And once more as the line under the switch itself, which a screen
+      // reader hears on the switch.
       expect(find.byType(PrivacyGatedTitle), findsOneWidget);
+      final handle = tester.ensureSemantics();
+      await tester.pump();
+      expect(
+        find.semantics
+            .byLabel('Show previews in encrypted chats')
+            .evaluate()
+            .single,
+        isSemantics(
+          hint: 'Your homeserver learns the links in these chats.',
+          hasToggledState: true,
+          isToggled: false,
+        ),
+      );
+      handle.dispose();
+      expect(
+        find.textContaining('Your homeserver learns the links in these chats.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('turning encrypted chats on is what writes the setting', (

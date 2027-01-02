@@ -8,11 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/secret_on_screen.dart';
 import 'package:weft/app/stores.dart';
-import 'package:weft/app/text_prompt_dialog.dart';
 import 'package:weft/features/components/qr_card.dart';
 import 'package:weft/features/lock/app_lock.dart';
 import 'package:weft/features/lock/lock_screen.dart';
 import 'package:weft/features/lock/screen_shield.dart';
+import 'package:weft/features/settings/settings_section.dart';
 import 'package:weft/features/settings/settings_screen.dart';
 import 'package:weft/features/settings/settings_search.dart';
 import 'package:weft_design/weft_design.dart';
@@ -258,15 +258,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final toggle = find.widgetWithText(
-      SwitchListTile,
-      en.settingsScreenShieldTitle,
+    final toggle = find.widgetWithText(MoreTile, en.settingsScreenShieldTitle);
+    expect(tester.widget<MoreTile>(toggle).value, isFalse);
+    await tester.tap(
+      find.descendant(of: toggle, matching: find.byType(Switch)),
     );
-    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
-    await tester.tap(toggle);
     await tester.pumpAndSettle();
 
-    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    expect(tester.widget<MoreTile>(toggle).value, isTrue);
     expect(stores.settings.getBool(WeftSettings.screenShield), isTrue);
   });
 
@@ -286,7 +285,8 @@ void main() {
           size: const Size(500, 9000),
           stores: stores,
         );
-        expect(find.text(text), findsOneWidget);
+        // The line ends in "More".
+        expect(find.textContaining(text), findsOneWidget);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
@@ -304,7 +304,7 @@ void main() {
       find.widgetWithText(ListTile, en.settingsAppLockTitle),
     );
     final shieldRow = tester.getRect(
-      find.widgetWithText(SwitchListTile, en.settingsScreenShieldTitle),
+      find.widgetWithText(MoreTile, en.settingsScreenShieldTitle),
     );
     expect(shieldRow.top - lock.bottom, inInclusiveRange(0, 8));
   });

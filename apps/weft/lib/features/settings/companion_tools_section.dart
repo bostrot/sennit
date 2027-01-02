@@ -102,6 +102,7 @@ class CompanionToolsSection extends ConsumerWidget
             child: ExcludedChatsRow(
               title: l10n.companionToolsExcludedTitle,
               explanation: l10n.companionToolsExcludedBody(name),
+              more: l10n.companionToolsExcludedMore,
               excluded: companionToolSettingsProvider.select(
                 (s) => s.excludedChats,
               ),

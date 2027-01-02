@@ -296,6 +296,7 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
             SettingsSectionHeader(
               title: context.l10n.integrationsHomeAssistantTitle,
               subtitle: context.l10n.integrationsHomeAssistantSubtitle,
+              more: context.l10n.integrationsHomeAssistantMore,
             ),
             _field(
               _haUrl,
@@ -332,6 +333,7 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
             SettingsSectionHeader(
               title: context.l10n.integrationsCalendarTitle,
               subtitle: context.l10n.integrationsCalendarSubtitle,
+              more: context.l10n.integrationsCalendarMore,
             ),
             if (ref.read(storesProvider).calendarLinksLost)
               Row(

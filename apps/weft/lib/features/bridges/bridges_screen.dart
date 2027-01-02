@@ -16,6 +16,7 @@ import '../../app/first_start_page.dart';
 import '../../app/first_steps.dart' show runsOnPhone;
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
+import '../../app/show_more.dart';
 import '../../app/providers.dart';
 import '../../app/secret_on_screen.dart';
 import '../../app/session_providers.dart';
@@ -685,8 +686,11 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(context.l10n.bridgesAddBody),
-            const SizedBox(height: WeftSpace.md),
+            ShortText(
+              context.l10n.bridgesAddBody,
+              more: context.l10n.bridgesAddMore,
+              below: WeftSpace.md,
+            ),
             WeftLabelledField(
               label: context.l10n.bridgesProvisioningUrlField,
               child: TextField(

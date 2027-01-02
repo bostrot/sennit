@@ -319,12 +319,33 @@ void main() {
       );
 
       expect(
-        tester.getSemantics(find.byType(SettingsSectionHeader)),
+        tester.getSemantics(find.text('Voice transcription')),
         matchesSemantics(
           label:
               'Voice transcription. Only needed if you are not using an '
               'on-device model.',
           isHeader: true,
+        ),
+      );
+
+      // With a fold it is a heading still, and a button that opens.
+      await pump(
+        tester,
+        const SettingsSectionHeader(
+          title: 'Networks',
+          subtitle: 'Never previewed.',
+          more: 'Whatever the switch says.',
+        ),
+      );
+      expect(
+        tester.getSemantics(find.text('Networks')),
+        isSemantics(
+          label: 'Networks. Never previewed. More',
+          isHeader: true,
+          isButton: true,
+          hasExpandedState: true,
+          isExpanded: false,
+          hasTapAction: true,
         ),
       );
       handle.dispose();

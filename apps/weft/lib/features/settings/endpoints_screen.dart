@@ -545,6 +545,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
             SettingsSectionHeader(
               title: context.l10n.endpointsLlmTitle,
               subtitle: context.l10n.endpointsLlmSubtitle,
+              more: context.l10n.endpointsLlmMore,
             ),
             _field(
               _llmUrl,
@@ -611,6 +612,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
             SettingsSectionHeader(
               title: context.l10n.endpointsTranscriptionTitle,
               subtitle: context.l10n.endpointsTranscriptionSubtitle,
+              more: context.l10n.endpointsTranscriptionMore,
             ),
             SwitchListTile(
               title: PrivacyGatedTitle(

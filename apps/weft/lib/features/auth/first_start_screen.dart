@@ -296,6 +296,7 @@ class _MessengersPageState extends ConsumerState<_MessengersPage> {
           FirstStartNote(
             icon: Icons.phone_in_talk_outlined,
             text: l10n.tourCallsBody,
+            more: l10n.tourCallsMore,
             link: l10n.tourCallsAction,
             onLink: () => Navigator.of(
               context,

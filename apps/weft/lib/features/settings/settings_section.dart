@@ -13,93 +13,58 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/localisation.dart';
+import '../../app/show_more.dart';
 
+export '../../app/show_more.dart';
 export '../../app/text_prompt_dialog.dart';
 
 /// The red box at the top of a screen that can send something off the device.
 ///
 /// Deliberately not a tooltip, an info icon or an expandable: the whole point
 /// is that the reader cannot switch the feature on without having been shown
-/// what it costs.
+/// what it costs. [message] is that, always in full; only detail beyond it
+/// may go into [more], which stands folded behind "More".
 class PrivacyNotice extends StatelessWidget {
-  const PrivacyNotice({super.key, required this.message});
+  const PrivacyNotice({super.key, required this.message, this.more});
 
   final String message;
+  final String? more;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      container: true,
-      // Named as a warning rather than left as a paragraph. The red box and the
-      // shield glyph are the entire signal that this is not more explanatory
-      // copy, and both are invisible to a reader — who otherwise hears four
-      // sentences of prose indistinguishable from the section blurbs below it.
-      label: context.l10n.settingsPrivacyWarningSemantics(message),
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.all(WeftSpace.md),
-        decoration: BoxDecoration(
-          color: context.colors.errorContainer.withValues(alpha: 0.5),
-          borderRadius: WeftRadius.allMd,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              Icons.privacy_tip_outlined,
-              size: 20,
-              color: context.colors.onErrorContainer,
-            ),
-            const SizedBox(width: WeftSpace.md),
-            Expanded(
-              child: Text(
-                message,
-                style: context.text.bodySmall?.copyWith(
-                  color: context.colors.onErrorContainer,
-                ),
-              ),
-            ),
-          ],
+    final color = context.colors.onErrorContainer;
+    return Container(
+      decoration: BoxDecoration(
+        color: context.colors.errorContainer.withValues(alpha: 0.5),
+        borderRadius: WeftRadius.allMd,
+      ),
+      child: ShortText(
+        key: ValueKey(more ?? message),
+        message,
+        more: more,
+        style: context.text.bodySmall?.copyWith(color: color),
+        actionColor: color,
+        // Named as a warning rather than left as a paragraph. The red box
+        // and the shield glyph are the entire signal that this is not more
+        // explanatory copy, and both are invisible to a reader — who
+        // otherwise hears sentences of prose indistinguishable from the
+        // section blurbs below it.
+        label: context.l10n.settingsPrivacyWarningSemantics,
+        // The whole box is the button, not just the words in it.
+        frame: (words) => Padding(
+          padding: const EdgeInsets.all(WeftSpace.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.privacy_tip_outlined, size: 20, color: color),
+              const SizedBox(width: WeftSpace.md),
+              Expanded(child: words),
+            ],
+          ),
         ),
       ),
     );
   }
-}
-
-/// A switch's title, with the cost of turning it on attached to it.
-///
-/// A [PrivacyNotice] and the control it gates are unrelated siblings in a
-/// `ListView`: the warning is read first only by someone who arrives at the top
-/// and walks down. A reader who lands on the switch directly — by a heading
-/// jump, by touch exploration, by returning to a screen they have used before —
-/// is offered a toggle that undoes end-to-end encryption and told nothing at
-/// all.
-///
-/// Given as the tile's `title` rather than wrapped *around* the tile, and that
-/// is the whole reason this is a widget rather than a line at each call site: a
-/// `SwitchListTile` forms its own semantics node, so an annotation above it
-/// becomes a second node a reader meets separately from the switch it
-/// qualifies. Inside the tile it merges, and the warning arrives with the
-/// control it is about.
-///
-/// A hint rather than a longer label because that is what a hint is for: a
-/// screen reader says the name and the state first, then what acting on it
-/// means. Keep [warning] to the one sentence that would stop someone — the
-/// full text is still above, and a hint read on every focus change has to be
-/// short enough that it is not skipped by the third visit.
-class PrivacyGatedTitle extends StatelessWidget {
-  const PrivacyGatedTitle({
-    super.key,
-    required this.title,
-    required this.warning,
-  });
-
-  final String title;
-  final String warning;
-
-  @override
-  Widget build(BuildContext context) =>
-      Semantics(hint: warning, child: Text(title));
 }
 
 /// A settings section's title and the sentence explaining when to use it.
@@ -108,54 +73,54 @@ class SettingsSectionHeader extends StatelessWidget {
     super.key,
     required this.title,
     required this.subtitle,
+    this.more,
     this.inset = false,
   });
 
   final String title;
   final String subtitle;
 
+  /// What [subtitle] leaves out, folded behind "More".
+  final String? more;
+
   /// Keeps it off the edges, in a list whose rows have a padding of their
   /// own.
   final bool inset;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsetsDirectional.symmetric(
+      horizontal: inset ? WeftSpace.lg : 0,
+    ),
     // One header node carrying both lines. A settings screen is a list of
     // sections, and heading navigation is how a reader skips the six they did
     // not come for — which needs the title to *be* a heading, not a bold run.
-    return Semantics(
-      header: true,
-      container: true,
-      label: context.l10n.settingsSectionHeaderSemantics(title, subtitle),
-      excludeSemantics: true,
-      child: Padding(
-        padding: EdgeInsetsDirectional.fromSTEB(
-          inset ? WeftSpace.lg : 0,
-          0,
-          inset ? WeftSpace.lg : 0,
-          WeftSpace.sm,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: context.text.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              style: context.text.bodySmall?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
+    child: ShortText(
+      key: ValueKey(more ?? subtitle),
+      subtitle,
+      more: more,
+      style: context.text.bodySmall?.copyWith(
+        color: context.colors.onSurfaceVariant,
       ),
-    );
-  }
+      below: WeftSpace.sm,
+      header: true,
+      label: (shown) =>
+          context.l10n.settingsSectionHeaderSemantics(title, shown),
+      frame: (words) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: context.text.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 2),
+          words,
+        ],
+      ),
+    ),
+  );
 }
 
 /// The plain heading over a group of rows.

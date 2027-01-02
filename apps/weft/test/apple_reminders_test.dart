@@ -743,7 +743,10 @@ void main() {
       return (container, api);
     }
 
-    final theSwitch = find.byKey(const ValueKey('todo-reminders'));
+    final theSwitch = find.descendant(
+      of: find.byKey(const ValueKey('todo-reminders')),
+      matching: find.byType(Switch),
+    );
 
     testWidgets('is not there without Reminders', (tester) async {
       await pump(tester, reminders: FakeAppleReminders(supported: false));
@@ -755,13 +758,13 @@ void main() {
       tester,
     ) async {
       final (container, _) = await pump(tester);
-      expect(tester.widget<SwitchListTile>(theSwitch).value, isFalse);
-      expect(find.text(en.todoRemindersSubtitle), findsOneWidget);
+      expect(tester.widget<Switch>(theSwitch).value, isFalse);
+      expect(find.textContaining(en.todoRemindersSubtitle), findsOneWidget);
 
       container.read(todoListProvider.notifier).add('Water the plants');
       await tester.tap(theSwitch);
       await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(theSwitch).value, isTrue);
+      expect(tester.widget<Switch>(theSwitch).value, isTrue);
       expect(find.text('Sennit · iCloud'), findsOneWidget);
       expect(titles(), ['Water the plants']);
 
@@ -776,13 +779,13 @@ void main() {
       expect(find.text(en.todoRemindersOffBody('Sennit')), findsOneWidget);
       await tester.tap(find.text(en.commonCancel));
       await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(theSwitch).value, isTrue);
+      expect(tester.widget<Switch>(theSwitch).value, isTrue);
 
       await tester.tap(theSwitch);
       await tester.pumpAndSettle();
       await tester.tap(find.text(en.todoRemindersRemove));
       await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(theSwitch).value, isFalse);
+      expect(tester.widget<Switch>(theSwitch).value, isFalse);
       expect(cloud.idOf('Sennit'), isNull);
       expect(container.read(todoListProvider), hasLength(1));
     });
@@ -793,7 +796,7 @@ void main() {
       await tester.tap(theSwitch);
       await tester.pumpAndSettle();
       expect(find.text(en.todoRemindersNoAccess), findsOneWidget);
-      expect(tester.widget<SwitchListTile>(theSwitch).value, isFalse);
+      expect(tester.widget<Switch>(theSwitch).value, isFalse);
       await tester.tap(find.text(en.commonSettings));
       expect(api.settingsOpened, 1);
     });

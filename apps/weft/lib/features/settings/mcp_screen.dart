@@ -11,6 +11,7 @@ import '../../app/a11y.dart';
 import '../../app/companion_mode_picker.dart';
 import '../../app/companion_tool_texts.dart';
 import '../../app/localisation.dart';
+import '../../app/show_more.dart';
 import '../../app/mcp_service.dart';
 import '../../app/outgoing_tools_providers.dart'
     show companionToolSettingsProvider;
@@ -215,13 +216,14 @@ class _McpScreenState extends ConsumerState<McpScreen> {
         child: ListView(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            Text(
+            ShortText(
               context.l10n.mcpIntro,
+              more: context.l10n.mcpMore,
               style: context.text.bodySmall?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
+              below: WeftSpace.lg,
             ),
-            const SizedBox(height: WeftSpace.lg),
             SwitchListTile(
               title: Text(context.l10n.mcpRunServerTitle),
               subtitle: Text(
@@ -240,16 +242,15 @@ class _McpScreenState extends ConsumerState<McpScreen> {
               ),
             // The one place that says when a program needs a yes, and where to
             // change it: the companion, which has it too, may be off.
-            ListTile(
+            MoreTile(
               key: const ValueKey('mcp-ask-mode'),
               contentPadding: EdgeInsets.zero,
               leading: Icon(companionModeIcon(mode)),
               title: Text(context.l10n.companionModeTitle),
-              subtitle: Text(
-                context.l10n.mcpAskSubtitle(
-                  companionModeLabel(context.l10n, mode),
-                ),
+              text: context.l10n.mcpAskSubtitle(
+                companionModeLabel(context.l10n, mode),
               ),
+              more: context.l10n.mcpAskMore,
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => unawaited(showCompanionModeSheet(context)),
             ),

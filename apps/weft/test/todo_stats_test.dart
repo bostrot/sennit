@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/show_more.dart';
 import 'package:weft/app/ai_features.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
@@ -578,14 +579,23 @@ void main() {
       await tester.tap(find.byTooltip(en.todoSettingsTooltip));
       await tester.pumpAndSettle();
 
-      SwitchListTile tile(String key) =>
-          tester.widget<SwitchListTile>(find.byKey(ValueKey(key)));
-      expect(tile('todo-gamification').value, isTrue);
-      expect(tile('todo-share').value, isFalse);
-      expect(tile('todo-share').onChanged, isNotNull);
+      final share = find.byKey(const ValueKey('todo-share'));
+      MoreTile tile() => tester.widget<MoreTile>(share);
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.byKey(const ValueKey('todo-gamification')),
+            )
+            .value,
+        isTrue,
+      );
+      expect(tile().value, isFalse);
+      expect(tile().onChanged, isNotNull);
 
-      await tester.ensureVisible(find.byKey(const ValueKey('todo-share')));
-      await tester.tap(find.byKey(const ValueKey('todo-share')));
+      await tester.ensureVisible(share);
+      await tester.tap(
+        find.descendant(of: share, matching: find.byType(Switch)),
+      );
       await tester.pumpAndSettle();
       expect(stores.settings.getBool(TodoGamificationSettings.share), isTrue);
 
@@ -594,8 +604,8 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('todo-gamification')));
       await tester.pumpAndSettle();
-      expect(tile('todo-share').value, isFalse);
-      expect(tile('todo-share').onChanged, isNull);
+      expect(tile().value, isFalse);
+      expect(tile().onChanged, isNull);
       expect(find.text(en.todoShareNeedsGamification), findsOneWidget);
     });
   });

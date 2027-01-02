@@ -1121,15 +1121,16 @@ class _BuiltInConnectionSectionState
       margin: const EdgeInsets.only(bottom: WeftSpace.lg),
       child: Column(
         children: [
-          SwitchListTile(
-            secondary: Icon(
+          MoreTile(
+            leading: Icon(
               _enabled ? Icons.sync_rounded : Icons.sync_disabled_rounded,
               color: _enabled
                   ? context.palette.online
                   : context.colors.onSurfaceVariant,
             ),
             title: Text(context.l10n.notificationsStayConnectedTitle),
-            subtitle: Text(context.l10n.notificationsStayConnectedSubtitle),
+            text: context.l10n.notificationsStayConnectedSubtitle,
+            more: context.l10n.notificationsStayConnectedMore,
             value: _enabled,
             onChanged: (v) => unawaited(_setEnabled(v)),
           ),

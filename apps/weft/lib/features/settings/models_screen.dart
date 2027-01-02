@@ -142,13 +142,14 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
         child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            Text(
+            ShortText(
               context.l10n.modelsIntro,
+              more: context.l10n.modelsMore,
               style: context.text.bodySmall?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
+              below: WeftSpace.lg,
             ),
-            const SizedBox(height: WeftSpace.lg),
             // Windows, Linux and the web cannot run a chat model: no section
             // offering one they could download and never use.
             if (onDeviceLlmSupported) ...[
@@ -220,6 +221,12 @@ String modelDescription(BuildContext context, ModelSpec spec) =>
       ModelText.smallChat => context.l10n.endpointsOnDeviceSmallModel,
       null => spec.description,
     };
+
+/// What [modelDescription] leaves out, for a model that has more to say.
+String? modelDescriptionMore(BuildContext context, ModelSpec spec) =>
+    spec.text == ModelText.cohereNano
+    ? context.l10n.modelsCohereNanoMore
+    : null;
 
 /// A model's size in the unit that reads best: megabytes up to a gigabyte.
 String modelSizeLabel(int bytes) {
@@ -345,7 +352,11 @@ class ModelCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: WeftSpace.xs),
-            Text(description, style: context.text.bodySmall),
+            ShortText(
+              description,
+              more: modelDescriptionMore(context, spec),
+              style: context.text.bodySmall,
+            ),
             const SizedBox(height: WeftSpace.xs),
             Text(
               l10n.modelsMemoryNeed(modelSizeLabel(spec.memoryBytes)),

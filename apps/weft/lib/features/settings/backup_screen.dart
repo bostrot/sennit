@@ -225,9 +225,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
               const Divider(height: WeftSpace.xl),
               SettingsSectionHeader(
                 title: l10n.backupNewIphoneTitle,
-                subtitle: l10n.backupNewIphoneBody(
-                  l10n.settingsDeviceSyncTitle,
-                ),
+                subtitle: l10n.backupNewIphoneBody,
+                more: l10n.backupNewIphoneMore(l10n.settingsDeviceSyncTitle),
               ),
             ],
           ],

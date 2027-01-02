@@ -6,6 +6,7 @@ import 'package:weft_design/weft_design.dart';
 
 import '../../app/home_assistant_todo_providers.dart';
 import '../../app/localisation.dart';
+import '../../app/show_more.dart';
 import '../../app/todo_gamification_providers.dart';
 import '../../app/todo_providers.dart';
 import '../../services/integrations/home_assistant.dart';
@@ -137,21 +138,20 @@ class _TodoHomeAssistantSettingsState
     );
     final list = status?.list;
     final on = status != null && (list != null || _choosing);
-    Widget note(String text) => Padding(
+    Widget note(String text, {String? more}) => Padding(
       padding: const EdgeInsets.only(top: WeftSpace.sm),
-      child: Text(text, style: muted),
+      child: ShortText(text, more: more, style: muted),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(height: WeftSpace.xl),
-        SwitchListTile(
+        MoreTile(
           key: const ValueKey('todo-ha'),
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.todoHaTitle),
-          subtitle: Text(
-            status == null ? l10n.todoHaNeedsSetup : l10n.todoHaSubtitle,
-          ),
+          text: status == null ? l10n.todoHaNeedsSetup : l10n.todoHaSubtitle,
+          more: status == null ? null : l10n.todoHaMore,
           value: on,
           onChanged: status == null || _busy
               ? null
@@ -213,7 +213,7 @@ class _TodoHomeAssistantSettingsState
               onChanged: _busy ? null : (entity) => _choose(list, entity),
             ),
           ],
-          note(l10n.todoHaListHint),
+          note(l10n.todoHaListHint, more: l10n.todoHaListHintMore),
           if (status.features case final features? when list != null) ...[
             if (!features.dates) note(l10n.todoHaNoDates),
             if (!features.complete) note(l10n.todoHaLimited),

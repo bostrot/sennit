@@ -26,13 +26,14 @@ class LabelsScreen extends ConsumerWidget {
         child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            Text(
+            ShortText(
               l10n.labelsExplanation,
+              more: l10n.labelsMore,
               style: context.text.bodyMedium?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
+              below: WeftSpace.md,
             ),
-            const SizedBox(height: WeftSpace.md),
             if (labels.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: WeftSpace.lg),
@@ -160,6 +161,7 @@ class LabelScheduleScreen extends ConsumerWidget {
               SettingsSectionHeader(
                 title: l10n.labelScheduleDaysTitle,
                 subtitle: l10n.labelScheduleDaysSubtitle,
+                more: l10n.labelScheduleDaysMore,
               ),
               Wrap(
                 spacing: WeftSpace.xs,

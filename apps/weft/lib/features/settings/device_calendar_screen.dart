@@ -152,7 +152,15 @@ class _AccessCard extends StatelessWidget {
               color: context.colors.primary,
             ),
             const SizedBox(width: WeftSpace.md),
-            Expanded(child: Text(message, style: context.text.bodyMedium)),
+            Expanded(
+              child: ShortText(
+                message,
+                more: access == CalendarAccess.notAsked
+                    ? l10n.deviceCalendarMore
+                    : null,
+                style: context.text.bodyMedium,
+              ),
+            ),
           ],
         ),
         if (action != null) ...[
@@ -366,22 +374,24 @@ class _PhoneCalendarState extends ConsumerState<_PhoneCalendar> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(height: WeftSpace.xl),
-        SwitchListTile(
+        MoreTile(
           key: const ValueKey('phone-calendar'),
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.deviceCalendarMirrorTitle),
-          subtitle: Text(l10n.deviceCalendarMirrorSubtitle),
+          text: l10n.deviceCalendarMirrorSubtitle,
+          more: l10n.deviceCalendarMirrorMore,
           value: on,
           onChanged: _busy
               ? null
               : (value) => unawaited(_run(value ? _turnOn : _turnOff)),
         ),
-        if (on && shared)
-          SwitchListTile(
+        if (on && shared) ...[
+          MoreTile(
             key: const ValueKey('phone-calendar-subscribed'),
             contentPadding: EdgeInsets.zero,
             title: Text(l10n.deviceCalendarMirrorSubscribedTitle),
-            subtitle: Text(l10n.deviceCalendarMirrorSubscribedSubtitle),
+            text: l10n.deviceCalendarMirrorSubscribedSubtitle,
+            more: l10n.deviceCalendarMirrorSubscribedMore,
             value: mirror.includesSubscribed,
             onChanged: _busy
                 ? null
@@ -399,6 +409,7 @@ class _PhoneCalendarState extends ConsumerState<_PhoneCalendar> {
                     }),
                   ),
           ),
+        ],
       ],
     );
   }

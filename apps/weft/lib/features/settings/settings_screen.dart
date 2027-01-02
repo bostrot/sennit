@@ -179,9 +179,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     }
 
-    // A row with state of its own, found by its fixed title and description.
-    SettingsSearchEntry row(Widget child, String title, [String? subtitle]) =>
-        SettingsSearchEntry(title: title, subtitle: subtitle, child: child);
+    // A row with state of its own, found by its fixed title and description,
+    // and by what the row itself folds behind "More".
+    SettingsSearchEntry row(
+      Widget child,
+      String title, [
+      String? subtitle,
+      String? more,
+    ]) => SettingsSearchEntry(
+      title: title,
+      subtitle: subtitle,
+      more: more,
+      child: child,
+    );
 
     // Sennit Web only: forget the phone and start over at the connect screen.
     void unpairBrowser() => forgetPhone();
@@ -396,6 +406,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const _ReadReceiptsToggle(),
               l10n.settingsReadReceiptsTitle,
               l10n.settingsReadReceiptsSubtitle,
+              l10n.settingsReadReceiptsMore,
             ),
             if (!kNoMatrix)
               row(
@@ -720,10 +731,11 @@ class _ReadReceiptsToggle extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    return SwitchListTile(
-      secondary: const Icon(Icons.done_all_rounded),
+    return MoreTile(
+      leading: const Icon(Icons.done_all_rounded),
       title: Text(context.l10n.settingsReadReceiptsTitle),
-      subtitle: Text(context.l10n.settingsReadReceiptsSubtitle),
+      text: context.l10n.settingsReadReceiptsSubtitle,
+      more: context.l10n.settingsReadReceiptsMore,
       value: stores.settings.getBool(
         WeftSettings.sendReadReceipts,
         fallback: true,
@@ -803,6 +815,13 @@ String _screenShieldSubtitle(AppL10n l10n) => switch (defaultTargetPlatform) {
   _ => l10n.settingsScreenShieldSubtitle,
 };
 
+/// What stays hidden with the switch off, behind "More".
+String _screenShieldMore(AppL10n l10n) => switch (defaultTargetPlatform) {
+  TargetPlatform.iOS => l10n.settingsScreenShieldMoreIos,
+  TargetPlatform.macOS => l10n.settingsScreenShieldMoreMac,
+  _ => l10n.settingsScreenShieldMore,
+};
+
 /// Whether the window is kept out of screenshots, screen sharing and the
 /// assistants that read the screen. `ScreenShieldGate` applies it.
 class _ScreenShieldToggle extends ConsumerWidget {
@@ -818,10 +837,11 @@ class _ScreenShieldToggle extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    return SwitchListTile(
-      secondary: const Icon(Icons.visibility_off_outlined),
+    return MoreTile(
+      leading: const Icon(Icons.visibility_off_outlined),
       title: Text(context.l10n.settingsScreenShieldTitle),
-      subtitle: Text(_screenShieldSubtitle(context.l10n)),
+      text: _screenShieldSubtitle(context.l10n),
+      more: _screenShieldMore(context.l10n),
       value: screenShieldEnabled(stores.settings),
       onChanged: (value) {
         stores.settings.setBool(WeftSettings.screenShield, value: value);

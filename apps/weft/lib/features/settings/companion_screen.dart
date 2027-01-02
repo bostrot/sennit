@@ -8,7 +8,6 @@ import '../../app/ai_features.dart';
 import '../../app/companion_avatar.dart';
 import '../../app/companion_providers.dart';
 import '../../app/companion_row.dart';
-import '../../app/companion_tool_texts.dart';
 import '../../app/companion_tools_providers.dart';
 import '../../app/localisation.dart';
 import '../../app/session_providers.dart' show kRemoteClient;
@@ -98,6 +97,45 @@ class CompanionScreen extends ConsumerWidget {
         ? null
         : aiFeatureHint(l10n, AiNeed.chat, chat: false);
 
+    // Who gets the messages always stands here; where they are kept unfolds.
+    final uses = tools ? ref.watch(companionToolSettingsProvider) : null;
+    final (goesTo, kept) = switch ((
+      ref.watch(companionBackendProvider),
+      tools,
+    )) {
+      (CompanionBackend.sennitAi, false) => (
+        l10n.companionPrivacySennitAi(name),
+        l10n.companionPrivacySennitAiMore(name),
+      ),
+      (CompanionBackend.sennitAi, true) => (
+        l10n.companionPrivacySennitAi(name),
+        l10n.companionPrivacySennitAiToolsMore(name),
+      ),
+      (CompanionBackend.onDevice, _) => (
+        l10n.companionPrivacyOnDevice(name),
+        l10n.companionPrivacyOnDeviceMore(name),
+      ),
+      (CompanionBackend.server, false) => (
+        l10n.companionPrivacyServer(name),
+        l10n.companionPrivacyServerMore(name),
+      ),
+      (CompanionBackend.server, true) => (
+        l10n.companionPrivacyServer(name),
+        l10n.companionPrivacyServerToolsMore(name),
+      ),
+    };
+    final privacy = [
+      goesTo,
+      if (uses != null && uses.read) l10n.companionPrivacyReadShort,
+      if (uses != null && uses.usesServers)
+        l10n.companionPrivacyServersShort(name),
+    ].join(' ');
+    final privacyMore = [
+      if (uses != null && uses.write) l10n.companionPrivacyWrite(name),
+      if (uses != null && uses.usesServers) l10n.companionPrivacyServers(name),
+      kept,
+    ].join(' ');
+
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.companionTitle)),
       body: WeftReadingPane(
@@ -105,9 +143,15 @@ class CompanionScreen extends ConsumerWidget {
           padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
           children: [
             Padding(
-              padding: const EdgeInsets.all(WeftSpace.lg),
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                WeftSpace.lg,
+                WeftSpace.lg,
+                WeftSpace.lg,
+                0,
+              ),
               child: Text(l10n.companionSettingsIntro, style: introStyle),
             ),
+            const SizedBox(height: WeftSpace.lg),
             SwitchListTile(
               key: const ValueKey('companion-enabled'),
               secondary: const Icon(Icons.auto_awesome_rounded),
@@ -136,48 +180,27 @@ class CompanionScreen extends ConsumerWidget {
                 setCompanionOn(ref, on: value);
               },
             ),
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                WeftSpace.lg,
-                WeftSpace.sm,
-                WeftSpace.lg,
-                WeftSpace.sm,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.lock_outline_rounded,
-                    size: 18,
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: WeftSpace.sm),
-                  Expanded(
-                    child: Text(
-                      [
-                        switch ((ref.watch(companionBackendProvider), tools)) {
-                          (CompanionBackend.sennitAi, false) =>
-                            l10n.companionPrivacySennitAi(name),
-                          (CompanionBackend.sennitAi, true) =>
-                            l10n.companionPrivacySennitAiTools(name),
-                          (CompanionBackend.onDevice, _) =>
-                            l10n.companionPrivacyOnDevice(name),
-                          (CompanionBackend.server, false) =>
-                            l10n.companionPrivacyServer(name),
-                          (CompanionBackend.server, true) =>
-                            l10n.companionPrivacyServerTools(name),
-                        },
-                        if (tools)
-                          ...companionToolsPrivacy(
-                            l10n,
-                            name,
-                            ref.watch(companionToolSettingsProvider),
-                          ),
-                      ].join(' '),
-                      style: introStyle,
+            ShortText(
+              privacy,
+              more: privacyMore,
+              style: introStyle,
+              frame: (words) => Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: WeftSpace.lg,
+                  vertical: WeftSpace.sm,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.lock_outline_rounded,
+                      size: 18,
+                      color: context.colors.onSurfaceVariant,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: WeftSpace.sm),
+                    Expanded(child: words),
+                  ],
+                ),
               ),
             ),
             if (on) ...[
@@ -485,8 +508,9 @@ class CompanionMemoryScreen extends ConsumerWidget {
           children: [
             Padding(
               padding: const EdgeInsets.all(WeftSpace.lg),
-              child: Text(
+              child: ShortText(
                 l10n.companionMemoryIntro(name),
+                more: l10n.companionMemoryMore(name),
                 style: context.text.bodySmall?.copyWith(
                   color: context.colors.onSurfaceVariant,
                 ),

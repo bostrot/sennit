@@ -366,6 +366,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
           SettingsSectionHeader(
             title: context.l10n.securityKeptTitle,
             subtitle: context.l10n.securityKeptBody,
+            more: context.l10n.securityKeptMore,
           ),
           const SizedBox(height: WeftSpace.md),
           FilledButton.icon(
@@ -388,6 +389,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
         SettingsSectionHeader(
           title: context.l10n.securityRecoveryTitle,
           subtitle: context.l10n.securityRecoverySubtitle,
+          more: context.l10n.securityRecoveryMore,
         ),
         const SizedBox(height: WeftSpace.md),
         _StatusCard(status: status),
@@ -453,6 +455,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
         SettingsSectionHeader(
           title: context.l10n.securityYourKeyTitle,
           subtitle: context.l10n.securityYourKeySubtitle,
+          more: context.l10n.securityYourKeyMore,
         ),
         const SizedBox(height: WeftSpace.lg),
         Container(

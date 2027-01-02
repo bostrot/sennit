@@ -89,9 +89,15 @@ class OccasionsScreen extends ConsumerWidget {
           padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
           children: [
             Padding(
-              padding: const EdgeInsets.all(WeftSpace.lg),
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                WeftSpace.lg,
+                WeftSpace.lg,
+                WeftSpace.lg,
+                0,
+              ),
               child: Text(l10n.occasionsIntro, style: introStyle),
             ),
+            const SizedBox(height: WeftSpace.lg),
             SwitchListTile(
               key: const ValueKey('occasions-enabled'),
               secondary: const Icon(Icons.cake_outlined),
@@ -145,9 +151,9 @@ class OccasionsScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-              SwitchListTile(
+              MoreTile(
                 key: const ValueKey('occasions-auto-send'),
-                secondary: const Icon(Icons.send_rounded),
+                leading: const Icon(Icons.send_rounded),
                 title: Row(
                   children: [
                     Flexible(child: Text(l10n.occasionsAutoSendTitle)),
@@ -157,7 +163,8 @@ class OccasionsScreen extends ConsumerWidget {
                     ],
                   ],
                 ),
-                subtitle: Text(l10n.occasionsAutoSendSubtitle),
+                text: l10n.occasionsAutoSendSubtitle,
+                more: l10n.occasionsAutoSendMore,
                 value: unlocked && settings.autoSend,
                 onChanged: (on) {
                   if (!unlocked) {
@@ -222,6 +229,7 @@ class OccasionsScreen extends ConsumerWidget {
               _Header(
                 title: l10n.occasionsUpcomingTitle,
                 subtitle: l10n.occasionsUpcomingSubtitle,
+                more: l10n.occasionsUpcomingMore,
               ),
               const _UpcomingBirthdays(),
             ],
@@ -238,15 +246,16 @@ class OccasionsScreen extends ConsumerWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.title, required this.subtitle});
+  const _Header({required this.title, required this.subtitle, this.more});
 
   final String title;
   final String subtitle;
+  final String? more;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: WeftSpace.lg),
-    child: SettingsSectionHeader(title: title, subtitle: subtitle),
+    child: SettingsSectionHeader(title: title, subtitle: subtitle, more: more),
   );
 }
 

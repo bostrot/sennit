@@ -162,6 +162,7 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
         SettingsSectionHeader(
           title: context.l10n.smsRoleTitle,
           subtitle: context.l10n.smsRoleSubtitle,
+          more: context.l10n.smsRoleMore,
         ),
         const SizedBox(height: WeftSpace.sm),
         const _NoMms(),
@@ -282,10 +283,11 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
       if (standing != RcsStanding.offForOther &&
           standing != RcsStanding.maybeWithOther) ...[
         const SizedBox(height: WeftSpace.sm),
-        Text(
+        ShortText(
           _hasGoogleMessagesBridge
               ? l10n.smsRcsBothViaBridge
               : l10n.smsRcsBothViaConnect,
+          more: _hasGoogleMessagesBridge ? l10n.smsRcsBothViaBridgeMore : null,
           style: context.text.bodySmall?.copyWith(
             color: context.colors.onSurfaceVariant,
           ),

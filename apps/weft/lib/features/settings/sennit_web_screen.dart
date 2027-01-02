@@ -52,7 +52,10 @@ class SennitWebScreen extends ConsumerWidget {
         child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            PrivacyNotice(message: l10n.sennitWebNotice),
+            PrivacyNotice(
+              message: l10n.sennitWebNotice,
+              more: l10n.sennitWebNoticeMore,
+            ),
             const SizedBox(height: WeftSpace.lg),
             SettingsSectionHeader(
               title: l10n.sennitWebBundleTitle,
