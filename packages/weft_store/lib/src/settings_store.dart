@@ -121,6 +121,16 @@ extension ScreenShieldStart on SettingsStore {
     fallback: getBool(WeftSettings.screenShieldDefault),
   );
 
+  /// What [screenShieldOn] is to be once every setting is deleted. Null where
+  /// nothing was decided and there is nothing to decide it by.
+  bool? get screenShieldToKeep {
+    if (getString(WeftSettings.screenShield) != null ||
+        getString(WeftSettings.screenShieldDefault) != null) {
+      return screenShieldOn;
+    }
+    return all().isEmpty ? null : true;
+  }
+
   /// Decides, the first time this version opens the settings, whether
   /// screenshots start blocked. To be asked before anything else is written: a
   /// new installation is one with no setting at all, and every version wrote

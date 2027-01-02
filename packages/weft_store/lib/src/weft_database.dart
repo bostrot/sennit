@@ -4,6 +4,7 @@ import 'index_file_native.dart'
     if (dart.library.js_interop) 'index_file_web.dart';
 import 'index_key.dart';
 import 'migrations.dart';
+import 'settings_store.dart';
 import 'sqlite_native.dart' if (dart.library.js_interop) 'sqlite_web.dart';
 
 /// Weft's own database, separate from the Matrix SDK's.
@@ -129,6 +130,11 @@ class WeftDatabase {
   /// hold it for the whole run. The `VACUUM` afterwards is the part that makes
   /// it a wipe: sqlite only marks deleted pages free, and until they are
   /// rewritten the messages in the search index are still in the file.
+  ///
+  /// One thing stays: whether the window is kept out of screen capture. It
+  /// says nothing about the account, and whoever signs in next used Sennit
+  /// before. It goes in together with the deleting, so that no end in between
+  /// leaves the settings without it.
   void wipe() {
     final tables = raw.select(
       "SELECT name, sql FROM sqlite_master WHERE type = 'table' "
@@ -147,6 +153,7 @@ class WeftDatabase {
         virtual.any((table) => name.startsWith('${table}_'));
 
     transaction(() {
+      final shielded = SettingsStore(this).screenShieldToKeep;
       for (final row in tables) {
         final name = row['name'] as String;
         if (virtual.contains(name) || shadow(name)) continue;
@@ -156,6 +163,11 @@ class WeftDatabase {
       // now empty; rebuilding it from that leaves nothing behind.
       for (final name in virtual) {
         raw.execute('INSERT INTO "$name"("$name") VALUES (\'rebuild\')');
+      }
+      if (shielded != null) {
+        SettingsStore(
+          this,
+        ).setBool(WeftSettings.screenShieldDefault, value: shielded);
       }
     });
     raw.execute('VACUUM');

@@ -8,8 +8,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
-import 'package:weft_store/weft_store.dart'
-    show ScreenShieldStart, WeftSettings;
 
 import '../../app/session_providers.dart';
 import '../../app/person_memory_providers.dart';
@@ -193,9 +191,6 @@ class LocalEraseController extends Notifier<LocalErase> {
     final session = ref.read(matrixSessionProvider);
     var after = LocalErase.owed;
     var found = false;
-    // Nothing about the account, and whoever signs in next on this device
-    // used Sennit before: screenshots stay blocked if they were.
-    final shielded = stores.settings.screenShieldOn;
     try {
       String? signIn;
       if (!onlyIfOwed) {
@@ -233,23 +228,10 @@ class LocalEraseController extends Notifier<LocalErase> {
       _noted = _noted || stores.db.eraseOwed;
       debugPrint('weft: erasing this device: $error');
     } finally {
-      // The settings are emptied also when something else could not be.
-      if (found) _keepShield(stores, shielded);
       if (ref.mounted) {
         state = after;
         ref.read(settingsRevisionProvider.notifier).bump();
       }
-    }
-  }
-
-  void _keepShield(WeftStores stores, bool shielded) {
-    try {
-      stores.settings.setBool(
-        WeftSettings.screenShieldDefault,
-        value: shielded,
-      );
-    } on Object catch (error) {
-      debugPrint('weft: screen shield: not kept: ${error.runtimeType}');
     }
   }
 

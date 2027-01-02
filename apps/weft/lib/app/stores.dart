@@ -182,16 +182,27 @@ class WeftStores {
   }) async {
     // Before anything in it is read. A background start leaves that to the
     // app, which can say so when it does not work.
-    if (db.eraseOwed) {
-      if (!encryptOld) {
-        throw const IndexEraseException();
+    if (db.eraseOwed && !encryptOld) throw const IndexEraseException();
+    final settings = SettingsStore(db);
+    // Asked before an erasing, which deletes what was set aside.
+    final replaced = db.replacesSetAside;
+    void decideScreenShield() {
+      try {
+        settings.decideScreenShield(replaced: replaced);
+      } on Object catch (error) {
+        // A full disk with an erasing still owed must not keep the app from
+        // starting; it is what says that room is needed.
+        if (!db.eraseOwed) rethrow;
+        debugPrint('weft: screen shield: not decided: ${error.runtimeType}');
       }
+    }
+
+    // Before anything writes a setting. An erasing keeps what was decided.
+    decideScreenShield();
+    if (db.eraseOwed) {
       // Goes with the settings otherwise, and a keychain that never opens
       // again would never be started over.
-      final failedOpens = SettingsStore(db).getJson(_failedOpens);
-      // Whoever signs in next used Sennit before: screenshots stay blocked if
-      // they were.
-      final shielded = SettingsStore(db).screenShieldOn;
+      final failedOpens = settings.getJson(_failedOpens);
       try {
         await db.erase(
           onlyIfOwed: true,
@@ -204,30 +215,15 @@ class WeftStores {
       } on IndexEraseException {
         // Still owed; the auth gate asks for it in place of a sign-in.
       }
-      try {
-        SettingsStore(
-          db,
-        ).setBool(WeftSettings.screenShieldDefault, value: shielded);
-      } on Object catch (error) {
-        debugPrint('weft: screen shield: not kept: ${error.runtimeType}');
-      }
+      // Where there was no room for it before.
+      decideScreenShield();
       if (failedOpens != null) {
         try {
-          SettingsStore(db).setJson(_failedOpens, failedOpens);
+          settings.setJson(_failedOpens, failedOpens);
         } on Object catch (error) {
           debugPrint('weft: keychain: count lost: ${error.runtimeType}');
         }
       }
-    }
-    // Before anything writes a setting.
-    final settings = SettingsStore(db);
-    try {
-      settings.decideScreenShield(replaced: db.replacesSetAside);
-    } on Object catch (error) {
-      // A full disk with an erasing still owed must not keep the app from
-      // starting; it is what says that room is needed.
-      if (!db.eraseOwed) rethrow;
-      debugPrint('weft: screen shield: not decided: ${error.runtimeType}');
     }
 
     // Secure storage prompts on some platforms; demo mode skips it entirely.

@@ -338,6 +338,55 @@ void main() {
       });
     });
 
+    group('screenshots stay blocked through an erasing', () {
+      Future<WeftStores> startApp() => WeftStores.open(
+        directoryOverride: database,
+        secretStore: _RecordingSecrets({}),
+        encryptOld: true,
+        mayStartOver: true,
+        finishErase: (_) => const [],
+      );
+
+      /// The index is emptied, something else is not, and the app is gone
+      /// before it does anything more.
+      Future<void> eraseHalf(WeftDatabase db) async {
+        await expectLater(
+          db.erase(also: [() async => throw StateError('held')]),
+          throwsA(isA<IndexEraseException>()),
+        );
+        db.dispose();
+      }
+
+      for (final blocked in [true, false]) {
+        test('that was stopped halfway, as they were: $blocked', () async {
+          final db = WeftDatabase.openAt(database);
+          SettingsStore(db)
+            ..setBool(WeftSettings.screenShieldDefault, value: !blocked)
+            ..setBool(WeftSettings.screenShield, value: blocked);
+          await eraseHalf(db);
+
+          final stores = await startApp();
+          addTearDown(stores.dispose);
+          expect(stores.db.eraseOwed, isFalse);
+          expect(stores.settings.screenShieldOn, blocked);
+        });
+      }
+
+      test('that takes an unreadable index along', () async {
+        final db = WeftDatabase.openAt(database);
+        await eraseHalf(db);
+        final aside = File(
+          '$database.unreadable-${DateTime.now().millisecondsSinceEpoch}',
+        )..writeAsStringSync('unreadable');
+
+        final stores = await startApp();
+        addTearDown(stores.dispose);
+        expect(stores.db.eraseOwed, isFalse);
+        expect(aside.existsSync(), isFalse);
+        expect(stores.settings.screenShieldOn, isTrue);
+      });
+    });
+
     test('without a secret service the app opens', () async {
       final keychain = _RecordingSecrets({})
         ..unavailable = const SecretServiceMissing();
