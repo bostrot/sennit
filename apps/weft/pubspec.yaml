@@ -64,7 +64,10 @@ dependencies:
   # `webrtc_interface`, `synchronized`, `logging`, `js` and `web` — no
   # `analyzer`, and `webrtc_interface` is a constraint the `matrix` SDK already
   # carries, so the resolution is unchanged for every other package.
-  flutter_webrtc: ^1.6.0
+  #
+  # Not 1.6.0 itself: on Windows it crashes every time the window closes
+  # (flutter-webrtc#2151).
+  flutter_webrtc: ^1.6.0+hotfix.1
   http: ^1.6.0
   image_picker: ^1.2.3
   # Directly, only so the Android photo picker can be switched on: the
