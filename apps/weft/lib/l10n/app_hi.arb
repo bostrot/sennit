@@ -1,5 +1,7 @@
 {
   "@@locale": "hi",
+  "showMore": "और",
+  "showLess": "कम",
   "@@x-review": "TRANSLATOR REVIEW PENDING — machine-seeded 2026-11-24. Still unread by a speaker: delete this line when one has read the file end to end.",
   "settingsTitle": "सेटिंग्स",
   "settingsSearchHint": "सेटिंग्स खोजें",
@@ -126,7 +128,8 @@
   "settingsSendOnEnterHardwareTitle": "हार्डवेयर कीबोर्ड पर Enter से भेजें",
   "settingsMediaQualityTitle": "फ़ोटो और वीडियो क्वालिटी",
   "settingsAgendaTitle": "अपॉइंटमेंट पहचानें",
-  "settingsAgendaSubtitle": "जिन मैसेज में तारीख हो, उनके नीचे \"कैलेंडर में जोड़ें\" दिखाएँ। पूरी तरह इसी डिवाइस पर चलता है।",
+  "settingsAgendaSubtitle": "तारीखों के नीचे \"कैलेंडर में जोड़ें\" दिखाता है। AI सेट किया हो तो उसे मैसेज और तस्वीरें मिल सकती हैं।",
+  "settingsAgendaMore": "टेक्स्ट में लिखी तारीखें इसी डिवाइस पर पहचानी जाती हैं। तस्वीरें पढ़ सकने वाले मॉडल को आपकी खोली चैट की हाल की तस्वीरें मिलती हैं। आपके अपने सर्च सर्वर को वे मैसेज मिलते हैं जिनकी तारीख साफ़ नहीं है। सुझाव पर टैप करने पर, इवेंट का नाम रखने के लिए आपके AI को आसपास के मैसेज मिलते हैं।",
   "settingsHiddenNetworksTitle": "नेटवर्क को सभी से छिपाएँ",
   "settingsHiddenNetworksNone": "हर नेटवर्क साझा इनबॉक्स में दिखता है",
   "settingsHiddenNetworksSome": "छिपे हुए: {networks} — उसकी चैट देखने के लिए पट्टी में नेटवर्क पर टैप करें",

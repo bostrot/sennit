@@ -1,5 +1,7 @@
 {
   "@@locale": "fr",
+  "showMore": "Plus",
+  "showLess": "Moins",
   "@@x-review": "TRANSLATOR REVIEW PENDING — machine-seeded 2026-08-28, machine quality pass 2026-08-28 (register, terminology, typography, placeholders, budgets). Still unread by a speaker: delete this line when one has read the file end to end.",
   "settingsTitle": "Réglages",
   "settingsSearchHint": "Rechercher un réglage",
@@ -126,7 +128,8 @@
   "settingsSendOnEnterHardwareTitle": "Entrée envoie (clavier physique)",
   "settingsMediaQualityTitle": "Qualité des photos et vidéos",
   "settingsAgendaTitle": "Détecter les rendez-vous",
-  "settingsAgendaSubtitle": "Propose « ajouter au calendrier » sous les messages qui mentionnent une date. Fonctionne entièrement sur cet appareil.",
+  "settingsAgendaSubtitle": "Propose « ajouter au calendrier » sous les dates. Si vous configurez une IA, elle peut recevoir des messages et des images.",
+  "settingsAgendaMore": "Les dates écrites sont trouvées sur cet appareil. Un modèle capable de lire les images reçoit les images récentes des discussions que vous ouvrez. Votre propre serveur de recherche reçoit les messages dont la date n’est pas claire. Quand vous touchez la proposition, votre IA reçoit les messages voisins pour nommer l’événement.",
   "settingsHiddenNetworksTitle": "Masquer des réseaux de « Tout »",
   "settingsHiddenNetworksNone": "Tous les réseaux apparaissent dans la boîte combinée",
   "settingsHiddenNetworksSome": "Masqués : {networks} — touche le réseau dans la barre pour voir ses discussions",

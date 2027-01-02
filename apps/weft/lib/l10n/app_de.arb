@@ -1,5 +1,7 @@
 {
   "@@locale": "de",
+  "showMore": "Mehr",
+  "showLess": "Weniger",
   "@@x-review": "TRANSLATOR REVIEW PENDING — machine-seeded 2026-08-28, machine quality pass 2026-08-28 (register, terminology, typography, placeholders, budgets). Still unread by a speaker: delete this line when one has read the file end to end.",
   "settingsTitle": "Einstellungen",
   "settingsSearchHint": "Einstellungen suchen",
@@ -126,7 +128,8 @@
   "settingsSendOnEnterHardwareTitle": "Eingabe sendet (Hardware-Tastatur)",
   "settingsMediaQualityTitle": "Foto- und Videoqualität",
   "settingsAgendaTitle": "Termine erkennen",
-  "settingsAgendaSubtitle": "Bietet „zum Kalender hinzufügen“ unter Nachrichten an, die ein Datum nennen. Läuft vollständig auf diesem Gerät.",
+  "settingsAgendaSubtitle": "Bietet „zum Kalender hinzufügen“ unter Daten an. Eine eingerichtete KI kann Nachrichten und Bilder erhalten.",
+  "settingsAgendaMore": "Daten im Text werden auf diesem Gerät gefunden. Ein Modell, das Bilder lesen kann, erhält neuere Bilder aus Chats, die du öffnest. Ein eigener Suchserver erhält Nachrichten, deren Datum nicht eindeutig ist. Tippst du auf das Angebot, erhält deine KI die umliegenden Nachrichten, um den Termin zu benennen.",
   "settingsHiddenNetworksTitle": "Netzwerke aus „Alle“ ausblenden",
   "settingsHiddenNetworksNone": "Jedes Netzwerk erscheint im kombinierten Posteingang",
   "settingsHiddenNetworksSome": "Ausgeblendet: {networks} — tippe das Netzwerk in der Leiste an, um seine Chats zu sehen",

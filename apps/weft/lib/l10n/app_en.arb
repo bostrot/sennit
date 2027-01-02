@@ -1,5 +1,13 @@
 {
   "@@locale": "en",
+  "showMore": "More",
+  "@showMore": {
+    "description": "One short word at the end of a settings line, a button with an arrow: the explanation goes on."
+  },
+  "showLess": "Less",
+  "@showLess": {
+    "description": "One short word at the end of the unfolded explanation, a button with an arrow: folds it again."
+  },
   "settingsTitle": "Settings",
   "@settingsTitle": {
     "description": "App bar title of the main settings screen, reached from the inbox. One word if the language has one; keep under ~14 chars so it does not truncate on a narrow phone.",
@@ -632,9 +640,13 @@
   "@settingsAgendaTitle": {
     "description": "Title of a switch row. When on, the app spots dates and times in messages and offers to add them to the calendar. Keep under ~30 chars."
   },
-  "settingsAgendaSubtitle": "Offer \"add to calendar\" under messages that name a date. Runs entirely on this device.",
+  "settingsAgendaSubtitle": "Offers \"add to calendar\" under dates. If you set up AI, it may get messages and pictures.",
   "@settingsAgendaSubtitle": {
-    "description": "Two-line subtitle under the 'Detect appointments' switch. The quoted phrase is the label of the button that appears under such a message — translate it to match that button. The second sentence is the privacy reassurance. Use the language's own quotation marks."
+    "description": "Line under the 'Detect appointments' switch. The quoted phrase is the label of the button under such a message: match that button and use the language's own quotation marks. The second sentence says what may leave the device and must stay."
+  },
+  "settingsAgendaMore": "Dates in text are found on this device. A model that can see pictures gets recent ones from chats you open. A search server of your own gets messages whose date is not clear. When you tap the offer, your AI gets the messages around it to name the event.",
+  "@settingsAgendaMore": {
+    "description": "The rest of the line under 'Detect appointments', unfolded by 'More': what is read where."
   },
   "settingsHiddenNetworksTitle": "Hide networks from All",
   "@settingsHiddenNetworksTitle": {

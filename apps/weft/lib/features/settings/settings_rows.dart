@@ -451,10 +451,11 @@ class _AgendaToggle extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    return SwitchListTile(
-      secondary: const Icon(Icons.event_available_rounded),
+    return MoreTile(
+      leading: const Icon(Icons.event_available_rounded),
       title: Text(context.l10n.settingsAgendaTitle),
-      subtitle: Text(context.l10n.settingsAgendaSubtitle),
+      text: context.l10n.settingsAgendaSubtitle,
+      more: context.l10n.settingsAgendaMore,
       value: stores.settings.getBool(WeftSettings.agendaDetect, fallback: true),
       onChanged: (value) {
         stores.settings.setBool(WeftSettings.agendaDetect, value: value);

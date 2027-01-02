@@ -19,6 +19,8 @@ import 'package:weft_domain/weft_domain.dart';
 import '../../app/advanced_settings.dart';
 import '../../app/localisation.dart';
 
+export '../../app/show_more.dart' show PrivacyGatedTitle;
+
 export '../../app/text_prompt_dialog.dart';
 
 /// The red box at the top of a screen that can send something off the device.
@@ -69,42 +71,6 @@ class PrivacyNotice extends StatelessWidget {
       ),
     );
   }
-}
-
-/// A switch's title, with the cost of turning it on attached to it.
-///
-/// A [PrivacyNotice] and the control it gates are unrelated siblings in a
-/// `ListView`: the warning is read first only by someone who arrives at the top
-/// and walks down. A reader who lands on the switch directly — by a heading
-/// jump, by touch exploration, by returning to a screen they have used before —
-/// is offered a toggle that undoes end-to-end encryption and told nothing at
-/// all.
-///
-/// Given as the tile's `title` rather than wrapped *around* the tile, and that
-/// is the whole reason this is a widget rather than a line at each call site: a
-/// `SwitchListTile` forms its own semantics node, so an annotation above it
-/// becomes a second node a reader meets separately from the switch it
-/// qualifies. Inside the tile it merges, and the warning arrives with the
-/// control it is about.
-///
-/// A hint rather than a longer label because that is what a hint is for: a
-/// screen reader says the name and the state first, then what acting on it
-/// means. Keep [warning] to the one sentence that would stop someone — the
-/// full text is still above, and a hint read on every focus change has to be
-/// short enough that it is not skipped by the third visit.
-class PrivacyGatedTitle extends StatelessWidget {
-  const PrivacyGatedTitle({
-    super.key,
-    required this.title,
-    required this.warning,
-  });
-
-  final String title;
-  final String warning;
-
-  @override
-  Widget build(BuildContext context) =>
-      Semantics(hint: warning, child: Text(title));
 }
 
 /// A settings section's title and the sentence explaining when to use it.

@@ -50,6 +50,8 @@ class WeftFocusable extends StatefulWidget {
     this.image = false,
     this.selected,
     this.checked,
+    this.expanded,
+    this.header = false,
     this.excludeSemantics = true,
     this.borderRadius,
     this.shape = BoxShape.rectangle,
@@ -92,6 +94,13 @@ class WeftFocusable extends StatefulWidget {
   final bool image;
   final bool? selected;
   final bool? checked;
+
+  /// Whether what the control folds is unfolded, for one that does; a reader
+  /// says so. Null for every other control.
+  final bool? expanded;
+
+  /// Whether it is a heading as well, for a section that unfolds.
+  final bool header;
 
   /// Whether the subtree stops speaking for itself.
   ///
@@ -189,6 +198,8 @@ class _WeftFocusableState extends State<WeftFocusable> {
       image: widget.image,
       selected: widget.selected,
       checked: widget.checked,
+      expanded: widget.expanded,
+      header: widget.header,
       focusable: _enabled && widget.canRequestFocus,
       focused: _focused,
       // Restated because `excludeSemantics` takes the `GestureDetector`'s

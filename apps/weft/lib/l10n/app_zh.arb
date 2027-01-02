@@ -1,5 +1,7 @@
 {
   "@@locale": "zh",
+  "showMore": "更多",
+  "showLess": "收起",
   "@@x-variant": "Simplified Chinese. The only Chinese Sennit ships, so it is the base `zh` file: a device set to zh-Hant gets this rather than English.",
   "@@x-review": "TRANSLATOR REVIEW PENDING — machine-seeded 2026-08-28, machine quality pass 2026-08-28 (register, terminology, typography, placeholders, budgets). Still unread by a speaker: delete this line when one has read the file end to end.",
   "settingsTitle": "设置",
@@ -127,7 +129,8 @@
   "settingsSendOnEnterHardwareTitle": "实体键盘回车发送",
   "settingsMediaQualityTitle": "照片和视频质量",
   "settingsAgendaTitle": "识别约定时间",
-  "settingsAgendaSubtitle": "在提到日期的消息下方提供“添加到日历”。完全在这台设备上运行。",
+  "settingsAgendaSubtitle": "在日期下方提供“添加到日历”。如已设置 AI，它可能会收到消息和图片。",
+  "settingsAgendaMore": "文字中的日期在本设备上识别。能看图片的模型会收到你打开的聊天中的近期图片。你自己的搜索服务器会收到日期不明确的消息。点按该选项时，你的 AI 会收到前后的消息，用于给日程命名。",
   "settingsHiddenNetworksTitle": "在“全部”中隐藏网络",
   "settingsHiddenNetworksNone": "每个网络都会出现在合并收件箱里",
   "settingsHiddenNetworksSome": "已隐藏：{networks} — 点按侧栏里的网络即可查看它的聊天",

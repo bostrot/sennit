@@ -1,5 +1,7 @@
 {
   "@@locale": "pt",
+  "showMore": "Mais",
+  "showLess": "Menos",
   "@@x-variant": "Brazilian Portuguese. The only Portuguese Sennit ships, so it is the base `pt` file: a device set to pt-PT gets this rather than English.",
   "@@x-review": "TRANSLATOR REVIEW PENDING — machine-seeded 2026-08-28, machine quality pass 2026-08-28 (register, terminology, typography, placeholders, budgets). Still unread by a speaker: delete this line when one has read the file end to end.",
   "settingsTitle": "Configurações",
@@ -127,7 +129,8 @@
   "settingsSendOnEnterHardwareTitle": "Enter envia no teclado físico",
   "settingsMediaQualityTitle": "Qualidade das fotos e vídeos",
   "settingsAgendaTitle": "Detectar compromissos",
-  "settingsAgendaSubtitle": "Oferece “adicionar ao calendário” abaixo das mensagens que citam uma data. Roda inteiramente neste dispositivo.",
+  "settingsAgendaSubtitle": "Oferece “adicionar ao calendário” abaixo das datas. Se você configurar uma IA, ela pode receber mensagens e imagens.",
+  "settingsAgendaMore": "As datas no texto são encontradas neste dispositivo. Um modelo que lê imagens recebe as recentes das conversas que você abre. Um servidor de busca próprio recebe as mensagens cuja data não está clara. Ao tocar na sugestão, sua IA recebe as mensagens próximas para dar nome ao evento.",
   "settingsHiddenNetworksTitle": "Ocultar redes de “Todas”",
   "settingsHiddenNetworksNone": "Toda rede aparece na caixa de entrada combinada",
   "settingsHiddenNetworksSome": "Ocultas: {networks} — toque na rede na barra lateral para ver as conversas dela",

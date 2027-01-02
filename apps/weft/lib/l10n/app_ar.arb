@@ -1,5 +1,7 @@
 {
   "@@locale": "ar",
+  "showMore": "المزيد",
+  "showLess": "أقل",
   "@@x-review": "TRANSLATOR REVIEW PENDING — machine-seeded 2026-11-24. Still unread by a speaker: delete this line when one has read the file end to end.",
   "settingsTitle": "الإعدادات",
   "settingsSearchHint": "البحث في الإعدادات",
@@ -126,7 +128,8 @@
   "settingsSendOnEnterHardwareTitle": "Enter يرسل في لوحة المفاتيح الفعلية",
   "settingsMediaQualityTitle": "جودة الصور والفيديو",
   "settingsAgendaTitle": "اكتشاف المواعيد",
-  "settingsAgendaSubtitle": "اعرض \"إضافة إلى التقويم\" تحت الرسائل التي تذكر تاريخًا. يعمل بالكامل على هذا الجهاز.",
+  "settingsAgendaSubtitle": "يعرض \"إضافة إلى التقويم\" تحت التواريخ. إذا أعددت الذكاء الاصطناعي، فقد يتلقى رسائل وصورًا.",
+  "settingsAgendaMore": "تُكتشف التواريخ في النص على هذا الجهاز. النموذج القادر على قراءة الصور يتلقى الصور الحديثة من الدردشات التي تفتحها. خادم البحث الخاص بك يتلقى الرسائل التي يكون تاريخها غير واضح. عند النقر على الاقتراح، يتلقى الذكاء الاصطناعي الرسائل المحيطة لتسمية الحدث.",
   "settingsHiddenNetworksTitle": "إخفاء شبكات من الكل",
   "settingsHiddenNetworksNone": "كل الشبكات تظهر في صندوق الوارد الموحد",
   "settingsHiddenNetworksSome": "مخفية: {networks} — انقر على الشبكة في الشريط لرؤية محادثاتها",

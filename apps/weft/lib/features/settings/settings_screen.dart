@@ -34,6 +34,7 @@ import '../../app/providers.dart';
 import '../../app/shortcuts.dart' show composerHasSoftKeyboard;
 import '../../app/reply_draft_providers.dart' show aiComposerButtonWanted;
 import '../../app/session_providers.dart';
+import '../../app/show_more.dart';
 import '../../services/web/phone_connection.dart';
 import '../../app/stores.dart';
 import '../../app/update_providers.dart';

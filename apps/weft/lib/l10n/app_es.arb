@@ -1,5 +1,7 @@
 {
   "@@locale": "es",
+  "showMore": "Más",
+  "showLess": "Menos",
   "@@x-review": "TRANSLATOR REVIEW PENDING — machine-seeded 2026-08-28, machine quality pass 2026-08-28 (register, terminology, typography, placeholders, budgets). Still unread by a speaker: delete this line when one has read the file end to end.",
   "settingsTitle": "Ajustes",
   "settingsSearchHint": "Buscar ajustes",
@@ -126,7 +128,8 @@
   "settingsSendOnEnterHardwareTitle": "Intro envía con teclado físico",
   "settingsMediaQualityTitle": "Calidad de fotos y vídeos",
   "settingsAgendaTitle": "Detectar citas",
-  "settingsAgendaSubtitle": "Ofrece «añadir al calendario» bajo los mensajes que mencionan una fecha. Funciona íntegramente en este dispositivo.",
+  "settingsAgendaSubtitle": "Ofrece «añadir al calendario» bajo las fechas. Si configuras una IA, puede recibir mensajes e imágenes.",
+  "settingsAgendaMore": "Las fechas del texto se detectan en este dispositivo. Un modelo que puede ver imágenes recibe las recientes de los chats que abres. Un servidor de búsqueda propio recibe los mensajes cuya fecha no está clara. Al tocar la propuesta, tu IA recibe los mensajes cercanos para dar nombre al evento.",
   "settingsHiddenNetworksTitle": "Ocultar redes de «Todas»",
   "settingsHiddenNetworksNone": "Todas las redes aparecen en la bandeja combinada",
   "settingsHiddenNetworksSome": "Ocultas: {networks} — toca la red en la barra para ver sus chats",
