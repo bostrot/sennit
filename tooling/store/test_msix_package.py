@@ -39,7 +39,7 @@ class MsixPackageTest(unittest.TestCase):
     def test_notification_clicks_use_the_apps_guid(self):
         dart = read('apps', 'weft', 'lib', 'services', 'notifications',
                     'notification_service.dart')
-        guid = re.search(r"guid: '([0-9a-f-]{36})'", dart).group(1)
+        guid = re.search(r"storeToastGuid = '([0-9a-f-]{36})'", dart).group(1)
         self.assertEqual(value('clsid'), guid)
 
     def test_every_language_of_the_app_is_declared(self):
