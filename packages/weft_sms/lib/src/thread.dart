@@ -30,7 +30,16 @@ const String kSmsRoomIdPrefix = 'sms:thread:';
 bool isSmsRoomId(String roomId) => roomId.startsWith(kSmsRoomIdPrefix);
 
 /// Synthetic event id for the SMS provider row [messageId].
-String smsEventId(String messageId) => 'sms:msg:$messageId';
+String smsEventId(String messageId) => '$_smsEventIdPrefix$messageId';
+
+const String _smsEventIdPrefix = 'sms:msg:';
+
+/// The provider row an [smsEventId] names, or null for any other id.
+String? smsMessageIdOf(String eventId) =>
+    eventId.startsWith(_smsEventIdPrefix) &&
+        eventId.length > _smsEventIdPrefix.length
+    ? eventId.substring(_smsEventIdPrefix.length)
+    : null;
 
 /// Stable identity-graph id for an SMS [number].
 ///

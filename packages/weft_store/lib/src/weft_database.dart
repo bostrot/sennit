@@ -60,6 +60,9 @@ class WeftDatabase {
   static Future<void> setAside({String? directoryOverride}) async =>
       setAsideIndexFile(await _path(directoryOverride));
 
+  /// Whether an older index was put out of the way for this one.
+  bool get replacesSetAside => path != ':memory:' && hasSetAsideIndex(path);
+
   /// Deletes every index [setAside] kept.
   static Future<void> deleteSetAside({String? directoryOverride}) async =>
       deleteSetAsideIndexFiles(await _path(directoryOverride));

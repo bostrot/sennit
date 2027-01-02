@@ -169,7 +169,9 @@ class WeftStores {
     required bool mayStartOver,
     required Duration patience,
   }) async {
-    final settings = SettingsStore(db);
+    // Before anything writes a setting.
+    final settings = SettingsStore(db)
+      ..decideScreenShield(replaced: db.replacesSetAside);
 
     // Secure storage prompts on some platforms; demo mode skips it entirely.
     //

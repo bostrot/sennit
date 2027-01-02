@@ -349,6 +349,15 @@ class MainActivity : FlutterFragmentActivity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (SmsBridge.onPermissionResult(requestCode)) return
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         CallLockScreen.onIntent(this, intent)

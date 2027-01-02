@@ -376,10 +376,19 @@ void main() {
       );
     });
 
-    test('a refusal is null rather than an exception', () async {
+    test('a refusal is thrown, one it does not know too', () async {
       platform.failures = {'sendMessage': 'not_default'};
 
-      expect(await sms.send(address: '+441234567890', body: 'hi'), isNull);
+      await expectLater(
+        sms.send(address: '+441234567890', body: 'hi'),
+        throwsA(
+          isA<SmsSendRefused>().having(
+            (e) => e.refusal,
+            'refusal',
+            SmsRefusal.other,
+          ),
+        ),
+      );
     });
   });
 

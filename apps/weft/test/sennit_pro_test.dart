@@ -36,6 +36,8 @@ import 'package:weft/services/billing/billing_store.dart';
 import 'package:weft/services/billing/entitlements.dart';
 import 'package:weft/services/billing/license_client.dart';
 
+import 'support/shown_secret.dart';
+
 /// A licence service that knows one key, counts its devices as the real one
 /// does (see tooling/licensing/decide.js), and can be switched off.
 class _FakeLicenses {
@@ -1705,10 +1707,18 @@ void main() {
       expect(find.text(en.proBuyDirect), findsOneWidget);
       expect(find.text(en.proRestore), findsNothing);
 
+      // The page itself may be in a screenshot, a typed key may not.
+      final secret = find.ancestor(
+        of: find.byType(TextField),
+        matching: shownSecret,
+      );
+      expect(secret, findsNothing);
       await tester.enterText(
         find.byType(TextField),
         'BRAID-22222-22222-22222-22222',
       );
+      await tester.pump();
+      expect(secret, findsOneWidget);
       await tester.tap(find.text(en.proLicenseActivate));
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),

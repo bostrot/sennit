@@ -48,6 +48,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/common.dart';
 import 'package:weft_backup/weft_backup.dart';
 
+import 'settings_store.dart';
 import 'weft_database.dart';
 
 /// Setting keys that must not travel in an archive.
@@ -465,6 +466,9 @@ class StoreBackupSink implements BackupSink {
     [key, value],
   );
 
+  /// Whether the archive says that its owner began with screenshots allowed.
+  bool _screenshotsAllowed = false;
+
   @override
   Future<void> begin(ImportMode mode) async {
     _raw.execute('BEGIN');
@@ -575,6 +579,8 @@ class StoreBackupSink implements BackupSink {
         // keys in it would still be wrong here.
         _hasSettings = true;
         _hasDesign |= r.key == 'appearance.design';
+        _screenshotsAllowed |=
+            r.key == WeftSettings.screenShieldDefault && r.value == 'false';
         if (kSettingsExcludedFromBackup.contains(r.key)) return false;
         if (r.key == _usageStats && r.value == 'false') {
           _putSetting(r.key, r.value);
@@ -721,6 +727,13 @@ class StoreBackupSink implements BackupSink {
       _raw.execute(
         "DELETE FROM settings WHERE key = 'onboarding.design_default'",
       );
+    }
+
+    // Nor was the archive's owner new here, unless it says so: an archive from
+    // before screenshots were allowed says nothing. A choice of their own came
+    // with the settings and counts more.
+    if (_hasSettings && !_screenshotsAllowed) {
+      SettingsStore(_db).setBool(WeftSettings.screenShieldDefault, value: true);
     }
 
     _raw.execute('COMMIT');

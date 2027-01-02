@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/localisation.dart';
+import '../../app/secret_on_screen.dart';
 import '../../app/session_providers.dart' show kDemoMode;
 import '../../app/stores.dart';
 import 'lock_screen.dart' show PrivacyCover;
@@ -28,10 +29,10 @@ bool get screenShieldSupported =>
 
 /// Whether the shield is on, read from [settings].
 ///
-/// On unless the user turned it off. The demo build defaults off: it is
-/// what the store screenshots are taken of, and it holds no real chats.
-bool screenShieldEnabled(SettingsStore settings) =>
-    settings.getBool(WeftSettings.screenShield, fallback: !kDemoMode);
+/// What the user chose. Without a choice, off on a new installation and on for
+/// whoever used Sennit while it was on for everybody, until 1.0.53. A
+/// [SecretOnScreen] is shielded either way.
+bool screenShieldEnabled(SettingsStore settings) => settings.screenShieldOn;
 
 /// What the OS is asked to do. An interface so tests need no platform.
 abstract class ScreenShieldPlatform {
@@ -82,7 +83,8 @@ final screenShieldPlatformProvider = Provider<ScreenShieldPlatform>(
   (ref) => _ChannelScreenShield(),
 );
 
-/// Keeps the chats away from whatever the OS captures, while the shield is on.
+/// Keeps the chats away from whatever the OS captures, while the shield is on
+/// or a [SecretOnScreen] is shown.
 ///
 /// The OS does most of it once told; what is left is drawn here. iOS gives an
 /// app no way to refuse a recording, only to know of one, so while the screen
@@ -103,6 +105,14 @@ class _ScreenShieldGateState extends ConsumerState<ScreenShieldGate>
   bool _inactive = false;
   bool _captured = false;
 
+  /// The switch in Settings; false until the settings are read.
+  bool _wanted = false;
+
+  /// The demo build holds no real secrets, and its pictures are taken.
+  bool get _on =>
+      screenShieldSupported &&
+      (_wanted || !kDemoMode && SecretOnScreen.count.value > 0);
+
   late final ScreenShieldPlatform _platform;
 
   @override
@@ -113,10 +123,29 @@ class _ScreenShieldGateState extends ConsumerState<ScreenShieldGate>
       ..onCaptureChanged = (captured) {
         if (mounted) setState(() => _captured = captured);
       };
+    SecretOnScreen.count.addListener(_secretsChanged);
+  }
+
+  /// Tells the OS at once, before the secret is drawn. What is drawn here can
+  /// only follow after the frame that is being built.
+  void _secretsChanged() {
+    if (_applied == _on) return;
+    _sync();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _sync() {
+    final on = _on;
+    if (_applied == on) return;
+    _applied = on;
+    unawaited(_apply(on));
   }
 
   @override
   void dispose() {
+    SecretOnScreen.count.removeListener(_secretsChanged);
     _platform.onCaptureChanged = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -142,17 +171,10 @@ class _ScreenShieldGateState extends ConsumerState<ScreenShieldGate>
   Widget build(BuildContext context) {
     ref.watch(settingsRevisionProvider);
     final settings = ref.watch(storesBootstrapProvider).value?.settings;
-    final on =
-        settings != null &&
-        screenShieldSupported &&
-        screenShieldEnabled(settings);
+    _wanted = settings != null && screenShieldEnabled(settings);
+    if (settings != null) _sync();
 
-    if (settings != null && _applied != on) {
-      _applied = on;
-      unawaited(_apply(on));
-    }
-
-    final covered = on && (_inactive || _captured);
+    final covered = _on && (_inactive || _captured);
     return Stack(
       fit: StackFit.expand,
       children: [

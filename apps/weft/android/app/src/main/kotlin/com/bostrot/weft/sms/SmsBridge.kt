@@ -44,6 +44,16 @@ object SmsBridge {
     /// the Dart call that asked for it is still waiting.
     private var roleRequest: MethodChannel.Result? = null
 
+    /// Texts written in the app wait for the answer; one from a notification or
+    /// the call screen has no screen to ask on.
+    private val phoneState = SmsQuestion(
+        isOpen = { activity?.let(SmsRole::needsPhoneState) == true },
+        ask = {
+            activity?.let(SmsRole::askForPhoneState)
+            activity != null
+        },
+    )
+
     /// Wires the channel to [engine] and remembers [host] for the role request.
     fun attach(host: Activity, engine: FlutterEngine) {
         activity = host
@@ -64,6 +74,8 @@ object SmsBridge {
     /// holds the role instead, and falls back to `interrupted` rather than to a
     /// decline the user never made.
     fun detach() {
+        // The question is gone with the activity. Not answered means not sent.
+        phoneState.answered()
         channel?.setMethodCallHandler(null)
         channel = null
         val waiting = roleRequest
@@ -147,6 +159,14 @@ object SmsBridge {
         return true
     }
 
+    /// The answer to [SmsRole.askForPhoneState], whatever it is: the texts that
+    /// waited for it look for themselves. From `onRequestPermissionsResult`.
+    fun onPermissionResult(requestCode: Int): Boolean {
+        if (requestCode != SmsRole.PHONE_STATE_REQUEST_CODE) return false
+        phoneState.answered()
+        return true
+    }
+
     private fun handle(
         context: Context,
         method: String,
@@ -189,8 +209,8 @@ object SmsBridge {
                 result.success(SmsRole.openDefaultAppSettings(activity ?: context))
 
             "getThreads" -> {
-                // Texts the provider would not take when they came.
-                SmsWork.run { SmsUnstored.retry(context.applicationContext) }
+                // Texts that are not in the provider yet; see [SmsIntake].
+                SmsWork.run { SmsReceiver.retry(context.applicationContext) }
                 result.success(
                     SmsProvider.threads(context, args.int("limit") ?: SmsProvider.DEFAULT_LIMIT),
                 )
@@ -236,9 +256,32 @@ object SmsBridge {
                     // is the honest failure.
                     result.error("not_default", "Sennit is not the default SMS app", null)
                 } else {
-                    result.success(
-                        SmsSender.send(context, address, body, args.int("subscriptionId")),
-                    )
+                    phoneState.before {
+                        answer(
+                            result,
+                            SmsSender.send(context, address, body, args.int("subscriptionId")),
+                        )
+                    }
+                }
+            }
+
+            // "Try again" and "Discard" on a text that did not go out.
+            "resendMessage", "deleteFailedMessage" -> {
+                val id = args.string("id")?.toLongOrNull()
+                if (id == null) {
+                    result.error("bad_args", "id is required", null)
+                } else if (!SmsRole.isDefault(context)) {
+                    result.error("not_default", "Sennit is not the default SMS app", null)
+                } else if (method == "resendMessage") {
+                    phoneState.before {
+                        val outcome = SmsSender.resend(context, id)
+                        clearNotSent(context, outcome.row)
+                        answer(result, outcome)
+                    }
+                } else {
+                    val row = SmsProvider.failedMessage(context, id)
+                    clearNotSent(context, row)
+                    result.success(row != null && SmsProvider.delete(context, id))
                 }
             }
 
@@ -259,6 +302,19 @@ object SmsBridge {
             }
 
             else -> result.notImplemented()
+        }
+    }
+
+    private fun clearNotSent(context: Context, row: Map<String, Any?>?) {
+        (row?.get("threadId") as? String)?.let { SmsNotifications.clearNotSent(context, it) }
+    }
+
+    private fun answer(result: MethodChannel.Result, outcome: SmsSender.Outcome) {
+        val refusal = outcome.refusal
+        if (refusal == null) {
+            result.success(outcome.row)
+        } else {
+            result.error(refusal.code, "the text was not sent", null)
         }
     }
 

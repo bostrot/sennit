@@ -1,5 +1,6 @@
 package com.bostrot.weft.sms
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
@@ -138,6 +139,10 @@ object SmsNotifications {
         manager.cancel(threadTag(threadId), ID_FAILED)
     }
 
+    /// Takes "not sent" down, once somebody has seen to that text.
+    fun clearNotSent(context: Context, threadId: String) =
+        NotificationManagerCompat.from(context).cancel(threadTag(threadId), ID_FAILED)
+
     /// Adds the user's own [reply] to the thread's notification, quietly: what
     /// ends the spinner Android shows until the answer is in.
     fun showReply(context: Context, threadId: String, reply: String) {
@@ -161,18 +166,28 @@ object SmsNotifications {
     }
 
     /// Says that a text did not go out, when the chat is not there to show it.
-    fun showNotSent(context: Context, threadId: String, address: String) {
+    fun showNotSent(
+        context: Context,
+        threadId: String,
+        address: String,
+        refusal: SmsSender.Refusal? = null,
+    ) {
         val rules = rules(context)
         val chatId = rules.chatId(threadId)
         if (isOnScreen(chatId)) return
         val name = rules.title(threadId) ?: contactName(context, rules, address) ?: address
+        val text = context.getString(
+            if (refusal == SmsSender.Refusal.NEEDS_PHONE_STATE) R.string.sms_open_to_send
+            else R.string.sms_not_sent,
+        )
         post(
             context,
             threadTag(threadId),
             ID_FAILED,
             base(context, channelFor(context, rules.sound("")), chatId)
                 .setContentTitle(name)
-                .setContentText(context.getString(R.string.sms_not_sent))
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setCategory(NotificationCompat.CATEGORY_ERROR)
                 .build(),
         )
@@ -364,6 +379,9 @@ object SmsNotifications {
         null
     }
 
+    // The permission is what `areNotificationsEnabled` answers for; lint only
+    // knows `checkSelfPermission`.
+    @SuppressLint("MissingPermission")
     private fun post(context: Context, tag: String, id: Int, notification: Notification) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) {
@@ -403,16 +421,18 @@ class SmsNotificationReceiver : BroadcastReceiver() {
     }
 
     private fun reply(context: Context, threadId: String, address: String, reply: String, subscription: Int?) {
-        val row = SmsSender.send(context, address, reply, subscription)
-        if (row == null || row["type"] == android.provider.Telephony.Sms.MESSAGE_TYPE_FAILED) {
-            // Drawn again as it was, unread, which also ends the spinner.
-            SmsNotifications.showThread(context, threadId)
-            SmsNotifications.showNotSent(context, threadId, address)
-        } else {
-            markRead(context, threadId)
-            SmsNotifications.showReply(context, threadId, reply)
-        }
-        if (row != null) SmsBridge.deliverSent(row)
+        SmsSender.send(context, address, reply, subscription, keep = true).report(
+            show = SmsBridge::deliverSent,
+            sent = {
+                markRead(context, threadId)
+                SmsNotifications.showReply(context, threadId, reply)
+            },
+            notSent = { why ->
+                // Drawn again as it was, unread, which also ends the spinner.
+                SmsNotifications.showThread(context, threadId)
+                SmsNotifications.showNotSent(context, threadId, address, why)
+            },
+        )
     }
 
     private fun markRead(context: Context, threadId: String) {

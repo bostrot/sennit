@@ -10,6 +10,7 @@ import 'package:weft_design/weft_design.dart';
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
 import 'app_lock.dart';
+import '../../app/secret_on_screen.dart';
 
 /// Draws the lock over the whole app while it is locked.
 ///
@@ -464,28 +465,30 @@ class AppLockPinField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      focusNode: focusNode,
-      enabled: enabled,
-      autofocus: true,
-      obscureText: true,
-      keyboardType: TextInputType.number,
-      textAlign: TextAlign.center,
-      maxLength: kAppLockPinMaxLength,
-      inputFormatters: [
-        const TabMovesFocusFormatter(),
-        FilteringTextInputFormatter.digitsOnly,
-      ],
-      style: context.text.headlineSmall?.copyWith(letterSpacing: 8),
-      decoration: InputDecoration(
-        labelText: label,
-        helperText: helper,
-        errorText: error,
-        counterText: '',
-        border: const OutlineInputBorder(),
+    return SecretOnScreen(
+      child: TextField(
+        controller: controller,
+        focusNode: focusNode,
+        enabled: enabled,
+        autofocus: true,
+        obscureText: true,
+        keyboardType: TextInputType.number,
+        textAlign: TextAlign.center,
+        maxLength: kAppLockPinMaxLength,
+        inputFormatters: [
+          const TabMovesFocusFormatter(),
+          FilteringTextInputFormatter.digitsOnly,
+        ],
+        style: context.text.headlineSmall?.copyWith(letterSpacing: 8),
+        decoration: InputDecoration(
+          labelText: label,
+          helperText: helper,
+          errorText: error,
+          counterText: '',
+          border: const OutlineInputBorder(),
+        ),
+        onSubmitted: (_) => onSubmitted(),
       ),
-      onSubmitted: (_) => onSubmitted(),
     );
   }
 }

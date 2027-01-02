@@ -22,6 +22,8 @@ import 'support/sms_fixtures.dart';
 /// sentence saying nothing happened, rather than an error, a retry nag, or an
 /// SMS network half-present in the inbox.
 void main() {
+  final en = lookupAppL10n(const Locale('en'));
+
   late FakeSmsChannel channel;
   late SmsChatRepository repository;
 
@@ -104,7 +106,7 @@ void main() {
     // has to arrive before the button that asks for it.
     expect(find.byType(PrivacyNotice), findsOneWidget);
     expect(find.textContaining('SMS is not encrypted'), findsOneWidget);
-    expect(find.text('Make Sennit the SMS app'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Make Sennit the SMS app'), 200);
   });
 
   testWidgets('the app that holds the role is named', (tester) async {
@@ -140,6 +142,41 @@ void main() {
     expect(repository.chats, isEmpty);
   });
 
+  // "Don't ask again" makes Android's question stay away without a word.
+  for (final chosen in [true, false]) {
+    testWidgets('after a no Android’s settings are a way, '
+        '${chosen ? 'chosen' : 'not chosen'} there', (tester) async {
+      channel.status = notDefault();
+      await repository.start();
+      await pump(tester);
+      expect(find.text(en.smsOpenDefaultApps), findsNothing);
+      await tap(tester, en.smsMakeSennitDefault);
+      await tap(tester, en.smsOpenDefaultApps);
+      expect(channel.calls, contains('openDefaultAppSettings'));
+
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      if (chosen) channel.status = isDefault;
+      for (final state in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(repository.isReady, chosen);
+      final still = chosen ? findsNothing : findsOneWidget;
+      expect(find.text(en.smsDeclined), still);
+      expect(find.text(en.smsOpenDefaultApps), still);
+    });
+  }
+
   testWidgets('a grant switches the screen over and reads the provider', (
     tester,
   ) async {
@@ -174,8 +211,16 @@ void main() {
     await repository.start();
     await pump(tester);
 
-    expect(find.text('On'), findsOneWidget);
     expect(find.textContaining('not the SMS permissions'), findsOneWidget);
+
+    // Nor does the row say "On" with a tick.
+    expect(find.text('Off'), findsOneWidget);
+    expect(find.text('On'), findsNothing);
+    expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp('may not read your texts')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('checking again picks up a role granted in Settings', (
@@ -215,6 +260,71 @@ void main() {
   /// phone — and the screen used to describe everything the role costs except
   /// that. A user who found out afterwards had lost their group chats to green
   /// SMS with no warning at all.
+  group('that picture and group messages are lost', () {
+    for (final (what, status) in [
+      (
+        'before, from Google Messages',
+        notDefault(holder: kGoogleMessagesPackage),
+      ),
+      ('before, from an app without RCS', notDefault(holder: 'com.textra')),
+      ('before, from an app nobody names', notDefault(holder: null)),
+    ]) {
+      testWidgets('is said above the button: $what', (tester) async {
+        channel.status = status;
+        await repository.start();
+        await pump(tester);
+
+        final button = find.text('Make Sennit the SMS app');
+        await tester.scrollUntilVisible(button, 200);
+        expect(
+          tester.getBottomLeft(find.text(en.smsNoMms)).dy,
+          lessThan(tester.getTopLeft(button).dy),
+        );
+      });
+    }
+
+    for (final permissions in [true, false]) {
+      testWidgets('is said while Sennit is the SMS app, '
+          'permissions: $permissions', (tester) async {
+        channel.status = {...isDefault, 'hasPermissions': permissions};
+        await repository.start();
+        await pump(tester);
+        expect(find.text(en.smsNoMms), findsOne);
+      });
+    }
+
+    test('and no sentence says otherwise, in any language', () {
+      for (final locale in AppL10n.supportedLocales) {
+        final l10n = lookupAppL10n(locale);
+        // Only the warning itself and the explanation name them.
+        expect(l10n.smsNoMms, matches('MMS|彩信'), reason: '$locale');
+        for (final text in [
+          l10n.smsRcsDialogBody(l10n.smsRcsDialogBridgeClause),
+          l10n.smsRcsOffForSennit,
+          l10n.smsRcsWithGoogleMessages,
+          l10n.smsStateReady,
+        ]) {
+          expect(text, isNot(matches('MMS|彩信')), reason: '$locale');
+        }
+        for (final text in [
+          l10n.smsPrivacyNotice,
+          l10n.smsStateReady,
+          l10n.smsRoleSubtitle,
+          l10n.smsRcsBothViaBridge,
+          l10n.smsRcsBothViaConnect,
+        ]) {
+          expect(
+            text,
+            isNot(
+              matches(RegExp('matrix|mautrix|bridge', caseSensitive: false)),
+            ),
+            reason: '$locale',
+          );
+        }
+      }
+    });
+  });
+
   group('RCS', () {
     /// Google Messages holding the role: the only state where RCS is on.
     Map<String, Object?> withGoogleMessages() =>
@@ -277,6 +387,47 @@ void main() {
       expect(find.textContaining('RCS is already off'), findsOne);
     });
 
+    testWidgets('Samsung Messages is not said to have no RCS', (tester) async {
+      channel.status = notDefault(holder: 'com.samsung.android.messaging');
+      await repository.start();
+      await pump(tester);
+
+      expect(find.textContaining('RCS is already off'), findsNothing);
+      expect(find.text(en.smsRcsMaybeOther('Samsung Messages')), findsOne);
+      // The way to keep both is about another app.
+      expect(find.text(en.smsRcsBothViaConnect), findsNothing);
+    });
+
+    testWidgets('the warning scrolls with large text on a small phone', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(320, 568)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      channel.status = withGoogleMessages();
+      await repository.start();
+      await pump(tester);
+
+      await tap(tester, 'Make Sennit the SMS app');
+      expect(tester.takeException(), isNull);
+      // The picture messages are in it too, and can be reached.
+      final lost = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text(en.smsNoMms),
+      );
+      await Scrollable.ensureVisible(tester.element(lost), alignment: 1);
+      await tester.pumpAndSettle();
+      final keep = find.text('Keep RCS');
+      expect(keep.hitTestable(), findsOne);
+      expect(
+        tester.getBottomLeft(lost).dy,
+        lessThanOrEqualTo(tester.getTopLeft(keep).dy),
+      );
+    });
+
     testWidgets('an unnamed SMS app is never taken for RCS being off', (
       tester,
     ) async {
@@ -301,7 +452,7 @@ void main() {
 
       expect(find.textContaining('no RCS'), findsOne);
       expect(
-        find.textContaining('no RCS API for a third-party'),
+        find.textContaining('gives apps like Sennit no way to use RCS'),
         findsOne,
         reason: 'a missing feature and an impossible one read differently',
       );

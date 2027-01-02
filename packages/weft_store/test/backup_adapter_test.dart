@@ -274,6 +274,33 @@ void main() {
       });
     });
 
+    group('blocked screenshots', () {
+      test('come back for somebody from before they were allowed', () async {
+        seed(source);
+        final settings = SettingsStore(target)
+          ..decideScreenShield(replaced: false);
+        expect(settings.screenShieldOn, isFalse);
+        await restore(await archive(source), target);
+        expect(settings.screenShieldOn, isTrue);
+      });
+
+      test('stay away for somebody who was new then', () async {
+        SettingsStore(source).decideScreenShield(replaced: false);
+        seed(source);
+        final settings = SettingsStore(target)
+          ..decideScreenShield(replaced: false);
+        await restore(await archive(source), target);
+        expect(settings.screenShieldOn, isFalse);
+      });
+
+      test('are what the archive chose, if it did', () async {
+        seed(source);
+        SettingsStore(source).setBool(WeftSettings.screenShield, value: false);
+        await restore(await archive(source), target);
+        expect(SettingsStore(target).screenShieldOn, isFalse);
+      });
+    });
+
     group('the AI companion', () {
       const kept = {
         'companion.enabled': 'true',

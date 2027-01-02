@@ -575,6 +575,18 @@ void _moveAside(String path) {
   }
 }
 
+/// Whether [setAsideIndexFile] kept something beside the index at [path].
+bool hasSetAsideIndex(String path) {
+  final mark = '${p.basename(path)}$_asideMark';
+  try {
+    return File(path).parent.listSync().any(
+      (entity) => p.basename(entity.path).startsWith(mark),
+    );
+  } on FileSystemException {
+    return false;
+  }
+}
+
 /// Deletes what [setAsideIndexFile] kept, for a user erasing everything.
 Future<void> deleteSetAsideIndexFiles(String path) =>
     withFileLock('$path.lock', () async => _deleteAside(path, (_) => true));

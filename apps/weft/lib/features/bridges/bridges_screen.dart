@@ -16,6 +16,7 @@ import '../../app/first_steps.dart' show runsOnPhone;
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
+import '../../app/secret_on_screen.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
 import '../auth/matrix_server_sheet.dart'
@@ -650,8 +651,10 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            ChatView(chatId: repository.chatForRoom(roomId)?.id ?? roomId),
+        // Marked here too: this bot is known whatever it is called.
+        builder: (_) => SecretOnScreen(
+          child: ChatView(chatId: repository.chatForRoom(roomId)?.id ?? roomId),
+        ),
       ),
     );
   }

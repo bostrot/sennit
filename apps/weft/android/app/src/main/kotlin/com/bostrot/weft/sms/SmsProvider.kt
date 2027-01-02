@@ -131,14 +131,11 @@ object SmsProvider {
     /// anything else happens, because Flutter may not be running and a message
     /// that reached the device must survive that.
     ///
-    /// A message already there is not stored again. The phone hands a text over
-    /// a second time when it went down before the first delivery was
-    /// acknowledged, and [sentAtMs] (the network's own stamp) with the sender
-    /// and the text is what tells the two deliveries are one message.
+    /// Always a new row. Looking like one that is there is no reason not to:
+    /// what is a repeat is [SmsArrivals]' to say.
     ///
     /// Null when the provider would not take it; [SmsUnstored] keeps it then.
     fun writeInbox(context: Context, message: IncomingSms): Map<String, Any?>? {
-        storedInbox(context, message)?.let { return it }
         val uri = insert(
             context,
             Telephony.Sms.Inbox.CONTENT_URI,
@@ -152,14 +149,29 @@ object SmsProvider {
         return messageAt(context, uri)
     }
 
-    private fun storedInbox(context: Context, message: IncomingSms): Map<String, Any?>? = query(
-        context,
-        Telephony.Sms.Inbox.CONTENT_URI,
-        null,
-        "${Telephony.Sms.ADDRESS} = ? AND ${Telephony.Sms.DATE_SENT} = ? AND ${Telephony.Sms.BODY} = ?",
-        arrayOf(message.address, message.sentAtMs.toString(), message.body),
-        null,
-    )?.use { cursor -> if (cursor.moveToFirst()) smsRow(cursor) else null }
+    /// How many texts like [message] are stored; see [inboxSearch].
+    fun inboxCopies(context: Context, message: IncomingSms): Int =
+        inboxCopies(context, message) { it.count } ?: 0
+
+    /// The newest of them.
+    fun inboxCopy(context: Context, message: IncomingSms): Map<String, Any?>? =
+        inboxCopies(context, message) { if (it.moveToFirst()) smsRow(it) else null }
+
+    private fun <T> inboxCopies(
+        context: Context,
+        message: IncomingSms,
+        read: (Cursor) -> T?,
+    ): T? {
+        val (where, values) = inboxSearch(message)
+        return query(
+            context,
+            Telephony.Sms.Inbox.CONTENT_URI,
+            null,
+            where,
+            values.toTypedArray(),
+            "${Telephony.Sms._ID} DESC",
+        )?.use(read)
+    }
 
     /// The received messages of [threadId] nobody has read or put away, oldest
     /// first: what its notification shows. At most the newest [limit].
@@ -188,6 +200,32 @@ object SmsProvider {
         "${Telephony.Sms.DATE} DESC LIMIT 1",
     )?.use { if (it.moveToFirst()) it.longOrNull(Telephony.Sms.THREAD_ID)?.toString() else null }
 
+    /// The thread texts to [address] belong in, made when there is none.
+    fun threadFor(context: Context, address: String): String? = try {
+        Telephony.Threads.getOrCreateThreadId(context, address).toString()
+    } catch (e: Exception) {
+        null
+    }
+
+    /// The SIM card (subscription id) the last text from [address] came in on,
+    /// or null when there is none or the phone did not note it.
+    ///
+    /// By thread, not by [address]: the store knows "0170 …" and "+49 170 …" as
+    /// one conversation.
+    fun lastReceivedOn(context: Context, address: String): Int? = try {
+        val thread = Telephony.Threads.getOrCreateThreadId(context, address)
+        query(
+            context,
+            Telephony.Sms.Inbox.CONTENT_URI,
+            arrayOf(Telephony.Sms.SUBSCRIPTION_ID),
+            "${Telephony.Sms.THREAD_ID} = ?",
+            arrayOf(thread.toString()),
+            "${Telephony.Sms.DATE} DESC LIMIT 1",
+        )?.use { if (it.moveToFirst()) it.intOrNull(Telephony.Sms.SUBSCRIPTION_ID) else null }
+    } catch (e: Exception) {
+        null
+    }
+
     /// How many received messages of [threadId] are unread.
     fun unreadIn(context: Context, threadId: String): Int = query(
         context,
@@ -214,7 +252,8 @@ object SmsProvider {
         }
     }
 
-    /// Stores a message on its way out, returning the row's URI.
+    /// Stores a message of the user's, returning the row's URI. [type] is the
+    /// outbox, or failed for one that is not sent at all.
     ///
     /// The outbox, not the sent folder, and the difference is visible to the
     /// user: `MESSAGE_TYPE_OUTBOX` is what `smsDeliveryState` reads as
@@ -224,11 +263,12 @@ object SmsProvider {
     /// off the device cannot sit in the thread wearing a tick.
     ///
     /// A URI rather than a row because the caller's next move is to update it.
-    fun writeOutbox(
+    fun writeOwn(
         context: Context,
         address: String,
         body: String,
         timestampMs: Long,
+        type: Int,
         subscriptionId: Int? = null,
     ): Uri? = insert(
         context,
@@ -236,7 +276,7 @@ object SmsProvider {
         address,
         body,
         timestampMs,
-        Telephony.Sms.MESSAGE_TYPE_OUTBOX,
+        type,
         read = true,
         subscriptionId = subscriptionId,
     )
@@ -267,6 +307,21 @@ object SmsProvider {
             Log.w(TAG, "could not update status for $uri", e)
             false
         }
+    }
+
+    /// The failed text with the number [id], or null: it went out after all,
+    /// or was deleted since.
+    fun failedMessage(context: Context, id: Long): Map<String, Any?>? =
+        messageAt(context, messageUri(id))?.takeIf(SmsSender::hasFailed)
+
+    fun messageUri(id: Long): Uri = ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, id)
+
+    /// Deletes the text with the number [id] for good.
+    fun delete(context: Context, id: Long): Boolean = try {
+        context.contentResolver.delete(messageUri(id), null, null) > 0
+    } catch (e: Exception) {
+        Log.w(TAG, "could not delete a message: ${e.javaClass.simpleName}")
+        false
     }
 
     /// Marks every message in [threadId] read, returning how many changed.

@@ -29,6 +29,7 @@ import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../services/backup/backup_service.dart';
 import 'settings_section.dart';
+import '../../app/secret_on_screen.dart';
 
 /// The shortest passphrase the export dialog will accept.
 ///
@@ -539,31 +540,35 @@ class _PassphraseDialogState extends State<_PassphraseDialog> {
             const SizedBox(height: WeftSpace.md),
             Text(l10n.backupPassphraseBody),
             const SizedBox(height: WeftSpace.md),
-            TextField(
-              controller: _first,
-              inputFormatters: const [TabMovesFocusFormatter()],
-              textInputAction: TextInputAction.next,
-              autofocus: true,
-              obscureText: true,
-              decoration: _dialogFieldDecoration(
-                context,
-                label: l10n.backupPassphraseLabel,
-                helperText: l10n.backupPassphraseHelper(
-                  kMinBackupPassphraseLength,
+            SecretOnScreen(
+              child: TextField(
+                controller: _first,
+                inputFormatters: const [TabMovesFocusFormatter()],
+                textInputAction: TextInputAction.next,
+                autofocus: true,
+                obscureText: true,
+                decoration: _dialogFieldDecoration(
+                  context,
+                  label: l10n.backupPassphraseLabel,
+                  helperText: l10n.backupPassphraseHelper(
+                    kMinBackupPassphraseLength,
+                  ),
                 ),
               ),
             ),
             const SizedBox(height: WeftSpace.md),
-            TextField(
-              controller: _second,
-              inputFormatters: const [TabMovesFocusFormatter()],
-              obscureText: true,
-              decoration: _dialogFieldDecoration(
-                context,
-                label: l10n.backupPassphraseConfirmLabel,
-                errorText: _error,
+            SecretOnScreen(
+              child: TextField(
+                controller: _second,
+                inputFormatters: const [TabMovesFocusFormatter()],
+                obscureText: true,
+                decoration: _dialogFieldDecoration(
+                  context,
+                  label: l10n.backupPassphraseConfirmLabel,
+                  errorText: _error,
+                ),
+                onSubmitted: (_) => _submit(),
               ),
-              onSubmitted: (_) => _submit(),
             ),
           ],
         ),
@@ -610,16 +615,18 @@ class _RestorePassphraseDialogState extends State<_RestorePassphraseDialog> {
         children: [
           Text(l10n.backupRestorePassphraseBody),
           const SizedBox(height: WeftSpace.md),
-          TextField(
-            controller: _controller,
-            inputFormatters: const [TabMovesFocusFormatter()],
-            autofocus: true,
-            obscureText: true,
-            decoration: _dialogFieldDecoration(
-              context,
-              label: l10n.backupPassphraseLabel,
+          SecretOnScreen(
+            child: TextField(
+              controller: _controller,
+              inputFormatters: const [TabMovesFocusFormatter()],
+              autofocus: true,
+              obscureText: true,
+              decoration: _dialogFieldDecoration(
+                context,
+                label: l10n.backupPassphraseLabel,
+              ),
+              onSubmitted: (value) => Navigator.of(context).pop(value),
             ),
-            onSubmitted: (value) => Navigator.of(context).pop(value),
           ),
         ],
       ),

@@ -49,6 +49,50 @@ void main() {
     platform.dispose();
   });
 
+  test('started twice at once, a text comes in once', () async {
+    platform.threads = [smsThreadRow(id: '7', unreadCount: 0)];
+    sms = SmsChatRepository(gateway: gateway);
+    await Future.wait([sms.start(), sms.refreshStatus()]);
+    expect(platform.calls.where((call) => call == 'getPending'), hasLength(1));
+  });
+
+  test('started again later, it does not listen twice', () async {
+    platform.threads = [smsThreadRow(id: '7', unreadCount: 0)];
+    sms = SmsChatRepository(gateway: gateway);
+    await sms.start();
+    platform.threads = [
+      smsThreadRow(id: '7', unreadCount: 0),
+      smsThreadRow(id: '8', unreadCount: 0),
+    ];
+    await sms.start();
+
+    expect(platform.calls.where((call) => call == 'getPending'), hasLength(1));
+    expect(sms.chats, hasLength(2), reason: 'read again all the same');
+  });
+
+  test('permissions given later bring the chats without a restart', () async {
+    platform.status = const {
+      'supported': true,
+      'isDefault': true,
+      'hasPermissions': false,
+    };
+    await start();
+    expect(sms.chats, isEmpty);
+
+    platform
+      ..status = const {
+        'supported': true,
+        'isDefault': true,
+        'hasPermissions': true,
+      }
+      ..threads = [smsThreadRow()];
+    final status = await sms.refreshStatus();
+
+    expect(status.hasPermissions, isTrue);
+    expect(sms.chats, hasLength(1));
+    expect(platform.calls.where((call) => call == 'getPending'), hasLength(1));
+  });
+
   group('a number from an sms link', () {
     test('finds the thread however the number is written', () async {
       platform.threads = [
@@ -454,6 +498,25 @@ void main() {
       expect(
         () => sms.send('sms:thread:7', 'hello'),
         throwsA(isA<StateError>()),
+      );
+    });
+
+    test('a text the phone could not store names the reason', () async {
+      platform
+        ..threads = [smsThreadRow()]
+        ..failures = const {'sendMessage': 'not_stored'};
+
+      await start();
+
+      await expectLater(
+        sms.send('sms:thread:7', 'hello'),
+        throwsA(
+          isA<SmsSendRefused>().having(
+            (e) => e.refusal,
+            'refusal',
+            SmsRefusal.notStored,
+          ),
+        ),
       );
     });
 

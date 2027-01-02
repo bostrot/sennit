@@ -271,6 +271,32 @@ class SmsUnreadCount {
   final int count;
 }
 
+/// Why a text was not even handed to the phone's network.
+enum SmsRefusal {
+  /// The phone could not store it, and Sennit sends nothing it cannot show.
+  notStored,
+
+  /// Android 8.0 wants the "Phone" permission for it, was asked and got a no.
+  needsPhonePermission,
+
+  /// Any other reason, among them ones a newer platform side knows.
+  other;
+
+  static SmsRefusal fromCode(String code) => switch (code) {
+    'not_stored' => notStored,
+    'phone_state' => needsPhonePermission,
+    _ => other,
+  };
+}
+
+/// A text that did not go out, thrown by [SmsGateway.send]. A [StateError],
+/// like every other send the user has to hear about.
+class SmsSendRefused extends StateError {
+  SmsSendRefused(this.refusal) : super('The text was not sent');
+
+  final SmsRefusal refusal;
+}
+
 /// Where SMS threads and messages come from.
 ///
 /// A seam for the same reason [SharedFileResolver] is one in `intents.dart`:
@@ -303,10 +329,19 @@ abstract interface class SmsGateway {
 
   /// Sends [body] to [address], resolving to the stored message.
   ///
-  /// Null when the platform would not take it at all. A message that *was*
+  /// Throws [SmsSendRefused] when it was not sent and is nowhere in the thread;
+  /// null, from an iPhone, is the same without a reason. A message that *was*
   /// handed to the radio comes back with [DeliveryState.sending]; whether it
   /// arrived is later news, on [statusUpdates].
   Future<SmsMessage?> send({required String address, required String body});
+
+  /// Sends the failed text [messageId] again, resolving to its new row; the
+  /// failed one is gone then. Throws and answers null like [send], and the
+  /// failed row stays.
+  Future<SmsMessage?> resend(String messageId);
+
+  /// Deletes the failed text [messageId]. False when it is not there as one.
+  Future<bool> deleteFailed(String messageId);
 
   Future<int> markThreadRead(String threadId);
 
@@ -429,11 +464,33 @@ class SmsPlatform implements SmsGateway {
     required String address,
     required String body,
   }) async {
-    final row = await _invoke<Map<Object?, Object?>>('sendMessage', {
-      'address': address,
-      'body': body,
-    });
-    return row == null ? null : smsMessageFromPlatform(row);
+    return _sent('sendMessage', {'address': address, 'body': body});
+  }
+
+  @override
+  Future<SmsMessage?> resend(String messageId) =>
+      _sent('resendMessage', {'id': messageId});
+
+  @override
+  Future<bool> deleteFailed(String messageId) async =>
+      await _invoke<bool>('deleteFailedMessage', {'id': messageId}) ?? false;
+
+  Future<SmsMessage?> _sent(
+    String method,
+    Map<String, Object?> arguments,
+  ) async {
+    try {
+      final row = await _channel.invokeMethod<Map<Object?, Object?>>(
+        method,
+        arguments,
+      );
+      return row == null ? null : smsMessageFromPlatform(row);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException catch (error) {
+      debugPrint('weft: sms $method failed: ${error.code}');
+      throw SmsSendRefused(SmsRefusal.fromCode(error.code));
+    }
   }
 
   @override

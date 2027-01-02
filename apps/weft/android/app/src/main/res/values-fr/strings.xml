@@ -52,5 +52,7 @@
     <string name="sms_hidden_preview">Nouveau message</string>
     <string name="sms_you">Toi</string>
     <string name="sms_not_sent">Message non envoyé.</string>
+    <string name="sms_open_to_send">Message non envoyé. Ouvre Sennit et envoie-le de là : Android a d’abord besoin de ton autorisation.</string>
+    <string name="sms_other_card">Envoi avec la carte SIM actuelle. Celle de cette conversation n’est pas disponible.</string>
     <string name="sms_mms_not_loaded">Message avec image ou de groupe (MMS). Sennit ne peut pas encore les charger.</string>
 </resources>

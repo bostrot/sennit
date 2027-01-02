@@ -23,6 +23,7 @@ data class IncomingSms(
 /// Three obligations, in this order, and the order is the point:
 ///
 /// 1. **Write it to the system provider.** No other app on the device will.
+///    By way of [SmsIntake], so that nothing is lost when Sennit is ended.
 ///    `SMS_DELIVER` is not `SMS_RECEIVED` — the read-only broadcast every app
 ///    gets — and nothing in the platform stores the message on the default
 ///    app's behalf. Skipping this write does not lose the message from *Weft*;
@@ -68,18 +69,34 @@ class SmsReceiver : BroadcastReceiver() {
         private const val TAG = "WeftSms"
 
         /// Stores [message], shows it and tells Dart. On [SmsWork]'s thread.
-        fun receive(context: Context, message: IncomingSms) {
-            SmsUnstored.retry(context)
-            val row = SmsProvider.writeInbox(context, message)
-            if (row == null) {
-                // The one copy there is. Kept until the provider takes it, and
-                // shown now: it may be a while.
-                Log.w(TAG, "received a message that could not be stored yet")
-                SmsUnstored.keep(context, message)
-                SmsNotifications.showUnstored(context, message)
-                return
+        fun receive(context: Context, message: IncomingSms) = SmsIntake(phone(context)).receive(message)
+
+        /// Goes on with the texts that are not in the provider yet. On
+        /// [SmsWork]'s thread.
+        fun retry(context: Context) = SmsIntake(phone(context)).retry()
+
+        private fun phone(context: Context) = object : SmsIntake.Phone<Map<String, Any?>> {
+            override val notes = SmsArrivals.notes(context)
+
+            override fun waiting() = SmsUnstored.load(context)
+
+            override fun save(waiting: List<WaitingSms>) = SmsUnstored.save(context, waiting)
+
+            override fun copies(text: IncomingSms) = SmsProvider.inboxCopies(context, text)
+
+            override fun find(text: IncomingSms) = SmsProvider.inboxCopy(context, text)
+
+            override fun store(text: IncomingSms) = SmsProvider.writeInbox(context, text)
+
+            override fun onStored(text: IncomingSms, row: Map<String, Any?>) {
+                SmsNotifications.clearUnstored(context, text)
+                announce(context, row)
             }
-            announce(context, row)
+
+            override fun onNotStored(text: IncomingSms) {
+                Log.w(TAG, "received a message that could not be stored yet")
+                SmsNotifications.showUnstored(context, text)
+            }
         }
 
         fun announce(context: Context, row: Map<String, Any?>) {

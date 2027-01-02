@@ -62,6 +62,9 @@ class SmsTimelineSource extends TimelineSource {
   @override
   List<WeftMessage> get loaded => List.unmodifiable(_loaded);
 
+  /// The last message read from the thread, on screen or not.
+  WeftMessage? get newest => _history.firstOrNull;
+
   @override
   bool get hasMore => _loaded.length < _history.length || _mayHaveMore;
 
@@ -122,6 +125,17 @@ class SmsTimelineSource extends TimelineSource {
       }
     }
     return found;
+  }
+
+  /// Takes a message out that is no longer in the thread.
+  void remove(String eventId) {
+    // A full read stays one: there may be older messages behind it.
+    if (_mayHaveMore && _history.any((m) => m.eventId == eventId)) {
+      _fetchLimit--;
+    }
+    for (final list in [_history, _loaded]) {
+      list.removeWhere((m) => m.eventId == eventId);
+    }
   }
 }
 
@@ -261,12 +275,23 @@ class SmsChatRepository {
   /// Safe to call on a device with no telephony and on a phone where another
   /// app is the default: both settle on an empty [chats] and no subscriptions,
   /// which is the state Weft has to work perfectly in anyway.
-  Future<void> start() async {
+  ///
+  /// Asked for again while it runs, it is the same start; asked for after it,
+  /// only the threads are read again. Subscribed twice, every text would be
+  /// taken twice.
+  Future<void> start() =>
+      _starting ??= _start().whenComplete(() => _starting = null);
+
+  Future<void>? _starting;
+
+  Future<void> _start() async {
     _status = await _gateway.status();
     if (!_status.isReady) {
       _emit();
       return;
     }
+
+    if (_incomingSub != null) return refresh();
 
     // Subscribed before the drain, not after: `drainPending` replays what
     // arrived before Dart was listening, and a listener attached afterwards
@@ -320,22 +345,14 @@ class SmsChatRepository {
   /// already catches a role changed behind Sennit's back.
   Future<bool> openDefaultAppSettings() => _gateway.openDefaultAppSettings();
 
-  /// Re-reads the role without ever subscribing twice.
+  /// Re-reads the role, and the threads with it, without ever subscribing twice.
   ///
   /// The role can change while Sennit is running and without Sennit asking: the
   /// system's own settings hand it to another app, and a user who declined the
-  /// dialog can walk into Settings and grant it there. [start] is the only path
-  /// that subscribes, so it is taken only when nothing is subscribed yet —
-  /// which is precisely the state a status screen finds this repository in
-  /// after a decline. Once subscriptions exist there is nothing to set up and
-  /// the status field is simply brought up to date.
+  /// dialog can walk into Settings and grant it there. So can the permissions
+  /// under it, and the threads read before those were given are none at all.
   Future<SmsPlatformStatus> refreshStatus() async {
-    if (_incomingSub == null) {
-      await start();
-    } else {
-      _status = await _gateway.status();
-      _emit();
-    }
+    await start();
     return _status;
   }
 
@@ -493,6 +510,43 @@ class SmsChatRepository {
     }
     _ingest(sent, incoming: false);
     return sent;
+  }
+
+  /// Sends a text again that did not go out. The new one takes its place at
+  /// the end of the thread.
+  ///
+  /// Throws like [send], and the failed one stays where it is.
+  Future<void> retryFailed(String roomId, String eventId) async {
+    final id = smsMessageIdOf(eventId);
+    final sent = id == null ? null : await _gateway.resend(id);
+    if (sent == null) {
+      throw StateError('The device would not accept that message');
+    }
+    _drop(roomId, eventId);
+    _ingest(sent, incoming: false);
+  }
+
+  /// Deletes a text that did not go out.
+  Future<void> discardFailed(String roomId, String eventId) async {
+    final id = smsMessageIdOf(eventId);
+    if (id == null || !await _gateway.deleteFailed(id)) {
+      throw StateError('That message could not be deleted');
+    }
+    _drop(roomId, eventId);
+    // The thread's last words and time are others now, or it was the only
+    // text in it and the thread is gone.
+    await refresh();
+  }
+
+  void _drop(String roomId, String eventId) {
+    final source = _sources[roomId]?..remove(eventId);
+    if (_previews[roomId]?.eventId != eventId) return;
+    final newest = source?.newest;
+    if (newest == null) {
+      _previews.remove(roomId);
+    } else {
+      _previews[roomId] = newest;
+    }
   }
 
   /// Marks every message in a thread read, in the provider itself.

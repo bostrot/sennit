@@ -21,6 +21,8 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart';
 
+import 'support/shown_secret.dart';
+
 /// The sign-in screen's second form: creating the account instead of signing
 /// in to it.
 ///
@@ -485,6 +487,10 @@ void main() {
       start: LoginPage.create,
     );
     expect(find.byType(TextField), findsNWidgets(3));
+    expect(
+      find.ancestor(of: find.byType(TextField).at(2), matching: shownSecret),
+      findsOneWidget,
+    );
 
     await tester.enterText(find.byType(TextField).at(0), 'anna');
     await tester.enterText(find.byType(TextField).at(1), 'correct horse');

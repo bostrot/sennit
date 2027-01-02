@@ -9,7 +9,7 @@
 ///
 /// So "Sennit is your SMS app" and "this phone has RCS" are mutually exclusive,
 /// and taking the role does not move RCS to Sennit — it turns RCS off for the
-/// whole phone and drops those conversations back to SMS and MMS. That is a
+/// whole phone and drops those conversations back to SMS. That is a
 /// sentence the user has to read *before* the system dialog rather than
 /// discover a week later, and everything in this file exists to state it
 /// accurately for the phone actually in their hand.
@@ -17,10 +17,8 @@ library;
 
 /// The app that carries RCS on Android.
 ///
-/// One entry, because there is one: the carriers that ran their own RCS —
-/// AT&T's Advanced Messaging, Verizon through Samsung Messages — have handed
-/// it to Google's network, and every other messaging app on the Play Store is
-/// in exactly Sennit's position.
+/// The one that certainly does. Samsung Messages carries it on some phones and
+/// in some countries, and the phone does not say on which.
 const String kGoogleMessagesPackage = 'com.google.android.apps.messaging';
 
 /// Package ids worth spelling as names.
@@ -50,6 +48,16 @@ String? messagingAppName(String? package) {
   return kMessagingAppNames[id] ?? id;
 }
 
+/// Apps from the Play Store and AOSP that have no RCS, on any phone.
+const Set<String> kAppsWithoutRcs = {
+  'com.android.messaging',
+  'com.textra',
+  'org.thoughtcrime.securesms',
+  'com.moez.QKSMS',
+  'org.fossify.messages',
+  'com.simplemobiletools.smsmessenger',
+};
+
 /// Whether [package] is the app that can carry RCS on this phone.
 bool isRcsCapableApp(String? package) =>
     package?.trim() == kGoogleMessagesPackage;
@@ -64,12 +72,16 @@ enum RcsStanding {
   /// bridged.
   withGoogleMessages,
 
-  /// Sennit holds the role, so this phone sends SMS and MMS and no RCS.
+  /// Sennit holds the role, so this phone has SMS and no RCS.
   offForSennit,
 
-  /// Another app holds the role, and RCS is off for exactly the reason it
-  /// would be off for Sennit. Nothing is lost by switching.
+  /// Another app that is known not to have RCS holds the role, so there is
+  /// none to lose by switching.
   offForOther,
+
+  /// Another app holds the role, and it may have RCS: Samsung Messages, or one
+  /// nobody here has heard of.
+  maybeWithOther,
 
   /// The phone does not say who holds the role, so RCS may well be on.
   /// Android answers nothing for an app that Sennit is not allowed to see.
@@ -87,9 +99,10 @@ RcsStanding rcsStanding({
   if (defaultPackage == null || defaultPackage.trim().isEmpty) {
     return RcsStanding.unknown;
   }
-  return isRcsCapableApp(defaultPackage)
-      ? RcsStanding.withGoogleMessages
-      : RcsStanding.offForOther;
+  if (isRcsCapableApp(defaultPackage)) return RcsStanding.withGoogleMessages;
+  return kAppsWithoutRcs.contains(defaultPackage.trim())
+      ? RcsStanding.offForOther
+      : RcsStanding.maybeWithOther;
 }
 
 /// Whether taking the role would turn RCS off on this phone.

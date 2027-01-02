@@ -157,6 +157,47 @@ Stream<BridgeStateReport> matrixBridgeStates(sdk.Client client) =>
   return (bots: bots, rooms: rooms);
 }
 
+/// Whether [roomId] is the user's own chat with a bridge's bot, where passwords
+/// and sign-in codes are written.
+///
+/// Known by the bot's name or by a bridge naming it in one of its chats, so a
+/// server's bot may be called anything. Only a room with nobody else in it and
+/// without a bridge's stamp: a contact's chat has the bot in it too.
+bool isBridgeBotChat(sdk.Client client, String roomId) {
+  final room = client.getRoomById(roomId);
+  if (room == null || room.isSpace) return false;
+  for (final type in bridgeStateEventTypes) {
+    if (room.states[type]?.isNotEmpty ?? false) return false;
+  }
+  final others = <String>{
+    for (final MapEntry(key: id, value: member)
+        in (room.states[sdk.EventTypes.RoomMember] ??
+                const <String, sdk.StrippedStateEvent>{})
+            .entries)
+      if (id != client.userID &&
+          const {'join', 'invite'}.contains(member.content['membership']))
+        id,
+  };
+  final people =
+      (room.summary.mJoinedMemberCount ?? 0) +
+      (room.summary.mInvitedMemberCount ?? 0);
+  if (others.length > 1 || people > 2) return false;
+  // The members may not have loaded; the list of direct chats has the name.
+  final other = others.firstOrNull ?? room.directChatMatrixID;
+  if (other == null) return false;
+  return bridgeBotNetworkOf(other) != null || _isNamedAsBot(client, other);
+}
+
+bool _isNamedAsBot(sdk.Client client, String userId) => client.rooms.any(
+  (room) => bridgeStateEventTypes.any(
+    (type) =>
+        room.states[type]?.values.any(
+          (event) => event.content['bridgebot'] == userId,
+        ) ??
+        false,
+  ),
+);
+
 /// The report a push names, or null when it names anything else.
 Future<BridgeStateReport?> pushedBridgeState(
   sdk.Client client,

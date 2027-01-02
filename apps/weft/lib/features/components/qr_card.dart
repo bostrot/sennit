@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:weft_design/weft_design.dart';
+import '../../app/secret_on_screen.dart';
 
 /// A QR code on a white card, whatever the theme is doing.
 ///
@@ -23,6 +24,7 @@ class QrCard extends StatelessWidget {
     super.key,
     this.size = 220,
     this.semanticsLabel,
+    this.secret = true,
   }) : bytes = null;
 
   const QrCard.bytes(
@@ -30,6 +32,7 @@ class QrCard extends StatelessWidget {
     super.key,
     this.size = 220,
     this.semanticsLabel,
+    this.secret = true,
   }) : data = null;
 
   final String? data;
@@ -51,32 +54,39 @@ class QrCard extends StatelessWidget {
   /// forgetting it, which is how it was silent before.
   final String? semanticsLabel;
 
+  /// Whether whoever scans it gets into something: all of them but a public
+  /// address. Kept out of screenshots then.
+  final bool secret;
+
   @override
   Widget build(BuildContext context) {
     final bytes = this.bytes;
 
-    return Semantics(
-      image: true,
-      label:
-          semanticsLabel ??
-          'QR code. Scan it with the other device, or use the text version '
-              'below.',
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.all(WeftSpace.md),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: WeftRadius.allMd,
-        ),
-        child: bytes == null
-            ? QrImageView(data: data!, size: size, version: QrVersions.auto)
-            : QrImageView.withQr(
-                qr: QrCode.fromUint8List(
-                  data: bytes,
-                  errorCorrectLevel: QrErrorCorrectLevel.L,
+    return SecretOnScreen(
+      secret: secret,
+      child: Semantics(
+        image: true,
+        label:
+            semanticsLabel ??
+            'QR code. Scan it with the other device, or use the text version '
+                'below.',
+        excludeSemantics: true,
+        child: Container(
+          padding: const EdgeInsets.all(WeftSpace.md),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: WeftRadius.allMd,
+          ),
+          child: bytes == null
+              ? QrImageView(data: data!, size: size, version: QrVersions.auto)
+              : QrImageView.withQr(
+                  qr: QrCode.fromUint8List(
+                    data: bytes,
+                    errorCorrectLevel: QrErrorCorrectLevel.L,
+                  ),
+                  size: size,
                 ),
-                size: size,
-              ),
+        ),
       ),
     );
   }

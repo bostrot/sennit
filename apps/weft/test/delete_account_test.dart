@@ -164,7 +164,9 @@ void main() {
       final stores = WeftStores.inMemory()
         ..llmApiKey = 'sk-secret'
         ..calendarIcsUrl = 'https://calendar.example.org/private.ics';
-      stores.settings.setString(WeftSettings.themeMode, 'dark');
+      stores.settings
+        ..setString(WeftSettings.themeMode, 'dark')
+        ..setBool(WeftSettings.screenShieldDefault, value: true);
       stores.search.indexMessage(
         WeftMessage(
           eventId: r'$1',
@@ -194,6 +196,8 @@ void main() {
           .call();
 
       expect(stores.settings.getString(WeftSettings.themeMode), isNull);
+      // Whoever signs in next used Sennit before.
+      expect(stores.settings.screenShieldOn, isTrue);
       expect(await stores.search.keywordSearch('zebracorn'), isEmpty);
       expect(stores.llmApiKey, isNull);
       expect(stores.calendarIcsUrl, isNull);

@@ -18,6 +18,7 @@ import '../bridges/bridge_external_sign_in.dart' show ExternalSignInException;
 import 'browser_login.dart';
 import 'login_look.dart';
 import 'matrix_server_sheet.dart';
+import '../../app/secret_on_screen.dart';
 
 /// Where someone new lands unless they name a server of their own.
 const String kDefaultHomeserver = 'matrix.aachen.dev';
@@ -713,19 +714,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         if (form && needsCode) ...[
           const SizedBox(height: WeftSpace.md),
-          TextField(
-            controller: _inviteCode,
-            onChanged: (_) => _corrected(_At.inviteCode),
-            inputFormatters: const [TabMovesFocusFormatter()],
-            enabled: !_busy,
-            autocorrect: false,
-            enableSuggestions: false,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => unawaited(_submit()),
-            decoration: _decoration(
-              context,
-              _At.inviteCode,
-              l10n.loginInviteCodeField,
+          SecretOnScreen(
+            child: TextField(
+              controller: _inviteCode,
+              onChanged: (_) => _corrected(_At.inviteCode),
+              inputFormatters: const [TabMovesFocusFormatter()],
+              enabled: !_busy,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => unawaited(_submit()),
+              decoration: _decoration(
+                context,
+                _At.inviteCode,
+                l10n.loginInviteCodeField,
+              ),
             ),
           ),
           if (_errorAt != _At.inviteCode) ...[
@@ -867,37 +870,39 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     BuildContext context,
     String autofill, {
     required bool last,
-  }) => TextField(
-    controller: _password,
-    onChanged: (_) => _corrected(_At.password),
-    inputFormatters: const [TabMovesFocusFormatter()],
-    enabled: !_busy,
-    obscureText: !_showPassword,
-    autocorrect: false,
-    enableSuggestions: false,
-    autofillHints: [autofill],
-    textInputAction: last ? TextInputAction.done : TextInputAction.next,
-    onSubmitted: last ? (_) => unawaited(_submit()) : null,
-    decoration: _decoration(
-      context,
-      _At.password,
-      context.l10n.loginPasswordField,
-      // Out of the Tab order: Tab leads from the password on to the next
-      // field or the button.
-      suffix: ExcludeFocusTraversal(
-        child: Padding(
-          padding: const EdgeInsetsDirectional.only(end: WeftSpace.xs),
-          child: IconButton(
-            tooltip: _showPassword
-                ? context.l10n.loginHidePassword
-                : context.l10n.loginShowPassword,
-            icon: Icon(
-              _showPassword
-                  ? Icons.visibility_off_outlined
-                  : Icons.visibility_outlined,
-              size: 22,
+  }) => SecretOnScreen(
+    child: TextField(
+      controller: _password,
+      onChanged: (_) => _corrected(_At.password),
+      inputFormatters: const [TabMovesFocusFormatter()],
+      enabled: !_busy,
+      obscureText: !_showPassword,
+      autocorrect: false,
+      enableSuggestions: false,
+      autofillHints: [autofill],
+      textInputAction: last ? TextInputAction.done : TextInputAction.next,
+      onSubmitted: last ? (_) => unawaited(_submit()) : null,
+      decoration: _decoration(
+        context,
+        _At.password,
+        context.l10n.loginPasswordField,
+        // Out of the Tab order: Tab leads from the password on to the next
+        // field or the button.
+        suffix: ExcludeFocusTraversal(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(end: WeftSpace.xs),
+            child: IconButton(
+              tooltip: _showPassword
+                  ? context.l10n.loginHidePassword
+                  : context.l10n.loginShowPassword,
+              icon: Icon(
+                _showPassword
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                size: 22,
+              ),
+              onPressed: () => setState(() => _showPassword = !_showPassword),
             ),
-            onPressed: () => setState(() => _showPassword = !_showPassword),
           ),
         ),
       ),

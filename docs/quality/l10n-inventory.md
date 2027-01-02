@@ -21,7 +21,7 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 
 | File | Line | Literal | Why |
 | --- | ---: | --- | --- |
-| `apps/weft/android/app/src/main/AndroidManifest.xml` | 124 | `'Sennit'` | the app's own name, never translated. |
+| `apps/weft/android/app/src/main/AndroidManifest.xml` | 130 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/app/first_start_page.dart` | 405 | `'$number'` | a step number, the same in every language. |
 | `apps/weft/lib/app/menus.dart` | 122 | `'Sennit'` | macOS replaces this with the app's own name. |
 | `apps/weft/lib/app/shortcuts.dart` | 922 | `'${value.text}\n'` | the user's own draft with a line break added. |
@@ -51,9 +51,9 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/features/merge/name_merge_chat.dart` | 64 | `'\u2066@$username\u2069'` | a user name, kept left to right. |
 | `apps/weft/lib/features/merge/name_merge_chat.dart` | 74 | `'${_day(last.timestamp, ref.watch(clockProvider)())} · ${messageLine(context, last)}'` | a date and the message's own words. |
 | `apps/weft/lib/features/search/search_screen.dart` | 718 | `'${context.l10n.searchIndexingPaused(pending)}\n$reason'` | the second line is the endpoint's own error. |
-| `apps/weft/lib/features/settings/endpoints_screen.dart` | 62 | `'${_settings.getInt('search.embedding_dimensions') ?? 1536}'` | a number in a text field. |
-| `apps/weft/lib/features/settings/mcp_screen.dart` | 326 | `'$entry'` | a machine-readable audit line; its screen-reader label is translated. |
-| `apps/weft/lib/features/settings/pro_screen.dart` | 766 | `'BRAID-XXXXX-XXXXX-XXXXX-XXXXX'` | the shape of a licence key, not prose. |
+| `apps/weft/lib/features/settings/endpoints_screen.dart` | 63 | `'${_settings.getInt('search.embedding_dimensions') ?? 1536}'` | a number in a text field. |
+| `apps/weft/lib/features/settings/mcp_screen.dart` | 332 | `'$entry'` | a machine-readable audit line; its screen-reader label is translated. |
+| `apps/weft/lib/features/settings/pro_screen.dart` | 775 | `'BRAID-XXXXX-XXXXX-XXXXX-XXXXX'` | the shape of a licence key, not prose. |
 | `apps/weft/lib/features/settings/updates_screen.dart` | 98 | `'• $note'` | a bullet before a release-note line, which is English on the release page. |
 | `apps/weft/lib/main.dart` | 1643 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/services/backup/backup_service.dart` | 69 | `'Sennit backup'` | the name of Sennit's own file format, as the system file dialog lists it. |

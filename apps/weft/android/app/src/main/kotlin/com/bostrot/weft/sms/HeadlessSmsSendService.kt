@@ -46,7 +46,17 @@ class HeadlessSmsSendService : Service() {
         if (body.isNullOrEmpty()) return
 
         for (address in recipients(intent.data)) {
-            SmsSender.send(this, address, body)
+            SmsSender.send(this, address, body, keep = true).report(
+                // An open chat shows it at once, also one that is there to be
+                // tried again.
+                show = SmsBridge::deliverSent,
+                sent = {},
+                notSent = { why ->
+                    SmsProvider.threadFor(this, address)?.let {
+                        SmsNotifications.showNotSent(this, it, address, why)
+                    }
+                },
+            )
         }
     }
 

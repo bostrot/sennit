@@ -93,6 +93,28 @@ class SettingsStore {
   };
 }
 
+/// Whether the window is kept out of screen capture; see
+/// [WeftSettings.screenShield].
+extension ScreenShieldStart on SettingsStore {
+  bool get screenShieldOn => getBool(
+    WeftSettings.screenShield,
+    fallback: getBool(WeftSettings.screenShieldDefault),
+  );
+
+  /// Decides, the first time this version opens the settings, whether
+  /// screenshots start blocked. To be asked before anything else is written: a
+  /// new installation is one with no setting at all, and every version wrote
+  /// some at its first start. [replaced] when the settings are empty only
+  /// because the file with the old ones could not be opened any more.
+  void decideScreenShield({required bool replaced}) {
+    if (getString(WeftSettings.screenShieldDefault) != null) return;
+    setBool(
+      WeftSettings.screenShieldDefault,
+      value: replaced || all().isNotEmpty,
+    );
+  }
+}
+
 /// An entry the keychain holds but can never decrypt again: it was written
 /// under a key that is gone. Not thrown for a keychain that is merely locked
 /// or busy — that one still has the entry.
@@ -509,9 +531,15 @@ abstract final class WeftSettings {
 
   /// Whether Sennit's window is kept out of screen capture — screenshots,
   /// recordings, screen sharing, Windows Recall and the assistants that read
-  /// the screen. On unless set, as in Signal; synced, so a device added later
-  /// starts with the answer the others already have.
+  /// the screen. Synced, so a device added later starts with the answer the
+  /// others already have. Unset, [screenShieldDefault] says.
   static const String screenShield = 'privacy.screen_shield';
+
+  /// What [screenShield] is while nobody has set it: on for whoever used
+  /// Sennit before screenshots were allowed, off on a new installation.
+  /// Written once, by [ScreenShieldStart]. Never a choice, and kept on this
+  /// device, or it would overrule a choice made on another one.
+  static const String screenShieldDefault = 'onboarding.screen_shield_default';
 
   /// The answer to the first question about usage statistics, which was asked
   /// up to 1.0.53: screens opened, features used, the app version and the

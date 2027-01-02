@@ -66,6 +66,7 @@ class SimplexAddressView extends StatelessWidget {
                 address,
                 size: 220,
                 semanticsLabel: l10n.simplexAddressQrLabel,
+                secret: false,
               ),
             ),
             const SizedBox(height: WeftSpace.md),
