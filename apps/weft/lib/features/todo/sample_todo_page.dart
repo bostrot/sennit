@@ -34,7 +34,7 @@ class SampleTodoPage extends ConsumerWidget {
       body: WeftReadingPane(
         child: ListView(
           // A list with its own padding adds the system's inset itself.
-          padding: EdgeInsets.fromLTRB(
+          padding: EdgeInsetsDirectional.fromSTEB(
             WeftSpace.lg,
             WeftSpace.lg,
             WeftSpace.lg,

@@ -18,7 +18,7 @@ void main() {
       addTearDown(stores.dispose);
       await pumpWeft(
         tester,
-        const SettingsScreen(),
+        const SettingsPageScreen(page: SettingsPage.privacy),
         size: const Size(390, 844),
         mode: mode,
         design: WeftDesign.clean,

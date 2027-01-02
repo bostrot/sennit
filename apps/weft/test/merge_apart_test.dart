@@ -231,7 +231,10 @@ void main() {
           r2.chatForRoom(maraSignalRoom)!,
         ),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+      // Until it is out, however busy the machine: sending takes its time.
+      for (var i = 0; i < 100 && lastAccount.sentTo.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
       expect(lastAccount.sentTo, [maraSignalRoom]);
     });
 

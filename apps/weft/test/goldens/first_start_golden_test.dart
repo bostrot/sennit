@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/first_start.dart';
+import 'package:weft/features/bridges/bridges_screen.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/notification_providers.dart';
 import 'package:weft/app/sample_chats.dart';
@@ -16,6 +17,7 @@ import 'package:weft/features/inbox/inbox_preview.dart';
 import 'package:weft/features/settings/usage_stats_consent.dart';
 import 'package:weft/services/account/account_deletion.dart';
 import 'package:weft/services/notifications/push_registration.dart';
+import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
@@ -92,6 +94,10 @@ void main() {
                   url: Uri.parse('https://example.org/${network.name}'),
                 ),
             ],
+          ),
+          // Every bridge answers that nothing is connected yet.
+          bridgeBackendFactoryProvider.overrideWithValue(
+            (network, {botUserId, provisioningUrl}) => _Bridge(),
           ),
           firstStartPartsProvider.overrideWithValue(
             FirstStartParts(
@@ -354,4 +360,12 @@ class _Session implements WeftMatrixSession {
 class _Push implements PushTransport {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Bridge extends Fake implements BridgeLoginBackend {
+  @override
+  Future<BridgeWhoami> whoami() async => const BridgeWhoami(logins: []);
+
+  @override
+  void dispose() {}
 }

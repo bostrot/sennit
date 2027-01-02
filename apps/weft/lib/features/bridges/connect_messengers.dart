@@ -346,8 +346,15 @@ class _OfferRow extends StatelessWidget {
       _OfferState.checking || _OfferState.wasOpen => null,
       _OfferState.connected => _Connected(l10n.firstMessengersConnected),
       _OfferState.failed => OutlinedButton(
+        // Room around a label that large text breaks into two lines.
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(
+            horizontal: WeftSpace.lg,
+            vertical: WeftSpace.sm,
+          ),
+        ),
         onPressed: onRetry,
-        child: Text(l10n.settingsTryAgain),
+        child: Text(l10n.settingsTryAgain, textAlign: TextAlign.center),
       ),
       _OfferState.open => Semantics(
         label: l10n.firstMessengersConnectTo(network.label),
