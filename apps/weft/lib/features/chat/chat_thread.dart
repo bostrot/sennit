@@ -26,6 +26,7 @@ import 'jump_to_date.dart';
 import 'jump_to_latest_button.dart';
 import 'link_actions_sheet.dart';
 import 'rich_text_view.dart';
+import 'search_marks.dart';
 import 'thread_scroll.dart';
 
 /// What every conversation on screen does the same way, whoever is on the
@@ -141,6 +142,10 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// The answer to the query in [searchQuery], newest first; null while
   /// nothing has been asked, which the bar draws differently from "no matches".
   List<String>? searchMatches;
+
+  /// The words behind [searchMatches], marked in each of them. Set with the
+  /// answer rather than read from the field, which may be a word further on.
+  SearchMarks searchMarks = SearchMarks.none;
 
   /// Which of [searchMatches] is on screen. 0 is the newest.
   int searchPosition = 0;
@@ -365,6 +370,7 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       searchOpen = false;
       searchQuery.clear();
       searchMatches = null;
+      searchMarks = SearchMarks.none;
       searchPosition = 0;
       searchBusy = false;
       dropSearchHighlight();
@@ -392,6 +398,7 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     if (chatSearchTerms(query).isEmpty) {
       setState(() {
         searchMatches = null;
+        searchMarks = SearchMarks.none;
         searchBusy = false;
         dropSearchHighlight();
       });
@@ -411,6 +418,10 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     );
     setState(() {
       searchMatches = matches;
+      searchMarks = SearchMarks(
+        terms: chatSearchTerms(query),
+        eventIds: matches,
+      );
       searchPosition = 0;
       searchBusy = false;
       if (matches.isEmpty) dropSearchHighlight();
@@ -569,7 +580,10 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// the screen so the composer keeps the framework's own copy for its caret.
   ///
   /// The message keys go outside both, for the same reason.
-  Widget selectableMessages(Widget list) {
+  ///
+  /// The words a search found are handed down here too; see [SearchMarks].
+  Widget selectableMessages(Widget messages) {
+    final list = SearchMarksScope(marks: searchMarks, child: messages);
     if (!context.hasPointer) return messageKeyHandlers(list);
     return messageKeyHandlers(
       Shortcuts(

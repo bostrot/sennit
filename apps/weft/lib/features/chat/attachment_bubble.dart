@@ -40,6 +40,7 @@ import '../../services/models/model_transport.dart';
 import 'media_save_failure.dart';
 import 'missing_media.dart';
 import 'rich_text_view.dart';
+import 'search_marks.dart';
 import 'voice_playback_problem.dart';
 
 /// The hero tag joining a bubble's thumbnail to its full-screen self.
@@ -2043,8 +2044,15 @@ class AttachmentTranscript extends StatelessWidget {
                   // caption above it.
                   Flexible(
                     child: WeftSelectionLine(
-                      child: Text(
-                        transcript,
+                      child: Text.rich(
+                        TextSpan(
+                          children:
+                              SearchMarks.of(
+                                context,
+                                message.eventId,
+                              )?.applyTo([TextSpan(text: transcript)]) ??
+                              [TextSpan(text: transcript)],
+                        ),
                         style: context.text.bodySmall?.copyWith(
                           color: palette.muted(
                             onBubble,

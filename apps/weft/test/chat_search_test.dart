@@ -8,7 +8,9 @@ import 'package:weft/app/stores.dart';
 import 'package:weft/data/demo_repository.dart';
 import 'package:weft/features/chat/chat_search.dart';
 import 'package:weft/features/chat/chat_view.dart';
+import 'package:weft/features/chat/message_bubble.dart';
 import 'package:weft/features/chat/rich_text_view.dart';
+import 'package:weft/features/chat/search_marks.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_search/weft_search.dart';
@@ -186,6 +188,97 @@ void main() {
     await tester.tap(find.byTooltip('Next match'));
     await tester.pumpAndSettle();
     expect(find.text('1 of 2'), findsOneWidget);
+  });
+
+  /// The words drawn with the marker pen over them, top to bottom.
+  List<String> markedWords(WidgetTester tester) {
+    final found = <String>[];
+    for (final rich in tester.widgetList<RichText>(find.byType(RichText))) {
+      rich.text.visitChildren((span) {
+        if (span is TextSpan &&
+            span.style?.backgroundColor == WeftPalette.searchMark) {
+          found.add(span.text!);
+        }
+        return true;
+      });
+    }
+    return found;
+  }
+
+  for (final surface in [WeftSurface.touch, WeftSurface.mac]) {
+    testWidgets('the searched word is marked in its message: $surface', (
+      tester,
+    ) async {
+      await pumpChat(tester, surface: surface);
+      await tester.tap(searchButton());
+      await tester.pumpAndSettle();
+      expect(markedWords(tester), isEmpty);
+
+      await search(tester, 'PANCAKE');
+      expect(markedWords(tester), ['pancake']);
+
+      // Both words have to be there: "breakfast" alone is not a match.
+      await search(tester, 'pancake river');
+      expect(markedWords(tester), ['pancake', 'river']);
+
+      await search(tester, '');
+      expect(markedWords(tester), isEmpty);
+
+      await search(tester, 'pancake');
+      await tester.tap(find.byTooltip('Close search'));
+      await tester.pumpAndSettle();
+      expect(markedWords(tester), isEmpty);
+    });
+  }
+
+  testWidgets('a word is marked in a caption and a transcript', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          chatRepositoryProvider.overrideWithValue(demo),
+          storesProvider.overrideWithValue(stores),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: weftLocalizationsDelegates,
+          theme: WeftTheme.build(),
+          home: Scaffold(
+            body: SearchMarksScope(
+              marks: SearchMarks(
+                terms: const ['pancake'],
+                eventIds: const [r'$file', r'$voice'],
+              ),
+              child: Column(
+                children: [
+                  for (final (id, kind, transcript) in [
+                    (r'$file', MessageKind.file, null),
+                    (r'$voice', MessageKind.voice, 'bring the pancake pan'),
+                  ])
+                    MessageBubble(
+                      message: WeftMessage(
+                        eventId: id,
+                        roomId: '!room:example.org',
+                        network: ChatNetwork.telegram,
+                        senderId: '@grace:example.org',
+                        senderName: 'Grace',
+                        timestamp: DateTime(2026, 8, 18),
+                        kind: kind,
+                        isOwn: false,
+                        body: transcript == null ? 'the pancake recipe' : '',
+                        attachmentName: transcript == null ? 'a.pdf' : null,
+                        transcript: transcript,
+                      ),
+                      showNetwork: false,
+                      groupedWithPrevious: false,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(markedWords(tester), ['pancake', 'pancake']);
   });
 
   testWidgets('Enter in the field steps to the next older match', (

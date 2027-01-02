@@ -91,6 +91,13 @@ void main() {
       expect(WeftContrast.inkOn(green), const Color(0xFF000000));
     });
 
+    test('a searched word reads on its mark', () {
+      expect(
+        WeftContrast.ratio(WeftPalette.onSearchMark, WeftPalette.searchMark),
+        greaterThanOrEqualTo(7),
+      );
+    });
+
     test('dim() gives up only as much alpha as contrast requires', () {
       const ink = Color(0xFFFFFFFF);
       const background = Color(0xFF6C5CE7);
