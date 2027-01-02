@@ -48,6 +48,49 @@ void main() {
     expect(settings.getString('appearance.theme'), 'light');
   });
 
+  group('screenshots stay as they were', () {
+    for (final (name, before, after) in [
+      ('blocked', {WeftSettings.screenShieldDefault: true}, true),
+      (
+        'allowed by the person',
+        {
+          WeftSettings.screenShieldDefault: true,
+          WeftSettings.screenShield: false,
+        },
+        false,
+      ),
+      ('blocked by the person', {WeftSettings.screenShield: true}, true),
+      ('used before anything was decided', {'appearance.big': true}, true),
+      ('never used', <String, bool>{}, null),
+    ]) {
+      test(name, () {
+        final settings = SettingsStore(db);
+        before.forEach((key, value) => settings.setBool(key, value: value));
+
+        db.wipe();
+
+        expect(settings.all(), {
+          if (after != null) WeftSettings.screenShieldDefault: '$after',
+        });
+      });
+    }
+
+    test('or nothing is deleted', () {
+      final settings = SettingsStore(db)
+        ..setString('appearance.theme', 'dark')
+        ..setBool(WeftSettings.screenShield, value: true);
+      db.raw.execute(
+        'CREATE TRIGGER stuck BEFORE INSERT ON settings '
+        "BEGIN SELECT RAISE(ABORT, 'full'); END",
+      );
+
+      expect(db.wipe, throwsA(anything));
+
+      expect(settings.getString('appearance.theme'), 'dark');
+      expect(settings.screenShieldOn, isTrue);
+    });
+  });
+
   test('the deleted text is gone from the file, not only from the tables', () {
     SearchStore(
       db,

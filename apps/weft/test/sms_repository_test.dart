@@ -49,6 +49,50 @@ void main() {
     platform.dispose();
   });
 
+  test('started twice at once, a text comes in once', () async {
+    platform.threads = [smsThreadRow(id: '7', unreadCount: 0)];
+    sms = SmsChatRepository(gateway: gateway);
+    await Future.wait([sms.start(), sms.refreshStatus()]);
+    expect(platform.calls.where((call) => call == 'getPending'), hasLength(1));
+  });
+
+  test('started again later, it does not listen twice', () async {
+    platform.threads = [smsThreadRow(id: '7', unreadCount: 0)];
+    sms = SmsChatRepository(gateway: gateway);
+    await sms.start();
+    platform.threads = [
+      smsThreadRow(id: '7', unreadCount: 0),
+      smsThreadRow(id: '8', unreadCount: 0),
+    ];
+    await sms.start();
+
+    expect(platform.calls.where((call) => call == 'getPending'), hasLength(1));
+    expect(sms.chats, hasLength(2), reason: 'read again all the same');
+  });
+
+  test('permissions given later bring the chats without a restart', () async {
+    platform.status = const {
+      'supported': true,
+      'isDefault': true,
+      'hasPermissions': false,
+    };
+    await start();
+    expect(sms.chats, isEmpty);
+
+    platform
+      ..status = const {
+        'supported': true,
+        'isDefault': true,
+        'hasPermissions': true,
+      }
+      ..threads = [smsThreadRow()];
+    final status = await sms.refreshStatus();
+
+    expect(status.hasPermissions, isTrue);
+    expect(sms.chats, hasLength(1));
+    expect(platform.calls.where((call) => call == 'getPending'), hasLength(1));
+  });
+
   group('a number from an sms link', () {
     test('finds the thread however the number is written', () async {
       platform.threads = [
@@ -275,6 +319,41 @@ void main() {
       expect(sms.chats.single.unreadCount, 1);
     });
 
+    test('a picture message not loaded yet is no empty bubble', () async {
+      platform.threads = [smsThreadRow(unreadCount: 0)];
+      platform.messages = [smsRow(id: '11')];
+      await start();
+      final source = await sms.openTimeline('sms:thread:7');
+      await source!.loadMore();
+
+      await platform.emit('onSmsReceived', {
+        ...smsRow(id: 'mms-3', body: '', timestamp: 1700000005000),
+        'mms': 'waiting',
+        'unreadCount': 1,
+      });
+
+      expect(source.loaded.first.eventId, 'sms:msg:mms-3');
+      expect(source.loaded.first.mms?.state, MmsState.waiting);
+      expect(sms.chats.single.lastMessage?.mms?.state, MmsState.waiting);
+      expect(sms.chats.single.unreadCount, 1);
+    });
+
+    test(
+      'the inbox knows a picture message before the chat is opened',
+      () async {
+        // The provider has no snippet for one, only the message itself.
+        platform.threads = [
+          {
+            ...smsThreadRow(snippet: ''),
+            'last': {...smsRow(id: 'mms-3', body: ''), 'mms': 'expired'},
+          },
+        ];
+        await start();
+
+        expect(sms.chats.single.lastMessage?.mms?.state, MmsState.expired);
+      },
+    );
+
     test('a message for an unknown thread creates one', () async {
       // An SMS can start the process, so the first thing Weft ever learns
       // about a conversation is sometimes a message in it.
@@ -454,6 +533,25 @@ void main() {
       expect(
         () => sms.send('sms:thread:7', 'hello'),
         throwsA(isA<StateError>()),
+      );
+    });
+
+    test('a text the phone could not store names the reason', () async {
+      platform
+        ..threads = [smsThreadRow()]
+        ..failures = const {'sendMessage': 'not_stored'};
+
+      await start();
+
+      await expectLater(
+        sms.send('sms:thread:7', 'hello'),
+        throwsA(
+          isA<SmsSendRefused>().having(
+            (e) => e.refusal,
+            'refusal',
+            SmsRefusal.notStored,
+          ),
+        ),
       );
     });
 

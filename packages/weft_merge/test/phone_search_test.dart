@@ -142,6 +142,35 @@ void main() {
     expect(looksLikePhoneNumber(''), isFalse);
   });
 
+  test('containsPhoneNumber finds one inside other words', () {
+    for (final text in [
+      '0151 2345678',
+      'call 0151',
+      'call 0151 2345678 tomorrow',
+      'Mia +49 151 2345678',
+      'Mia (0151) 234-5678',
+      'Mia +1 (415) 555-0123',
+      'number 4155550123',
+      'رقم ٠١٥١٢٣٤٥٦٧٨',
+      'नंबर ०१५१२३४५',
+      'Mia\u202a+49\u202c151 2345678',
+    ]) {
+      expect(containsPhoneNumber(text), isTrue, reason: text);
+    }
+    for (final text in [
+      '',
+      'cabin in the mountains',
+      'dinner 24.12.2025',
+      'dinner on 2025-12-24',
+      'holiday 2026',
+      'hotel 10115 Berlin',
+      'train at 09:30',
+      'the 1200 euro bill',
+    ]) {
+      expect(containsPhoneNumber(text), isFalse, reason: text);
+    }
+  });
+
   test('calling codes', () {
     expect(callingCodeOf('de'), '49');
     expect(callingCodeOf('CA'), '1');

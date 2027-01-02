@@ -14,6 +14,7 @@ import '../../app/device_unlock_providers.dart';
 import '../../app/first_start.dart';
 import '../../app/first_steps.dart';
 import '../../app/localisation.dart';
+import '../../app/settings_paths.dart';
 import '../../app/lost_sign_in_providers.dart';
 import '../../app/occasion_providers.dart';
 import '../../app/providers.dart';
@@ -31,6 +32,7 @@ import 'inbox_note.dart';
 import 'inbox_shortcut_bar.dart';
 import 'name_merges_note.dart';
 import 'separated_note.dart';
+import 'waiting_separation_note.dart';
 import 'sign_in_note.dart';
 
 /// What the chat list has to say, one at a time: a messenger that is signed out
@@ -46,13 +48,21 @@ import 'sign_in_note.dart';
 /// It also tells that queue when the chat list has been in front, untouched,
 /// for a moment; see [Attention.look].
 class InboxNotes extends ConsumerStatefulWidget {
-  const InboxNotes({super.key, required this.onSignIn, this.openerOf});
+  const InboxNotes({
+    super.key,
+    required this.onSignIn,
+    this.openerOf,
+    this.chatBeside = false,
+  });
 
   /// Opens the sign-in of a messenger that is signed out.
   final void Function(LostSignIn loss) onSignIn;
 
   /// What opens a messenger's own app, null where this device cannot.
   final OpenNetworkApp? Function(ChatNetwork network)? openerOf;
+
+  /// Whether the open chat shows next to the list, rather than over it.
+  final bool chatBeside;
 
   /// How long the chat list is at rest before anything asks for attention.
   static const Duration rest = Duration(seconds: 3);
@@ -122,10 +132,16 @@ class _InboxNotesState extends ConsumerState<InboxNotes>
 
   void _look() {
     if (!mounted || !_inFront) return;
+    // A chat was opened in this very moment, and no frame has shown it yet.
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
     final typing = _typing;
     final next = ref
         .read(attentionProvider.notifier)
-        .look(returned: _returned, typing: typing);
+        .look(
+          returned: _returned,
+          typing: typing,
+          chatBeside: widget.chatBeside,
+        );
     if (typing) _wait(InboxNotes._whileTyping);
     switch (next) {
       case AttentionKind.statistics:
@@ -150,11 +166,18 @@ class _InboxNotesState extends ConsumerState<InboxNotes>
 
   @override
   Widget build(BuildContext context) {
+    // The chat beside the list was closed: that is a quiet moment too.
+    ref.listen(selectedChatProvider, (_, chat) {
+      if (chat == null && widget.chatBeside && _inFront) _wait(InboxNotes.rest);
+    });
     if (ref.watch(signInNoteProvider) != null) {
       return SignInNote(onSignIn: widget.onSignIn, openerOf: widget.openerOf);
     }
     if (ref.watch(separatedChatsProvider).isNotEmpty) {
       return const SeparatedNote();
+    }
+    if (ref.watch(waitingNoteProvider) != null) {
+      return const WaitingSeparationNote();
     }
     if (ref.watch(nameMergesNoteProvider)) return const NameMergesNote();
     if (ref.watch(unlockNoteProvider)) return const UnlockWaitingNote();
@@ -249,7 +272,10 @@ class SettingsOfferNote extends ConsumerWidget {
       onAction: () {
         answer(WeftSettings.syncEnabled);
         ref.read(usageStatsProvider).deviceSyncOn();
-        showWeftMessage(context, l10n.deviceSyncOfferDone);
+        showWeftMessage(
+          context,
+          l10n.deviceSyncOfferDone(SettingsPaths.deviceSync(l10n)),
+        );
       },
       onClose: () => answer(WeftSettings.syncOfferClosed),
     );

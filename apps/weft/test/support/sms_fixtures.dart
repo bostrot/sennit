@@ -54,6 +54,9 @@ class FakeSmsChannel {
   /// What `sendMessage` writes back, or null for a platform that refused.
   Map<String, Object?>? sentRow;
 
+  /// Whether a failed text is there to be deleted.
+  bool deletes = true;
+
   /// How the role dialog ended, as `SmsRole.Outcome` spells it on the wire.
   ///
   /// A string rather than a bool, because the platform side stopped answering
@@ -103,7 +106,10 @@ class FakeSmsChannel {
       case 'getPending':
         return pending;
       case 'sendMessage':
+      case 'resendMessage':
         return sentRow;
+      case 'deleteFailedMessage':
+        return deletes;
       case 'markThreadRead':
         return 3;
       default:

@@ -37,7 +37,7 @@ class CompanionAvatar extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: AlignmentDirectional.topStart,
                   end: AlignmentDirectional.bottomEnd,
-                  colors: [colors.primary, colors.tertiary],
+                  colors: context.todoColors.markGradient,
                 ),
               ),
               child: Icon(

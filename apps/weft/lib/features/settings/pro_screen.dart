@@ -11,6 +11,7 @@ import 'package:weft_design/weft_design.dart';
 import '../../app/a11y.dart';
 import '../../app/billing_providers.dart';
 import '../../app/localisation.dart';
+import '../../app/secret_on_screen.dart';
 import '../../services/billing/billing_store.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/billing/license_client.dart';
@@ -754,19 +755,28 @@ class _LicenseFormState extends ConsumerState<_LicenseForm> {
           ),
           const SizedBox(height: WeftSpace.lg),
         ],
-        TextField(
-          controller: _key,
-          inputFormatters: const [TabMovesFocusFormatter()],
-          autocorrect: false,
-          enableSuggestions: false,
-          textCapitalization: TextCapitalization.characters,
-          decoration: InputDecoration(
-            labelText: l10n.proLicenseLabel,
-            // l10n-ignore: the shape of a licence key, not prose.
-            hintText: 'BRAID-XXXXX-XXXXX-XXXXX-XXXXX',
-            errorText: _error,
+        // Only once something is typed: the page without a key is an offer
+        // people may want a picture of.
+        ValueListenableBuilder(
+          valueListenable: _key,
+          builder: (context, typed, field) => SecretOnScreen(
+            secret: typed.text.trim().isNotEmpty,
+            child: field!,
           ),
-          onSubmitted: (_) => _activate(),
+          child: TextField(
+            controller: _key,
+            inputFormatters: const [TabMovesFocusFormatter()],
+            autocorrect: false,
+            enableSuggestions: false,
+            textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(
+              labelText: l10n.proLicenseLabel,
+              // l10n-ignore: the shape of a licence key, not prose.
+              hintText: 'BRAID-XXXXX-XXXXX-XXXXX-XXXXX',
+              errorText: _error,
+            ),
+            onSubmitted: (_) => _activate(),
+          ),
         ),
         const SizedBox(height: WeftSpace.sm),
         OutlinedButton(

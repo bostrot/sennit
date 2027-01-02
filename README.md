@@ -100,10 +100,13 @@ Sennit AI are optional.
   person's first name, into the composer for you to check and send.
 - 🔕 Read receipts, typing indicators and presence — sent and shown, with a
   privacy switch for each.
-- 📊 **No analytics unless you opt in.** Sennit asks once whether it may send
-  anonymous usage statistics — screens opened and a few feature events — to
-  our self-hosted, cookie-free Plausible; no is the default and can be changed
-  any time. See [PRIVACY.md](PRIVACY.md).
+- 📊 **No analytics unless you opt in.** Each device asks once whether Sennit
+  may count how it is used (not again if you said no to the earlier question;
+  the switch is in Settings): app starts, kinds of pages opened, messengers
+  connected and features used, with app version, system, country and city, no
+  lasting ID, never your chats or contacts. It goes to our self-hosted
+  Plausible, a privacy-friendly analytics tool without cookies. No is the
+  default and can be changed any time. See [PRIVACY.md](PRIVACY.md).
 - ⏳ **Disappearing messages**, per conversation: erase after an hour, a day or
   ninety days, counted from when a message arrived or from when you read it.
   Your own messages are redacted for everyone; the rest — text, photos and the
@@ -122,8 +125,8 @@ Sennit AI are optional.
   scheduled sending, reminders, and Home&nbsp;Assistant / paperless-ngx
   integrations.
 - 🛠️ An embedded [MCP](https://modelcontextprotocol.io) server, so your own
-  agents can search, send and schedule through Sennit — guarded by scoped API
-  keys, and by default nothing is sent without your OK.
+  agents can search, send, schedule and change settings through Sennit —
+  guarded by scoped API keys, and by default nothing is sent without your OK.
 
 ## Screenshots
 
@@ -326,6 +329,7 @@ packages/
   weft_transcribe/    Speech-to-text adapters (local Whisper + endpoints)
   weft_crispasr/      On-device Cohere Transcribe, built from CrispASR
   weft_store/         SQLite persistence, settings, secrets
+  weft_keep_alive/    Keeps Android running while a reply goes out
   weft_ai/            The LlmClient port, budgets, limits, AI prompts
   weft_bridges/       Bridge provisioning (mautrix bridgev2 API)
   weft_notify/        Notification decisions, rendering, policies
@@ -377,6 +381,12 @@ fix it.
 Issues and pull requests are welcome — see
 [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: see
 [SECURITY.md](SECURITY.md).
+
+## Chat
+
+Questions or ideas? Join the Matrix room for all bostrot projects:
+[#bostrot:matrix.aachen.dev](https://matrix.to/#/#bostrot:matrix.aachen.dev).
+Please report bugs as issues.
 
 ## License
 

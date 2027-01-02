@@ -239,6 +239,154 @@ void main() {
       expect(stores.settings.getJson('secrets.failed_opens'), isNull);
     });
 
+    group('with something still to be erased', () {
+      late _RecordingSecrets keychain;
+
+      setUp(() async {
+        keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link});
+        final stores = await start(keychain);
+        stores.settings.setString('saved', 'before');
+        stores.db.raw.execute(
+          'CREATE TRIGGER stuck BEFORE DELETE ON settings '
+          "BEGIN SELECT RAISE(ABORT, 'full'); END",
+        );
+        await expectLater(
+          stores.db.erase(),
+          throwsA(isA<IndexEraseException>()),
+        );
+        stores.dispose();
+        keychain.reads.clear();
+      });
+
+      Future<WeftStores> startApp() => WeftStores.open(
+        directoryOverride: database,
+        secretStore: keychain,
+        encryptOld: true,
+        mayStartOver: true,
+        finishErase: (_) => const [],
+      );
+
+      void makeRoom() {
+        final db = WeftDatabase.openAt(database);
+        db.raw.execute('DROP TRIGGER stuck');
+        db.dispose();
+      }
+
+      test('the app finishes it before it reads anything', () async {
+        makeRoom();
+        final stores = await startApp();
+        addTearDown(stores.dispose);
+        expect(keychain.readsBeforeErase, 0);
+        expect(keychain.values, isEmpty);
+        expect(stores.calendarIcsUrl, isNull);
+        expect(stores.lostSecrets, isEmpty);
+        expect(stores.settings.getString('saved'), isNull);
+        expect(stores.db.eraseOwed, isFalse);
+      });
+
+      test('it stays owed where nobody sees to the Matrix session', () async {
+        makeRoom();
+        final stores = await WeftStores.open(
+          directoryOverride: database,
+          secretStore: keychain,
+          encryptOld: true,
+        );
+        addTearDown(stores.dispose);
+        expect(stores.db.eraseOwed, isTrue);
+      });
+
+      test('a keychain that never opens again is still started over', () async {
+        makeRoom();
+        keychain.broken = true;
+        for (var i = 0; i < 3; i++) {
+          expect(keychain.startedOver, 0);
+          await expectLater(startApp(), throwsStateError);
+          // An hour passes.
+          final db = WeftDatabase.openAt(database);
+          final settings = SettingsStore(db);
+          final opens = settings.getJson('secrets.failed_opens');
+          if (opens != null) {
+            expect(opens['count'], i + 1);
+            settings.setJson('secrets.failed_opens', {
+              ...opens,
+              'first': DateTime.parse(
+                '${opens['first']}',
+              ).subtract(const Duration(hours: 1)).toIso8601String(),
+            });
+          }
+          db.dispose();
+        }
+        expect(keychain.startedOver, 1);
+        keychain.broken = false;
+        final stores = await startApp();
+        addTearDown(stores.dispose);
+        expect(stores.db.eraseOwed, isFalse);
+      });
+
+      test('the secrets go although the index still cannot', () async {
+        final stores = await startApp();
+        addTearDown(stores.dispose);
+        expect(keychain.values, isEmpty);
+        expect(stores.db.eraseOwed, isTrue);
+      });
+
+      test('a background start leaves it to the app', () async {
+        makeRoom();
+        await expectLater(start(keychain), throwsA(isA<IndexEraseException>()));
+        expect(keychain.reads, isEmpty);
+        expect(keychain.values, isNotEmpty);
+      });
+    });
+
+    group('screenshots stay blocked through an erasing', () {
+      Future<WeftStores> startApp() => WeftStores.open(
+        directoryOverride: database,
+        secretStore: _RecordingSecrets({}),
+        encryptOld: true,
+        mayStartOver: true,
+        finishErase: (_) => const [],
+      );
+
+      /// The index is emptied, something else is not, and the app is gone
+      /// before it does anything more.
+      Future<void> eraseHalf(WeftDatabase db) async {
+        await expectLater(
+          db.erase(also: [() async => throw StateError('held')]),
+          throwsA(isA<IndexEraseException>()),
+        );
+        db.dispose();
+      }
+
+      for (final blocked in [true, false]) {
+        test('that was stopped halfway, as they were: $blocked', () async {
+          final db = WeftDatabase.openAt(database);
+          SettingsStore(db)
+            ..setBool(WeftSettings.screenShieldDefault, value: !blocked)
+            ..setBool(WeftSettings.screenShield, value: blocked);
+          await eraseHalf(db);
+
+          final stores = await startApp();
+          addTearDown(stores.dispose);
+          expect(stores.db.eraseOwed, isFalse);
+          expect(stores.settings.screenShieldOn, blocked);
+        });
+      }
+
+      test('that takes an unreadable index along', () async {
+        final db = WeftDatabase.openAt(database);
+        await eraseHalf(db);
+        final aside = File(
+          '$database.unreadable-${DateTime.now().millisecondsSinceEpoch}',
+        )..writeAsStringSync('unreadable');
+
+        final stores = await startApp();
+        addTearDown(stores.dispose);
+        expect(stores.db.eraseOwed, isFalse);
+        expect(aside.existsSync(), isFalse);
+        expect(stores.settings.screenShieldOn, isTrue);
+      });
+    });
+
     test('without a secret service the app opens', () async {
       final keychain = _RecordingSecrets({})
         ..unavailable = const SecretServiceMissing();
@@ -325,6 +473,9 @@ class _RecordingSecrets extends SecretStore {
   bool dropWrites = false;
   bool silent = false;
   SecretsUnavailable? unavailable;
+
+  /// Nothing in it can be read or removed any more.
+  bool broken = false;
   int startedOver = 0;
 
   /// The key whose read throws, standing in for a locked or broken keychain.
@@ -340,6 +491,7 @@ class _RecordingSecrets extends SecretStore {
     reads.add(key);
     if (silent) return Completer<String?>().future;
     if (unavailable case final unavailable?) throw unavailable;
+    if (broken) throw StateError('keychain broken');
     _inFlight++;
     if (_inFlight > peakInFlight) peakInFlight = _inFlight;
     await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -362,4 +514,13 @@ class _RecordingSecrets extends SecretStore {
 
   @override
   Future<void> startOver() async => startedOver++;
+
+  int? readsBeforeErase;
+
+  @override
+  Future<void> deleteAll() async {
+    if (broken) throw StateError('keychain broken');
+    readsBeforeErase ??= reads.length;
+    values.clear();
+  }
 }

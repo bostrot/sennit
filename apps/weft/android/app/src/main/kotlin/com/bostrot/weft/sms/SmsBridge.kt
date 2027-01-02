@@ -44,6 +44,16 @@ object SmsBridge {
     /// the Dart call that asked for it is still waiting.
     private var roleRequest: MethodChannel.Result? = null
 
+    /// Texts written in the app wait for the answer; one from a notification or
+    /// the call screen has no screen to ask on.
+    private val phoneState = SmsQuestion(
+        isOpen = { activity?.let(SmsRole::needsPhoneState) == true },
+        ask = {
+            activity?.let(SmsRole::askForPhoneState)
+            activity != null
+        },
+    )
+
     /// Wires the channel to [engine] and remembers [host] for the role request.
     fun attach(host: Activity, engine: FlutterEngine) {
         activity = host
@@ -63,7 +73,13 @@ object SmsBridge {
     /// the user was still deciding. [SmsRole.outcomeFor] asks the system who
     /// holds the role instead, and falls back to `interrupted` rather than to a
     /// decline the user never made.
-    fun detach() {
+    ///
+    /// Not for a [host] whose place a newer window has taken: Android can
+    /// destroy the old one after the new one has started.
+    fun detach(host: Activity) {
+        if (activity !== host) return
+        // The question is gone with the activity. Not answered means not sent.
+        phoneState.answered()
         channel?.setMethodCallHandler(null)
         channel = null
         val waiting = roleRequest
@@ -80,14 +96,6 @@ object SmsBridge {
 
     /// Forwards a received message, or queues it when Dart is not listening.
     fun deliverReceived(message: Map<String, Any?>) = deliver("onSmsReceived", message)
-
-    /// Forwards the arrival of an MMS Weft cannot yet download.
-    ///
-    /// Queued like a received message: it is the same kind of event — something
-    /// reached the device while Dart may not have been listening — and the
-    /// conversation is entitled to say an MMS arrived even though its contents
-    /// are not retrievable. See [MmsReceiver] for why they are not.
-    fun deliverMmsPush(push: Map<String, Any?>) = deliver("onMmsPush", push)
 
     /// Forwards a send outcome or delivery report.
     ///
@@ -119,8 +127,7 @@ object SmsBridge {
                 if (pending.size >= MAX_PENDING) pending.removeAt(0)
                 // Tagged with the method it would have been sent as, so a
                 // replay is indistinguishable from a live delivery on the Dart
-                // side — a queue that flattened the two would turn an MMS
-                // notification into a text with no body.
+                // side.
                 pending += mapOf("event" to method, "payload" to message)
             } else {
                 target.invokeMethod(method, message)
@@ -144,6 +151,14 @@ object SmsBridge {
         val waiting = roleRequest ?: return true
         roleRequest = null
         waiting.success(SmsRole.outcomeFor(activity, SmsRole.Outcome.DENIED))
+        return true
+    }
+
+    /// The answer to [SmsRole.askForPhoneState], whatever it is: the texts that
+    /// waited for it look for themselves. From `onRequestPermissionsResult`.
+    fun onPermissionResult(requestCode: Int): Boolean {
+        if (requestCode != SmsRole.PHONE_STATE_REQUEST_CODE) return false
+        phoneState.answered()
         return true
     }
 
@@ -189,11 +204,12 @@ object SmsBridge {
                 result.success(SmsRole.openDefaultAppSettings(activity ?: context))
 
             "getThreads" -> {
-                // Texts the provider would not take when they came.
-                SmsWork.run { SmsUnstored.retry(context.applicationContext) }
-                result.success(
-                    SmsProvider.threads(context, args.int("limit") ?: SmsProvider.DEFAULT_LIMIT),
-                )
+                // What is not in the provider yet; see [SmsIntake]. Two turns, so
+                // that trouble with one kind does not hold up the other.
+                SmsWork.run { SmsReceiver.retry(context.applicationContext) }
+                SmsWork.run { MmsReceiver.retry(context.applicationContext) }
+                val limit = args.int("limit") ?: SmsProvider.DEFAULT_LIMIT
+                answer(result) { SmsProvider.threads(context, limit) }
             }
 
             // The notification settings, for a text that arrives with Sennit
@@ -214,13 +230,8 @@ object SmsBridge {
                 if (threadId == null) {
                     result.error("bad_args", "threadId is required", null)
                 } else {
-                    result.success(
-                        SmsProvider.messages(
-                            context,
-                            threadId,
-                            args.int("limit") ?: SmsProvider.DEFAULT_LIMIT,
-                        ),
-                    )
+                    val limit = args.int("limit") ?: SmsProvider.DEFAULT_LIMIT
+                    answer(result) { SmsProvider.messages(context, threadId, limit) }
                 }
             }
 
@@ -236,9 +247,32 @@ object SmsBridge {
                     // is the honest failure.
                     result.error("not_default", "Sennit is not the default SMS app", null)
                 } else {
-                    result.success(
-                        SmsSender.send(context, address, body, args.int("subscriptionId")),
-                    )
+                    phoneState.before {
+                        answer(
+                            result,
+                            SmsSender.send(context, address, body, args.int("subscriptionId")),
+                        )
+                    }
+                }
+            }
+
+            // "Try again" and "Discard" on a text that did not go out.
+            "resendMessage", "deleteFailedMessage" -> {
+                val id = args.string("id")?.toLongOrNull()
+                if (id == null) {
+                    result.error("bad_args", "id is required", null)
+                } else if (!SmsRole.isDefault(context)) {
+                    result.error("not_default", "Sennit is not the default SMS app", null)
+                } else if (method == "resendMessage") {
+                    phoneState.before {
+                        val outcome = SmsSender.resend(context, id)
+                        clearNotSent(context, outcome.row)
+                        answer(result, outcome)
+                    }
+                } else {
+                    val row = SmsProvider.failedMessage(context, id)
+                    clearNotSent(context, row)
+                    result.success(row != null && SmsProvider.delete(context, id))
                 }
             }
 
@@ -259,6 +293,30 @@ object SmsBridge {
             }
 
             else -> result.notImplemented()
+        }
+    }
+
+    private fun clearNotSent(context: Context, row: Map<String, Any?>?) {
+        (row?.get("threadId") as? String)?.let { SmsNotifications.clearNotSent(context, it) }
+    }
+
+    private fun answer(result: MethodChannel.Result, outcome: SmsSender.Outcome) {
+        val refusal = outcome.refusal
+        if (refusal == null) {
+            result.success(outcome.row)
+        } else {
+            result.error(refusal.code, "the text was not sent", null)
+        }
+    }
+
+    /// Answers with what [read] finds, off the main thread: every picture in
+    /// a conversation is a query and an open file of its own.
+    private fun answer(result: MethodChannel.Result, read: () -> Any?) = SmsWork.run {
+        try {
+            val found = read()
+            main.post { result.success(found) }
+        } catch (e: Exception) {
+            main.post { result.error("failed", e.javaClass.simpleName, null) }
         }
     }
 

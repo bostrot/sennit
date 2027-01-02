@@ -6,6 +6,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 
 import '../../app/a11y.dart';
+import '../../app/advanced_settings.dart';
 import '../../app/localisation.dart';
 import '../../app/account_keys_setup.dart';
 import '../../app/recovery_keys.dart';
@@ -13,6 +14,7 @@ import '../../app/session_providers.dart';
 import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 import 'delete_account_screen.dart' show serverOfUserId;
 import 'settings_section.dart';
+import '../../app/secret_on_screen.dart';
 
 /// The recovery key, and what happens to your history without one.
 ///
@@ -155,6 +157,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
         fieldLabel: l10n.securityPassphraseField,
         confirmLabel: l10n.commonContinue,
         helperText: l10n.securityPassphraseHelper,
+        secret: true,
       ),
     );
     // Backing out of the passphrase prompt cancels the whole setup: it is the
@@ -324,7 +327,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: WeftAppBar(
-        title: Text(context.l10n.securityTitle),
+        title: Text(context.l10n.settingsRecoveryKeyTitle),
         actions: [
           if (_stage == _Stage.status)
             IconButton(
@@ -336,9 +339,9 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
       ),
       body: switch (_stage) {
         _Stage.status => _statusBody(context),
-        _Stage.showKey => _showKeyBody(context),
-        _Stage.confirmKey => _confirmKeyBody(context),
-        _Stage.restore => _restoreBody(context),
+        _Stage.showKey => SecretOnScreen(child: _showKeyBody(context)),
+        _Stage.confirmKey => SecretOnScreen(child: _confirmKeyBody(context)),
+        _Stage.restore => SecretOnScreen(child: _restoreBody(context)),
       },
     );
   }
@@ -364,6 +367,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
           SettingsSectionHeader(
             title: context.l10n.securityKeptTitle,
             subtitle: context.l10n.securityKeptBody,
+            more: context.l10n.securityKeptMore,
           ),
           const SizedBox(height: WeftSpace.md),
           FilledButton.icon(
@@ -386,6 +390,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
         SettingsSectionHeader(
           title: context.l10n.securityRecoveryTitle,
           subtitle: context.l10n.securityRecoverySubtitle,
+          more: context.l10n.securityRecoveryMore,
         ),
         const SizedBox(height: WeftSpace.md),
         _StatusCard(status: status),
@@ -429,13 +434,20 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
           ],
         ],
         if (status.state.exists)
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: context.colors.error,
-            ),
-            onPressed: _busy ? null : () => _setUp(replaceExisting: true),
-            icon: const Icon(Icons.autorenew_rounded, size: 18),
-            label: Text(context.l10n.securityReplaceKeyButton),
+          SettingsAdvanced(
+            area: AdvancedArea.recovery,
+            summary: context.l10n.settingsAdvancedRecoverySummary,
+            inset: true,
+            children: [
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.colors.error,
+                ),
+                onPressed: _busy ? null : () => _setUp(replaceExisting: true),
+                icon: const Icon(Icons.autorenew_rounded, size: 18),
+                label: Text(context.l10n.securityReplaceKeyButton),
+              ),
+            ],
           ),
       ],
     );
@@ -451,6 +463,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
         SettingsSectionHeader(
           title: context.l10n.securityYourKeyTitle,
           subtitle: context.l10n.securityYourKeySubtitle,
+          more: context.l10n.securityYourKeyMore,
         ),
         const SizedBox(height: WeftSpace.lg),
         Container(

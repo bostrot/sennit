@@ -6,6 +6,7 @@ import 'package:weft_ai/weft_ai.dart';
 import '../ai/ai_binding.dart';
 import '../ai/person_memory.dart' show AiMemory, memoryPromptBlock;
 import 'todo_item.dart';
+import 'todo_marks.dart';
 
 /// How many new entries one conversation may add at once.
 ///
@@ -25,6 +26,7 @@ class TodoProposal {
     this.due,
     this.difficulty,
     this.sources = const [],
+    this.signals = const TodoSignals(),
   });
 
   final String title;
@@ -36,19 +38,30 @@ class TodoProposal {
   /// The messages it came from — see `todoSourcesFor`. Empty until the agent
   /// matched them.
   final List<TodoSource> sources;
+
+  /// What those messages said, and what the model made of it.
+  final TodoSignals signals;
 }
 
 /// A change to an open entry: a new title, a new day, or both. Null keeps
 /// what the entry has.
 @immutable
 class TodoEdit {
-  const TodoEdit({this.title, this.due, this.sources = const []});
+  const TodoEdit({
+    this.title,
+    this.due,
+    this.sources = const [],
+    this.signals = const TodoSignals(),
+  });
 
   final String? title;
   final DateTime? due;
 
   /// The message that changed it, added to the entry's sources.
   final List<TodoSource> sources;
+
+  /// What that message said.
+  final TodoSignals signals;
 
   bool get isEmpty => title == null && due == null;
 }
@@ -224,7 +237,8 @@ Future<TodoChanges?> proposeTodoChanges({
               'role': 'assistant',
               'content':
                   '{"add": [{"title": "Fotos von Samstag an Anna schicken", '
-                  '"due": "2026-05-05", "difficulty": 1}], "done": [1], "edit": [{"number": 3, '
+                  '"due": "2026-05-05", "difficulty": 1, '
+                  '"priority": "normal"}], "done": [1], "edit": [{"number": 3, '
                   '"title": "Anna am Freitag anrufen", "due": "2026-05-08"}], '
                   '"remove": [2]}',
             },
@@ -379,7 +393,16 @@ TodoChanges? tryParseTodoChanges(
       final difficulty = entry is Map
           ? todoDifficultyFrom(entry['difficulty'])
           : null;
-      add.add(TodoProposal(title: title, due: due, difficulty: difficulty));
+      add.add(
+        TodoProposal(
+          title: title,
+          due: due,
+          difficulty: difficulty,
+          signals: TodoSignals(
+            model: entry is Map ? TodoImportance.from(entry['priority']) : null,
+          ),
+        ),
+      );
       if (add.length == kTodoMaxAddsPerAnswer) break;
     }
   }

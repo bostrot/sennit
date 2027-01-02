@@ -8,6 +8,8 @@ import 'package:weft/features/chat/chat_view.dart';
 import 'package:weft/features/chat/rich_text_view.dart';
 import 'package:weft/data/demo_repository.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_merge/weft_merge.dart';
 
 import '../support/golden_harness.dart';
 import '../support/seeded_repository.dart';
@@ -39,7 +41,7 @@ void main() {
     Locale locale = const Locale('de'),
     WeftThemeMode mode = WeftThemeMode.light,
   }) async {
-    final repository = SeededChatRepository(
+    final repository = _KnownContact(
       demo,
       title: name,
       messages: [seededMessage(eventId: r'$one', body: 'Bis morgen!')],
@@ -204,4 +206,23 @@ void main() {
       matchesGoldenFile('chat_bar_narrow_360_de.png'),
     );
   });
+}
+
+/// The seeded chat with somebody the app knows: merging is offered for nobody
+/// else.
+class _KnownContact extends SeededChatRepository {
+  _KnownContact(super.inner, {required super.messages, super.title});
+
+  @override
+  IdentityGraph get identityGraph => IdentityGraph(
+    handles: [
+      NetworkHandle(
+        id: 'seeded-contact',
+        network: chat.sources.first.network,
+        remoteId: 'seeded-contact',
+        matrixUserId: '@seeded-contact:example.org',
+        roomId: chat.roomIds.first,
+      ),
+    ],
+  );
 }

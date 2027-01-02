@@ -4,6 +4,7 @@
 /// `weft_domain` values, which is what keeps them golden-testable in isolation.
 library;
 
+export 'src/accent_gradient.dart';
 export 'src/bidi.dart';
 export 'src/components/chat_tile.dart';
 export 'src/components/deck.dart';
@@ -11,6 +12,7 @@ export 'src/components/design_preview.dart';
 export 'src/components/draggable_sheet.dart';
 export 'src/components/floating_surface.dart';
 export 'src/components/hero_card.dart';
+export 'src/components/menu.dart';
 export 'src/components/message_frame.dart';
 export 'src/components/nav_bar.dart';
 export 'src/components/network_glyph.dart';

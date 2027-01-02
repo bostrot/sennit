@@ -75,6 +75,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     final l10n = context.l10n;
     final server = serverOfUserId(userId);
     final deletion = ref.read(accountDeletionProvider);
+    final erase = ref.read(localEraseProvider.notifier);
     final messenger = ScaffoldMessenger.maybeOf(context);
     final navigator = Navigator.of(context);
     var bridgesSignedOut = false;
@@ -103,7 +104,12 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       navigator.popUntil((route) => route.isFirst);
       // A snack bar is a live region, so this is read out as well as shown —
       // on the welcome screen, since this one is gone.
-      messenger?.showSnackBar(SnackBar(content: Text(l10n.deleteAccountDone)));
+      // Not when this device still holds something: the gate says that.
+      if (!erase.owed) {
+        messenger?.showSnackBar(
+          SnackBar(content: Text(l10n.deleteAccountDone)),
+        );
+      }
     } on AccountDeactivationCancelled {
       _finish(
         bridgesSignedOut

@@ -1,5 +1,6 @@
 package com.bostrot.weft.sms
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
@@ -51,6 +52,9 @@ object SmsNotifications {
     private const val ID_UNSTORED = 7423
     private const val ID_MMS = 7424
 
+    /// For the moment [HeadlessSmsSendService] sends; see [sending].
+    const val ID_SENDING = 7425
+
     // --- What Dart says ------------------------------------------------------
 
     /// The chats on screen, as Dart last named them.
@@ -97,7 +101,8 @@ object SmsNotifications {
         }
 
         val address = newest.text("address")
-        val name = rules.title(threadId) ?: contactName(context, rules, address) ?: address
+        val name = rules.title(threadId) ?: contactName(context, rules, address)
+            ?: address.ifEmpty { context.getString(R.string.sms_unknown_sender) }
         val style = NotificationCompat.MessagingStyle(self(context))
         if (rules.isGroup(threadId)) {
             style.setConversationTitle(name).isGroupConversation = true
@@ -106,7 +111,7 @@ object SmsNotifications {
         for (row in lines) {
             val from = row.text("address")
             style.addMessage(
-                if (rules.showPreviews) row.text("body") else context.getString(R.string.sms_hidden_preview),
+                if (rules.showPreviews) words(context, row) else context.getString(R.string.sms_hidden_preview),
                 row["timestamp"] as? Long ?: System.currentTimeMillis(),
                 person(if (rules.isGroup(threadId)) contactName(context, rules, from) ?: from else name, from),
             )
@@ -138,6 +143,10 @@ object SmsNotifications {
         manager.cancel(threadTag(threadId), ID_FAILED)
     }
 
+    /// Takes "not sent" down, once somebody has seen to that text.
+    fun clearNotSent(context: Context, threadId: String) =
+        NotificationManagerCompat.from(context).cancel(threadTag(threadId), ID_FAILED)
+
     /// Adds the user's own [reply] to the thread's notification, quietly: what
     /// ends the spinner Android shows until the answer is in.
     fun showReply(context: Context, threadId: String, reply: String) {
@@ -160,19 +169,40 @@ object SmsNotifications {
         )
     }
 
+    /// What Android shows while a service of ours sends a text from the call
+    /// screen. Silent: the person has just done it.
+    fun sending(context: Context): Notification =
+        base(context, channelFor(context, null), null)
+            .setContentTitle(context.getString(R.string.sms_sending))
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setAutoCancel(false)
+            .build()
+
     /// Says that a text did not go out, when the chat is not there to show it.
-    fun showNotSent(context: Context, threadId: String, address: String) {
+    fun showNotSent(
+        context: Context,
+        threadId: String,
+        address: String,
+        refusal: SmsSender.Refusal? = null,
+    ) {
         val rules = rules(context)
         val chatId = rules.chatId(threadId)
         if (isOnScreen(chatId)) return
         val name = rules.title(threadId) ?: contactName(context, rules, address) ?: address
+        val text = context.getString(
+            if (refusal == SmsSender.Refusal.NEEDS_PHONE_STATE) R.string.sms_open_to_send
+            else R.string.sms_not_sent,
+        )
         post(
             context,
             threadTag(threadId),
             ID_FAILED,
             base(context, channelFor(context, rules.sound("")), chatId)
                 .setContentTitle(name)
-                .setContentText(context.getString(R.string.sms_not_sent))
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setCategory(NotificationCompat.CATEGORY_ERROR)
                 .build(),
         )
@@ -202,8 +232,9 @@ object SmsNotifications {
     fun clearUnstored(context: Context, message: IncomingSms) =
         NotificationManagerCompat.from(context).cancel(unstoredTag(message), ID_UNSTORED)
 
-    /// An MMS came in, which Sennit cannot load. Said, because nothing else on
-    /// the phone will: the default app is the only one that is told.
+    /// An MMS came in whose notice is not in the message store: it could not
+    /// be read, or could not be written yet. Said, because nothing else on the
+    /// phone will: the default app is the only one that is told.
     fun showMms(context: Context, address: String?) {
         val rules = rules(context)
         val threadId = address?.let { SmsProvider.threadOf(context, it) }
@@ -211,7 +242,7 @@ object SmsNotifications {
         if (delivery == SmsNotificationRules.Delivery.NOTHING) return
         val name = threadId?.let(rules::title)
             ?: address?.let { contactName(context, rules, it) ?: it }
-            ?: context.getString(R.string.sms_channel_name)
+            ?: context.getString(R.string.sms_unknown_sender)
         val text = context.getString(R.string.sms_mms_not_loaded)
         post(
             context,
@@ -227,6 +258,23 @@ object SmsNotifications {
     }
 
     // --- Internals -----------------------------------------------------------
+
+    /// What a message says in one line. A picture has no words of its own.
+    private fun words(context: Context, row: Map<String, Any?>): String {
+        if (row["mms"] == "waiting" || row["mms"] == "expired") {
+            return context.getString(R.string.sms_mms_not_loaded)
+        }
+        val text = listOf(row.text("subject"), row.text("body")).filter { it.isNotBlank() }
+        val type = row["attachmentMimeType"] as? String
+        val attachment = when {
+            type == null -> null
+            type.startsWith("image/") -> "📷 ${context.getString(R.string.sms_mms_photo)}"
+            type.startsWith("video/") -> "🎥 ${context.getString(R.string.sms_mms_video)}"
+            type.startsWith("audio/") -> "🎵 ${context.getString(R.string.sms_mms_audio)}"
+            else -> "📎 ${context.getString(R.string.sms_mms_file)}"
+        }
+        return (listOfNotNull(attachment) + text).joinToString("\n")
+    }
 
     private fun isOnScreen(chatId: String): Boolean = chatId in openChats && SmsBridge.isInFront
 
@@ -364,6 +412,9 @@ object SmsNotifications {
         null
     }
 
+    // The permission is what `areNotificationsEnabled` answers for; lint only
+    // knows `checkSelfPermission`.
+    @SuppressLint("MissingPermission")
     private fun post(context: Context, tag: String, id: Int, notification: Notification) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) {
@@ -403,16 +454,18 @@ class SmsNotificationReceiver : BroadcastReceiver() {
     }
 
     private fun reply(context: Context, threadId: String, address: String, reply: String, subscription: Int?) {
-        val row = SmsSender.send(context, address, reply, subscription)
-        if (row == null || row["type"] == android.provider.Telephony.Sms.MESSAGE_TYPE_FAILED) {
-            // Drawn again as it was, unread, which also ends the spinner.
-            SmsNotifications.showThread(context, threadId)
-            SmsNotifications.showNotSent(context, threadId, address)
-        } else {
-            markRead(context, threadId)
-            SmsNotifications.showReply(context, threadId, reply)
-        }
-        if (row != null) SmsBridge.deliverSent(row)
+        SmsSender.send(context, address, reply, subscription, keep = true).report(
+            show = SmsBridge::deliverSent,
+            sent = {
+                markRead(context, threadId)
+                SmsNotifications.showReply(context, threadId, reply)
+            },
+            notSent = { why ->
+                // Drawn again as it was, unread, which also ends the spinner.
+                SmsNotifications.showThread(context, threadId)
+                SmsNotifications.showNotSent(context, threadId, address, why)
+            },
+        )
     }
 
     private fun markRead(context: Context, threadId: String) {

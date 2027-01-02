@@ -32,30 +32,34 @@ void main() {
   }) async {
     final stores = todoStores();
     addTearDown(stores.dispose);
-    await pumpWeft(
-      tester,
-      ProviderScope(
-        overrides: [
-          inboxLayoutProvider.overrideWithValue(inboxLayoutOf(WeftDesign.now)),
-          // Made in this scope, to see the layout above.
-          homeTabProvider.overrideWith(HomeTabNotifier.new),
-          // What a model said, without one.
-          nowAssistProvider.overrideWithBuild((ref, _) => assist),
-          nowFoundProvider.overrideWith((ref, _) async => found),
-        ],
-        child: const InboxShell(),
-      ),
-      size: size,
-      mode: mode,
-      design: WeftDesign.now,
-      variant: variant,
-      stores: stores,
-      repository: repository ?? NowChatRepository(),
-    );
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('design_now_$name.png'),
-    );
+    await withShadows(() async {
+      await pumpWeft(
+        tester,
+        ProviderScope(
+          overrides: [
+            inboxLayoutProvider.overrideWithValue(
+              inboxLayoutOf(WeftDesign.now),
+            ),
+            // Made in this scope, to see the layout above.
+            homeTabProvider.overrideWith(HomeTabNotifier.new),
+            // What a model said, without one.
+            nowAssistProvider.overrideWithBuild((ref, _) => assist),
+            nowFoundProvider.overrideWith((ref, _) async => found),
+          ],
+          child: const InboxShell(),
+        ),
+        size: size,
+        mode: mode,
+        design: WeftDesign.now,
+        variant: variant,
+        stores: stores,
+        repository: repository ?? NowChatRepository(),
+      );
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('design_now_$name.png'),
+      );
+    });
   }
 
   for (final mode in [WeftThemeMode.light, WeftThemeMode.dark]) {
@@ -83,8 +87,8 @@ void main() {
           ],
         ),
         found: NowFound(
-          chatId: '!sofia:example.org',
-          chatTitle: 'Sofia Brandt',
+          chatId: '!nora:example.org',
+          chatTitle: 'Nora Lind',
           text: 'The clinic is at Mill Lane 12',
           at: nowClock.subtract(const Duration(days: 7)),
         ),

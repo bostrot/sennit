@@ -16,6 +16,7 @@ import '../../app/stores.dart';
 import '../../services/ai/ai_binding.dart';
 import '../../services/ai/smart_replies.dart' show probeLlm;
 import 'settings_section.dart';
+import '../../app/secret_on_screen.dart';
 
 /// The three endpoints this screen configures, as "copy from" names them.
 enum _Endpoint {
@@ -544,6 +545,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
             SettingsSectionHeader(
               title: context.l10n.endpointsLlmTitle,
               subtitle: context.l10n.endpointsLlmSubtitle,
+              more: context.l10n.endpointsLlmMore,
             ),
             _field(
               _llmUrl,
@@ -610,6 +612,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
             SettingsSectionHeader(
               title: context.l10n.endpointsTranscriptionTitle,
               subtitle: context.l10n.endpointsTranscriptionSubtitle,
+              more: context.l10n.endpointsTranscriptionMore,
             ),
             SwitchListTile(
               title: PrivacyGatedTitle(
@@ -784,14 +787,17 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: WeftSpace.md),
-      child: TextField(
-        controller: controller,
-        inputFormatters: const [TabMovesFocusFormatter()],
-        textInputAction: TextInputAction.next,
-        obscureText: secret,
-        autocorrect: false,
-        keyboardType: number ? TextInputType.number : TextInputType.url,
-        decoration: InputDecoration(labelText: label, hintText: hint),
+      child: SecretOnScreen(
+        secret: secret,
+        child: TextField(
+          controller: controller,
+          inputFormatters: const [TabMovesFocusFormatter()],
+          textInputAction: TextInputAction.next,
+          obscureText: secret,
+          autocorrect: false,
+          keyboardType: number ? TextInputType.number : TextInputType.url,
+          decoration: InputDecoration(labelText: label, hintText: hint),
+        ),
       ),
     );
   }

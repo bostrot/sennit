@@ -19,6 +19,8 @@ import 'package:weft/features/chat/attachment_bubble.dart';
 import 'package:weft/features/settings/storage_screen.dart';
 import 'package:weft/services/attachments/chat_prefetch.dart';
 import 'package:weft/services/attachments/local_media_storage.dart';
+import 'package:weft/services/attachments/media_shrinker.dart'
+    show kOutgoingMediaFolder;
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft/app/stores.dart';
@@ -26,6 +28,7 @@ import 'package:weft_matrix/weft_matrix.dart' show WeftMatrixSession;
 import 'package:weft_store/weft_store.dart';
 
 import 'support/attachment_fixtures.dart';
+import 'support/settings_pages.dart';
 
 /// Answers from memory, so the screen can be driven without a file system.
 class _FakeStorage extends LocalMediaStorage {
@@ -195,6 +198,25 @@ void main() {
       expect(await storage.trimTo(null), 0);
     });
 
+    test('counts what waits to be sent, and never deletes it', () async {
+      final outgoing = Directory(p.join(root.path, kOutgoingMediaFolder));
+      storage = LocalMediaStorage(
+        directories: () async => [sdkFiles, staged],
+        outgoing: () async => outgoing,
+      );
+      expect(await storage.usedBytes(), 0);
+      final waiting = write(outgoing, '1-0/film.mp4', 700, 30);
+      final cached = write(sdkFiles, 'a', 100, 1);
+      expect(await storage.usedBytes(), 800);
+
+      // Nor does it push out what is cached.
+      expect(await storage.trimTo(100), 0);
+      expect(cached.existsSync(), isTrue);
+      expect(await storage.clear(), 100);
+      expect(waiting.existsSync(), isTrue);
+      expect(await storage.usedBytes(), 700);
+    });
+
     test('clears everything finished', () async {
       write(sdkFiles, 'a', 100, 1);
       write(staged, 'event1/photo.jpg', 50, 1);
@@ -304,6 +326,7 @@ void main() {
       tester,
     ) async {
       final stores = WeftStores.inMemory();
+      showAdvanced(stores);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -326,6 +349,8 @@ void main() {
       );
       expect(chip(en.storagePrefetchWifi).selected, isTrue);
 
+      await tester.ensureVisible(find.text(en.storagePrefetchAlways));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(en.storagePrefetchAlways));
       await tester.pumpAndSettle();
       expect(mediaPrefetch(stores.settings), MediaPrefetch.always);

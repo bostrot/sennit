@@ -50,6 +50,9 @@ Cloudflare dashboard.
 3. Tap **Pair a browser** under the relay address and open the link on the
    computer.
 
+**New address** gives the phone another address on the same relay. Open browsers
+move there by themselves. The relay needs no update for it.
+
 Android keeps the connection while Sennit Web is on. iOS drops it about 30
 seconds after the app goes to the background.
 

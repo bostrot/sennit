@@ -192,6 +192,7 @@ dependencies:
   # The `.sennit` archive format, for the backup screen.
   weft_backup: ^0.1.0
   weft_snapshot: ^0.1.0
+  weft_keep_alive: ^0.1.0
   weft_store: ^0.1.0
   # Device sync: merges and settings shared with the account's other devices.
   weft_sync: ^0.1.0

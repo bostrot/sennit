@@ -65,10 +65,11 @@ const _layers = <String, _Layer>{
   'weft_snapshot': _Layer.algorithm,
   'weft_sync': _Layer.algorithm,
   'weft_transcribe': _Layer.algorithm,
-  // Adapters: the Matrix session, storage and the AI core.
+  // Adapters: the Matrix session, storage, the AI core and platform code.
   'weft_matrix': _Layer.adapter,
   'weft_store': _Layer.adapter,
   'weft_ai': _Layer.adapter,
+  'weft_keep_alive': _Layer.adapter,
 };
 
 /// Which layers a layer may depend on. Algorithm packages build on each other

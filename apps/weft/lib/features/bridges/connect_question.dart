@@ -21,7 +21,7 @@ import 'sign_in_way_screen.dart';
 /// Whether to ask now what stopped the person from connecting [network], who
 /// has just come back without a connection. Takes the turn when it says yes.
 ///
-/// Only for somebody who shares usage statistics: for anybody else nothing is
+/// Only for somebody with an earlier yes to usage statistics: for anybody else nothing is
 /// asked and nothing is written down.
 bool takeConnectQuestion(
   BuildContext context,
@@ -31,7 +31,7 @@ bool takeConnectQuestion(
 }) {
   if (connected ||
       network == ChatNetwork.unknown ||
-      !ref.read(usageStatsProvider).allowed() ||
+      !ref.read(usageStatsProvider).asksWhatStopped ||
       ref.read(connectedNetworksProvider).contains(network) ||
       // They have gone on to something else.
       !(ModalRoute.isCurrentOf(context) ?? true)) {
@@ -148,7 +148,7 @@ class _ConnectQuestionState extends ConsumerState<ConnectQuestion> {
   @override
   Widget build(BuildContext context) {
     // Switched off meanwhile: then there is nobody to answer to.
-    if (!ref.watch(usageStatsEnabledProvider)) return const SizedBox.shrink();
+    if (!ref.watch(asksWhatStoppedProvider)) return const SizedBox.shrink();
     return Container(
       margin: const EdgeInsets.symmetric(
         horizontal: WeftSpace.md,

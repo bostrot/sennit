@@ -112,11 +112,13 @@ int? _byteLimitFor(ChatNetwork network, MessageKind kind) => switch (kind) {
     ChatNetwork.instagram || ChatNetwork.messenger => 8 * 1000 * 1000,
     ChatNetwork.discord || ChatNetwork.telegram => 10 * _mb,
     ChatNetwork.whatsapp => 16 * _mb,
+    ChatNetwork.steam => 30 * _mb,
     _ => null,
   },
   MessageKind.video => switch (network) {
     ChatNetwork.discord => 10 * _mb,
     ChatNetwork.instagram || ChatNetwork.messenger => 25 * 1000 * 1000,
+    ChatNetwork.steam => 30 * _mb,
     ChatNetwork.signal => 100 * _mb,
     _ => null,
   },

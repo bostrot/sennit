@@ -99,11 +99,13 @@ void main() {
       pinOrder: 0.25,
       request: ChatRequestState.pending,
       preferredSendNetwork: ChatNetwork.signal,
+      openSince: DateTime.utc(2026, 1, 2),
     );
     final back = DomainCodec.chatFrom(_wire(DomainCodec.chat(chat)));
     expect(DomainCodec.chat(back), DomainCodec.chat(chat));
     expect(back.sendNetwork, ChatNetwork.signal);
     expect(back.pinOrder, 0.25);
+    expect(back.openSince!.isAtSameMomentAs(chat.openSince!), isTrue);
   });
 
   test('a group keeps its mention flags', () {
@@ -260,5 +262,24 @@ void main() {
       DomainCodec.messageFrom(_wire(DomainCodec.message(named))).mentionNames,
       {'@mara:x': 'Mara'},
     );
+  });
+
+  test('a picture message without its content survives', () {
+    final message = WeftMessage(
+      eventId: 'sms:msg:mms-1',
+      roomId: 'sms:thread:1',
+      network: ChatNetwork.sms,
+      senderId: '+15550100001',
+      senderName: 'Anna',
+      timestamp: DateTime.fromMillisecondsSinceEpoch(1000),
+      kind: MessageKind.text,
+      isOwn: false,
+      mms: MmsPlaceholder(
+        MmsState.expired,
+        sizeBytes: 180000,
+        expiresAt: DateTime.fromMillisecondsSinceEpoch(2000),
+      ),
+    );
+    expect(DomainCodec.messageFrom(DomainCodec.message(message)), message);
   });
 }

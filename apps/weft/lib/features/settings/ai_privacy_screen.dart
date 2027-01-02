@@ -8,9 +8,12 @@ import 'package:weft_store/weft_store.dart';
 import '../../app/ai_sources.dart';
 import '../../app/billing_providers.dart';
 import '../../app/localisation.dart';
+import '../../app/show_more.dart';
+import '../../app/search_by_meaning.dart';
 import '../../app/stores.dart';
 import 'ai_advanced_screen.dart' show aiSourceLabel;
 import 'person_memory_settings_screen.dart';
+import 'settings_section.dart' show SettingsList;
 
 /// What the AI sends where, in one place: which source each feature uses
 /// now, what each source does with what it is sent, and the rule for
@@ -58,7 +61,7 @@ class AiPrivacyScreen extends ConsumerWidget {
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.aiPrivacyTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             _Heading(l10n.aiPrivacyInUse),
@@ -109,7 +112,11 @@ class AiPrivacyScreen extends ConsumerWidget {
             ),
             const SizedBox(height: WeftSpace.lg),
             _Heading(l10n.aiPrivacyImagesTitle),
-            Text(l10n.aiPrivacyImages, style: context.text.bodyMedium),
+            ShortText(
+              l10n.aiPrivacyImages,
+              more: l10n.aiPrivacyImagesMore,
+              style: context.text.bodyMedium,
+            ),
             SwitchListTile(
               key: const ValueKey('ai-read-images'),
               contentPadding: EdgeInsets.zero,
@@ -126,8 +133,13 @@ class AiPrivacyScreen extends ConsumerWidget {
             ),
             const SizedBox(height: WeftSpace.lg),
             _Heading(l10n.aiPrivacyEncryptedTitle),
-            Text(l10n.aiPrivacyEncrypted, style: context.text.bodyMedium),
-            const SizedBox(height: WeftSpace.sm),
+            ShortText(
+              l10n.aiPrivacyEncrypted,
+              more: l10n.aiPrivacyEncryptedMore,
+              style: context.text.bodyMedium,
+              below: WeftSpace.sm,
+            ),
+            const SearchByMeaningTile(),
             ListTile(
               key: const ValueKey('ai-privacy-memory'),
               contentPadding: EdgeInsets.zero,

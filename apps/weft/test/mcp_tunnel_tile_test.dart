@@ -57,7 +57,7 @@ void main() {
     expect(find.textContaining('Not on a phone'), findsOneWidget);
     // The two ways out, both of which the user can actually take.
     expect(find.textContaining('local network'), findsOneWidget);
-    expect(find.textContaining('computer that stays on'), findsOneWidget);
+    expect(find.textContaining('on a computer'), findsOneWidget);
     // And none of the advice that could not be followed.
     expect(find.textContaining('PATH'), findsNothing);
     expect(find.textContaining('Install it'), findsNothing);

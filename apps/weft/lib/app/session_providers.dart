@@ -11,6 +11,7 @@ import '../data/demo_account.dart';
 import '../data/own_presence.dart';
 import '../data/remote_chat_repository.dart';
 import '../features/components/qr_scanner.dart';
+import '../services/account/account_deletion.dart' show localEraseFinished;
 import '../services/notifications/client_lease.dart';
 import '../services/now/now_web.dart';
 import '../services/web/phone_connection.dart';
@@ -138,6 +139,11 @@ final ownPresenceProvider = Provider<OwnPresence>((ref) {
   return presence;
 });
 
+/// Completes once no other window of Sennit is open; replaced in tests.
+final onlyWindowProvider = Provider<Future<void> Function()>(
+  (_) => waitUntilOnlyWindow,
+);
+
 /// Creates the client and restores a stored session. The app waits on this once
 /// at startup; everything downstream reads [sessionStateProvider].
 final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
@@ -164,9 +170,18 @@ final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
       // everything else that reads them, once, for nothing.
       await storesOpened(ref);
     }
+    // Nor before an account that is to go is gone: this would sign it in.
+    if (_storesOpen(ref) && ref.read(storesProvider).db.eraseOwed) {
+      await localEraseFinished(ref);
+    }
     final session = ref.watch(matrixSessionProvider);
     // Before the first sync, which would otherwise mark the user online.
     ref.read(ownPresenceProvider).start();
+    // Never beside another window's: see [waitUntilOnlyWindow]. That one keeps
+    // the claim below until it is gone.
+    await ref.read(onlyWindowProvider)();
+    // This window was closed meanwhile. Nobody reads the answer.
+    if (!ref.mounted) return WeftSessionState.loggedOut;
     // Claimed first, so a poke arriving now does not boot a client of its
     // own; then any headless one already open closes before this one opens.
     // See [kAppClientPortName].

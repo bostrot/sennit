@@ -154,22 +154,34 @@ Future<MessageActionChoice?> showMessageActionsSheet(
   bool canCopyLink = false,
   MessengerRoute? messenger,
   Set<MessageAction>? only,
+  bool useRootNavigator = true,
 }) {
-  return showWeftPanel<MessageActionChoice>(
-    context: context,
-    showDragHandle: true,
-    // Scroll-controlled so the sheet sizes to its actions. At the default cap
-    // of nine sixteenths of the screen the last row — which is Delete — falls
-    // off the bottom on a short device, and an action reachable only by a
-    // scroll with nothing to suggest it is there is an action that is not
-    // there.
-    isScrollControlled: true,
-    builder: (context) => _MessageActionsSheet(
+  final l10n = context.l10n;
+  return showWeftMenu<MessageActionChoice>(
+    context,
+    sheet: true,
+    useRootNavigator: useRootNavigator,
+    // The sheet says which message it acts on. Every line in it — Reply, Edit,
+    // Delete — is a verb with no object, and the bubble it came from is behind
+    // a modal barrier the reader cannot navigate back to.
+    semanticsLabel: semanticsSentence([
+      message.isOwn
+          ? l10n.messageActionsSemanticsOwn
+          : l10n.messageActionsSemantics(message.senderName),
+      message.redacted
+          ? l10n.chatMessageDeleted
+          : l10n.withSpoilerWord(replyPreviewText(message)),
+    ]),
+    header: !message.redacted && (only?.contains(MessageAction.react) ?? true)
+        ? (context, choose) =>
+              _QuickReactions(keys: quickReactions, onChoose: choose)
+        : null,
+    groups: _messageGroups(
+      context,
       message: message,
       canTranscribe: canTranscribe,
       hasTranscript: hasTranscript,
       homeAssistant: homeAssistant,
-      quickReactions: quickReactions,
       canTranslate: canTranslate,
       sendFailure: sendFailure,
       isSaved: isSaved,
@@ -184,348 +196,254 @@ Future<MessageActionChoice?> showMessageActionsSheet(
   );
 }
 
-class _MessageActionsSheet extends StatelessWidget {
-  const _MessageActionsSheet({
-    required this.message,
-    required this.canTranscribe,
-    required this.hasTranscript,
-    required this.homeAssistant,
-    required this.quickReactions,
-    required this.canTranslate,
-    this.sendFailure,
-    required this.isSaved,
-    this.canOpenInWindow = false,
-    this.stickers = false,
-    this.stickerPacksOffered = false,
-    this.canReply = true,
-    this.canCopyLink = false,
-    this.messenger,
-    this.only,
-  });
+/// What can be done to [message]: answer it, take its words, keep it, and
+/// last what takes it away. One list for the sheet and the pointer's menu.
+List<WeftMenuGroup<MessageActionChoice>> _messageGroups(
+  BuildContext context, {
+  required WeftMessage message,
+  required bool canTranscribe,
+  required bool hasTranscript,
+  required bool homeAssistant,
+  required bool canTranslate,
+  required SendFailure? sendFailure,
+  required bool isSaved,
+  required bool canOpenInWindow,
+  required bool stickers,
+  required bool stickerPacksOffered,
+  required bool canReply,
+  required bool canCopyLink,
+  required MessengerRoute? messenger,
+  required Set<MessageAction>? only,
+}) {
+  final l10n = context.l10n;
+  bool offers(MessageAction action) => only?.contains(action) ?? true;
+  // A redacted message has nothing left to react to, quote, edit or copy, but
+  // "delete" still has to be reachable for a local tidy-up.
+  final live = !message.redacted;
+  final own = message.isOwn;
+  final sticker = stickers && message.kind == MessageKind.sticker;
 
-  final WeftMessage message;
-  final bool canTranscribe;
-  final bool hasTranscript;
-  final bool homeAssistant;
+  WeftMenuEntry<MessageActionChoice> item(
+    MessageAction action,
+    IconData icon,
+    String label, {
+    String? detail,
+    bool destructive = false,
+  }) => WeftMenuEntry(
+    value: MessageActionChoice(action),
+    icon: icon,
+    label: label,
+    detail: detail,
+    destructive: destructive,
+  );
 
-  /// The quick row — see `quickReactionsWith`.
-  final List<String> quickReactions;
+  return [
+    if (live) ...[
+      if (own && message.deliveryState == DeliveryState.failed)
+        [
+          item(
+            MessageAction.retrySend,
+            Icons.refresh_rounded,
+            l10n.messageActionRetrySend,
+            detail: sendFailure == null
+                ? null
+                : l10n.sendFailureReason(sendFailure),
+          ),
+          item(
+            MessageAction.discardSend,
+            Icons.close_rounded,
+            l10n.messageActionDiscardSend,
+            destructive: true,
+          ),
+        ],
+      [
+        if (canReply && offers(MessageAction.reply))
+          item(
+            MessageAction.reply,
+            Icons.reply_rounded,
+            l10n.messageActionReply,
+          ),
+        if (own &&
+            message.kind == MessageKind.text &&
+            offers(MessageAction.edit))
+          item(MessageAction.edit, Icons.edit_outlined, l10n.messageActionEdit),
+        if (own && message.calendarInvite != null)
+          item(
+            MessageAction.editInvite,
+            Icons.edit_calendar_rounded,
+            l10n.messageActionEditInvite,
+          ),
+        if (offers(MessageAction.forward))
+          item(
+            MessageAction.forward,
+            Icons.forward_rounded,
+            l10n.messageActionForward,
+          ),
+      ],
+      [
+        if (hasWords(message)) ...[
+          item(MessageAction.copy, Icons.copy_rounded, l10n.messageActionCopy),
+          item(
+            MessageAction.selectText,
+            Icons.text_fields_rounded,
+            l10n.messageActionSelectText,
+          ),
+          if (canTranslate)
+            item(
+              MessageAction.translate,
+              Icons.g_translate_rounded,
+              l10n.messageActionTranslate,
+            ),
+        ],
+        if (canCopyLink)
+          item(
+            MessageAction.copyLink,
+            Icons.link_rounded,
+            l10n.messageActionCopyLink,
+          ),
+        if (messenger != null)
+          item(
+            MessageAction.openInMessenger,
+            Icons.open_in_new_rounded,
+            l10n.attachmentOpenIn(messenger.network.label),
+            detail: messengerReachNote(l10n, messenger, message.timestamp),
+          ),
+        if (canOpenInWindow)
+          item(
+            MessageAction.openInWindow,
+            Icons.open_in_new_rounded,
+            l10n.mediaOpenInWindow,
+          ),
+        if (canTranscribe && !hasTranscript)
+          item(
+            MessageAction.transcribe,
+            Icons.graphic_eq_rounded,
+            l10n.attachmentTranscribe,
+          ),
+        if (canTranscribe && hasTranscript)
+          item(
+            MessageAction.retranscribe,
+            Icons.translate_rounded,
+            l10n.messageActionRetranscribe,
+          ),
+      ],
+      [
+        if (offers(MessageAction.toggleSaved))
+          item(
+            MessageAction.toggleSaved,
+            isSaved
+                ? Icons.bookmark_remove_outlined
+                : Icons.bookmark_add_outlined,
+            isSaved ? l10n.messageActionUnsave : l10n.messageActionSave,
+          ),
+        if (offers(MessageAction.remind))
+          item(
+            MessageAction.remind,
+            Icons.alarm_add_rounded,
+            l10n.messageActionRemind,
+          ),
+        if (!own && offers(MessageAction.markUnreadFrom))
+          item(
+            MessageAction.markUnreadFrom,
+            Icons.mark_chat_unread_outlined,
+            l10n.messageActionMarkUnreadFrom,
+          ),
+        if (homeAssistant)
+          item(
+            MessageAction.sendToHomeAssistant,
+            Icons.home_outlined,
+            l10n.messageActionSendToHomeAssistant,
+          ),
+        if (sticker) ...[
+          item(
+            MessageAction.saveSticker,
+            Icons.sticky_note_2_outlined,
+            l10n.messageActionSaveSticker,
+          ),
+          if (stickerPacksOffered)
+            item(
+              MessageAction.addStickerPack,
+              Icons.library_add_outlined,
+              l10n.messageActionAddStickerPack,
+            ),
+        ],
+        if (message.editHistory.isNotEmpty)
+          item(
+            MessageAction.editHistory,
+            Icons.history_rounded,
+            l10n.editHistoryTitle,
+          ),
+      ],
+    ],
+    [
+      if (offers(MessageAction.hideForMe))
+        item(
+          MessageAction.hideForMe,
+          Icons.visibility_off_outlined,
+          l10n.messageActionHideForMe,
+        ),
+      if (only?.contains(MessageAction.delete) ?? own)
+        item(
+          MessageAction.delete,
+          Icons.delete_outline_rounded,
+          l10n.commonDelete,
+          destructive: true,
+        ),
+    ],
+  ];
+}
 
-  /// Whether the user has an AI model set up to translate with.
-  final bool canTranslate;
+/// The reactions a tap away, over the sheet's entries.
+class _QuickReactions extends StatelessWidget {
+  const _QuickReactions({required this.keys, required this.onChoose});
 
-  /// Why the message failed, said under Retry so the choice is an informed
-  /// one.
-  final SendFailure? sendFailure;
-
-  /// Whether the message is on the saved list already.
-  final bool isSaved;
-
-  /// Whether "Open in new window" applies: a desktop, and an attachment the
-  /// viewer can draw.
-  final bool canOpenInWindow;
-
-  /// Whether this account has sticker packs to save a sticker into.
-  final bool stickers;
-
-  /// Whether the message's chat shares sticker packs the user has not added.
-  final bool stickerPacksOffered;
-
-  /// False where the bridge refuses whatever is sent, as in a status
-  /// broadcast: a reply offered there is a message that fails.
-  final bool canReply;
-
-  /// Whether the message has a link of its own to copy: a sent message in a
-  /// plain Matrix room. See `messageLinkFor`.
-  final bool canCopyLink;
-
-  /// The way to the message in its own messenger, while its file is missing.
-  final MessengerRoute? messenger;
-
-  /// The only actions there are, for a conversation that lives on no network;
-  /// null for all that fit the message. See [showMessageActionsSheet].
-  final Set<MessageAction>? only;
-
-  bool _offers(MessageAction action) => only?.contains(action) ?? true;
+  final List<String> keys;
+  final ValueChanged<MessageActionChoice> onChoose;
 
   @override
   Widget build(BuildContext context) {
-    void choose(MessageAction action, {String? emoji}) =>
-        Navigator.of(context).pop(MessageActionChoice(action, emoji: emoji));
-
-    // A redacted message has nothing left to react to, quote, edit or copy.
-    // Everything below is gated on it rather than the sheet being suppressed,
-    // because "delete" still has to be reachable for a local tidy-up.
-    final live = !message.redacted;
-
-    // The sheet says which message it acts on. Every row in it — Reply, Edit,
-    // Delete — is a verb with no object, and the bubble it came from is behind
-    // a modal barrier the reader cannot navigate back to.
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: semanticsSentence([
-        message.isOwn
-            ? context.l10n.messageActionsSemanticsOwn
-            : context.l10n.messageActionsSemantics(message.senderName),
-        message.redacted
-            ? context.l10n.chatMessageDeleted
-            : context.l10n.withSpoilerWord(replyPreviewText(message)),
-      ]),
-      child: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (live && _offers(MessageAction.react)) ...[
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WeftSpace.md,
-                    vertical: WeftSpace.xs,
+    // Six emoji scale with the text and are too wide for a phone at 2.0×, so
+    // they wrap: a `Row` clipped its last child, the way to all the others.
+    // Full width, as `spaceBetween` has nothing to spread in a wrap that
+    // shrinks to its children.
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: WeftSpace.xs,
+        children: [
+          // A bare emoji is a character to a screen reader, with no hint that
+          // tapping it sends a reaction.
+          for (final key in keys.where(_drawable))
+            Semantics(
+              button: true,
+              label: context.l10n.messageActionReactWith(key),
+              excludeSemantics: true,
+              onTap: () => onChoose(
+                MessageActionChoice(MessageAction.react, emoji: key),
+              ),
+              child: WeftTapTarget(
+                child: InkWell(
+                  onTap: () => onChoose(
+                    MessageActionChoice(MessageAction.react, emoji: key),
                   ),
-                  // `Wrap`, not `Row`. An emoji is text and scales with the
-                  // text scaler, so six of them plus the picker button are 116
-                  // points too wide for a phone at 2.0× — and because this row
-                  // is the *first* thing in the sheet, what got clipped was the
-                  // picker button, which is the way to every emoji that is not
-                  // one of the six. `spaceBetween` on a `Wrap` spreads a run
-                  // exactly as the `Row` did, and starts a second run instead of
-                  // painting over the edge.
-                  // Full width: the `Column` this sits in centres and therefore
-                  // shrink-wraps its children, and a shrink-wrapped `Wrap` has
-                  // no free space for `spaceBetween` to distribute — the seven
-                  // controls would bunch together in the middle instead of
-                  // spreading across the sheet the way the `Row` spread them.
-                  // Same trap as `requests_screen.dart` and `merge_screen.dart`.
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      runSpacing: WeftSpace.xs,
-                      children: [
-                        // A bare emoji `Text` inside an `InkWell` is not a button
-                        // to a screen reader — it is a character, announced by
-                        // whatever name the platform has for that glyph, with no
-                        // hint that tapping it sends a reaction.
-                        for (final key in quickReactions.where(_drawable))
-                          Semantics(
-                            button: true,
-                            label: context.l10n.messageActionReactWith(key),
-                            excludeSemantics: true,
-                            onTap: () =>
-                                choose(MessageAction.react, emoji: key),
-                            // A glyph plus 8dp of padding is 50dp tall and 27dp
-                            // wide — tall enough and half as wide as it needs to
-                            // be, in a row of six identical neighbours where the
-                            // cost of missing is sending the wrong reaction.
-                            child: WeftTapTarget(
-                              child: InkWell(
-                                onTap: () =>
-                                    choose(MessageAction.react, emoji: key),
-                                borderRadius: WeftRadius.pill,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(WeftSpace.sm),
-                                  child: Text(
-                                    key,
-                                    style: const TextStyle(fontSize: 24),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        IconButton(
-                          tooltip: context.l10n.messageActionMoreReactions,
-                          icon: const Icon(Icons.add_reaction_outlined),
-                          onPressed: () => choose(MessageAction.moreReactions),
-                        ),
-                      ],
-                    ),
+                  borderRadius: WeftRadius.pill,
+                  child: Padding(
+                    padding: const EdgeInsets.all(WeftSpace.sm),
+                    child: Text(key, style: const TextStyle(fontSize: 24)),
                   ),
                 ),
-                Divider(color: context.palette.divider, height: WeftSpace.lg),
-              ],
-              if (live) ...[
-                if (message.isOwn &&
-                    message.deliveryState == DeliveryState.failed) ...[
-                  ListTile(
-                    leading: const Icon(Icons.refresh_rounded),
-                    title: Text(context.l10n.messageActionRetrySend),
-                    subtitle: sendFailure == null
-                        ? null
-                        : Text(context.l10n.sendFailureReason(sendFailure!)),
-                    onTap: () => choose(MessageAction.retrySend),
-                  ),
-                  ListTile(
-                    leading: Icon(
-                      Icons.close_rounded,
-                      color: context.colors.error,
-                    ),
-                    title: Text(
-                      context.l10n.messageActionDiscardSend,
-                      style: TextStyle(color: context.colors.error),
-                    ),
-                    onTap: () => choose(MessageAction.discardSend),
-                  ),
-                ],
-                if (canReply && _offers(MessageAction.reply))
-                  ListTile(
-                    leading: const Icon(Icons.reply_rounded),
-                    title: Text(context.l10n.messageActionReply),
-                    onTap: () => choose(MessageAction.reply),
-                  ),
-                if (message.isOwn &&
-                    message.kind == MessageKind.text &&
-                    _offers(MessageAction.edit))
-                  ListTile(
-                    leading: const Icon(Icons.edit_outlined),
-                    title: Text(context.l10n.messageActionEdit),
-                    onTap: () => choose(MessageAction.edit),
-                  ),
-                if (message.isOwn && message.calendarInvite != null)
-                  ListTile(
-                    leading: const Icon(Icons.edit_calendar_rounded),
-                    title: Text(context.l10n.messageActionEditInvite),
-                    onTap: () => choose(MessageAction.editInvite),
-                  ),
-                if (hasWords(message)) ...[
-                  ListTile(
-                    leading: const Icon(Icons.copy_rounded),
-                    title: Text(context.l10n.messageActionCopy),
-                    onTap: () => choose(MessageAction.copy),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.text_fields_rounded),
-                    title: Text(context.l10n.messageActionSelectText),
-                    onTap: () => choose(MessageAction.selectText),
-                  ),
-                  if (canTranslate)
-                    ListTile(
-                      leading: const Icon(Icons.g_translate_rounded),
-                      title: Text(context.l10n.messageActionTranslate),
-                      onTap: () => choose(MessageAction.translate),
-                    ),
-                ],
-                if (canCopyLink)
-                  ListTile(
-                    leading: const Icon(Icons.link_rounded),
-                    title: Text(context.l10n.messageActionCopyLink),
-                    onTap: () => choose(MessageAction.copyLink),
-                  ),
-                if (messenger case final route?)
-                  ListTile(
-                    leading: const Icon(Icons.open_in_new_rounded),
-                    title: Text(
-                      context.l10n.attachmentOpenIn(route.network.label),
-                    ),
-                    subtitle: switch (messengerReachNote(
-                      context.l10n,
-                      route,
-                      message.timestamp,
-                    )) {
-                      final note? => Text(note),
-                      null => null,
-                    },
-                    onTap: () => choose(MessageAction.openInMessenger),
-                  ),
-                if (canOpenInWindow)
-                  ListTile(
-                    leading: const Icon(Icons.open_in_new_rounded),
-                    title: Text(context.l10n.mediaOpenInWindow),
-                    onTap: () => choose(MessageAction.openInWindow),
-                  ),
-                if (_offers(MessageAction.forward))
-                  ListTile(
-                    leading: const Icon(Icons.forward_rounded),
-                    title: Text(context.l10n.messageActionForward),
-                    onTap: () => choose(MessageAction.forward),
-                  ),
-                if (_offers(MessageAction.toggleSaved))
-                  ListTile(
-                    leading: Icon(
-                      isSaved
-                          ? Icons.bookmark_remove_outlined
-                          : Icons.bookmark_add_outlined,
-                    ),
-                    title: Text(
-                      isSaved
-                          ? context.l10n.messageActionUnsave
-                          : context.l10n.messageActionSave,
-                    ),
-                    onTap: () => choose(MessageAction.toggleSaved),
-                  ),
-                if (_offers(MessageAction.remind))
-                  ListTile(
-                    leading: const Icon(Icons.alarm_add_rounded),
-                    title: Text(context.l10n.messageActionRemind),
-                    onTap: () => choose(MessageAction.remind),
-                  ),
-                if (!message.isOwn && _offers(MessageAction.markUnreadFrom))
-                  ListTile(
-                    leading: const Icon(Icons.mark_chat_unread_outlined),
-                    title: Text(context.l10n.messageActionMarkUnreadFrom),
-                    onTap: () => choose(MessageAction.markUnreadFrom),
-                  ),
-                if (homeAssistant)
-                  ListTile(
-                    leading: const Icon(Icons.home_outlined),
-                    title: Text(context.l10n.messageActionSendToHomeAssistant),
-                    onTap: () => choose(MessageAction.sendToHomeAssistant),
-                  ),
-                if (stickers && message.kind == MessageKind.sticker) ...[
-                  ListTile(
-                    leading: const Icon(Icons.sticky_note_2_outlined),
-                    title: Text(context.l10n.messageActionSaveSticker),
-                    onTap: () => choose(MessageAction.saveSticker),
-                  ),
-                  if (stickerPacksOffered)
-                    ListTile(
-                      leading: const Icon(Icons.library_add_outlined),
-                      title: Text(context.l10n.messageActionAddStickerPack),
-                      onTap: () => choose(MessageAction.addStickerPack),
-                    ),
-                ],
-                if (message.editHistory.isNotEmpty)
-                  ListTile(
-                    leading: const Icon(Icons.history_rounded),
-                    title: Text(context.l10n.editHistoryTitle),
-                    onTap: () => choose(MessageAction.editHistory),
-                  ),
-                if (canTranscribe && !hasTranscript)
-                  ListTile(
-                    leading: const Icon(Icons.graphic_eq_rounded),
-                    title: Text(context.l10n.attachmentTranscribe),
-                    onTap: () => choose(MessageAction.transcribe),
-                  ),
-                if (canTranscribe && hasTranscript)
-                  ListTile(
-                    leading: const Icon(Icons.translate_rounded),
-                    title: Text(context.l10n.messageActionRetranscribe),
-                    onTap: () => choose(MessageAction.retranscribe),
-                  ),
-              ],
-              if (_offers(MessageAction.hideForMe))
-                ListTile(
-                  leading: const Icon(Icons.visibility_off_outlined),
-                  title: Text(context.l10n.messageActionHideForMe),
-                  onTap: () => choose(MessageAction.hideForMe),
-                ),
-              if (only?.contains(MessageAction.delete) ?? message.isOwn)
-                ListTile(
-                  leading: Icon(
-                    Icons.delete_outline_rounded,
-                    color: context.colors.error,
-                  ),
-                  title: Text(
-                    context.l10n.commonDelete,
-                    style: TextStyle(color: context.colors.error),
-                  ),
-                  onTap: () => choose(MessageAction.delete),
-                ),
-            ],
+              ),
+            ),
+          IconButton(
+            tooltip: context.l10n.messageActionMoreReactions,
+            icon: const Icon(Icons.add_reaction_outlined),
+            onPressed: () => onChoose(
+              const MessageActionChoice(MessageAction.moreReactions),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -553,203 +471,45 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
   MessengerRoute? messenger,
   Set<MessageAction>? only,
 }) {
-  final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-  final l10n = context.l10n;
-  final live = !message.redacted;
-  bool offers(MessageAction action) => only?.contains(action) ?? true;
-
-  PopupMenuItem<MessageActionChoice> item(
-    MessageAction action,
-    IconData icon,
-    String label, {
-    Color? color,
-  }) => PopupMenuItem(
-    value: MessageActionChoice(action),
-    height: MacMetrics.menuItemHeight,
-    child: Row(
-      children: [
-        Icon(icon, size: 16, color: color),
-        const SizedBox(width: WeftSpace.sm),
-        // Flexible: a menu is at most 280 wide, and a long label in a long
-        // language at a large text size is wider than that.
-        Flexible(
-          child: Text(
-            label,
-            overflow: TextOverflow.ellipsis,
-            style: color == null ? null : TextStyle(color: color),
-          ),
-        ),
-      ],
-    ),
-  );
-
-  return showMenu<MessageActionChoice>(
-    context: context,
-    position: RelativeRect.fromRect(
-      position & Size.zero,
-      Offset.zero & overlay.size,
-    ),
-    items: [
-      if (live && offers(MessageAction.react))
-        PopupMenuItem<MessageActionChoice>(
-          enabled: false,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+  final reacts =
+      !message.redacted && (only?.contains(MessageAction.react) ?? true);
+  return showWeftMenu<MessageActionChoice>(
+    context,
+    at: position,
+    header: reacts
+        ? (context, choose) => Wrap(
             children: [
               for (final key in quickReactions.where(_drawable))
                 InkWell(
                   borderRadius: WeftRadius.pill,
-                  onTap: () => Navigator.of(
-                    context,
-                  ).pop(MessageActionChoice(MessageAction.react, emoji: key)),
+                  onTap: () => choose(
+                    MessageActionChoice(MessageAction.react, emoji: key),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.all(WeftSpace.xs),
                     child: Text(key, style: const TextStyle(fontSize: 20)),
                   ),
                 ),
             ],
-          ),
-        ),
-      if (message.isOwn && message.deliveryState == DeliveryState.failed) ...[
-        item(
-          MessageAction.retrySend,
-          Icons.refresh_rounded,
-          l10n.messageActionRetrySend,
-        ),
-        item(
-          MessageAction.discardSend,
-          Icons.close_rounded,
-          l10n.messageActionDiscardSend,
-          color: Theme.of(context).colorScheme.error,
-        ),
-      ],
-      if (live) ...[
-        if (canReply && offers(MessageAction.reply))
-          item(
-            MessageAction.reply,
-            Icons.reply_rounded,
-            l10n.messageActionReply,
-          ),
-        if (message.isOwn &&
-            message.kind == MessageKind.text &&
-            offers(MessageAction.edit))
-          item(MessageAction.edit, Icons.edit_outlined, l10n.messageActionEdit),
-        if (message.isOwn && message.calendarInvite != null)
-          item(
-            MessageAction.editInvite,
-            Icons.edit_calendar_rounded,
-            l10n.messageActionEditInvite,
-          ),
-        if (hasWords(message)) ...[
-          item(MessageAction.copy, Icons.copy_rounded, l10n.messageActionCopy),
-          item(
-            MessageAction.selectText,
-            Icons.text_fields_rounded,
-            l10n.messageActionSelectText,
-          ),
-          if (canTranslate)
-            item(
-              MessageAction.translate,
-              Icons.g_translate_rounded,
-              l10n.messageActionTranslate,
-            ),
-        ],
-        if (canCopyLink)
-          item(
-            MessageAction.copyLink,
-            Icons.link_rounded,
-            l10n.messageActionCopyLink,
-          ),
-        if (messenger != null)
-          item(
-            MessageAction.openInMessenger,
-            Icons.open_in_new_rounded,
-            l10n.attachmentOpenIn(messenger.network.label),
-          ),
-        if (canOpenInWindow)
-          item(
-            MessageAction.openInWindow,
-            Icons.open_in_new_rounded,
-            l10n.mediaOpenInWindow,
-          ),
-        if (offers(MessageAction.forward))
-          item(
-            MessageAction.forward,
-            Icons.forward_rounded,
-            l10n.messageActionForward,
-          ),
-        if (offers(MessageAction.toggleSaved))
-          item(
-            MessageAction.toggleSaved,
-            isSaved
-                ? Icons.bookmark_remove_outlined
-                : Icons.bookmark_add_outlined,
-            isSaved ? l10n.messageActionUnsave : l10n.messageActionSave,
-          ),
-        if (offers(MessageAction.remind))
-          item(
-            MessageAction.remind,
-            Icons.alarm_add_rounded,
-            l10n.messageActionRemind,
-          ),
-        if (!message.isOwn && offers(MessageAction.markUnreadFrom))
-          item(
-            MessageAction.markUnreadFrom,
-            Icons.mark_chat_unread_outlined,
-            l10n.messageActionMarkUnreadFrom,
-          ),
-        if (homeAssistant)
-          item(
-            MessageAction.sendToHomeAssistant,
-            Icons.home_outlined,
-            l10n.messageActionSendToHomeAssistant,
-          ),
-        if (stickers && message.kind == MessageKind.sticker) ...[
-          item(
-            MessageAction.saveSticker,
-            Icons.sticky_note_2_outlined,
-            l10n.messageActionSaveSticker,
-          ),
-          if (stickerPacksOffered)
-            item(
-              MessageAction.addStickerPack,
-              Icons.library_add_outlined,
-              l10n.messageActionAddStickerPack,
-            ),
-        ],
-        if (message.editHistory.isNotEmpty)
-          item(
-            MessageAction.editHistory,
-            Icons.history_rounded,
-            l10n.editHistoryTitle,
-          ),
-        if (canTranscribe && !hasTranscript)
-          item(
-            MessageAction.transcribe,
-            Icons.graphic_eq_rounded,
-            l10n.attachmentTranscribe,
-          ),
-        if (canTranscribe && hasTranscript)
-          item(
-            MessageAction.retranscribe,
-            Icons.translate_rounded,
-            l10n.messageActionRetranscribe,
-          ),
-      ],
-      if (offers(MessageAction.hideForMe))
-        item(
-          MessageAction.hideForMe,
-          Icons.visibility_off_outlined,
-          l10n.messageActionHideForMe,
-        ),
-      if (only?.contains(MessageAction.delete) ?? message.isOwn)
-        item(
-          MessageAction.delete,
-          Icons.delete_outline_rounded,
-          l10n.commonDelete,
-          color: Theme.of(context).colorScheme.error,
-        ),
-    ],
+          )
+        : null,
+    groups: _messageGroups(
+      context,
+      message: message,
+      canTranscribe: canTranscribe,
+      hasTranscript: hasTranscript,
+      homeAssistant: homeAssistant,
+      canTranslate: canTranslate,
+      sendFailure: null,
+      isSaved: isSaved,
+      canOpenInWindow: canOpenInWindow,
+      stickers: stickers,
+      stickerPacksOffered: stickerPacksOffered,
+      canReply: canReply,
+      canCopyLink: canCopyLink,
+      messenger: messenger,
+      only: only,
+    ),
   );
 }
 

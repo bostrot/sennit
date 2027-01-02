@@ -17,11 +17,14 @@ import '../data/chat_repository.dart';
 import '../data/demo_repository.dart';
 import '../data/matrix_chat_repository.dart';
 import '../data/name_merges.dart';
+import '../data/read_points.dart';
 import '../data/send_queue_source.dart';
 import '../data/sms_chat_repository.dart';
+import '../services/attachments/attachment_outbox.dart';
 import '../services/attachments/media_shrinker.dart';
 import '../services/background/background_work.dart';
 import '../services/contacts/separated_chats.dart';
+import 'bridge_state_providers.dart';
 import 'separated_cleanup.dart';
 import '../services/sms/sms_platform.dart';
 
@@ -38,9 +41,13 @@ import 'reply_reminder_providers.dart' show replyReminderSettingsProvider;
 import 'session_providers.dart';
 import 'snooze.dart';
 import 'stores.dart';
+import 'taken_out.dart';
 import 'thread_attention.dart';
 
 export 'media_recovery.dart' show MediaRecovery, mediaRecoveryProvider;
+
+/// See [OpeningReadPoints].
+final openingReadPointsProvider = Provider((_) => OpeningReadPoints());
 
 /// The active data source.
 ///
@@ -96,9 +103,12 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     retention: stores.retention,
     settings: stores.settings,
     shrinker: ref.watch(mediaShrinkerProvider),
+    outbox: AttachmentOutbox(stores.settings),
     sms: ref.watch(smsRepositoryProvider),
     onUploads: ref.watch(backgroundWorkProvider).reflectUploads,
+    onSending: ref.watch(backgroundWorkProvider).reflectMessages,
     onSeparated: (separated) {
+      ref.read(takenOutProvider).add(separated);
       holdBackFromSeparated(stores.settings, separated);
       settingsChanged();
     },
@@ -111,10 +121,12 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
       settingsChanged();
     },
     onRestored: (rooms) {
+      ref.read(takenOutProvider).remove(rooms);
       final chats = SeparatedChats(stores.settings);
       chats.released = {...chats.released, ...rooms};
       settingsChanged();
     },
+    onOpen: settingsChanged,
     settingsCurrent: ref.read(settingsCurrentProvider),
     commandPrefixFor: ref.watch(bridgeCommandPrefixProvider),
     nicknames: ref.read(chatNicknamesProvider),
@@ -549,8 +561,10 @@ final connectedNetworksProvider =
     );
 
 class ConnectedNetworks extends Notifier<Set<ChatNetwork>> {
+  // Until the bridges answer, what they said last time for this account.
   @override
-  Set<ChatNetwork> build() => const {};
+  Set<ChatNetwork> build() =>
+      ref.watch(lastKnownStatesProvider)?.connected ?? const {};
 
   void mark(ChatNetwork network, {required bool connected}) {
     if (network == ChatNetwork.unknown) return;

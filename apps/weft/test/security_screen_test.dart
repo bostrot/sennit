@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/advanced_settings.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/features/settings/security_screen.dart';
@@ -9,6 +10,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 
 import 'support/session_fakes.dart';
+import 'support/settings_pages.dart';
 
 /// The recovery-key flows, which are the only ones in Weft that cannot be
 /// repeated. A key is shown once; a backup replaced is a backup gone. So the
@@ -169,7 +171,7 @@ void main() {
       // Shown regrouped into blocks of four, which is the form it is read and
       // typed in.
       expect(find.text('EsAA BBCC DDEE FFGG'), findsOneWidget);
-      expect(find.text(en.securityYourKeySubtitle), findsOneWidget);
+      expect(find.textContaining(en.securityYourKeySubtitle), findsOneWidget);
 
       await tester.tap(find.text('I have saved it'));
       await tester.pumpAndSettle();
@@ -269,8 +271,11 @@ void main() {
           keyCount: 412,
         ),
       );
+      await unfold(tester, AdvancedArea.recovery);
 
-      await tester.tap(find.text('Replace the recovery key'));
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, 'Replace the recovery key'),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Replace the recovery key?'), findsOneWidget);
@@ -281,7 +286,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(fakes.backup.creations, isEmpty);
 
-      await tester.tap(find.text('Replace the recovery key'));
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, 'Replace the recovery key'),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Replace'));
       await tester.pumpAndSettle();

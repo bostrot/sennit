@@ -30,6 +30,7 @@ abstract final class DomainCodec {
     'request': ?c.request?.name,
     'participants': ?c.participantCount,
     'reactedUpTo': ?c.reactedUpTo?.millisecondsSinceEpoch,
+    'openSince': ?c.openSince?.millisecondsSinceEpoch,
     if (c.unreadMention) 'mentioned': true,
     if (c.canMentionEveryone) 'atRoom': true,
     'via': ?c.preferredSendNetwork?.id,
@@ -56,6 +57,7 @@ abstract final class DomainCodec {
     request: _enum(ChatRequestState.values, j['request']),
     participantCount: j['participants'] as int?,
     reactedUpTo: _time(j['reactedUpTo']),
+    openSince: _time(j['openSince']),
     unreadMention: j['mentioned'] == true,
     canMentionEveryone: j['atRoom'] == true,
     preferredSendNetwork: _network(j['via']),
@@ -156,6 +158,7 @@ abstract final class DomainCodec {
     if (m.playsAsGif) 'gif': true,
     if (m.encrypted) 'e2e': true,
     if (m.undecryptable) 'locked': true,
+    'mms': ?_opt(m.mms, _mms),
     'previews': ?m.bridgedLinkPreviews,
     'member': ?_opt(m.membershipChange, _member),
     if (m.mentionNames.isNotEmpty) 'mentionNames': m.mentionNames,
@@ -199,6 +202,7 @@ abstract final class DomainCodec {
     playsAsGif: j['gif'] == true,
     encrypted: j['e2e'] == true,
     undecryptable: j['locked'] == true,
+    mms: j['mms'] == null ? null : _mmsFrom(_map(j['mms'])),
     bridgedLinkPreviews: j['previews'] == null
         ? null
         : [for (final p in _list(j['previews'])) _map(p)],
@@ -208,6 +212,18 @@ abstract final class DomainCodec {
     mentionNames: j['mentionNames'] == null
         ? const {}
         : _map(j['mentionNames']).cast<String, String>(),
+  );
+
+  static Map<String, Object?> _mms(MmsPlaceholder m) => {
+    'state': m.state.name,
+    'size': ?m.sizeBytes,
+    'until': ?m.expiresAt?.millisecondsSinceEpoch,
+  };
+
+  static MmsPlaceholder _mmsFrom(Map<String, Object?> j) => MmsPlaceholder(
+    _enum(MmsState.values, j['state']) ?? MmsState.waiting,
+    sizeBytes: j['size'] as int?,
+    expiresAt: _time(j['until']),
   );
 
   static Map<String, Object?> _member(MembershipChange c) => {

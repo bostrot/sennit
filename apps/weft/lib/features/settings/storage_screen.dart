@@ -8,6 +8,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/a11y.dart';
+import '../../app/advanced_settings.dart';
 import '../../app/localisation.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
@@ -16,6 +17,7 @@ import '../../services/attachments/chat_prefetch.dart';
 import '../../services/attachments/local_media_storage.dart';
 import 'keep_photos_tile.dart';
 import 'raise_to_listen_toggle.dart';
+import 'appearance_sheet.dart' show MediaAutoplayToggle;
 import 'settings_section.dart';
 
 /// Whether pictures download by themselves, whether recent chats load before
@@ -75,27 +77,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
             const KeepPhotosTile(),
             const RaiseToListenToggle(contentPadding: EdgeInsets.zero),
 
-            const Divider(height: WeftSpace.xl),
-            SettingsSectionHeader(
-              title: l10n.storagePrefetchTitle,
-              subtitle: l10n.storagePrefetchSubtitle,
-            ),
-            Wrap(
-              spacing: WeftSpace.sm,
-              runSpacing: WeftSpace.sm,
-              children: [
-                for (final mode in MediaPrefetch.values)
-                  ChoiceChip(
-                    label: Text(switch (mode) {
-                      MediaPrefetch.off => l10n.storagePrefetchOff,
-                      MediaPrefetch.wifi => l10n.storagePrefetchWifi,
-                      MediaPrefetch.always => l10n.storagePrefetchAlways,
-                    }),
-                    selected: prefetch == mode,
-                    onSelected: (_) => _setPrefetch(mode),
-                  ),
-              ],
-            ),
+            const MediaAutoplayToggle(contentPadding: EdgeInsets.zero),
 
             const Divider(height: WeftSpace.xl),
             SettingsSectionHeader(
@@ -151,6 +133,33 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                 ),
               ),
             ],
+            SettingsAdvanced(
+              area: AdvancedArea.storage,
+              summary: l10n.settingsAdvancedStorageSummary,
+              inset: true,
+              children: [
+                SettingsSectionHeader(
+                  title: l10n.storagePrefetchTitle,
+                  subtitle: l10n.storagePrefetchSubtitle,
+                ),
+                Wrap(
+                  spacing: WeftSpace.sm,
+                  runSpacing: WeftSpace.sm,
+                  children: [
+                    for (final mode in MediaPrefetch.values)
+                      ChoiceChip(
+                        label: Text(switch (mode) {
+                          MediaPrefetch.off => l10n.storagePrefetchOff,
+                          MediaPrefetch.wifi => l10n.storagePrefetchWifi,
+                          MediaPrefetch.always => l10n.storagePrefetchAlways,
+                        }),
+                        selected: prefetch == mode,
+                        onSelected: (_) => _setPrefetch(mode),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ],
         ),
       ),

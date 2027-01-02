@@ -147,11 +147,15 @@ class StagedShareReader {
   /// channel call answering with an empty list. Never throws — this is on the
   /// launch path, and a share the user has already forgotten about must not be
   /// able to stop the app starting.
-  Future<void> drain() async {
+  ///
+  /// [owner] is the account the shares belong to, null for nobody's. Reading
+  /// takes a moment, and a share whose account is gone by the end of it is
+  /// thrown away instead of delivered: it would reach the next one.
+  Future<void> drain({String? Function()? owner}) async {
     if (_draining) return;
     _draining = true;
     try {
-      await _drainOnce();
+      await _drainOnce(owner ?? () => null);
     } on Object catch (error, stack) {
       // Deliberately Object. Behind the gateway is a method channel and another
       // process's filesystem, and every way that fails has the same answer:
@@ -162,7 +166,22 @@ class StagedShareReader {
     }
   }
 
-  Future<void> _drainOnce() async {
+  /// Removes everything that is staged, unread: the account it was shared to
+  /// is signed out. Never throws, like [drain].
+  Future<void> discardAll() async {
+    try {
+      for (final blob in await _gateway.readStagedShares(ttl: _ttl)) {
+        _handled.add(blob.id);
+        await _remove(blob.id);
+      }
+    } on Object catch (error) {
+      debugPrint('weft: staged shares could not be removed: $error');
+    }
+  }
+
+  Future<void> _drainOnce(String? Function() owner) async {
+    final ownerAtStart = owner();
+    bool ownerGone() => ownerAtStart != null && owner() != ownerAtStart;
     final blobs = await _gateway.readStagedShares(ttl: _ttl);
     if (blobs.isEmpty) return;
 
@@ -189,11 +208,14 @@ class StagedShareReader {
       // Before the await, so an overlapping drain cannot reach the same share
       // in the window between reading it and the platform deleting its blob.
       _handled.add(pending.id);
-      await _deliver(pending);
+      await _deliver(pending, ownerGone);
     }
   }
 
-  Future<void> _deliver(_PendingShare pending) async {
+  Future<void> _deliver(
+    _PendingShare pending,
+    bool Function() ownerGone,
+  ) async {
     final share = pending.share;
     final resolved = await _gateway.ingestStagedShare(pending.id, share.files);
 
@@ -213,11 +235,14 @@ class StagedShareReader {
       mimeType: _batchMimeType(types),
       uris: uris,
       targetChatId: share.targetChatId,
+      capturedAt: share.capturedAt,
+      ownsFiles: true,
     );
     // Everything failed to move and there was no text alongside it. The share is
     // already gone from the container; opening an empty sheet on top of whatever
     // the user was doing adds nothing.
     if (payload.isEmpty) return;
+    if (ownerGone()) return payload.discard();
     onShare?.call(payload);
   }
 

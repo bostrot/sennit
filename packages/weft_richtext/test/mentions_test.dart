@@ -3,6 +3,16 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 
 void main() {
+  test('escapes that are not text do not throw', () {
+    for (final url in [
+      'https://matrix.to/#/%23a%FF:example.org',
+      'https://matrix.to/#/#a:example.org/%FF',
+      'matrix:r/a%FF:example.org',
+    ]) {
+      expect(() => mentionTargetFromUrl(url), returnsNormally, reason: url);
+    }
+  });
+
   group('mentionTargetFromUrl and message links', () {
     test('a matrix.to link to a message keeps the message', () {
       expect(

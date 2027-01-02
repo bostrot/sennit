@@ -110,6 +110,8 @@ class NetworkGlyph extends StatelessWidget {
           ? LinkedInMark(size: size * 0.5, color: ink)
           : network == ChatNetwork.slack
           ? SlackMark(size: size * 0.58, color: ink)
+          : bridge != null
+          ? _genericBridge(ink)
           : _brandIcon == null
           // A lettermark is a logo standing in for a logo, sized from the chip
           // that holds it — so like the avatar's initials it opts out of text
@@ -162,8 +164,13 @@ class NetworkGlyph extends StatelessWidget {
     );
   }
 
-  Widget _genericBridge(Color ink) =>
-      Icon(_brandIcon, size: size * 0.58, color: ink);
+  /// What stands for a bridge without a picture: a radio mast for MeshCore,
+  /// whose messages go over the air.
+  Widget _genericBridge(Color ink) => Icon(
+    bridge?.id == 'meshcore' ? Icons.cell_tower_rounded : _brandIcon,
+    size: size * 0.58,
+    color: ink,
+  );
 
   /// The brand glyph, or null when Simple Icons has none for this network.
   IconData? get _brandIcon => switch (network) {
@@ -182,6 +189,7 @@ class NetworkGlyph extends StatelessWidget {
     ChatNetwork.matrix => SimpleIcons.matrix,
     ChatNetwork.mattermost => SimpleIcons.mattermost,
     ChatNetwork.simplex => SimpleIcons.simplex,
+    ChatNetwork.steam => SimpleIcons.steam,
     // SMS is no brand, so no brand glyph: the message bubble every phone's
     // texting app is drawn as. The lettermark "Sm" read as a typo.
     ChatNetwork.sms => Icons.sms_rounded,
@@ -216,6 +224,7 @@ class NetworkGlyph extends StatelessWidget {
     ChatNetwork.mattermost => 'Mm',
     ChatNetwork.kleinanzeigen => 'Ka',
     ChatNetwork.simplex => 'Sx',
+    ChatNetwork.steam => 'St',
     ChatNetwork.whatsapp => 'W',
     ChatNetwork.discord => 'D',
     ChatNetwork.bluesky => 'B',

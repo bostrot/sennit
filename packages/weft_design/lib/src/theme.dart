@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import 'accent_gradient.dart';
+import 'components/menu.dart';
 import 'contrast.dart';
 import 'designs/design.dart';
+import 'designs/design_tokens.dart';
 import 'surface.dart';
 import 'todo_colors.dart';
 import 'tokens.dart';
@@ -491,15 +494,37 @@ abstract final class WeftTheme {
           effectiveScheme,
           amoled: amoled,
           highContrast: highContrast,
+          gradient: WeftAccentGradient(
+            // Not where a design has an accent of its own for whoever kept
+            // Sennit's: that one is no violet.
+            signature:
+                seed.toARGB32() == defaultSeed.toARGB32() &&
+                effectiveScheme.primary == seeded.primary,
+          ),
         ),
         WeftMotionTokens(reduced: reduceMotion),
         WeftSurfaceTokens(surface: surface, pointer: pointer),
       ],
     );
 
-    if (mac) return _macify(base, palette);
+    if (mac) return _withMenus(_macify(base, palette), spec.tokens);
     final text = spec.text;
-    return text == null ? base : base.copyWith(textTheme: text(base.textTheme));
+    return _withMenus(
+      text == null ? base : base.copyWith(textTheme: text(base.textTheme)),
+      spec.tokens,
+    );
+  }
+
+  /// The look of every menu, those of Material's own widgets among them, so
+  /// that a menu nobody styled still belongs to the design.
+  static ThemeData _withMenus(ThemeData base, WeftDesignTokens tokens) {
+    final look = WeftMenuLook.from(base, tokens);
+    return base.copyWith(
+      popupMenuTheme: look.popup,
+      menuTheme: MenuThemeData(style: look.anchored),
+      menuButtonTheme: MenuButtonThemeData(style: look.button),
+      dropdownMenuTheme: DropdownMenuThemeData(menuStyle: look.anchored),
+    );
   }
 
   /// Re-fits a built theme to the desktop.
@@ -554,17 +579,6 @@ abstract final class WeftTheme {
           horizontal: WeftSpace.dense,
           vertical: WeftSpace.xxs,
         ),
-      ),
-      popupMenuTheme: PopupMenuThemeData(
-        color: scheme.surfaceContainerHigh,
-        elevation: 8,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MacMetrics.popoverRadius - 4),
-          side: BorderSide(color: palette.border, width: 0.5),
-        ),
-        textStyle: text.bodyMedium,
-        // A menu item is 22pt on this platform, not the 48 Material gives it.
-        menuPadding: const EdgeInsets.symmetric(vertical: 4),
       ),
       dialogTheme: base.dialogTheme.copyWith(
         shape: RoundedRectangleBorder(

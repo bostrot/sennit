@@ -4,10 +4,13 @@ import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../../app/advanced_settings.dart';
+import '../../app/ai_feature_words.dart';
 import '../../app/ai_features.dart';
 import '../../app/companion_providers.dart' show setCompanionOn;
 import '../../app/localisation.dart';
 import '../../app/reply_reminder_providers.dart';
+import '../../app/sennit_ai_search.dart';
 import '../../app/stores.dart';
 import '../../services/ai/ai_binding.dart';
 import 'ai_advanced_screen.dart';
@@ -18,6 +21,9 @@ import 'occasions_screen.dart';
 import 'person_memory_settings_screen.dart';
 import 'quick_messages_screen.dart';
 import 'reply_reminders_screen.dart';
+import 'settings_section.dart';
+
+export '../../app/ai_feature_words.dart' show aiFeatureTitle, aiFeatureBody;
 
 /// Every AI feature on one list, each with what it does and its own switch,
 /// and under Advanced the prompts the user may rewrite.
@@ -63,10 +69,22 @@ class AiFeaturesScreen extends ConsumerWidget {
       color: context.colors.onSurfaceVariant,
     );
 
+    Widget promptTile(AiFeatureSwitch feature, AiPrompt prompt) => _PromptTile(
+      key: ValueKey('ai-prompt-${prompt.id}'),
+      title: aiFeatureTitle(l10n, feature),
+      status: _promptStatus(
+        l10n,
+        storedAiPrompt(settings.aiPrompts, prompt),
+        prompt,
+      ),
+      broken: _broken(settings, prompt),
+      onTap: () => push(AiPromptScreen(feature: feature)),
+    );
+
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.aiFeaturesTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
           children: [
             Padding(
@@ -85,44 +103,31 @@ class AiFeaturesScreen extends ConsumerWidget {
                   null => null,
                 },
               ),
-            const Divider(height: WeftSpace.xl),
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                WeftSpace.lg,
-                WeftSpace.sm,
-                WeftSpace.lg,
-                WeftSpace.xs,
-              ),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  l10n.aiPromptsSectionTitle,
-                  style: context.text.titleSmall,
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                WeftSpace.lg,
-                0,
-                WeftSpace.lg,
-                WeftSpace.sm,
-              ),
-              child: Text(l10n.aiPromptsSectionIntro, style: introStyle),
-            ),
+            // One that cannot be used is not folded away.
             for (final feature in AiFeatureSwitch.values)
-              if (feature.prompt case final prompt?)
-                _PromptTile(
-                  key: ValueKey('ai-prompt-${prompt.id}'),
-                  title: aiFeatureTitle(l10n, feature),
-                  status: _promptStatus(
-                    l10n,
-                    storedAiPrompt(settings.aiPrompts, prompt),
-                    prompt,
+              if (feature.prompt case final prompt?
+                  when _broken(settings, prompt))
+                promptTile(feature, prompt),
+            SettingsAdvanced(
+              area: AdvancedArea.prompts,
+              summary: l10n.settingsAdvancedPromptsSummary,
+              children: [
+                SettingsGroupTitle(l10n.aiPromptsSectionTitle),
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
+                    WeftSpace.lg,
+                    WeftSpace.sm,
+                    WeftSpace.lg,
+                    WeftSpace.sm,
                   ),
-                  broken: _broken(settings, prompt),
-                  onTap: () => push(AiPromptScreen(feature: feature)),
+                  child: Text(l10n.aiPromptsSectionIntro, style: introStyle),
                 ),
+                for (final feature in AiFeatureSwitch.values)
+                  if (feature.prompt case final prompt?
+                      when !_broken(settings, prompt))
+                    promptTile(feature, prompt),
+              ],
+            ),
           ],
         ),
       ),
@@ -159,7 +164,7 @@ class AiFeaturesScreen extends ConsumerWidget {
 /// One feature: what it does, why it cannot run when it cannot, and its
 /// switch. A tap opens its own settings when it has some, and otherwise flips
 /// the switch.
-class _FeatureTile extends StatelessWidget {
+class _FeatureTile extends ConsumerWidget {
   const _FeatureTile({
     super.key,
     required this.feature,
@@ -176,11 +181,16 @@ class _FeatureTile extends StatelessWidget {
   final VoidCallback? onOpen;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final runs = abilities.canRun(feature.need);
     final hint = abilities.has(feature.need)
         ? null
+        // Sennit AI has the model; what is missing is the user's yes.
+        : feature.need == AiNeed.search &&
+              (ref.watch(searchByMeaningAsksProvider) ||
+                  ref.watch(searchByMeaningOffProvider))
+        ? l10n.searchMeaningAskTitle
         : aiFeatureHint(l10n, feature.need, chat: abilities.chat);
     return ListTile(
       leading: Icon(_icons[feature]),
@@ -258,52 +268,6 @@ class _PromptTile extends StatelessWidget {
     onTap: onTap,
   );
 }
-
-/// A feature's name on the list and in the prompt editor.
-String aiFeatureTitle(AppL10n l10n, AiFeatureSwitch feature) =>
-    switch (feature) {
-      AiFeatureSwitch.replySuggestions => l10n.notificationsSmartRepliesTitle,
-      AiFeatureSwitch.replyDraft => l10n.aiFeatureDraftTitle,
-      AiFeatureSwitch.quickMessages => l10n.quickMessageSheetTitle,
-      AiFeatureSwitch.greetings => l10n.occasionsTitle,
-      AiFeatureSwitch.companion => l10n.companionTitle,
-      AiFeatureSwitch.autoReply => l10n.settingsAutoReplyTitle,
-      AiFeatureSwitch.translation => l10n.aiFeatureTranslateTitle,
-      AiFeatureSwitch.replyCheck => l10n.aiFeatureReplyCheckTitle,
-      AiFeatureSwitch.goodToKnow => l10n.nowGoodToKnow,
-      AiFeatureSwitch.calendarEvents => l10n.aiFeatureCalendarTitle,
-      AiFeatureSwitch.todo => l10n.todoAiTitle,
-      AiFeatureSwitch.todoDifficulty => l10n.aiFeatureTodoDifficultyTitle,
-      AiFeatureSwitch.imageDescriptions => l10n.aiFeatureImagesTitle,
-      AiFeatureSwitch.personMemory => l10n.personMemorySettingsTitle,
-      AiFeatureSwitch.memoryLearning => l10n.aiFeatureLearningTitle,
-      AiFeatureSwitch.noteSummaries => l10n.aiFeatureNoteSummaryTitle,
-      AiFeatureSwitch.transcription => l10n.aiCapabilityVoice,
-      AiFeatureSwitch.smartSearch => l10n.aiFeatureSearchTitle,
-    };
-
-/// What a feature does, in a line.
-String aiFeatureBody(AppL10n l10n, AiFeatureSwitch feature) =>
-    switch (feature) {
-      AiFeatureSwitch.replySuggestions => l10n.aiFeatureSuggestionsBody,
-      AiFeatureSwitch.replyDraft => l10n.aiFeatureDraftBody,
-      AiFeatureSwitch.quickMessages => l10n.quickMessagesSettingsSubtitle,
-      AiFeatureSwitch.greetings => l10n.aiFeatureGreetingsBody,
-      AiFeatureSwitch.companion => l10n.aiFeatureCompanionBody,
-      AiFeatureSwitch.autoReply => l10n.settingsAutoReplySubtitle,
-      AiFeatureSwitch.translation => l10n.aiFeatureTranslateBody,
-      AiFeatureSwitch.replyCheck => l10n.aiFeatureReplyCheckBody,
-      AiFeatureSwitch.goodToKnow => l10n.aiFeatureGoodToKnowBody,
-      AiFeatureSwitch.calendarEvents => l10n.aiFeatureCalendarBody,
-      AiFeatureSwitch.todo => l10n.aiFeatureTodoBody,
-      AiFeatureSwitch.todoDifficulty => l10n.aiFeatureTodoDifficultyBody,
-      AiFeatureSwitch.imageDescriptions => l10n.aiFeatureImagesBody,
-      AiFeatureSwitch.personMemory => l10n.personMemorySettingsSubtitle,
-      AiFeatureSwitch.memoryLearning => l10n.aiFeatureLearningBody,
-      AiFeatureSwitch.noteSummaries => l10n.aiFeatureNoteSummaryBody,
-      AiFeatureSwitch.transcription => l10n.aiCapabilityVoiceSubtitle,
-      AiFeatureSwitch.smartSearch => l10n.aiCapabilitySearchSubtitle,
-    };
 
 /// Why a feature needing [need] does not run fully here. [chat] is whether a
 /// chat model is set up at all — without one, that is the first thing to do.

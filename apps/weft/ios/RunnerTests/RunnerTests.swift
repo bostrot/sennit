@@ -127,6 +127,16 @@ final class NotificationRouterTests: XCTestCase {
       [["type": "push", "roomId": "!a:example.org"], ["type": "link", "url": "weft://chat/a"]])
   }
 
+  /// A row of the chat widget, the link in a reminder, "Message" in Contacts.
+  func testOwnLinksAndTextLinksAreForDart() throws {
+    for (link, taken) in [
+      ("weft://chat/a", true), ("WEFT://models", true), ("sms:+15550100", true),
+      ("https://example.org/", false),
+    ] {
+      XCTAssertEqual(WeftLinks.takes(try XCTUnwrap(URL(string: link))), taken, link)
+    }
+  }
+
   /// The buttons of a push, with a folder of their own in place of the app's.
   private func withPushActions(_ body: (WeftPushActions, URL) throws -> Void) rethrows {
     let folder = FileManager.default.temporaryDirectory

@@ -31,6 +31,11 @@ const boldDesign = WeftDesignSpec(
     ),
     nav: WeftNavStyle(labels: false, inverse: true),
     section: WeftSectionStyle(form: WeftSectionForm.card),
+    menu: WeftMenuStyle(
+      radius: WeftRadius.xl,
+      groups: WeftMenuBreak.space,
+      weight: FontWeight.w700,
+    ),
     suggestion: WeftSuggestionStyle(
       form: WeftSuggestionForm.large,
       radius: WeftRadius.allXl,

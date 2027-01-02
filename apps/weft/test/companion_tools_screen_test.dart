@@ -13,6 +13,7 @@ import 'package:weft_mcp/weft_mcp.dart';
 import 'support/companion_fixtures.dart';
 import 'support/companion_tools_fixtures.dart';
 import 'support/golden_harness.dart';
+import 'support/settings_pages.dart';
 
 /// What a tap does: the switches, the mode, a server, and the cards.
 void main() {
@@ -35,14 +36,17 @@ void main() {
     WeftStores stores, {
     FakeLlmClient? ai,
     FakeMcpServer? server,
-  }) => pumpWeft(
-    tester,
-    const CompanionScreen(),
-    size: const Size(620, 3200),
-    stores: stores,
-    companionAi: ai ?? FakeLlmClient(),
-    companionServer: server,
-  );
+  }) {
+    showAdvanced(stores);
+    return pumpWeft(
+      tester,
+      const CompanionScreen(),
+      size: const Size(620, 3200),
+      stores: stores,
+      companionAi: ai ?? FakeLlmClient(),
+      companionServer: server,
+    );
+  }
 
   testWidgets('everything is off, and the subtitle says what the switch is', (
     tester,
@@ -56,7 +60,7 @@ void main() {
       find.text('On. Your conversation is kept if you turn it off.'),
       findsOneWidget,
     );
-    expect(find.textContaining('is sent to this AI too'), findsNothing);
+    expect(find.textContaining('it looks up'), findsNothing);
   });
 
   testWidgets('the privacy line says what each switch changes, and a model '
@@ -73,7 +77,7 @@ void main() {
     expect(saved(stores).write, isFalse);
     expect(find.textContaining('can’t use tools'), findsOneWidget);
     // Nothing is read, so nothing is said to be.
-    expect(find.textContaining('is sent to this AI too'), findsNothing);
+    expect(find.textContaining('it looks up'), findsNothing);
 
     // The user picked another model.
     await tester.pumpWidget(const SizedBox());
@@ -88,7 +92,11 @@ void main() {
     );
     await tap(tester, 'companion-tools-check');
     expect(find.textContaining('can’t use tools'), findsNothing);
-    expect(find.textContaining('is sent to this AI too'), findsOneWidget);
+    // Said without a tap; the whole of it unfolds.
+    expect(find.textContaining('it looks up'), findsOneWidget);
+    await tester.tap(find.textContaining('it looks up'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('saved only on this device'), findsOneWidget);
     expect(find.textContaining('people you see on their cards'), findsNothing);
     await tap(tester, 'companion-tools-write');
     expect(

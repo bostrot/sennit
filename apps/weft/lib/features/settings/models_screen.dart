@@ -8,8 +8,12 @@ import 'package:weft_store/weft_store.dart';
 
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
+import '../../app/long_task_notice.dart';
 import '../../app/stores.dart';
 import '../../services/ai/on_device/on_device_models.dart';
+import '../../services/attachments/chat_prefetch.dart'
+    show activeNetworkMetered;
+import '../../services/background/background_work.dart';
 import '../../services/models/model_catalog.dart';
 import '../../services/models/model_installer.dart';
 import '../../services/transcription/local_cohere.dart';
@@ -18,7 +22,10 @@ import 'on_device_model_panel.dart';
 import 'settings_section.dart';
 
 final modelInstallerProvider = Provider<ModelInstaller>((ref) {
-  final installer = ModelInstaller();
+  final installer = ModelInstaller(
+    work: ref.watch(backgroundWorkProvider),
+    metered: activeNetworkMetered,
+  );
   ref.onDispose(installer.dispose);
   return installer;
 });
@@ -135,13 +142,14 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
         child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            Text(
+            ShortText(
               context.l10n.modelsIntro,
+              more: context.l10n.modelsMore,
               style: context.text.bodySmall?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
+              below: WeftSpace.lg,
             ),
-            const SizedBox(height: WeftSpace.lg),
             // Windows, Linux and the web cannot run a chat model: no section
             // offering one they could download and never use.
             if (onDeviceLlmSupported) ...[
@@ -162,7 +170,10 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
                 state: installer.stateOf(spec),
                 recommended: spec.id == recommended.id,
                 description: modelDescription(context, spec),
-                onInstall: () => installer.install(spec),
+                onInstall: () {
+                  unawaited(installer.install(spec));
+                  unawaited(askForTaskNotifications(context, ref));
+                },
                 onCancel: () => installer.cancel(spec),
                 onDelete: () async {
                   if (_selectedVoiceModel == spec.id) _useForVoice(null);
@@ -210,6 +221,12 @@ String modelDescription(BuildContext context, ModelSpec spec) =>
       ModelText.smallChat => context.l10n.endpointsOnDeviceSmallModel,
       null => spec.description,
     };
+
+/// What [modelDescription] leaves out, for a model that has more to say.
+String? modelDescriptionMore(BuildContext context, ModelSpec spec) =>
+    spec.text == ModelText.cohereNano
+    ? context.l10n.modelsCohereNanoMore
+    : null;
 
 /// A model's size in the unit that reads best: megabytes up to a gigabyte.
 String modelSizeLabel(int bytes) {
@@ -335,7 +352,11 @@ class ModelCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: WeftSpace.xs),
-            Text(description, style: context.text.bodySmall),
+            ShortText(
+              description,
+              more: modelDescriptionMore(context, spec),
+              style: context.text.bodySmall,
+            ),
             const SizedBox(height: WeftSpace.xs),
             Text(
               l10n.modelsMemoryNeed(modelSizeLabel(spec.memoryBytes)),
@@ -386,7 +407,10 @@ class ModelCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          state.receivedBytes == 0 && waitsForWifi
+                          state.wait == ModelWait.network
+                              ? l10n.modelsWaitsForNetwork
+                              : state.wait == ModelWait.wifi ||
+                                    state.receivedBytes == 0 && waitsForWifi
                               ? l10n.endpointsOnDeviceWaitsForWifi
                               : l10n.modelsBytesOf(
                                   modelSizeLabel(state.receivedBytes),

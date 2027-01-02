@@ -2,14 +2,15 @@
 ///
 /// Three claims: every typed word has to appear somewhere in a row's title,
 /// description or the screens above it; a row from a screen further down is
-/// found and opens that screen; and a switch on the settings screen itself is
-/// found as the switch, so it can be flipped from the result.
+/// found and opens that screen at the row; and a row in a folded part is
+/// found like any other.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/show_more.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/settings/notifications_screen.dart';
 import 'package:weft/features/settings/settings_screen.dart';
@@ -17,6 +18,7 @@ import 'package:weft/features/settings/settings_search.dart';
 import 'package:weft/services/audio/voice_earpiece.dart';
 
 import 'support/golden_harness.dart';
+import 'support/settings_pages.dart';
 
 void main() {
   final en = lookupAppL10n(const Locale('en'));
@@ -42,6 +44,15 @@ void main() {
     test('description and trail count', () {
       expect(quiet.matches('recurs'), isTrue);
       expect(quiet.matches('notifications quiet'), isTrue);
+    });
+
+    test('a word folded behind More counts', () {
+      const receipts = SettingsSearchEntry(
+        title: 'Read receipts',
+        subtitle: 'Off, nobody sees that you read a message.',
+        more: 'Your own devices still sync.',
+      );
+      expect(receipts.matches('devices sync'), isTrue);
     });
 
     test('title hits come before description hits', () {
@@ -71,6 +82,16 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    testWidgets('finds a setting by its folded words', (tester) async {
+      await pump(tester);
+      // A switch on one of the pages, found by what stands behind its "More".
+      await type(tester, 'own devices still sync');
+      expect(find.text(en.settingsReadReceiptsTitle), findsOneWidget);
+      // And on a screen further down.
+      await type(tester, 'already attached to a message');
+      expect(find.text(en.linkPreviewsEncryptedTitle), findsOneWidget);
+    });
+
     // A tablet is often typed on with a keyboard case, and the composer's
     // Return and Ctrl/⌘+Return work there, so the sheet saying so is offered;
     // a phone's would list keys almost nobody has.
@@ -78,14 +99,17 @@ void main() {
       tester,
     ) async {
       await pump(tester);
+      await openSettingsPage(tester, SettingsPage.help);
       expect(find.text(en.settingsShortcutsTitle), findsNothing);
 
+      await tester.pumpWidget(const SizedBox());
       await pumpWeft(
         tester,
         const SettingsScreen(),
         size: const Size(900, 2400),
         stores: WeftStores.inMemory(),
       );
+      await openSettingsPage(tester, SettingsPage.help);
       expect(find.text(en.settingsShortcutsTitle), findsOneWidget);
     });
 
@@ -127,28 +151,32 @@ void main() {
       expect(find.byType(NotificationsScreen), findsOneWidget);
     });
 
-    testWidgets('a switch on the screen is found as the switch', (
+    testWidgets('a found switch is opened where it stands, and marked', (
       tester,
     ) async {
       await pump(tester);
-      await type(tester, en.settingsReadReceiptsTitle);
+      await openFoundSetting(tester, en.settingsReadReceiptsTitle);
 
       final toggle = find.widgetWithText(
-        SwitchListTile,
+        MoreTile,
         en.settingsReadReceiptsTitle,
       );
       expect(toggle, findsOneWidget);
-      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
-      await tester.tap(toggle);
+      expect(
+        find.byKey(const ValueKey('settings-target-mark')),
+        findsOneWidget,
+      );
+      expect(tester.widget<MoreTile>(toggle).value, isTrue);
+      await tester.tap(find.text(en.settingsReadReceiptsTitle).last);
       await tester.pumpAndSettle();
-      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      expect(tester.widget<MoreTile>(toggle).value, isFalse);
     });
 
     testWidgets('the online-status switch is on until turned off', (
       tester,
     ) async {
       await pump(tester);
-      await type(tester, en.settingsSharePresenceTitle);
+      await openFoundSetting(tester, en.settingsSharePresenceTitle);
 
       final toggle = find.widgetWithText(
         SwitchListTile,
@@ -163,7 +191,7 @@ void main() {
 
     testWidgets('archived chats come back until told to stay', (tester) async {
       await pump(tester);
-      await type(tester, en.settingsKeepArchivedTitle);
+      await openFoundSetting(tester, en.settingsKeepArchivedTitle);
 
       final toggle = find.widgetWithText(
         SwitchListTile,

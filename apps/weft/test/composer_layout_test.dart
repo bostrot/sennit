@@ -4,7 +4,9 @@ import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/chat/ai_reply_button.dart';
 import 'package:weft/features/chat/chat_view.dart';
+import 'package:weft/features/chat/composer_shell.dart';
 import 'package:weft/features/chat/send_network_chip.dart';
+import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
 import 'support/golden_harness.dart';
@@ -82,4 +84,51 @@ void main() {
     expect(inField(AiReplyButton), findsNothing);
     expect(find.byType(AiReplyButton), findsOneWidget);
   });
+
+  for (final design in WeftDesign.values) {
+    testWidgets('Send and AI have names of their own, ${design.name}', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final stores = WeftStores.inMemory();
+      stores.settings
+        ..setBool(WeftSettings.aiComposerButton, value: true)
+        ..setString(WeftSettings.design, design.name);
+      await pumpWeft(
+        tester,
+        const ChatView(chatId: 'merged:anna'),
+        size: const Size(360, 760),
+        stores: stores,
+      );
+      await tester.enterText(find.byType(TextField), 'On my way');
+      await tester.pumpAndSettle();
+      final l10n = tester.element(find.byType(ChatView)).l10n;
+
+      for (final (button, name) in [
+        (find.byType(ComposerSendButton), l10n.commonSend),
+        (
+          find.byKey(const ValueKey('ai-reply-button')),
+          l10n.aiReplySetUpTooltip,
+        ),
+      ]) {
+        // The node of the button itself, not of the page around it.
+        expect(
+          tester.getSemantics(
+            find.descendant(
+              of: button,
+              matching: find.byType(IconButton),
+              matchRoot: true,
+            ),
+          ),
+          isSemantics(
+            label: name,
+            isButton: true,
+            hasTapAction: true,
+            isEnabled: true,
+          ),
+        );
+      }
+      semantics.dispose();
+    });
+  }
 }

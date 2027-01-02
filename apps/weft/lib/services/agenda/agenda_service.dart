@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_search/weft_search.dart';
+import 'package:weft_sms/weft_sms.dart' show isSmsRoomId;
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/ai_features.dart';
@@ -35,7 +36,9 @@ import 'event_detector.dart';
 /// A picture — a poster, an invitation, a ticket — is read by the configured
 /// AI when it can see ([ImageReader]), which names the event outright; else
 /// its text is read on this device and goes through the rules like a
-/// message. Either way the chip only offers: nothing is saved until the
+/// message. A chat or network the user keeps from AI is only looked at on this
+/// device, and a text message is never sent to Sennit AI. Either way the chip
+/// only offers: nothing is saved until the
 /// user confirms the sheet.
 class AgendaService {
   AgendaService(this._ref);
@@ -161,6 +164,29 @@ class AgendaService {
       _ref.read(autoReplyEndpointProvider) != null &&
       !_ref.read(aiFeatureSwitchedOffProvider(AiFeatureSwitch.calendarEvents));
 
+  /// Whether nothing of this room may be sent to the AI set up: its chat or
+  /// network is kept from AI, or it holds text messages (SMS or MMS) and the
+  /// AI is Sennit AI. A model of the user's own may have those.
+  bool _keepHere(String roomId, ChatNetwork network) {
+    final settings = storesOrNull(_ref)?.settings;
+    if (settings == null) return true;
+    if ((network == ChatNetwork.sms || isSmsRoomId(roomId)) &&
+        aiIsSennitAi(_ref, settings)) {
+      return true;
+    }
+    var ids = <String>{roomId};
+    var serviceChats = const <String>{};
+    try {
+      final repository = _ref.read(chatRepositoryProvider);
+      final chat = repository.chatForRoom(roomId);
+      ids = {roomId, ?chat?.id, ...?chat?.roomIds};
+      serviceChats = repository.serviceChatIds;
+    } on Object {
+      // No repository — a widget test, or a session still starting.
+    }
+    return keptFromAi(settings, serviceChats)(ids, network.id);
+  }
+
   /// What to call [candidate] in a calendar.
   Future<String> titleFor(
     WeftMessage message,
@@ -195,10 +221,17 @@ class AgendaService {
     )) {
       return rules;
     }
+    if (_keepHere(message.roomId, message.network)) return rules;
+
+    // A merged chat may hold messages that stay here next to ones that go.
+    final sendable = [
+      for (final other in conversation)
+        if (!_keepHere(other.roomId, other.network)) other,
+    ];
 
     // Voice notes around it by their words, the stored ones included.
     final voices = _voicesOrNull();
-    final heard = withTranscripts(conversation, voices?.textOf);
+    final heard = withTranscripts(sendable, voices?.textOf);
     final trigger = withTranscripts([message], voices?.textOf).first;
     final suggested = await suggestEventDetails(
       baseUrl: endpoint.baseUrl,
@@ -213,7 +246,7 @@ class AgendaService {
         seen: _readerOrNull()?.textOf,
       ),
       budget: endpoint.budget,
-      memory: _memoryFor(message, conversation),
+      memory: _memoryFor(message, sendable),
       promptTemplate: endpoint.prompts[AiPrompt.calendarEvent],
     );
     if (suggested == null) return rules;
@@ -238,7 +271,11 @@ class AgendaService {
       final chat = _ref
           .read(chatRepositoryProvider)
           .chatForRoom(message.roomId);
-      if (chat == null) return null;
+      // Notes are about the people, whichever of their rooms taught them.
+      if (chat == null ||
+          chat.sources.any((s) => _keepHere(s.roomId, s.network))) {
+        return null;
+      }
       return _ref.read(aiMemoryForPromptProvider)(chat, [
         ...conversation,
         message,
@@ -280,7 +317,9 @@ class AgendaService {
     if (DateTime.now().difference(message.timestamp) > kAgendaImageWindow) {
       return null;
     }
-    final reading = await reader.read(message);
+    final reading = _keepHere(message.roomId, message.network)
+        ? await reader.readHere(message)
+        : await reader.read(message);
     if (reading == null) return null;
     final event = reading.event;
     final AgendaCandidate? candidate;
@@ -347,8 +386,14 @@ class AgendaService {
     if (candidate.keywordMatched || candidate.hasTime) return candidate;
 
     // Date, no time, no intent word: only the model may admit it.
+    if (_keepHere(message.roomId, message.network)) return null;
     final provider = _ref.read(embeddingProviderProvider);
-    if (provider == null) return null;
+    // Not Sennit AI's: measured on invented sentences, its model puts "the
+    // package came on Friday" as close to an appointment as "dinner on
+    // Friday", so it would add chips that are wrong, one request each.
+    if (provider == null || provider.modelId == SennitAi.embedModel) {
+      return null;
+    }
 
     try {
       final prototypes = await _prototypesFor(provider);

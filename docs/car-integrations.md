@@ -42,8 +42,11 @@ calls and background progress carry no `MessagingStyle` and no car actions.
 `showsUserInterface: false` action to a fresh engine, in
 `runBackgroundNotificationAction` (`background_push.dart`). The receiver
 returns at once, and a process with nothing on screen is cached, frozen and
-killed at will, so Reply and Mark read first start the plugin's foreground
-service (`headless_keep_alive.dart`, at most three minutes). A notification
+killed at will, so Reply and Mark read first start a foreground service
+(`packages/weft_keep_alive`, at most three minutes). It is a `shortService`,
+which has no daily limit; long tasks can use up the one of `dataSync`. Should
+Android refuse it, with an error or without, the reply is written down until it
+is out, and a notice says how it stands if that takes long. A notification
 action may start one from the background whoever sends it, Android Auto
 included, and its notification ("Sending reply…") is deferred ten seconds, so
 an ordinary reply shows nothing. That isolate has no Matrix client, and must

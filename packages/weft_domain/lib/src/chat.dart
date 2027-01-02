@@ -98,6 +98,7 @@ class Chat {
     this.request,
     this.participantCount,
     this.reactedUpTo,
+    this.openSince,
     this.unreadMention = false,
     this.canMentionEveryone = false,
     ChatNetwork? preferredSendNetwork,
@@ -237,6 +238,29 @@ class Chat {
   /// read it, when the user lets a reaction count as a reply.
   final DateTime? reactedUpTo;
 
+  /// When the first message was sent that the user has not written anything
+  /// after, or null when this device cannot say: it has not seen their last
+  /// answer, or there may be messages between that it never got.
+  ///
+  /// Equal to the time of [lastMessage], that one is all that is open. For a
+  /// chat whose last message is the user's it says nothing.
+  final DateTime? openSince;
+
+  /// [openSince] for the chats, or legs, of one person taken as one: the
+  /// earliest, and null as soon as one is not known. Those the user had the
+  /// last word in have nothing open.
+  static DateTime? openSinceAcross(Iterable<Chat> chats) {
+    DateTime? first;
+    for (final chat in chats) {
+      final last = chat.lastMessage;
+      if (last == null || last.isOwn) continue;
+      final since = chat.openSince;
+      if (since == null) return null;
+      if (first == null || since.isBefore(first)) first = since;
+    }
+    return first;
+  }
+
   /// Whether a message the user has not read yet mentions them: by name, by
   /// id, or the whole room with `@room`. Only meaningful while
   /// [unreadCount] is above zero; the inbox row draws an `@` for it.
@@ -280,6 +304,24 @@ class Chat {
     };
     return [for (final n in known) InboxNetwork(n), ...bridges];
   }
+
+  /// What to call [network] in this chat, and which picture it has: the
+  /// bridge of the leg in [roomId], or else of the leg a send on [network]
+  /// takes, when Weft has no network for it.
+  InboxNetwork entryFor(ChatNetwork network, {String? roomId}) {
+    final leg =
+        sources.firstWhereOrNull(
+          (s) => s.roomId == roomId && s.network == network,
+        ) ??
+        sourceFor(network);
+    return leg?.inboxNetwork ?? InboxNetwork(network);
+  }
+
+  /// The bridge behind this chat when it is the only thing carrying it.
+  BridgeIdentity? get soleBridge => switch (inboxNetworks) {
+    [final only] => only.bridge,
+    _ => null,
+  };
 
   /// Which network an outgoing message rides.
   ///
@@ -327,6 +369,7 @@ class Chat {
     Object? request = _sentinel,
     int? participantCount,
     DateTime? reactedUpTo,
+    Object? openSince = _sentinel,
     bool? unreadMention,
     bool? canMentionEveryone,
     Object? preferredSendNetwork = _sentinel,
@@ -358,6 +401,9 @@ class Chat {
           : request as ChatRequestState?,
       participantCount: participantCount ?? this.participantCount,
       reactedUpTo: reactedUpTo ?? this.reactedUpTo,
+      openSince: identical(openSince, _sentinel)
+          ? this.openSince
+          : openSince as DateTime?,
       unreadMention: unreadMention ?? this.unreadMention,
       canMentionEveryone: canMentionEveryone ?? this.canMentionEveryone,
       preferredSendNetwork: identical(preferredSendNetwork, _sentinel)
@@ -395,6 +441,7 @@ class Chat {
         other.request != request ||
         other.participantCount != participantCount ||
         other.reactedUpTo != reactedUpTo ||
+        other.openSince != openSince ||
         other.unreadMention != unreadMention ||
         other.canMentionEveryone != canMentionEveryone ||
         other._preferredSendNetwork != _preferredSendNetwork ||

@@ -384,7 +384,7 @@ as a message — chat and per-chat mutes, network switches, quiet hours, read
 markers — with three differences. It is never a mention (its body is the
 user's own words). `reactionMode` decides where it may notify: everywhere (the
 default), only in direct chats, or off — one choice in Settings → Notifications
-over the two stored switches, synced like the rest of `notify.policy`. And it is
+→ Advanced over the two stored switches, synced like the rest of `notify.policy`. And it is
 `staleReaction` when it is older than `kReactionFreshFor` (30 minutes) on
 arrival, which is what keeps a bridge backfill after login or a reconnect —
 each reaction stamped with when it was originally made — out of the shade.
@@ -448,6 +448,69 @@ which would make the open app quieter than the woken one; the raw stream plus
 `evaluateNotification` is what makes the two agree. The server's rules are not
 lost — `Chat.muted` and `ChatSource.muted` are derived from `room.pushRuleState`,
 so a server-muted room suppresses locally too.
+
+## One window
+
+Sennit keeps one connection when several windows are opened. On Android a
+window has an engine and a Matrix client of its own, and there may be only one
+client on the account's database (`client_lease.dart`). Android opens a second
+window in more ways than one would think:
+
+| How | Without the rule |
+| --- | --- |
+| Something is shared, or a link opened, from another app | a window in that app's task |
+| A tap on a notification while a file picker or a sign-in page is open | a second window on top of it |
+| An app or a launcher asks for a new task | a second task |
+
+So `MainActivity` stays only at the bottom of a task of Sennit's own, and only
+while no other window is open. Any other closes before its engine runs and hands
+what it was opened with to the one that stays, which takes a share or a link
+like any other. The rule is in `OneWindow.kt`. In the same task the leaving
+window closes first: while it is on top of the task it hands over to, Android
+gives what was opened back to it. A file picker over Sennit closes with that
+and gives back nothing. In another app's task it closes last: once it is gone
+Sennit is in the background, and Android 15 drops what it starts without an
+error. Whose task it is counts, not whether a window is alive: when Android has
+ended Sennit behind a file picker, its task is still there.
+
+A window that Android makes anew, after it ended Sennit in the background or
+when the bold text setting changes, gets its first intent again. It leaves that
+alone (`onSaveInstanceState`), or an old share would come in a second time.
+
+`singleTask` in the manifest would do most of this without code, but it also
+closes whatever is over the window each time Sennit is opened by its icon: a
+sign-in page would be gone when the user comes back from their mail with the
+code.
+
+One case is left: Sennit is closed and opened again before Android has ended
+the old window. The new one shows, and opens its client when the old engine is
+gone (`waitUntilOnlyWindow`). The sync service counts windows in the same way,
+and starts its own client only when none is left.
+
+`tooling/scripts/one_window_device.py` checks all of this on an emulator, with
+the replies below, since no test without a device sees what Android does.
+
+## A reply Android does not wait for
+
+A reply from the shade, a watch or the car runs without a window, behind a
+short foreground service. Android can refuse that service, and then end the
+process at any moment. So the reply is written down first (`KeptReplies`), with
+an id of its own that is also its Matrix transaction id. Its words are in one
+place at any time:
+
+| State | Where the words are | Who moves them on |
+| --- | --- | --- |
+| going | the kept reply | the client, once the message is in its database |
+| queued | the send queue, as a message in the chat | the queue, when the connection is back |
+| unsent | the kept reply, until the chat is opened | the composer, into the draft |
+
+The app looks through what is kept when it starts, and so does a background
+start (`KeptReplySettler`): what a process left as "going" is in the queue if
+the database knows its id, and unsent if not. A composer that is open takes an
+unsent reply in when Sennit comes to the front, below what is being typed.
+
+After six seconds a notice says how the reply stands, and at once when it could
+not be sent. It never asks to send again what is in the queue.
 
 ## Coming back after a reboot
 

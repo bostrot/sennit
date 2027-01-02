@@ -768,24 +768,22 @@ class _AudioRouteButton extends StatelessWidget {
     ];
 
     if (routes.length > 2) {
-      return PopupMenuButton<CallAudioRoute>(
+      return WeftMenuButton<CallAudioRoute>(
         enabled: enabled,
         tooltip: context.l10n.callAudioOutput(
           callAudioRouteLabel(context.l10n, audio.route),
         ),
         onSelected: controls.setAudioRoute,
-        itemBuilder: (_) => [
-          for (final route in routes)
-            PopupMenuItem(
-              value: route,
-              child: Row(
-                children: [
-                  Icon(iconFor(route), size: 18),
-                  const SizedBox(width: WeftSpace.md),
-                  Text(callAudioRouteLabel(context.l10n, route)),
-                ],
+        groups: (_) => [
+          [
+            for (final route in routes)
+              WeftMenuEntry(
+                value: route,
+                icon: iconFor(route),
+                label: callAudioRouteLabel(context.l10n, route),
+                selected: route == audio.route,
               ),
-            ),
+          ],
         ],
         child: CallActionButton(
           // The popup above carries the name; this is the button *inside* it,

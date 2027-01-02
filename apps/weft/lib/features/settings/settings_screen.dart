@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:weft_core/weft_core.dart' show SettingsSection;
+import 'package:weft_core/weft_core.dart' show SettingsEntry, SettingsSection;
 import 'package:weft_design/weft_design.dart';
 
 import 'package:weft_attachments/weft_attachments.dart' show MediaQuality;
@@ -14,8 +14,18 @@ import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 import '../../app/contacts_access.dart';
 import '../../app/account_keys_setup.dart';
 import '../../app/archive_settings.dart';
+import 'look_screen.dart';
+import '../../services/web/relay_connection.dart' show RelayStatus;
+import '../../app/sennit_web_providers.dart';
+import '../../app/notification_providers.dart';
+import '../../app/mcp_service.dart';
+import '../../app/lost_sign_in_providers.dart';
+import '../../app/labels.dart';
+import '../../app/advanced_settings.dart';
 import '../../app/billing_providers.dart';
 import '../../app/build_info.dart';
+import '../../app/camera_photos.dart' show canKeepCameraPhotosProvider;
+import '../../app/device_unlock_providers.dart';
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../contact/block_flow.dart';
@@ -31,6 +41,8 @@ import '../../sennit_features.dart';
 import '../bridges/bridges_screen.dart';
 import '../../services/backup/backup_service.dart' show kSennitVersion;
 import '../../services/account/account_deletion.dart';
+import '../../services/analytics/browser_stats.dart';
+import '../../services/analytics/usage_consent.dart';
 import '../../services/audio/voice_earpiece.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
@@ -44,7 +56,6 @@ import '../merge/merge_screen.dart';
 import 'labels_screen.dart';
 import '../schedule/scheduled_screen.dart';
 import 'app_lock_screen.dart';
-import 'appearance_sheet.dart';
 import 'ai_screen.dart';
 import 'backup_screen.dart';
 import 'delete_account_screen.dart';
@@ -54,8 +65,8 @@ import 'integrations_screen.dart';
 import 'debug_log_screen.dart';
 import 'devices_screen.dart';
 import 'link_previews_screen.dart';
-import 'main_screen_settings_screen.dart';
 import 'mcp_screen.dart';
+import 'main_screen_settings_screen.dart' show designHasHomeBar;
 import 'notifications_screen.dart';
 import 'pro_screen.dart';
 import 'profile_picture_screen.dart';
@@ -68,17 +79,20 @@ import 'shortcuts_sheet.dart';
 import 'sms_screen.dart';
 import 'storage_screen.dart';
 import '../stickers/stickers_screen.dart';
-import 'surfaces_screen.dart';
 import 'updates_screen.dart';
 
 export 'main_screen_settings_screen.dart' show MainScreenSettingsScreen;
 
-/// The one place every setting lives.
+part 'settings_pages.dart';
+part 'settings_rows.dart';
+
+/// The one place every setting lives: a search field, eight entries, and the
+/// switch that opens what few people need.
 ///
-/// The inbox's overflow menu used to be this screen: eleven destinations in a
-/// popup, where "Devices" sat between "Show archived" and "Keyboard
-/// shortcuts". A menu is for things you do *to the inbox*; configuration
-/// belongs on a screen with room for grouping and a sentence per entry.
+/// An entry's page holds its common settings in the open and the rest in a
+/// folded part ([SettingsAdvanced]). Tools & connections is for people who
+/// run their own servers: it is listed with the switch on, or as soon as
+/// something in it is set up, running or failing.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -112,16 +126,28 @@ class SettingsScreen extends ConsumerStatefulWidget {
   }
 }
 
-/// A heading on the settings screen and the rows under it.
-///
-/// Rows are [SettingsSearchEntry]s rather than bare widgets so the search
-/// field reads the same titles and descriptions the screen shows: a row added
-/// here is found by search without a second list to remember.
-typedef _Section = ({String title, List<SettingsSearchEntry> rows});
-
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _search = TextEditingController();
   String _query = '';
+
+  /// Whether to say, this once, that the settings were rearranged.
+  late bool _note;
+
+  @override
+  void initState() {
+    super.initState();
+    SettingsStore? settings;
+    try {
+      settings = ref.read(storesProvider).settings;
+    } on Object {
+      // No database yet: nobody to tell.
+    }
+    _note =
+        !kRemoteClient &&
+        (settings?.getBool(WeftSettings.advancedNote) ?? false);
+    // Shown is told: it does not come back next time.
+    if (_note) settings?.remove(WeftSettings.advancedNote);
+  }
 
   @override
   void dispose() {
@@ -132,1104 +158,384 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final pro = ref.watch(proControllerProvider);
-    final userId = ref.watch(ownUserIdProvider);
-    final update = ref.watch(updateControllerProvider);
-    final installSource = ref.watch(installSourceProvider).value;
-    final praiseStore = ref.watch(praiseStoreProvider);
-    // The new version, when one was found: the row says so, as a banner.
-    final newVersion = switch (update) {
-      UpdateAvailable(:final release) ||
-      UpdateDownloading(:final release) ||
-      UpdateReady(:final release) => '${release.version}',
-      UpdateInAppStore(:final version) => '$version',
-      _ => null,
-    };
-
-    void push(Widget screen) {
-      Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => screen));
-    }
-
-    // A row for a paid feature leads to the Pro screen until it is unlocked,
-    // rather than into a screen whose settings would do nothing.
-    SettingsSearchEntry tile({
-      required IconData icon,
-      required String title,
-      required String subtitle,
-      required VoidCallback onTap,
-      ProFeature? feature,
-    }) {
-      final locked = feature != null && !pro.unlocks(feature);
-      return SettingsSearchEntry(
-        title: title,
-        subtitle: subtitle,
-        child: ListTile(
-          leading: Icon(icon),
-          title: Text(title),
-          subtitle: Text(subtitle),
-          trailing: locked
-              ? const ProBadge()
-              : const Icon(Icons.chevron_right_rounded),
-          onTap: locked ? () => pushProScreen(context) : onTap,
-        ),
-      );
-    }
-
-    // A row with state of its own, found by its fixed title and description.
-    SettingsSearchEntry row(Widget child, String title, [String? subtitle]) =>
-        SettingsSearchEntry(title: title, subtitle: subtitle, child: child);
-
-    // Sennit Web only: forget the phone and start over at the connect screen.
-    void unpairBrowser() => forgetPhone();
-
-    final sections = <_Section>[
-      (
-        title: l10n.settingsSectionChats,
-        rows: [
-          tile(
-            icon: Icons.call_merge_rounded,
-            title: l10n.settingsMergedChatsTitle,
-            subtitle: l10n.settingsMergedChatsSubtitle,
-            onTap: () => push(const MergeScreen()),
-          ),
-          tile(
-            icon: Icons.label_outline_rounded,
-            title: l10n.labelsTitle,
-            subtitle: l10n.labelsSettingsSubtitle,
-            onTap: () => push(const LabelsScreen()),
-          ),
-          tile(
-            icon: Icons.campaign_outlined,
-            title: l10n.broadcastListsTitle,
-            subtitle: l10n.broadcastListsSubtitle,
-            onTap: () => push(const BroadcastListsScreen()),
-          ),
-          if (!kRemoteClient)
-            tile(
-              icon: Icons.schedule_send_outlined,
-              title: l10n.settingsScheduledTitle,
-              subtitle: l10n.settingsScheduledSubtitle,
-              onTap: () => push(const ScheduledScreen()),
-            ),
-          if (!kRemoteClient)
-            tile(
-              icon: Icons.hub_outlined,
-              title: l10n.settingsBridgesTitle,
-              subtitle: l10n.settingsBridgesSubtitle,
-              onTap: () => push(const BridgesScreen()),
-            ),
-          if (!kDemoMode && smsPlatformAvailable(defaultTargetPlatform))
-            tile(
-              icon: Icons.sms_outlined,
-              title: l10n.settingsSmsTitle,
-              subtitle: l10n.settingsSmsSubtitle,
-              onTap: () => push(const SmsScreen()),
-            ),
-          if (!kRemoteClient)
-            tile(
-              icon: Icons.sticky_note_2_outlined,
-              title: l10n.settingsStickersTitle,
-              subtitle: l10n.settingsStickersSubtitle,
-              onTap: () => push(const StickersScreen()),
-            ),
-          if (!kRemoteClient)
-            tile(
-              icon: Icons.sd_storage_outlined,
-              title: l10n.settingsStorageTitle,
-              subtitle: l10n.settingsStorageSubtitle,
-              onTap: () => push(const StorageScreen()),
-            ),
-          if (!kRemoteClient)
-            row(
-              const _StatusRingsToggle(),
-              l10n.settingsStatusesTitle,
-              l10n.settingsStatusesSubtitleRings,
-            ),
-        ],
-      ),
-      (
-        title: l10n.settingsSectionLookAndFeel,
-        rows: [
-          tile(
-            icon: Icons.palette_outlined,
-            title: l10n.settingsAppearanceTitle,
-            subtitle: l10n.settingsAppearanceSubtitle,
-            onTap: () => showAppearanceSheet(context),
-          ),
-          // The phone and tablet header's; the Mac layout has a toolbar of
-          // its own and no such header.
-          if (!context.isMac)
-            tile(
-              icon: Icons.space_dashboard_outlined,
-              title: l10n.mainScreenSettingsTitle,
-              subtitle: mainScreenSettingsSubtitle(context, ref),
-              onTap: () => push(const MainScreenSettingsScreen()),
-            ),
-          row(
-            const _KeepArchivedToggle(),
-            l10n.settingsKeepArchivedTitle,
-            l10n.settingsKeepArchivedSubtitle,
-          ),
-          if (!kRemoteClient)
-            tile(
-              icon: Icons.notifications_outlined,
-              title: l10n.settingsNotificationsTitle,
-              subtitle: l10n.settingsNotificationsSubtitle,
-              onTap: () => push(const NotificationsScreen()),
-            ),
-          if (SettingsScreen._hasKeyboard(context))
-            tile(
-              icon: Icons.keyboard_outlined,
-              title: l10n.settingsShortcutsTitle,
-              subtitle: l10n.settingsShortcutsSubtitle,
-              onTap: () => showShortcutsSheet(context),
-            ),
-        ],
-      ),
-
-      // Sennit Web shows what belongs to the browser; everything else is
-      // the phone's, and set there.
-      if (kRemoteClient)
-        (
-          title: l10n.settingsSectionThisBrowser,
-          rows: [
-            row(
-              const _SendOnEnterToggle(),
-              l10n.settingsSendOnEnterTitle,
-              l10n.settingsSendOnEnterSubtitleOff,
-            ),
-            row(
-              const _UsageStatsToggle(),
-              l10n.settingsUsageStatsTitle,
-              l10n.settingsUsageStatsSubtitle,
-            ),
-            tile(
-              icon: Icons.link_off_rounded,
-              title: l10n.sennitWebUnpairTitle,
-              subtitle: l10n.sennitWebUnpairSubtitle,
-              onTap: unpairBrowser,
-            ),
-            row(
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WeftSpace.lg,
-                  vertical: WeftSpace.sm,
-                ),
-                child: Text(
-                  l10n.sennitWebSettingsOnPhone,
-                  style: context.text.bodySmall?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              l10n.sennitWebSettingsOnPhone,
-            ),
-          ],
-        )
-      else ...[
-        (
-          title: l10n.settingsSectionSearchAndIntelligence,
-          rows: [
-            tile(
-              icon: Icons.auto_awesome_outlined,
-              title: l10n.settingsAiTitle,
-              subtitle: l10n.settingsAiSubtitle,
-              feature: ProFeature.aiReplies,
-              onTap: () => push(const AiSettingsScreen()),
-            ),
-            row(
-              const _AiComposerButtonToggle(),
-              l10n.aiComposerButtonTitle,
-              l10n.aiComposerButtonSubtitle,
-            ),
-            row(
-              const _AgendaToggle(),
-              l10n.settingsAgendaTitle,
-              l10n.settingsAgendaSubtitle,
-            ),
-            // A phone has two Returns: the on-screen keyboard's, which gets
-            // its own plain switch, and a hardware keyboard's, which keeps
-            // the desktop rules and says so.
-            if (composerHasSoftKeyboard)
-              row(
-                const _SendWithReturnToggle(),
-                l10n.settingsSendWithReturnTitle,
-                l10n.settingsSendWithReturnSubtitleOff,
-              ),
-            row(
-              const _SendOnEnterToggle(),
-              composerHasSoftKeyboard
-                  ? l10n.settingsSendOnEnterHardwareTitle
-                  : l10n.settingsSendOnEnterTitle,
-              l10n.settingsSendOnEnterSubtitleOff,
-            ),
-            row(
-              const _MediaQualityTile(),
-              l10n.settingsMediaQualityTitle,
-              null,
-            ),
-            row(
-              const _HiddenNetworksSection(),
-              l10n.settingsHiddenNetworksTitle,
-              l10n.settingsHiddenNetworksNone,
-            ),
-          ],
-        ),
-        (
-          title: l10n.settingsSectionPrivacyAndSecurity,
-          rows: [
-            if (ref.watch(personBlockerProvider) != null)
-              tile(
-                icon: Icons.block_rounded,
-                title: l10n.blockedPeopleTitle,
-                subtitle: l10n.blockedPeopleSubtitle,
-                onTap: () => push(const BlockedPeopleScreen()),
-              ),
-            row(
-              const _ReadReceiptsToggle(),
-              l10n.settingsReadReceiptsTitle,
-              l10n.settingsReadReceiptsSubtitle,
-            ),
-            if (!kNoMatrix)
-              row(
-                const _SharePresenceToggle(),
-                l10n.settingsSharePresenceTitle,
-                l10n.settingsSharePresenceSubtitle,
-              ),
-            row(
-              const _ContactNamesToggle(),
-              l10n.settingsContactNamesTitle,
-              l10n.settingsContactNamesSubtitle,
-            ),
-            if (screenShieldSupported) ...[
-              row(
-                const _ScreenShieldToggle(),
-                l10n.settingsScreenShieldTitle,
-                _screenShieldSubtitle(l10n),
-              ),
-              // System AI reads notifications as well as the screen; the
-              // switch for that lives with the other notification settings.
-              tile(
-                icon: Icons.notifications_paused_outlined,
-                title: l10n.settingsScreenShieldNotificationsTitle,
-                subtitle: l10n.settingsScreenShieldNotificationsSubtitle,
-                onTap: () => push(const NotificationsScreen()),
-              ),
-            ],
-            if (!kDemoMode)
-              row(
-                const _UsageStatsToggle(),
-                l10n.settingsUsageStatsTitle,
-                l10n.settingsUsageStatsSubtitle,
-              ),
-            tile(
-              icon: Icons.link_rounded,
-              title: l10n.settingsLinkPreviewsTitle,
-              subtitle: l10n.settingsLinkPreviewsSubtitle,
-              onTap: () => push(const LinkPreviewsScreen()),
-            ),
-            if (!kDemoMode)
-              tile(
-                icon: Icons.sync_rounded,
-                title: l10n.settingsDeviceSyncTitle,
-                subtitle: l10n.settingsDeviceSyncSubtitle,
-                onTap: () => push(const DeviceSyncScreen()),
-              ),
-            tile(
-              icon: Icons.devices_rounded,
-              title: l10n.settingsDevicesTitle,
-              subtitle: l10n.settingsDevicesSubtitle,
-              onTap: () => push(const DevicesScreen()),
-            ),
-            if (!kDemoMode)
-              tile(
-                icon: Icons.pin_outlined,
-                title: l10n.settingsAppLockTitle,
-                subtitle: l10n.settingsAppLockSubtitle,
-                onTap: () => push(const AppLockSettingsScreen()),
-              ),
-            tile(
-              icon: Icons.lock_outline_rounded,
-              title: l10n.settingsEncryptionTitle,
-              subtitle: ref.watch(keptRecoveryKeyProvider).value == null
-                  ? l10n.settingsEncryptionSubtitle
-                  : l10n.settingsEncryptionKeyUnsaved,
-              onTap: () => push(const SecurityScreen()),
-            ),
-            tile(
-              icon: Icons.archive_outlined,
-              title: l10n.settingsBackupTitle,
-              subtitle: l10n.settingsBackupSubtitle,
-              onTap: () => push(const BackupScreen()),
-            ),
-          ],
-        ),
-        (
-          title: l10n.settingsSectionConnections,
-          rows: [
-            tile(
-              icon: Icons.widgets_outlined,
-              title: l10n.settingsSurfacesTitle,
-              subtitle: l10n.settingsSurfacesSubtitle,
-              onTap: () => push(const SurfacesScreen()),
-            ),
-            // Phones only: desktop and the web have no calendar store, and
-            // keep to shared calendars and .ics files (calendar.md).
-            if (nativeCalendarPlatform)
-              tile(
-                icon: Icons.event_outlined,
-                title: l10n.deviceCalendarTitle,
-                subtitle: l10n.deviceCalendarSubtitle,
-                onTap: () => push(const DeviceCalendarScreen()),
-              ),
-            tile(
-              icon: Icons.home_outlined,
-              title: l10n.settingsIntegrationsTitle,
-              subtitle: l10n.settingsIntegrationsSubtitle,
-              feature: ProFeature.integrations,
-              onTap: () => push(const IntegrationsScreen()),
-            ),
-            // The browser build is the client; it does not serve itself.
-            if (!kDemoMode && !kIsWeb)
-              tile(
-                icon: Icons.language_rounded,
-                title: l10n.settingsSennitWebTitle,
-                subtitle: l10n.settingsSennitWebSubtitle,
-                onTap: () => push(const SennitWebScreen()),
-              ),
-            tile(
-              icon: Icons.terminal_rounded,
-              title: l10n.settingsMcpTitle,
-              subtitle: l10n.settingsMcpSubtitle,
-              feature: ProFeature.mcpServer,
-              onTap: () => push(const McpScreen()),
-            ),
-          ],
-        ),
-        if (userId != null)
-          (
-            title: l10n.settingsSectionAccount,
-            rows: [
-              if (!kRemoteClient && !kDemoMode)
-                tile(
-                  icon: Icons.account_circle_outlined,
-                  title: l10n.profilePictureTitle,
-                  subtitle: l10n.profilePictureSettingsSubtitle,
-                  onTap: () => push(const ProfilePictureScreen()),
-                ),
-              row(
-                ListTile(
-                  leading: Icon(
-                    Icons.person_remove_outlined,
-                    color: context.colors.error,
-                  ),
-                  title: Text(
-                    l10n.settingsDeleteAccountTitle,
-                    style: TextStyle(color: context.colors.error),
-                  ),
-                  subtitle: Text(
-                    l10n.settingsDeleteAccountSubtitle(serverOfUserId(userId)),
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => push(const DeleteAccountScreen()),
-                ),
-                l10n.settingsDeleteAccountTitle,
-              ),
-            ],
-          ),
-      ],
-
-      (
-        title: l10n.settingsSectionAbout,
-        rows: [
-          if (pro.charges && !kRemoteClient)
-            tile(
-              icon: Icons.workspace_premium_outlined,
-              title: l10n.proTitle,
-              subtitle: pro.owned() || pro.subscribed()
-                  ? l10n.proSettingsSubtitleOwned
-                  : l10n.proSettingsSubtitle,
-              onTap: () => pushProScreen(context),
-            ),
-          if ((installSource != null && !installSource.storeManaged) ||
-              update is UpdateInAppStore)
-            SettingsSearchEntry(
-              title: l10n.settingsUpdatesTitle,
-              subtitle: l10n.settingsUpdatesSubtitle,
-              child: ListTile(
-                leading: Icon(
-                  newVersion == null
-                      ? Icons.system_update_alt_rounded
-                      : Icons.new_releases_rounded,
-                  color: newVersion == null ? null : context.colors.primary,
-                ),
-                title: Text(l10n.settingsUpdatesTitle),
-                subtitle: Text(
-                  newVersion == null
-                      ? l10n.settingsUpdatesSubtitle
-                      : l10n.updateAvailableTitle(newVersion),
-                  style: newVersion == null
-                      ? null
-                      : TextStyle(
-                          color: context.colors.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => push(const UpdatesScreen()),
-              ),
-            ),
-          tile(
-            icon: Icons.info_outline_rounded,
-            title: l10n.settingsAboutTitle,
-            subtitle: l10n.settingsAboutSubtitle,
-            onTap: () => SettingsScreen._showAbout(context),
-          ),
-          // The browser has no log of its own to send.
-          if (!kIsWeb)
-            tile(
-              icon: Icons.bug_report_outlined,
-              title: l10n.debugLogTitle,
-              subtitle: l10n.debugLogSubtitle,
-              onTap: () => push(const DebugLogScreen()),
-            ),
-          // Discover.
-          for (final entry
-              in ref
-                  .read(featureRegistryProvider)
-                  .settingsEntries(
-                    featureContext(ref.read),
-                    section: SettingsSection.about,
-                  ))
-            if (entry.tile case final tile?)
-              row(tile(context), entry.title(context)),
-          if (!kRemoteClient)
-            if (praiseStore == ReviewStore.none)
-              tile(
-                icon: Icons.star_outline_rounded,
-                title: l10n.settingsStarTitle,
-                subtitle: l10n.settingsStarSubtitle,
-                onTap: () => unawaited(openPraisePage(context, ref)),
-              )
-            else
-              tile(
-                icon: Icons.star_outline_rounded,
-                title: l10n.settingsRateTitle,
-                subtitle: l10n.settingsRateSubtitle,
-                onTap: () => unawaited(openPraisePage(context, ref)),
-              ),
-        ],
-      ),
-    ];
-
-    List<Widget> results() {
-      final all = [
-        for (final section in sections) ...section.rows,
-        // The browser mirrors the phone's settings without holding them.
-        if (!kRemoteClient)
-          ...nestedSettingsEntries(
-            l10n,
-            android: defaultTargetPlatform == TargetPlatform.android,
-            showSms: !kDemoMode && smsPlatformAvailable(defaultTargetPlatform),
-            showSennitWeb: !kDemoMode && !kIsWeb,
-            showSennitAi: ref.watch(sennitAiEnabledProvider),
-            showRaiseToListen:
-                ref.watch(raiseToListenSupportedProvider).value ?? false,
-            push: (context, screen) => push(screen),
-            locked: (feature) => !pro.unlocks(feature),
-            openPro: pushProScreen,
-            context: context,
-            features: ref
-                .read(featureRegistryProvider)
-                .settingsEntries(featureContext(ref.read)),
-          ),
-      ];
-      final hits = searchSettings(all, _query);
-      if (hits.isEmpty) {
-        return [
-          Padding(
-            padding: const EdgeInsets.all(WeftSpace.xl),
-            child: Text(
-              l10n.settingsSearchNoResults,
-              textAlign: TextAlign.center,
-              style: context.text.bodyMedium?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ];
-      }
-      return [for (final hit in hits) SettingsSearchResult(entry: hit)];
-    }
-
+    final searching = _query.trim().isNotEmpty;
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.settingsTitle)),
       body: WeftReadingPane(
         child: SettingsList(
-          padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
+          padding: EdgeInsets.only(
+            bottom: WeftSpace.xxl + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(
                 WeftSpace.lg,
                 WeftSpace.sm,
                 WeftSpace.lg,
-                0,
+                WeftSpace.sm,
               ),
               child: SettingsSearchField(
                 controller: _search,
                 onChanged: (value) => setState(() => _query = value),
               ),
             ),
-            if (_query.trim().isNotEmpty)
-              ...results()
-            else
-              for (final section in sections)
-                if (section.rows.isNotEmpty) ...[
-                  SettingsGroupTitle(section.title),
-                  for (final row in section.rows) row.child!,
-                ],
+            if (searching)
+              ..._results()
+            else if (kRemoteClient)
+              ..._browserRows(context, ref)
+            else ...[
+              if (_note)
+                _TidyNote(onClose: () => setState(() => _note = false)),
+              ..._entries(),
+              const SettingsGroupBreak(),
+              const _ShowAdvancedToggle(),
+            ],
           ],
         ),
       ),
     );
   }
-}
 
-/// The read-receipts switch.
-///
-/// Off keeps the *private* receipt — this account's own devices still clear
-/// their badges — and withholds the public one, which is what bridges relay
-/// to the remote network as its native read marker.
-class _ReadReceiptsToggle extends ConsumerWidget {
-  const _ReadReceiptsToggle();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(settingsRevisionProvider);
-    final WeftStores stores;
-    try {
-      stores = ref.watch(storesProvider);
-    } on Object {
-      return const SizedBox.shrink();
-    }
-
-    return SwitchListTile(
-      secondary: const Icon(Icons.done_all_rounded),
-      title: Text(context.l10n.settingsReadReceiptsTitle),
-      subtitle: Text(context.l10n.settingsReadReceiptsSubtitle),
-      value: stores.settings.getBool(
-        WeftSettings.sendReadReceipts,
-        fallback: true,
-      ),
-      onChanged: (value) {
-        stores.settings.setBool(WeftSettings.sendReadReceipts, value: value);
-        ref.read(settingsRevisionProvider.notifier).bump();
-      },
-    );
+  /// Opens a page and looks again when it closes: the MCP server says nothing
+  /// by itself when it starts or stops.
+  Future<void> _open(Widget screen) async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => screen));
+    if (mounted) ref.invalidate(toolsInUseProvider);
   }
-}
 
-/// Whether archived chats stay put when a message arrives. Off, they come
-/// back to the inbox; see [keepArchivedProvider].
-class _KeepArchivedToggle extends ConsumerWidget {
-  const _KeepArchivedToggle();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final SettingsStore settings;
-    try {
-      settings = ref.watch(storesProvider).settings;
-    } on Object {
-      return const SizedBox.shrink();
-    }
-    return SwitchListTile(
-      key: const ValueKey('settings-keep-archived'),
-      secondary: const Icon(Icons.archive_outlined),
-      title: Text(context.l10n.settingsKeepArchivedTitle),
-      subtitle: Text(context.l10n.settingsKeepArchivedSubtitle),
-      value: ref.watch(keepArchivedProvider),
-      onChanged: (value) {
-        settings.setBool(WeftSettings.keepArchived, value: value);
-        ref.read(settingsRevisionProvider.notifier).bump();
-      },
-    );
-  }
-}
-
-/// The online-status switch. Off shows the user offline always; on, the
-/// status still turns to away while Sennit is in the background (see
-/// [ownPresenceProvider]).
-class _SharePresenceToggle extends ConsumerWidget {
-  const _SharePresenceToggle();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(settingsRevisionProvider);
-    final WeftStores stores;
-    try {
-      stores = ref.watch(storesProvider);
-    } on Object {
-      return const SizedBox.shrink();
-    }
-
-    return SwitchListTile(
-      secondary: const Icon(Icons.circle_outlined),
-      title: Text(context.l10n.settingsSharePresenceTitle),
-      subtitle: Text(context.l10n.settingsSharePresenceSubtitle),
-      value: stores.settings.getBool(
-        WeftSettings.sharePresence,
-        fallback: true,
-      ),
-      onChanged: (value) {
-        stores.settings.setBool(WeftSettings.sharePresence, value: value);
-        ref.read(settingsRevisionProvider.notifier).bump();
-      },
-    );
-  }
-}
-
-/// iOS lets screenshots through whatever an app does, so its subtitle says
-/// what the switch can do there instead.
-String _screenShieldSubtitle(AppL10n l10n) =>
-    defaultTargetPlatform == TargetPlatform.iOS
-    ? l10n.settingsScreenShieldSubtitleIos
-    : l10n.settingsScreenShieldSubtitle;
-
-/// Whether the window is kept out of screenshots, screen sharing and the
-/// assistants that read the screen. `ScreenShieldGate` applies it.
-class _ScreenShieldToggle extends ConsumerWidget {
-  const _ScreenShieldToggle();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(settingsRevisionProvider);
-    final WeftStores stores;
-    try {
-      stores = ref.watch(storesProvider);
-    } on Object {
-      return const SizedBox.shrink();
-    }
-
-    return SwitchListTile(
-      secondary: const Icon(Icons.visibility_off_outlined),
-      title: Text(context.l10n.settingsScreenShieldTitle),
-      subtitle: Text(_screenShieldSubtitle(context.l10n)),
-      value: screenShieldEnabled(stores.settings),
-      onChanged: (value) {
-        stores.settings.setBool(WeftSettings.screenShield, value: value);
-        ref.read(settingsRevisionProvider.notifier).bump();
-      },
-    );
-  }
-}
-
-/// Whether anonymous usage statistics go to Sennit's Plausible server.
-///
-/// Read at every event, so flipping it stops or starts the very next one.
-class _UsageStatsToggle extends ConsumerWidget {
-  const _UsageStatsToggle();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(settingsRevisionProvider);
-    final WeftStores stores;
-    try {
-      stores = ref.watch(storesProvider);
-    } on Object {
-      return const SizedBox.shrink();
-    }
-
-    return SwitchListTile(
-      secondary: const Icon(Icons.insights_outlined),
-      title: Text(context.l10n.settingsUsageStatsTitle),
-      subtitle: Text(context.l10n.settingsUsageStatsSubtitle),
-      value: stores.settings.getBool(WeftSettings.usageStats),
-      onChanged: (value) {
-        stores.settings
-          ..setBool(WeftSettings.usageStats, value: value)
-          // Answered here, so the first-start question never comes.
-          ..setBool(WeftSettings.usageStatsAsked, value: true);
-        ref.read(settingsRevisionProvider.notifier).bump();
-      },
-    );
-  }
-}
-
-/// Per-network "keep out of All" switches.
-///
-/// A work bridge that should not mingle with private conversations: its
-/// chats leave the combined view and the network's spot in the rail becomes
-/// the one door to them. Unread badges on the rail still count them — hidden
-/// is not muted.
-class _HiddenNetworksSection extends ConsumerWidget {
-  const _HiddenNetworksSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final List<ChatNetwork> networks;
-    try {
-      networks = ref.watch(chatRepositoryProvider).availableNetworks;
-    } on Object {
-      return const SizedBox.shrink();
-    }
-    if (networks.isEmpty) return const SizedBox.shrink();
-    final hidden = ref.watch(hiddenFromAllProvider);
+  List<Widget> _entries() {
     final l10n = context.l10n;
-
-    return ExpansionTile(
-      leading: const Icon(Icons.visibility_off_outlined),
-      title: Text(l10n.settingsHiddenNetworksTitle),
-      subtitle: Text(
-        hidden.isEmpty
-            ? l10n.settingsHiddenNetworksNone
-            : l10n.settingsHiddenNetworksSome(
-                hidden.map((n) => n.label).join(l10n.listSeparator),
-              ),
+    final pro = ref.watch(proControllerProvider);
+    final aiLocked = !pro.unlocks(ProFeature.aiReplies);
+    final status = _SettingsStatus.of(context, ref);
+    final advanced = ref.watch(showAdvancedProvider);
+    Widget page(SettingsPage page, _EntryStatus status) => _EntryTile(
+      key: ValueKey('settings-entry-${page.name}'),
+      icon: page.icon,
+      title: page.title(l10n),
+      status: status,
+      onTap: () => _open(page.screen),
+    );
+    return [
+      const SettingsGroupBreak(),
+      page(SettingsPage.account, status.account),
+      const SettingsGroupBreak(),
+      page(SettingsPage.messengers, status.messengers),
+      page(SettingsPage.notifications, status.notifications),
+      page(SettingsPage.look, (text: l10n.settingsLookSummary, bad: false)),
+      const SettingsGroupBreak(),
+      page(SettingsPage.chats, (text: l10n.settingsChatsSummary, bad: false)),
+      page(SettingsPage.privacy, status.privacy),
+      // Leads to the Pro screen until it is unlocked, rather than into
+      // settings that would do nothing.
+      _EntryTile(
+        key: const ValueKey('settings-entry-ai'),
+        icon: SettingsPage.ai.icon,
+        title: SettingsPage.ai.title(l10n),
+        status: status.ai,
+        trailing: aiLocked ? const ProBadge() : null,
+        onTap: aiLocked
+            ? () => pushProScreen(context)
+            : () => _open(SettingsPage.ai.screen),
       ),
-      children: [
-        for (final network in networks)
-          SwitchListTile(
-            dense: true,
-            title: Text(l10n.settingsShowNetworkInAll(network.label)),
-            value: !hidden.contains(network),
-            onChanged: (_) =>
-                ref.read(hiddenFromAllProvider.notifier).toggle(network),
-          ),
+      const SettingsGroupBreak(),
+      if (advanced || ref.watch(toolsInUseProvider)) ...[
+        _EntryTile(
+          key: const ValueKey('settings-entry-tools'),
+          icon: SettingsPage.tools.icon,
+          title: SettingsPage.tools.title(l10n),
+          status: status.tools,
+          trailing: const _Badge(),
+          onTap: () => _open(SettingsPage.tools.screen),
+        ),
+        const SettingsGroupBreak(),
       ],
-    );
-  }
-}
-
-/// The address-book-names switch.
-///
-/// Turning it on asks for the contacts permission there and then; a refusal
-/// flips the switch straight back rather than leaving it on and doing
-/// nothing. Matching runs entirely on the device.
-class _ContactNamesToggle extends ConsumerWidget {
-  const _ContactNamesToggle();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(settingsRevisionProvider);
-    final WeftStores stores;
-    try {
-      stores = ref.watch(storesProvider);
-    } on Object {
-      return const SizedBox.shrink();
-    }
-
-    return SwitchListTile(
-      secondary: const Icon(Icons.person_pin_rounded),
-      title: Text(context.l10n.settingsContactNamesTitle),
-      subtitle: Text(context.l10n.settingsContactNamesSubtitle),
-      value: stores.settings.getBool(WeftSettings.useDeviceContactNames),
-      onChanged: (value) async {
-        if (value) {
-          // The permission prompt belongs to the tap, not to a later sync.
-          final access = await enableDeviceContacts(
-            stores.settings,
-            onChanged: ref.read(settingsRevisionProvider.notifier).bump,
-          );
-          if (context.mounted) showContactsAccessResult(context, access);
-          return;
-        }
-        stores.settings.setBool(
-          WeftSettings.useDeviceContactNames,
-          value: value,
-        );
-        ref.read(settingsRevisionProvider.notifier).bump();
-      },
-    );
-  }
-}
-
-/// The appointment-detection switch.
-///
-/// What the Return key does in the composer.
-///
-/// On by default, as in every desktop messenger. Off is for whoever writes
-/// paragraphs in this five-line composer and would rather a stray Return broke
-/// the line than sent half a message.
-class _SendOnEnterToggle extends ConsumerWidget {
-  const _SendOnEnterToggle();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(settingsRevisionProvider);
-    final WeftStores stores;
-    try {
-      stores = ref.watch(storesProvider);
-    } on StateError {
-      return const SizedBox.shrink();
-    }
-
-    final on = ref.watch(sendOnEnterProvider);
-    return SwitchListTile(
-      secondary: Icon(
-        composerHasSoftKeyboard
-            ? Icons.keyboard_alt_outlined
-            : Icons.keyboard_return_rounded,
-      ),
-      title: Text(
-        composerHasSoftKeyboard
-            ? context.l10n.settingsSendOnEnterHardwareTitle
-            : context.l10n.settingsSendOnEnterTitle,
-      ),
-      subtitle: Text(
-        on
-            ? context.l10n.settingsSendOnEnterSubtitleOn
-            : context.l10n.settingsSendOnEnterSubtitleOff,
-      ),
-      value: on,
-      onChanged: (value) {
-        stores.settings.setBool(WeftSettings.sendOnEnter, value: value);
-        ref.read(settingsRevisionProvider.notifier).bump();
-      },
-    );
-  }
-}
-
-/// What the on-screen keyboard's Return key does, on a phone or tablet.
-///
-/// Off by default: Return breaks the line and the Send button sends. On, the
-/// keyboard shows a send key. A hardware keyboard follows
-/// [_SendOnEnterToggle] instead.
-class _SendWithReturnToggle extends ConsumerWidget {
-  const _SendWithReturnToggle();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(settingsRevisionProvider);
-    final WeftStores stores;
-    try {
-      stores = ref.watch(storesProvider);
-    } on StateError {
-      return const SizedBox.shrink();
-    }
-
-    final on = ref.watch(sendWithReturnProvider);
-    return SwitchListTile(
-      secondary: const Icon(Icons.keyboard_return_rounded),
-      title: Text(context.l10n.settingsSendWithReturnTitle),
-      subtitle: Text(
-        on
-            ? context.l10n.settingsSendWithReturnSubtitleOn
-            : context.l10n.settingsSendWithReturnSubtitleOff,
-      ),
-      value: on,
-      onChanged: (value) {
-        stores.settings.setBool(WeftSettings.sendWithReturn, value: value);
-        ref.read(settingsRevisionProvider.notifier).bump();
-      },
-    );
-  }
-}
-
-/// Whether the chat composer shows the AI reply button and the reply chips.
-///
-/// Here rather than behind the AI screen's Pro gate: someone without Pro is
-/// shown the button too, badged, and must be able to put it away.
-class _AiComposerButtonToggle extends ConsumerWidget {
-  const _AiComposerButtonToggle();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(settingsRevisionProvider);
-    final WeftStores stores;
-    try {
-      stores = ref.watch(storesProvider);
-    } on StateError {
-      return const SizedBox.shrink();
-    }
-
-    return SwitchListTile(
-      secondary: const Icon(Icons.auto_awesome_rounded),
-      title: Text(context.l10n.aiComposerButtonTitle),
-      subtitle: Text(context.l10n.aiComposerButtonSubtitle),
-      value: aiComposerButtonWanted(stores.settings),
-      onChanged: (value) {
-        stores.settings.setBool(WeftSettings.aiComposerButton, value: value);
-        ref.read(settingsRevisionProvider.notifier).bump();
-      },
-    );
-  }
-}
-
-/// How large the photos the user sends go out.
-///
-/// A sheet of three rather than a switch: the middle choice is the one most
-/// people want, and a switch has no middle.
-class _MediaQualityTile extends ConsumerWidget {
-  const _MediaQualityTile();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(settingsRevisionProvider);
-    final WeftStores stores;
-    try {
-      stores = ref.watch(storesProvider);
-    } on Object {
-      return const SizedBox.shrink();
-    }
-    final l10n = context.l10n;
-    final current = MediaQuality.fromId(
-      stores.settings.getString(WeftSettings.mediaQuality),
-    );
-
-    Future<void> choose() async {
-      final picked = await showModalBottomSheet<MediaQuality>(
-        context: context,
-        showDragHandle: true,
-        builder: (context) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final quality in MediaQuality.values)
-                ListTile(
-                  title: Text(l10n.mediaQualityLabel(quality)),
-                  subtitle: Text(l10n.mediaQualityHint(quality)),
-                  trailing: quality == current
-                      ? const Icon(Icons.check_rounded)
-                      : null,
-                  selected: quality == current,
-                  onTap: () => Navigator.of(context).pop(quality),
-                ),
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(
-                  WeftSpace.lg,
-                  WeftSpace.xs,
-                  WeftSpace.lg,
-                  WeftSpace.lg,
-                ),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    l10n.mediaQualityLocationNote,
-                    style: context.text.bodySmall?.copyWith(
-                      color: context.colors.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+      // Discover.
+      for (final entry in _startEntries(ref))
+        _EntryTile(
+          key: ValueKey('settings-entry-${entry.id}'),
+          icon: entry.icon,
+          title: entry.title(context),
+          subtitle: entry.summary?.call(context),
+          onTap: () => _open(entry.page(context)),
         ),
-      );
-      if (picked == null || picked == current) return;
-      stores.settings.setString(WeftSettings.mediaQuality, picked.id);
-      ref.read(settingsRevisionProvider.notifier).bump();
-    }
-
-    return ListTile(
-      leading: const Icon(Icons.photo_size_select_large_rounded),
-      title: Text(l10n.settingsMediaQualityTitle),
-      subtitle: Text(l10n.mediaQualityLabel(current)),
-      onTap: choose,
-    );
+      page(SettingsPage.help, status.help),
+    ];
   }
-}
 
-/// Its own widget because it is the one row on this screen with state. Fully
-/// on-device — rules plus, when installed, the local embedding model — which
-/// is why it defaults on where the remote-endpoint gates default off.
-class _AgendaToggle extends ConsumerWidget {
-  const _AgendaToggle();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(settingsRevisionProvider);
-    final WeftStores stores;
-    try {
-      stores = ref.watch(storesProvider);
-    } on Object {
-      // Settings opened before bootstrap finished; the row simply waits.
-      return const SizedBox.shrink();
-    }
-
-    return SwitchListTile(
-      secondary: const Icon(Icons.event_available_rounded),
-      title: Text(context.l10n.settingsAgendaTitle),
-      subtitle: Text(context.l10n.settingsAgendaSubtitle),
-      value: stores.settings.getBool(WeftSettings.agendaDetect, fallback: true),
-      onChanged: (value) {
-        stores.settings.setBool(WeftSettings.agendaDetect, value: value);
-        ref.read(settingsRevisionProvider.notifier).bump();
-      },
-    );
-  }
-}
-
-/// How statuses appear: rings, the plain group, or nowhere at all — plus
-/// the way back for people hidden with a long-press on their ring.
-class _StatusRingsToggle extends ConsumerWidget {
-  const _StatusRingsToggle();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(settingsRevisionProvider);
-    final WeftStores stores;
-    try {
-      stores = ref.watch(storesProvider);
-    } on Object {
-      return const SizedBox.shrink();
-    }
-    final mode = ref.watch(statusModeProvider);
-    final hidden = ref.watch(hiddenStatusSendersProvider);
+  List<Widget> _results() {
     final l10n = context.l10n;
-
-    void setMode(StatusMode next) {
-      stores.settings.setString(WeftSettings.statusMode, switch (next) {
-        StatusMode.rings => 'rings',
-        StatusMode.group => 'group',
-        StatusMode.off => 'off',
-      });
-      ref.read(settingsRevisionProvider.notifier).bump();
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ListTile(
-          leading: const Icon(Icons.donut_large_rounded),
-          title: Text(l10n.settingsStatusesTitle),
-          subtitle: Text(switch (mode) {
-            StatusMode.rings => l10n.settingsStatusesSubtitleRings,
-            StatusMode.group => l10n.settingsStatusesSubtitleGroup,
-            StatusMode.off => l10n.settingsStatusesSubtitleOff,
-          }),
-        ),
+    final hits = searchSettings(allSettings(context, ref), _query);
+    if (hits.isEmpty) {
+      return [
         Padding(
-          padding: const EdgeInsetsDirectional.only(
-            start: WeftSpace.xl + WeftSpace.xl,
-            end: WeftSpace.lg,
-            bottom: WeftSpace.sm,
-          ),
-          child: Wrap(
-            spacing: WeftSpace.sm,
-            children: [
-              for (final (value, label) in [
-                (StatusMode.rings, l10n.settingsStatusModeRings),
-                (StatusMode.group, l10n.settingsStatusModeGroup),
-                (StatusMode.off, l10n.settingsStatusModeOff),
-              ])
-                ChoiceChip(
-                  label: Text(label),
-                  selected: mode == value,
-                  onSelected: (_) => setMode(value),
-                ),
-              if (hidden.isNotEmpty)
-                ActionChip(
-                  avatar: const Icon(Icons.visibility_rounded, size: 16),
-                  label: Text(l10n.settingsUnhideStatusSenders(hidden.length)),
-                  onPressed: () =>
-                      ref.read(hiddenStatusSendersProvider.notifier).reset(),
-                ),
-            ],
+          padding: const EdgeInsets.all(WeftSpace.xl),
+          child: Text(
+            l10n.settingsSearchNoResults,
+            textAlign: TextAlign.center,
+            style: context.text.bodyMedium?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
           ),
         ),
-      ],
+      ];
+    }
+    final changed = watchChangedAdvancedSettings(ref);
+    return [
+      for (final hit in hits)
+        SettingsSearchResult(
+          entry: hit,
+          changed: changed.contains(hit.setting),
+        ),
+    ];
+  }
+}
+
+/// What an entry on the start page says under its title, and whether that is
+/// something that needs the user.
+typedef _EntryStatus = ({String text, bool bad});
+
+/// How things stand on the pages behind the start page. What is broken is
+/// said here, before anybody has to open a page to find it.
+class _SettingsStatus {
+  const _SettingsStatus({
+    required this.account,
+    required this.messengers,
+    required this.notifications,
+    required this.privacy,
+    required this.ai,
+    required this.tools,
+    required this.help,
+  });
+
+  factory _SettingsStatus.of(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    _EntryStatus fine(String text) => (text: text, bad: false);
+    _EntryStatus bad(String text) => (text: text, bad: true);
+
+    final sync = watchDeviceSyncReport(context, ref);
+    final messengers = _messengerStates(ref);
+    final lost = [
+      for (final m in messengers)
+        if (m.signedOut) m.network.label,
+    ];
+    final connected = messengers.length - lost.length;
+    final policy = ref.watch(notificationPolicyProvider);
+    final quiet = policy.quietHours;
+    final newVersion = _newVersion(ref.watch(updateControllerProvider));
+
+    return _SettingsStatus(
+      account: sync != null && sync.failing
+          ? bad(sync.text)
+          // Said calmly: the key comes by itself.
+          : ref.watch(unlockWaitingProvider)
+          ? fine(l10n.unlockWaitingTitle)
+          : fine(l10n.settingsAccountSummary),
+      messengers: lost.isNotEmpty
+          ? bad(l10n.settingsMessengersSignedOut(lost.join(l10n.listSeparator)))
+          : fine(
+              connected == 0
+                  ? l10n.settingsBridgesSubtitle
+                  : l10n.settingsMessengersConnected(connected),
+            ),
+      notifications: ref.watch(notificationsAllowedProvider).value == false
+          ? bad(l10n.notificationsBlockedTitle)
+          : fine(
+              !policy.enabled
+                  ? l10n.notificationsModeOff
+                  : quiet == null
+                  ? l10n.notificationsModeOn
+                  : l10n.settingsNotificationsOnQuiet(
+                      TimeOfDay(
+                        hour: quiet.startMinute ~/ 60,
+                        minute: quiet.startMinute % 60,
+                      ).format(context),
+                    ),
+            ),
+      privacy: ref.watch(keptRecoveryKeyProvider).value == null
+          ? fine(l10n.settingsPrivacySummary)
+          : bad(l10n.settingsEncryptionKeyUnsaved),
+      ai: fine(aiSettingsSummary(context, ref) ?? l10n.settingsAiSubtitle),
+      tools: _toolsStatus(context, ref),
+      help: newVersion == null
+          ? fine(l10n.settingsHelpSummary)
+          : fine(l10n.updateAvailableTitle(newVersion)),
     );
   }
+
+  final _EntryStatus account;
+  final _EntryStatus messengers;
+  final _EntryStatus notifications;
+  final _EntryStatus privacy;
+  final _EntryStatus ai;
+  final _EntryStatus tools;
+  final _EntryStatus help;
+}
+
+/// One of the entries: a tinted icon, the page's name and how it stands.
+class _EntryTile extends StatelessWidget {
+  const _EntryTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.status,
+    this.subtitle,
+    required this.onTap,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final String title;
+  final _EntryStatus? status;
+
+  /// What stands there instead of a [status].
+  final Widget? subtitle;
+  final VoidCallback onTap;
+
+  /// A badge before the chevron.
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    // Beside large text the badge would leave no room for a whole word.
+    final badge = trailing;
+    final below = MediaQuery.textScalerOf(context).scale(10) > 14;
+    final text = switch (status) {
+      null => subtitle,
+      (:final text, :final bad) => Text(
+        text,
+        style: bad ? TextStyle(color: context.colors.error) : null,
+      ),
+    };
+    return ListTile(
+      leading: ExcludeSemantics(
+        child: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: context.colors.primary.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: context.colors.primary, size: 22),
+        ),
+      ),
+      title: Text(title),
+      subtitle: badge == null || !below
+          ? text
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ?text,
+                const SizedBox(height: WeftSpace.xs),
+                badge,
+              ],
+            ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (badge != null && !below) ...[
+            badge,
+            const SizedBox(width: WeftSpace.xs),
+          ],
+          const Icon(Icons.chevron_right_rounded),
+        ],
+      ),
+      onTap: onTap,
+    );
+  }
+}
+
+/// Says that Tools & connections is one of the advanced things.
+class _Badge extends StatelessWidget {
+  const _Badge();
+
+  @override
+  Widget build(BuildContext context) =>
+      SettingsBadge(context.l10n.settingsAdvancedTitle);
+}
+
+class _ShowAdvancedToggle extends ConsumerWidget {
+  const _ShowAdvancedToggle();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final on = ref.watch(showAdvancedProvider);
+    return SwitchListTile(
+      key: const ValueKey('settings-show-advanced'),
+      title: Text(context.l10n.settingsShowAdvancedTitle),
+      subtitle: Text(
+        on
+            ? context.l10n.settingsShowAdvancedOn
+            : context.l10n.settingsShowAdvancedOff,
+      ),
+      value: on,
+      onChanged: (value) => writeShowAdvanced(ref, on: value),
+    );
+  }
+}
+
+/// Told once to whoever knew the settings before they were rearranged and
+/// starts with the simple view.
+class _TidyNote extends StatelessWidget {
+  const _TidyNote({required this.onClose});
+
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: WeftSpace.md,
+      vertical: WeftSpace.xs,
+    ),
+    child: Material(
+      key: const ValueKey('settings-tidy-note'),
+      color: context.colors.secondaryContainer,
+      borderRadius: context.design.section.radius,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          WeftSpace.lg,
+          WeftSpace.sm,
+          WeftSpace.xs,
+          WeftSpace.md,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: WeftSpace.sm),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      context.l10n.settingsTidyTitle,
+                      style: context.text.titleSmall?.copyWith(
+                        color: context.colors.onSecondaryContainer,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: WeftSpace.xs),
+                    Text(
+                      context.l10n.settingsTidyBody,
+                      style: context.text.bodySmall?.copyWith(
+                        color: context.colors.onSecondaryContainer,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: context.l10n.commonClose,
+              color: context.colors.onSecondaryContainer,
+              icon: const Icon(Icons.close_rounded, size: 20),
+              onPressed: onClose,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

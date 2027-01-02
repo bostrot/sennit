@@ -48,6 +48,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/common.dart';
 import 'package:weft_backup/weft_backup.dart';
 
+import 'settings_store.dart';
 import 'weft_database.dart';
 
 /// Setting keys that must not travel in an archive.
@@ -65,6 +66,7 @@ const Set<String> kSettingsExcludedFromBackup = {
   // platforms give an app exactly one prompt; restoring a `true` onto a fresh
   // install spends that one chance without ever showing the rationale sheet.
   'notify.permission_asked',
+  'notify.task_asked',
   // Which sign-ins were lost when the backup was made says nothing about now.
   'bridges.lost_sign_ins',
   // Apple Reminders: the list's id and what this device last saw in it.
@@ -80,6 +82,7 @@ const Set<String> kSettingsExcludedFromBackup = {
   // servers: said on this device, for this device. A restore starts with
   // every tool off. (The servers' addresses and tokens are in the keychain.)
   'companion.tools',
+  'companion.setting_changes',
   'companion.tools_account',
   'companion.tool_sends',
   'companion.tool_support',
@@ -91,6 +94,9 @@ const Set<String> kSettingsExcludedFromBackup = {
   // to open. The credentials themselves are not in an archive.
   'secrets.kept',
   'secrets.failed_opens',
+  // Attachments on their way out. Their files are only on this device, and
+  // restored elsewhere they would be sent a second time.
+  'send.files',
   // Which device the scheduled messages in `schedule.outbox` are of. They do
   // travel, and are left to the user where they arrive: see [_asForeign].
   'schedule.device',
@@ -107,7 +113,29 @@ const Set<String> kSettingsExcludedFromBackup = {
   'onboarding.first_steps',
   'onboarding.quiet_offered',
   'onboarding.quiet_done',
+  // What the switch for advanced settings started as here, and whether the
+  // note about it was shown.
+  'onboarding.advanced_start',
+  'onboarding.advanced_note',
+  ..._keptOverRestore,
 };
+
+/// What was answered on this device and counts only here: whether use may be
+/// counted and the day it last was, whether messages may go to Sennit AI for
+/// search by meaning and what went there. A restore neither brings them nor
+/// takes them away.
+const Set<String> _keptOverRestore = {
+  'usage.allowed',
+  'usage.counted_day',
+  'ai.source.search_consent',
+  'ai.source.search_sent',
+};
+
+/// The answer about usage statistics and the note that it was given, as
+/// `WeftSettings` names them. A no given here outlives every restore, and one
+/// in an archive counts too; see [StoreBackupSink].
+const String _usageStats = 'privacy.usage_stats';
+const String _usageStatsAsked = 'privacy.usage_stats_asked';
 
 /// Scheduled messages out of an archive, marked as nobody's here: since it was
 /// made they may have gone out, from another device or from this very one.
@@ -127,11 +155,14 @@ String _asForeign(String outbox) {
 ///
 /// `now.mark.` is whom the user put off or put away on the start tab;
 /// `attention.` and `tip_signs.` are when this device last showed a note, and
-/// what it counted to choose a tip.
+/// what it counted to choose a tip. `send.kept_reply.` is a reply on its way out
+/// of this device: restored it could go out again, and a chat can have another
+/// id elsewhere.
 const Set<String> kSettingPrefixesExcludedFromBackup = {
   'now.mark.',
   'attention.',
   'tip_signs.',
+  WeftSettings.keptReplyPrefix,
 };
 
 bool _leftOutOfBackup(String key) =>
@@ -441,10 +472,31 @@ class StoreBackupSink implements BackupSink {
   bool _hasSettings = false;
   bool _hasDesign = false;
 
+  String? _setting(String key) {
+    final rows = _raw.select('SELECT value FROM settings WHERE key = ?', [key]);
+    return rows.isEmpty ? null : rows.first['value'] as String;
+  }
+
+  void _putSetting(String key, String value) => _raw.execute(
+    '''
+    INSERT INTO settings (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    ''',
+    [key, value],
+  );
+
+  /// Whether the archive says that its owner began with screenshots allowed.
+  bool _screenshotsAllowed = false;
+
   @override
   Future<void> begin(ImportMode mode) async {
     _raw.execute('BEGIN');
     _open = true;
+    // Asked and nothing noted is a no as well.
+    final stats = _setting(_usageStats);
+    final refused =
+        stats == 'false' ||
+        (stats == null && _setting(_usageStatsAsked) == 'true');
 
     if (mode == ImportMode.replace) {
       // Only the tables this archive covers. `search_embedding` and
@@ -457,10 +509,19 @@ class StoreBackupSink implements BackupSink {
         'merge_decision',
         'network_handle',
         'unified_contact',
-        'settings',
       ]) {
         _raw.execute('DELETE FROM $table');
       }
+      _raw.execute(
+        'DELETE FROM settings WHERE key NOT IN '
+        '(${_keptOverRestore.map((_) => '?').join(', ')})',
+        [..._keptOverRestore],
+      );
+    }
+    // Back before the archive's settings, none of which replaces a row.
+    if (refused) {
+      _putSetting(_usageStats, 'false');
+      _putSetting(_usageStatsAsked, 'true');
     }
   }
 
@@ -537,7 +598,13 @@ class StoreBackupSink implements BackupSink {
         // keys in it would still be wrong here.
         _hasSettings = true;
         _hasDesign |= r.key == 'appearance.design';
+        _screenshotsAllowed |=
+            r.key == WeftSettings.screenShieldDefault && r.value == 'false';
         if (kSettingsExcludedFromBackup.contains(r.key)) return false;
+        if (r.key == _usageStats && r.value == 'false') {
+          _putSetting(r.key, r.value);
+          return true;
+        }
         _raw.execute(
           '''
           INSERT INTO settings (key, value) VALUES (?, ?)
@@ -679,6 +746,13 @@ class StoreBackupSink implements BackupSink {
       _raw.execute(
         "DELETE FROM settings WHERE key = 'onboarding.design_default'",
       );
+    }
+
+    // Nor was the archive's owner new here, unless it says so: an archive from
+    // before screenshots were allowed says nothing. A choice of their own came
+    // with the settings and counts more.
+    if (_hasSettings && !_screenshotsAllowed) {
+      SettingsStore(_db).setBool(WeftSettings.screenShieldDefault, value: true);
     }
 
     _raw.execute('COMMIT');

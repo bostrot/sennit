@@ -54,6 +54,9 @@ String companionToolLabel(AppL10n l10n, CompanionToolActivity activity) {
     'cancel_scheduled_message' => l10n.companionToolCancelScheduled,
     'list_scheduled_messages' => l10n.settingsScheduledTitle,
     'list_broadcast_lists' => l10n.broadcastListsTitle,
+    'find_settings' => l10n.companionToolFindSettings,
+    'change_setting' => l10n.companionToolChangeSetting,
+    'undo_setting' => l10n.companionToolUndoSetting,
     final other => other,
   };
 }
@@ -67,6 +70,7 @@ List<String> companionToolsPrivacy(
 ) => [
   if (settings.read) l10n.companionPrivacyRead(name),
   if (settings.write) l10n.companionPrivacyWrite(name),
+  if (settings.changeSettings) l10n.companionPrivacySettings(name),
   if (settings.usesServers) l10n.companionPrivacyServers(name),
 ];
 

@@ -274,6 +274,67 @@ void main() {
       });
     });
 
+    test('a reply on its way out of this device is not in it', () async {
+      seed(source);
+      SettingsStore(source)
+        ..setString('${WeftSettings.keptReplyPrefix}reply-1', '{"text":"Hi"}')
+        ..setString('draft.!club:example.org', 'Half a thought');
+      await restore(await archive(source), target);
+      final there = SettingsStore(target).all();
+      expect(there['draft.!club:example.org'], 'Half a thought');
+      expect(
+        there.keys.where((key) => key.startsWith(WeftSettings.keptReplyPrefix)),
+        isEmpty,
+      );
+    });
+
+    test('the answer about search by meaning stays with its device', () async {
+      SettingsStore(source).setString(WeftSettings.aiSearchConsent, 'all');
+      final bytes = await archive(source);
+      for (final mode in ImportMode.values) {
+        for (final answer in [null, 'unencrypted', 'declined']) {
+          final db = WeftDatabase.openAt(':memory:');
+          addTearDown(db.dispose);
+          if (answer != null) {
+            SettingsStore(db).setString(WeftSettings.aiSearchConsent, answer);
+          }
+          await restore(bytes, db, mode: mode);
+          expect(
+            SettingsStore(db).getString(WeftSettings.aiSearchConsent),
+            answer,
+            reason: '$mode over $answer',
+          );
+        }
+      }
+    });
+
+    group('blocked screenshots', () {
+      test('come back for somebody from before they were allowed', () async {
+        seed(source);
+        final settings = SettingsStore(target)
+          ..decideScreenShield(replaced: false);
+        expect(settings.screenShieldOn, isFalse);
+        await restore(await archive(source), target);
+        expect(settings.screenShieldOn, isTrue);
+      });
+
+      test('stay away for somebody who was new then', () async {
+        SettingsStore(source).decideScreenShield(replaced: false);
+        seed(source);
+        final settings = SettingsStore(target)
+          ..decideScreenShield(replaced: false);
+        await restore(await archive(source), target);
+        expect(settings.screenShieldOn, isFalse);
+      });
+
+      test('are what the archive chose, if it did', () async {
+        seed(source);
+        SettingsStore(source).setBool(WeftSettings.screenShield, value: false);
+        await restore(await archive(source), target);
+        expect(SettingsStore(target).screenShieldOn, isFalse);
+      });
+    });
+
     group('the AI companion', () {
       const kept = {
         'companion.enabled': 'true',
@@ -301,6 +362,7 @@ void main() {
         final settings = SettingsStore(source);
         for (final key in const [
           'companion.tools',
+          'companion.setting_changes',
           'companion.tools_account',
           'companion.tool_sends',
           'companion.tool_support',

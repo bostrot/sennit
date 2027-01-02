@@ -2114,6 +2114,19 @@ class UploadProgressBubble extends StatelessWidget {
       _ => null,
     };
     final failed = task.state == UploadState.failed;
+    // The own bubble is filled with the primary colour: neither that nor a
+    // plain red can be seen on it.
+    final error = WeftContrast.beside(
+      onBubble,
+      context.colors.error,
+      bubble,
+      minRatio: WeftContrast.bodyText,
+    );
+    final button = TextButton.styleFrom(
+      foregroundColor: onBubble,
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(0, 28),
+    );
     final plan = task.plan;
 
     return Column(
@@ -2125,7 +2138,7 @@ class UploadProgressBubble extends StatelessWidget {
           children: [
             _AttachmentGlyph(
               icon: failed ? Icons.error_outline_rounded : _kindIcon(plan.kind),
-              tint: failed ? context.colors.error : onBubble,
+              tint: failed ? error : onBubble,
               bubble: bubble,
             ),
             const SizedBox(width: WeftSpace.sm),
@@ -2154,7 +2167,7 @@ class UploadProgressBubble extends StatelessWidget {
                       _statusLine(context, task),
                       style: context.text.labelSmall?.copyWith(
                         color: failed
-                            ? context.colors.error
+                            ? error
                             : palette.muted(onBubble, bubble, alpha: 0.75),
                       ),
                     ),
@@ -2203,7 +2216,13 @@ class UploadProgressBubble extends StatelessWidget {
                 minHeight: 4,
                 // The unfilled track behind the bar, not a foreground.
                 backgroundColor: onBubble.withValues(alpha: 0.15),
-                color: failed ? context.colors.error : context.colors.primary,
+                color: failed
+                    ? error
+                    : WeftContrast.beside(
+                        onBubble,
+                        context.colors.primary,
+                        bubble,
+                      ),
               ),
             ),
           ),
@@ -2226,10 +2245,7 @@ class UploadProgressBubble extends StatelessWidget {
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
               onPressed: () => onResend!(smaller: resendSmaller),
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.zero,
-                minimumSize: const Size(0, 28),
-              ),
+              style: button,
               icon: const Icon(Icons.send_rounded, size: 14),
               label: Text(
                 resendSmaller
@@ -2238,15 +2254,33 @@ class UploadProgressBubble extends StatelessWidget {
               ),
             ),
           )
-        else if (task.canRetry && task.rejection == null)
+        else if (failed && task.problem == UploadProblem.tooOld)
+          // Nothing went wrong with it: the user only has to say whether it
+          // is still wanted.
+          Wrap(
+            spacing: WeftSpace.lg,
+            children: [
+              TextButton.icon(
+                onPressed: onRetry,
+                style: button,
+                icon: const Icon(Icons.send_rounded, size: 14),
+                label: Text(context.l10n.commonSend),
+              ),
+              TextButton(
+                onPressed: onCancel,
+                style: button,
+                child: Text(context.l10n.commonDiscard),
+              ),
+            ],
+          )
+        else if (task.canRetry &&
+            task.rejection == null &&
+            task.problem != UploadProblem.fileGone)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
               onPressed: onRetry,
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.zero,
-                minimumSize: const Size(0, 28),
-              ),
+              style: button,
               icon: const Icon(Icons.refresh_rounded, size: 14),
               label: Text(context.l10n.commonRetry),
             ),
@@ -2281,6 +2315,9 @@ class UploadProgressBubble extends StatelessWidget {
           rejection,
         ),
         UploadTask(shrinkFailed: true) => l10n.uploadShrinkFailed,
+        UploadTask(problem: UploadProblem.noSpace) => l10n.uploadNoSpace,
+        UploadTask(problem: UploadProblem.fileGone) => l10n.uploadFileGone,
+        UploadTask(problem: UploadProblem.tooOld) => l10n.uploadTooOld,
         // Refused for its token even after renewing it: really signed out.
         UploadTask(failureStatusCode: 401) => l10n.uploadFailedSignedOut,
         _ => task.failure ?? l10n.uploadFailed,

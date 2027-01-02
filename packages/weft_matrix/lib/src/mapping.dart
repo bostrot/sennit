@@ -17,19 +17,12 @@ const List<String> bridgeStateEventTypes = ['m.bridge', 'uk.half-shot.bridge'];
 ChatNetwork networkFromBridgeStateContent(Map<String, Object?>? content) {
   if (content == null) return ChatNetwork.unknown;
 
-  // Every spelling the event carries, tried until one resolves: an id that
-  // is a repository URL — "github.com/bostrot/mautrix-mattermost" is real —
-  // must not eclipse the displayname and bridgebot sitting beside it.
+  // The protocol id, never the displayname: that is free text, and a bridge
+  // calling itself "Signal" must not pass as Signal.
   final protocol = content['protocol'];
-  final candidates = <String>[
-    if (protocol is String) protocol,
-    if (protocol is Map) ...[
-      if (protocol['id'] is String) protocol['id'] as String,
-      if (protocol['displayname'] is String) protocol['displayname'] as String,
-    ],
-  ];
-  for (final candidate in candidates) {
-    final network = ChatNetwork.fromBridgeProtocol(candidate);
+  final id = protocol is Map ? protocol['id'] : protocol;
+  if (id is String) {
+    final network = ChatNetwork.fromBridgeProtocol(id);
     if (network != ChatNetwork.unknown) return network;
   }
 

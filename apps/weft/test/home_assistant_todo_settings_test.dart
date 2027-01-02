@@ -5,11 +5,15 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/home_assistant_providers.dart'
+    show integrationsOpenerProvider;
 import 'package:weft/app/home_assistant_todo_providers.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/providers.dart' show clockProvider;
+import 'package:weft/app/settings_paths.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_providers.dart';
+import 'package:weft/features/settings/integrations_screen.dart';
 import 'package:weft/features/todo/todo_screen.dart';
 import 'package:weft/services/todo/home_assistant/home_assistant_todo_sync.dart';
 import 'package:weft_design/weft_design.dart';
@@ -49,6 +53,11 @@ void main() {
               connected ? ha.forDevice() : null,
             ),
             clockProvider.overrideWithValue(() => DateTime.now().add(ahead)),
+            // As in main.dart.
+            integrationsOpenerProvider.overrideWith(
+              (ref) =>
+                  (context) => openIntegrations(context, ref),
+            ),
             homeAssistantTodoSyncProvider,
             homeAssistantTodoStatusProvider,
           ],
@@ -67,13 +76,14 @@ void main() {
     );
   }
 
-  final theSwitch = find.byKey(const ValueKey('todo-ha'));
-  bool isOn(WidgetTester tester) =>
-      tester.widget<SwitchListTile>(theSwitch).value;
+  final theSwitch = find.descendant(
+    of: find.byKey(const ValueKey('todo-ha')),
+    matching: find.byType(Switch),
+  );
+  bool isOn(WidgetTester tester) => tester.widget<Switch>(theSwitch).value;
   Finder line(String name) => find.byKey(ValueKey('todo-ha-$name'));
   final menu = find.byWidgetPredicate(
-    (w) =>
-        w is DropdownButtonFormField<String> && '${w.key}'.contains('todo-ha'),
+    (w) => w is WeftDropdownField<String> && '${w.key}'.contains('todo-ha'),
   );
 
   Future<void> choose(WidgetTester tester, String name) async {
@@ -84,12 +94,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('without Home Assistant it says where to connect one', (
+  testWidgets('without Home Assistant it leads to where to connect one', (
     tester,
   ) async {
     await pump(tester, connected: false);
-    expect(tester.widget<SwitchListTile>(theSwitch).onChanged, isNull);
-    expect(find.text(en.todoHaNeedsSetup), findsOneWidget);
+    expect(theSwitch, findsNothing);
+    expect(
+      find.text(en.todoHaNeedsSetup(SettingsPaths.integrations(en))),
+      findsOneWidget,
+    );
+    await tester.tap(line('connect'));
+    await tester.pumpAndSettle();
+    expect(find.byType(IntegrationsScreen), findsOneWidget);
   });
 
   testWidgets('off by default; on asks for the list and starts with it', (
@@ -99,7 +115,7 @@ void main() {
     final container = await pump(tester);
     container.read(todoListProvider.notifier).add('Water the plants');
     expect(isOn(tester), isFalse);
-    expect(find.text(en.todoHaSubtitle), findsOneWidget);
+    expect(find.textContaining(en.todoHaSubtitle), findsOneWidget);
 
     await tester.tap(theSwitch);
     await tester.pumpAndSettle();

@@ -98,6 +98,14 @@ void main() {
   });
 
   group('networkFromBridgeStateContent', () {
+    test('a display name alone does not make a bridge a known network', () {
+      const content = {
+        'protocol': {'id': 'notsignal', 'displayname': 'Signal'},
+      };
+      expect(networkFromBridgeStateContent(content), ChatNetwork.unknown);
+      expect(unknownBridgeFromStateContent(content)?.name, 'Signal');
+    });
+
     test('a repository-URL protocol id falls through to what resolves', () {
       // bostrot/mautrix-mattermost stamps its id as the repo URL; the id
       // itself resolves once the path is split, and even if it did not, the

@@ -7,6 +7,7 @@ import 'package:weft_remote/weft_remote.dart'
     show PairingException, PairingFailure;
 
 import '../../app/localisation.dart';
+import '../../app/settings_paths.dart';
 import '../../services/web/phone_connection.dart' as phone;
 import '../../services/web/phone_connection_errors.dart';
 
@@ -27,6 +28,7 @@ class ConnectPhoneScreen extends StatefulWidget {
     this.isTrying = false,
     this.pair = phone.pairWithPhone,
     this.wakes,
+    this.isOnRelay,
   });
 
   final PhoneConnectionProblem problem;
@@ -41,6 +43,9 @@ class ConnectPhoneScreen extends StatefulWidget {
 
   /// Each time the page may have its connection back; `pageWakes` if null.
   final Stream<void>? wakes;
+
+  /// Whether this page came over a relay; the page's own answer if null.
+  final bool? isOnRelay;
 
   /// How long until a page tries again at a phone with too many connections.
   /// Up to twice as long, so that many tabs do not all come at once.
@@ -203,7 +208,9 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
     final l10n = context.l10n;
     final notPaired = widget.problem == PhoneConnectionProblem.notPaired;
     final body = switch (widget.problem) {
-      PhoneConnectionProblem.notPaired => l10n.sennitWebConnectNotPaired,
+      PhoneConnectionProblem.notPaired => l10n.sennitWebConnectNotPaired(
+        SettingsPaths.sennitWeb(l10n),
+      ),
       PhoneConnectionProblem.unreachable => l10n.sennitWebConnectUnreachable,
       PhoneConnectionProblem.crowded => l10n.sennitWebConnectCrowded,
       PhoneConnectionProblem.versionMismatch => l10n.sennitWebConnectVersion,
@@ -221,7 +228,9 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
             PairingFailure.declined => l10n.sennitWebPairDeclined,
             PairingFailure.timeout => l10n.sennitWebPairTimeout,
             PairingFailure.busy => l10n.sennitWebPairBusy,
-            PairingFailure.unavailable => l10n.sennitWebPairUnavailable,
+            PairingFailure.unavailable => l10n.sennitWebPairUnavailable(
+              SettingsPaths.sennitWeb(l10n),
+            ),
             PairingFailure.protocol ||
             PairingFailure.commitment ||
             PairingFailure.crypto => l10n.sennitWebPairFailed,
@@ -300,6 +309,17 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
               color: context.colors.onSurfaceVariant,
             ),
           ),
+          if (widget.problem == PhoneConnectionProblem.unreachable &&
+              (widget.isOnRelay ?? phone.isOnRelay)) ...[
+            const SizedBox(height: WeftSpace.sm),
+            Text(
+              l10n.sennitWebConnectNewAddress,
+              textAlign: TextAlign.center,
+              style: context.text.bodyMedium?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+          ],
           if (failure != null) ...[
             const SizedBox(height: WeftSpace.md),
             Text(

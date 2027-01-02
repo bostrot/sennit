@@ -10,6 +10,7 @@ import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
 import '../../app/first_start.dart';
 import '../../app/first_start_page.dart';
 import '../../app/localisation.dart';
+import '../../app/sample_chats.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
 import '../../services/account/account_deletion.dart'
@@ -18,6 +19,7 @@ import '../bridges/bridge_external_sign_in.dart' show ExternalSignInException;
 import 'browser_login.dart';
 import 'login_look.dart';
 import 'matrix_server_sheet.dart';
+import '../../app/secret_on_screen.dart';
 
 /// Where someone new lands unless they name a server of their own.
 const String kDefaultHomeserver = 'matrix.aachen.dev';
@@ -245,9 +247,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (address != null && mounted) _useServer(address);
   }
 
+  /// Looking around in invented chats instead of any page. Kept nowhere, so
+  /// the next start is the welcome page.
+  bool _looking = false;
+
+  void _look() => setState(() => _looking = true);
+
   void _go(LoginPage page) {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
+      _looking = false;
       _page = page;
       _error = null;
       _errorAt = _At.form;
@@ -656,18 +665,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => LoginPages(
-    page: _page,
-    onBack: _back,
-    builder: (context) => switch (_page) {
-      LoginPage.welcome => LoginWelcome(
-        onCreate: () => _go(LoginPage.create),
-        onSignIn: () => _go(LoginPage.signIn),
-      ),
-      LoginPage.create => _create(context),
-      LoginPage.signIn => _signInPage(context),
-    },
-  );
+  Widget build(BuildContext context) {
+    final samples = ref.watch(sampleChatsProvider);
+    void create() => _go(LoginPage.create);
+    void signIn() => _go(LoginPage.signIn);
+    if (_looking && samples != null) {
+      return samples((
+        onLeave: () => _go(LoginPage.welcome),
+        onCreate: create,
+        onSignIn: signIn,
+      ));
+    }
+    return LoginPages(
+      page: _page,
+      onBack: _back,
+      builder: (context) => switch (_page) {
+        LoginPage.welcome => LoginWelcome(
+          onCreate: create,
+          onSignIn: signIn,
+          onLook: samples == null ? null : _look,
+        ),
+        LoginPage.create => _create(context),
+        LoginPage.signIn => _signInPage(context),
+      },
+    );
+  }
 
   VoidCallback? get _back =>
       _busy || _page == LoginPage.welcome || widget.start != LoginPage.welcome
@@ -713,19 +735,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         if (form && needsCode) ...[
           const SizedBox(height: WeftSpace.md),
-          TextField(
-            controller: _inviteCode,
-            onChanged: (_) => _corrected(_At.inviteCode),
-            inputFormatters: const [TabMovesFocusFormatter()],
-            enabled: !_busy,
-            autocorrect: false,
-            enableSuggestions: false,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => unawaited(_submit()),
-            decoration: _decoration(
-              context,
-              _At.inviteCode,
-              l10n.loginInviteCodeField,
+          SecretOnScreen(
+            child: TextField(
+              controller: _inviteCode,
+              onChanged: (_) => _corrected(_At.inviteCode),
+              inputFormatters: const [TabMovesFocusFormatter()],
+              enabled: !_busy,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => unawaited(_submit()),
+              decoration: _decoration(
+                context,
+                _At.inviteCode,
+                l10n.loginInviteCodeField,
+              ),
             ),
           ),
           if (_errorAt != _At.inviteCode) ...[
@@ -867,37 +891,39 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     BuildContext context,
     String autofill, {
     required bool last,
-  }) => TextField(
-    controller: _password,
-    onChanged: (_) => _corrected(_At.password),
-    inputFormatters: const [TabMovesFocusFormatter()],
-    enabled: !_busy,
-    obscureText: !_showPassword,
-    autocorrect: false,
-    enableSuggestions: false,
-    autofillHints: [autofill],
-    textInputAction: last ? TextInputAction.done : TextInputAction.next,
-    onSubmitted: last ? (_) => unawaited(_submit()) : null,
-    decoration: _decoration(
-      context,
-      _At.password,
-      context.l10n.loginPasswordField,
-      // Out of the Tab order: Tab leads from the password on to the next
-      // field or the button.
-      suffix: ExcludeFocusTraversal(
-        child: Padding(
-          padding: const EdgeInsetsDirectional.only(end: WeftSpace.xs),
-          child: IconButton(
-            tooltip: _showPassword
-                ? context.l10n.loginHidePassword
-                : context.l10n.loginShowPassword,
-            icon: Icon(
-              _showPassword
-                  ? Icons.visibility_off_outlined
-                  : Icons.visibility_outlined,
-              size: 22,
+  }) => SecretOnScreen(
+    child: TextField(
+      controller: _password,
+      onChanged: (_) => _corrected(_At.password),
+      inputFormatters: const [TabMovesFocusFormatter()],
+      enabled: !_busy,
+      obscureText: !_showPassword,
+      autocorrect: false,
+      enableSuggestions: false,
+      autofillHints: [autofill],
+      textInputAction: last ? TextInputAction.done : TextInputAction.next,
+      onSubmitted: last ? (_) => unawaited(_submit()) : null,
+      decoration: _decoration(
+        context,
+        _At.password,
+        context.l10n.loginPasswordField,
+        // Out of the Tab order: Tab leads from the password on to the next
+        // field or the button.
+        suffix: ExcludeFocusTraversal(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(end: WeftSpace.xs),
+            child: IconButton(
+              tooltip: _showPassword
+                  ? context.l10n.loginHidePassword
+                  : context.l10n.loginShowPassword,
+              icon: Icon(
+                _showPassword
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                size: 22,
+              ),
+              onPressed: () => setState(() => _showPassword = !_showPassword),
             ),
-            onPressed: () => setState(() => _showPassword = !_showPassword),
           ),
         ),
       ),

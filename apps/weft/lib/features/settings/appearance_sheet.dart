@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +18,7 @@ import '../../app/stores.dart';
 import '../../app/text_size.dart';
 import '../../services/attachments/local_media_storage.dart';
 import 'design_picker.dart';
+import 'look_screen.dart';
 
 /// The most of a phone's height the appearance sheet takes.
 const double appearanceSheetMaxHeightFactor = 0.9;
@@ -46,15 +49,11 @@ Future<void> showAppearanceSheet(
   );
 }
 
-class _AppearanceSheet extends ConsumerWidget {
+class _AppearanceSheet extends StatelessWidget {
   const _AppearanceSheet();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final appearance = ref.watch(appearanceProvider);
-    final notifier = ref.read(appearanceProvider.notifier);
-    ref.watch(settingsRevisionProvider);
-
+  Widget build(BuildContext context) {
     // Scrolls: at twice the text size the sheet is taller than a phone.
     return SafeArea(
       child: SingleChildScrollView(
@@ -97,62 +96,14 @@ class _AppearanceSheet extends ConsumerWidget {
                 const SizedBox(height: WeftSpace.xl),
               ],
 
-              _SheetHeading('Theme'),
+              _SheetHeading(context.l10n.appearanceThemeHeading),
               const SizedBox(height: WeftSpace.sm),
-              // Wrapped, and glyph-only where the labels do not fit. Four
-              // labelled segments need about 460 points; in a 420-point panel
-              // Flutter's answer is to break every label mid-word — "Au to",
-              // "Lig ht", "A M OL ED" — which is worse than no label at all,
-              // and each segment still carries its name as a tooltip.
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final labelled = _themeLabelsFit(
-                    context,
-                    constraints.maxWidth,
-                  );
-                  return SegmentedButton<WeftThemeMode>(
-                    showSelectedIcon: false,
-                    segments: [
-                      for (final (mode, icon, label) in _themeSegments)
-                        ButtonSegment(
-                          value: mode,
-                          icon: Icon(icon, size: context.isDesktop ? 15 : 18),
-                          label: labelled ? Text(label) : null,
-                          tooltip: label,
-                        ),
-                    ],
-                    style: context.isDesktop
-                        ? SegmentedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: WeftSpace.sm,
-                              vertical: 4,
-                            ),
-                            textStyle: context.text.labelMedium,
-                          )
-                        : null,
-                    selected: {appearance.mode},
-                    onSelectionChanged: (s) => notifier.setMode(s.first),
-                  );
-                },
-              ),
+              const ThemeModePicker(),
               const SizedBox(height: WeftSpace.xl),
 
-              _SheetHeading('Accent'),
+              _SheetHeading(context.l10n.appearanceAccentHeading),
               const SizedBox(height: WeftSpace.md),
-              Wrap(
-                spacing: WeftSpace.md,
-                runSpacing: WeftSpace.md,
-                children: [
-                  for (final preset in weftAccentPresets)
-                    _SwatchButton(
-                      color: preset.color,
-                      name: preset.name,
-                      selected:
-                          preset.color.toARGB32() == appearance.seed.toARGB32(),
-                      onTap: () => notifier.setSeed(preset.color),
-                    ),
-                ],
-              ),
+              const AccentPicker(),
               const SizedBox(height: WeftSpace.xl),
 
               if (appIconSupported) ...[
@@ -160,80 +111,227 @@ class _AppearanceSheet extends ConsumerWidget {
                 const SizedBox(height: WeftSpace.xl),
               ],
 
-              SwitchListTile(
+              const TextSizeControl(),
+              const SizedBox(height: WeftSpace.md),
+              ListTile(
+                key: const ValueKey('appearance-more'),
                 contentPadding: EdgeInsets.zero,
-                title: Text(context.l10n.appearanceRailMultiSelectTitle),
-                subtitle: Text(context.l10n.appearanceRailMultiSelectSubtitle),
-                value: _railMultiSelect(ref),
-                onChanged: (value) {
-                  ref
-                      .read(storesProvider)
-                      .settings
-                      .setBool(WeftSettings.railMultiSelect, value: value);
-                  ref.read(settingsRevisionProvider.notifier).bump();
+                leading: const Icon(Icons.tune_rounded),
+                title: Text(context.l10n.appearanceMoreTitle),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  final navigator = Navigator.of(context);
+                  navigator.pop();
+                  unawaited(
+                    navigator.push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const LookScreen(),
+                      ),
+                    ),
+                  );
                 },
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(context.l10n.appearanceHideDeletedTitle),
-                subtitle: Text(context.l10n.appearanceHideDeletedSubtitle),
-                value: ref.watch(hideDeletedMessagesProvider),
-                onChanged: (value) {
-                  ref
-                      .read(storesProvider)
-                      .settings
-                      .setBool(WeftSettings.hideDeletedMessages, value: value);
-                  ref.read(settingsRevisionProvider.notifier).bump();
-                },
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(context.l10n.appearanceEmojiBubbleTitle),
-                subtitle: Text(context.l10n.appearanceEmojiBubbleSubtitle),
-                value: ref.watch(emojiOnlyBubbleProvider),
-                onChanged: (value) {
-                  ref
-                      .read(storesProvider)
-                      .settings
-                      .setBool(WeftSettings.emojiOnlyBubble, value: value);
-                  ref.read(settingsRevisionProvider.notifier).bump();
-                },
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(context.l10n.appearanceAutoplayTitle),
-                subtitle: Text(context.l10n.appearanceAutoplaySubtitle),
-                value: ref.watch(mediaAutoplayProvider),
-                onChanged: (value) {
-                  ref
-                      .read(storesProvider)
-                      .settings
-                      .setBool(WeftSettings.mediaAutoplay, value: value);
-                  ref.read(settingsRevisionProvider.notifier).bump();
-                },
-              ),
-              const SizedBox(height: WeftSpace.lg),
-
-              _SheetHeading('Density'),
-              Slider(
-                value: appearance.densityScale,
-                min: -2,
-                max: 2,
-                divisions: 4,
-                label: _densityLabel(appearance.densityScale),
-                // Without this a reader hears "minus two" through "two", which
-                // are not the units the setting is in — the human words exist
-                // already and lived only in the visual value indicator, the one
-                // place a reader cannot go.
-                semanticFormatterCallback: _densityLabel,
-                onChanged: notifier.setDensity,
-              ),
-              const SizedBox(height: WeftSpace.lg),
-              const _TextSizeSection(),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Light, dark, the device's or black.
+///
+/// Wrapped, and glyph-only where the labels do not fit. Four
+/// labelled segments need about 460 points; in a 420-point panel
+/// Flutter's answer is to break every label mid-word — "Au to",
+/// "Lig ht", "A M OL ED" — which is worse than no label at all,
+/// and each segment still carries its name as a tooltip.
+class ThemeModePicker extends ConsumerWidget {
+  const ThemeModePicker({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appearance = ref.watch(appearanceProvider);
+    final notifier = ref.read(appearanceProvider.notifier);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final labelled = _themeLabelsFit(context, constraints.maxWidth);
+        return SegmentedButton<WeftThemeMode>(
+          showSelectedIcon: false,
+          segments: [
+            for (final (mode, icon, label) in _themeSegments(context.l10n))
+              ButtonSegment(
+                value: mode,
+                icon: Icon(icon, size: context.isDesktop ? 15 : 18),
+                label: labelled ? Text(label) : null,
+                tooltip: label,
+              ),
+          ],
+          style: context.isDesktop
+              ? SegmentedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: WeftSpace.sm,
+                    vertical: 4,
+                  ),
+                  textStyle: context.text.labelMedium,
+                )
+              : null,
+          selected: {appearance.mode},
+          onSelectionChanged: (s) => notifier.setMode(s.first),
+        );
+      },
+    );
+  }
+}
+
+/// The accent colours.
+class AccentPicker extends ConsumerWidget {
+  const AccentPicker({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appearance = ref.watch(appearanceProvider);
+    final notifier = ref.read(appearanceProvider.notifier);
+    return Wrap(
+      spacing: WeftSpace.md,
+      runSpacing: WeftSpace.md,
+      children: [
+        for (final preset in weftAccentPresets)
+          _SwatchButton(
+            color: preset.color,
+            name: preset.name,
+            selected: preset.color.toARGB32() == appearance.seed.toARGB32(),
+            onTap: () => notifier.setSeed(preset.color),
+          ),
+      ],
+    );
+  }
+}
+
+/// How far apart rows stand.
+class DensityControl extends ConsumerWidget {
+  const DensityControl({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appearance = ref.watch(appearanceProvider);
+    final notifier = ref.read(appearanceProvider.notifier);
+    return Slider(
+      value: appearance.densityScale,
+      min: -2,
+      max: 2,
+      divisions: 4,
+      label: _densityLabel(context.l10n, appearance.densityScale),
+      // Without this a reader hears "minus two" through "two", which
+      // are not the units the setting is in — the human words exist
+      // already and lived only in the visual value indicator, the one
+      // place a reader cannot go.
+      semanticFormatterCallback: (value) => _densityLabel(context.l10n, value),
+      onChanged: notifier.setDensity,
+    );
+  }
+}
+
+/// Whether the rail shows several networks at once.
+class SeveralNetworksToggle extends ConsumerWidget {
+  const SeveralNetworksToggle({super.key, this.contentPadding});
+
+  /// Zero in a list that has a padding of its own.
+  final EdgeInsetsGeometry? contentPadding;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(settingsRevisionProvider);
+    return SwitchListTile(
+      contentPadding: contentPadding,
+      title: Text(context.l10n.appearanceRailMultiSelectTitle),
+      subtitle: Text(context.l10n.appearanceRailMultiSelectSubtitle),
+      value: _railMultiSelect(ref),
+      onChanged: (value) {
+        ref
+            .read(storesProvider)
+            .settings
+            .setBool(WeftSettings.railMultiSelect, value: value);
+        ref.read(settingsRevisionProvider.notifier).bump();
+      },
+    );
+  }
+}
+
+/// Whether "Message deleted" rows are left out of chats.
+class HideDeletedToggle extends ConsumerWidget {
+  const HideDeletedToggle({super.key, this.contentPadding});
+
+  /// Zero in a list that has a padding of its own.
+  final EdgeInsetsGeometry? contentPadding;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(settingsRevisionProvider);
+    return SwitchListTile(
+      contentPadding: contentPadding,
+      title: Text(context.l10n.appearanceHideDeletedTitle),
+      subtitle: Text(context.l10n.appearanceHideDeletedSubtitle),
+      value: ref.watch(hideDeletedMessagesProvider),
+      onChanged: (value) {
+        ref
+            .read(storesProvider)
+            .settings
+            .setBool(WeftSettings.hideDeletedMessages, value: value);
+        ref.read(settingsRevisionProvider.notifier).bump();
+      },
+    );
+  }
+}
+
+/// Whether a message of only emoji has a bubble.
+class EmojiBubbleToggle extends ConsumerWidget {
+  const EmojiBubbleToggle({super.key, this.contentPadding});
+
+  /// Zero in a list that has a padding of its own.
+  final EdgeInsetsGeometry? contentPadding;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(settingsRevisionProvider);
+    return SwitchListTile(
+      contentPadding: contentPadding,
+      title: Text(context.l10n.appearanceEmojiBubbleTitle),
+      subtitle: Text(context.l10n.appearanceEmojiBubbleSubtitle),
+      value: ref.watch(emojiOnlyBubbleProvider),
+      onChanged: (value) {
+        ref
+            .read(storesProvider)
+            .settings
+            .setBool(WeftSettings.emojiOnlyBubble, value: value);
+        ref.read(settingsRevisionProvider.notifier).bump();
+      },
+    );
+  }
+}
+
+/// Whether GIFs move by themselves.
+class MediaAutoplayToggle extends ConsumerWidget {
+  const MediaAutoplayToggle({super.key, this.contentPadding});
+
+  /// Zero in a list that has a padding of its own.
+  final EdgeInsetsGeometry? contentPadding;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(settingsRevisionProvider);
+    return SwitchListTile(
+      contentPadding: contentPadding,
+      title: Text(context.l10n.appearanceAutoplayTitle),
+      subtitle: Text(context.l10n.appearanceAutoplaySubtitle),
+      value: ref.watch(mediaAutoplayProvider),
+      onChanged: (value) {
+        ref
+            .read(storesProvider)
+            .settings
+            .setBool(WeftSettings.mediaAutoplay, value: value);
+        ref.read(settingsRevisionProvider.notifier).bump();
+      },
     );
   }
 }
@@ -243,7 +341,10 @@ class _AppearanceSheet extends ConsumerWidget {
 ///
 /// Public for the tests, which pump it on its own with a fake platform.
 class AppIconPicker extends ConsumerWidget {
-  const AppIconPicker({super.key});
+  const AppIconPicker({super.key, this.heading = true});
+
+  /// Whether it says what it is; off under a title that does.
+  final bool heading;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -265,8 +366,10 @@ class AppIconPicker extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SheetHeading(l10n.appearanceAppIcon),
-        const SizedBox(height: WeftSpace.md),
+        if (heading) ...[
+          _SheetHeading(l10n.appearanceAppIcon),
+          const SizedBox(height: WeftSpace.md),
+        ],
         Wrap(
           spacing: WeftSpace.md,
           runSpacing: WeftSpace.md,
@@ -355,89 +458,116 @@ class _AppIconTile extends StatelessWidget {
   }
 }
 
-/// Text size and message text size, with a preview of both.
-///
-/// The sliders hold their value while they are dragged and store it on
-/// release. Applied live, every step would re-lay-out the whole app behind
-/// the sheet and the sheet itself, moving the slider out from under the
-/// finger; the preview is what follows the drag instead.
-class _TextSizeSection extends ConsumerStatefulWidget {
-  const _TextSizeSection();
+/// The app's text size, with a preview.
+class TextSizeControl extends StatelessWidget {
+  const TextSizeControl({super.key, this.heading = true});
+
+  /// Whether it says what it is; off under a title that does.
+  final bool heading;
 
   @override
-  ConsumerState<_TextSizeSection> createState() => _TextSizeSectionState();
+  Widget build(BuildContext context) => _TextSizeSlider(
+    setting: WeftSettings.textScale,
+    title: context.l10n.appearanceTextSize,
+    heading: heading,
+  );
 }
 
-class _TextSizeSectionState extends ConsumerState<_TextSizeSection> {
-  double? _app;
-  double? _message;
+/// Message text's own size on top of the app's, with a preview.
+class MessageTextSizeControl extends StatelessWidget {
+  const MessageTextSizeControl({super.key, this.heading = true});
+
+  final bool heading;
+
+  @override
+  Widget build(BuildContext context) => _TextSizeSlider(
+    setting: WeftSettings.messageTextScale,
+    title: context.l10n.appearanceMessageTextSize,
+    heading: heading,
+  );
+}
+
+/// One of the two text sizes.
+///
+/// The slider holds its value while it is dragged and stores it on release.
+/// Applied live, every step would re-lay-out the whole app behind the sheet
+/// and the sheet itself, moving the slider out from under the finger; the
+/// preview is what follows the drag instead.
+class _TextSizeSlider extends ConsumerStatefulWidget {
+  const _TextSizeSlider({
+    required this.setting,
+    required this.title,
+    required this.heading,
+  });
+
+  final String setting;
+  final String title;
+  final bool heading;
+
+  @override
+  ConsumerState<_TextSizeSlider> createState() => _TextSizeSliderState();
+}
+
+class _TextSizeSliderState extends ConsumerState<_TextSizeSlider> {
+  double? _dragged;
 
   @override
   Widget build(BuildContext context) {
-    final double app = _app ?? ref.watch(textScaleProvider);
-    final double message = _message ?? ref.watch(messageTextScaleProvider);
     final l10n = context.l10n;
+    final app = widget.setting == WeftSettings.textScale;
+    final double appScale = ref.watch(textScaleProvider);
+    final double messageScale = ref.watch(messageTextScaleProvider);
+    final double value = _dragged ?? (app ? appScale : messageScale);
     String percent(double value) =>
         l10n.appearanceTextSizePercent((value * 100).round());
-
-    Widget slider({
-      required String title,
-      required double value,
-      required ValueChanged<double> onChanged,
-      required ValueChanged<double> onChangeEnd,
-    }) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(child: _SheetHeading(title)),
-              Text(percent(value), style: context.text.labelLarge),
-            ],
-          ),
-          Slider(
-            value: value,
-            min: kTextScaleMin,
-            max: kTextScaleMax,
-            divisions: kTextScaleDivisions,
-            label: percent(value),
-            semanticFormatterCallback: percent,
-            onChanged: onChanged,
-            onChangeEnd: onChangeEnd,
-          ),
-        ],
-      );
-    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        slider(
-          title: l10n.appearanceTextSize,
-          value: app,
-          onChanged: (v) => setState(() => _app = v),
-          onChangeEnd: (v) {
-            writeTextScale(ref, WeftSettings.textScale, v);
-            setState(() => _app = null);
-          },
-        ),
-        slider(
-          title: l10n.appearanceMessageTextSize,
-          value: message,
-          onChanged: (v) => setState(() => _message = v),
-          onChangeEnd: (v) {
-            writeTextScale(ref, WeftSettings.messageTextScale, v);
-            setState(() => _message = null);
-          },
-        ),
-        Text(
-          l10n.appearanceTextSizeHint,
-          style: context.text.bodySmall?.copyWith(
-            color: context.colors.onSurfaceVariant,
+        if (widget.heading)
+          Row(
+            children: [
+              Expanded(child: _SheetHeading(widget.title)),
+              Text(percent(value), style: context.text.labelLarge),
+            ],
           ),
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                label: widget.title,
+                child: Slider(
+                  key: ValueKey(widget.setting),
+                  value: value,
+                  min: kTextScaleMin,
+                  max: kTextScaleMax,
+                  divisions: kTextScaleDivisions,
+                  label: percent(value),
+                  semanticFormatterCallback: percent,
+                  onChanged: (v) => setState(() => _dragged = v),
+                  onChangeEnd: (v) {
+                    writeTextScale(ref, widget.setting, v);
+                    setState(() => _dragged = null);
+                  },
+                ),
+              ),
+            ),
+            if (!widget.heading)
+              Text(percent(value), style: context.text.labelLarge),
+          ],
         ),
+        if (app)
+          Text(
+            l10n.appearanceTextSizeHint,
+            style: context.text.bodySmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
         const SizedBox(height: WeftSpace.md),
-        TextSizePreview(app: app, message: message),
+        TextSizePreview(
+          app: app ? value : appScale,
+          message: app ? messageScale : value,
+        ),
       ],
     );
   }
@@ -564,10 +694,15 @@ class TextSizePreview extends StatelessWidget {
   }
 }
 
-const _themeSegments = [
-  (WeftThemeMode.system, Icons.brightness_auto_rounded, 'Auto'),
-  (WeftThemeMode.light, Icons.light_mode_rounded, 'Light'),
-  (WeftThemeMode.dark, Icons.dark_mode_rounded, 'Dark'),
+List<(WeftThemeMode, IconData, String)> _themeSegments(AppL10n l10n) => [
+  (
+    WeftThemeMode.system,
+    Icons.brightness_auto_rounded,
+    l10n.appearanceThemeAuto,
+  ),
+  (WeftThemeMode.light, Icons.light_mode_rounded, l10n.appearanceThemeLight),
+  (WeftThemeMode.dark, Icons.dark_mode_rounded, l10n.appearanceThemeDark),
+  // l10n-ignore: the name of the screen technology.
   (WeftThemeMode.amoled, Icons.contrast_rounded, 'AMOLED'),
 ];
 
@@ -579,8 +714,9 @@ bool _themeLabelsFit(BuildContext context, double width) {
       ? context.text.labelMedium
       : context.text.labelLarge;
   final scaler = MediaQuery.textScalerOf(context);
+  final segments = _themeSegments(context.l10n);
   var widest = 0.0;
-  for (final (_, _, label) in _themeSegments) {
+  for (final (_, _, label) in segments) {
     final painter = TextPainter(
       text: TextSpan(text: label, style: style),
       textDirection: Directionality.of(context),
@@ -595,14 +731,14 @@ bool _themeLabelsFit(BuildContext context, double width) {
   // The icon's own gap is 8 in Material's segmented button, plus a hairline
   // border between segments.
   final segment = padding + icon + 8 + widest + 1;
-  return segment * _themeSegments.length <= width;
+  return segment * segments.length <= width;
 }
 
 /// The three words the density slider is actually in.
-String _densityLabel(double scale) => switch (scale) {
-  <= -1 => 'Compact',
-  >= 1 => 'Comfortable',
-  _ => 'Default',
+String _densityLabel(AppL10n l10n, double scale) => switch (scale) {
+  <= -1 => l10n.appearanceDensityCompact,
+  >= 1 => l10n.appearanceDensityComfortable,
+  _ => l10n.appearanceDensityDefault,
 };
 
 /// A group label inside the sheet, reachable by heading navigation.

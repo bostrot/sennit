@@ -173,7 +173,10 @@ void main() {
     await tester.pumpAndSettle();
     // The sheet's own label, not 'Reply': the rtl variant runs in Arabic.
     final label = tester.element(find.byType(ChatView)).l10n.messageActionReply;
-    final reply = find.widgetWithText(ListTile, label);
+    final reply = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text(label),
+    );
     await tester.ensureVisible(reply);
     await tester.pumpAndSettle();
     await tester.tap(reply);

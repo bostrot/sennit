@@ -4,6 +4,7 @@ import 'index_file_native.dart'
     if (dart.library.js_interop) 'index_file_web.dart';
 import 'index_key.dart';
 import 'migrations.dart';
+import 'settings_store.dart';
 import 'sqlite_native.dart' if (dart.library.js_interop) 'sqlite_web.dart';
 
 /// Weft's own database, separate from the Matrix SDK's.
@@ -60,9 +61,8 @@ class WeftDatabase {
   static Future<void> setAside({String? directoryOverride}) async =>
       setAsideIndexFile(await _path(directoryOverride));
 
-  /// Deletes every index [setAside] kept.
-  static Future<void> deleteSetAside({String? directoryOverride}) async =>
-      deleteSetAsideIndexFiles(await _path(directoryOverride));
+  /// Whether an older index was put out of the way for this one.
+  bool get replacesSetAside => path != ':memory:' && hasSetAsideIndex(path);
 
   /// Loads the SQLite engine where it is not linked in — the browser build,
   /// which fetches it as WebAssembly. A no-op everywhere else. [openAt] needs
@@ -130,6 +130,11 @@ class WeftDatabase {
   /// hold it for the whole run. The `VACUUM` afterwards is the part that makes
   /// it a wipe: sqlite only marks deleted pages free, and until they are
   /// rewritten the messages in the search index are still in the file.
+  ///
+  /// One thing stays: whether the window is kept out of screen capture. It
+  /// says nothing about the account, and whoever signs in next used Sennit
+  /// before. It goes in together with the deleting, so that no end in between
+  /// leaves the settings without it.
   void wipe() {
     final tables = raw.select(
       "SELECT name, sql FROM sqlite_master WHERE type = 'table' "
@@ -148,6 +153,7 @@ class WeftDatabase {
         virtual.any((table) => name.startsWith('${table}_'));
 
     transaction(() {
+      final shielded = SettingsStore(this).screenShieldToKeep;
       for (final row in tables) {
         final name = row['name'] as String;
         if (virtual.contains(name) || shadow(name)) continue;
@@ -158,9 +164,60 @@ class WeftDatabase {
       for (final name in virtual) {
         raw.execute('INSERT INTO "$name"("$name") VALUES (\'rebuild\')');
       }
+      if (shielded != null) {
+        SettingsStore(
+          this,
+        ).setBool(WeftSettings.screenShieldDefault, value: shielded);
+      }
     });
     raw.execute('VACUUM');
     if (path != ':memory:') raw.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+  }
+
+  /// Whether an [erase] is still to be finished.
+  bool get eraseOwed => path != ':memory:' && indexEraseOwed(path);
+
+  /// The `mark` of each [erase] still to be finished that was given one.
+  Set<String> get eraseMarks =>
+      path == ':memory:' ? const {} : indexEraseMarks(path);
+
+  /// Empties the index, deletes every one [setAside] kept, and runs [also] for
+  /// whatever else is to go with it. Every step is tried even when another
+  /// fails.
+  ///
+  /// Throws [IndexEraseException] when something is left. That is noted on
+  /// disk, and nobody may sign in before the rest is gone: call this again
+  /// with [onlyIfOwed], which does nothing once another window has done it.
+  ///
+  /// [mark] is noted with it and says whose data is to go, for whoever
+  /// finishes it: letters and digits.
+  ///
+  /// [patience] is for whoever has the index's lock just now.
+  Future<void> erase({
+    List<Future<void> Function()> also = const [],
+    String? mark,
+    bool onlyIfOwed = false,
+    Duration patience = const Duration(seconds: 10),
+  }) async {
+    final steps = [...also, () async => wipe()];
+    if (path != ':memory:') {
+      return eraseIndex(
+        path,
+        steps,
+        mark: mark,
+        onlyIfOwed: onlyIfOwed,
+        patience: patience,
+      );
+    }
+    Object? failure;
+    for (final step in steps) {
+      try {
+        await step();
+      } on Object catch (error) {
+        failure ??= error;
+      }
+    }
+    if (failure != null) throw IndexEraseException(failure);
   }
 
   void dispose() => raw.close();

@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
+import 'package:weft_domain/weft_domain.dart' show ChatNetwork, SendFailure;
 import 'package:weft_matrix/weft_matrix.dart' show ClientClosedException;
 
 import '../../app/intents.dart';
 import '../../data/chat_repository.dart';
 import '../../data/send_order.dart';
+import '../../data/send_queue_source.dart';
+import 'kept_replies.dart';
 import 'notification_channels.dart';
 import 'notification_presentation.dart';
 import 'notification_service.dart';
@@ -51,9 +54,12 @@ typedef ChatReminderSetter =
       required DateTime at,
     });
 
-/// Gives an action to the client that takes over from one that closed.
+/// Gives an action to the client that takes over from one that closed, with
+/// what became of it there; null when none took it.
 typedef ActionHandOver =
-    Future<void> Function(NotificationActivation activation);
+    Future<NotificationActionResult?> Function(
+      NotificationActivation activation,
+    );
 
 /// Says that the reply in [activation] was not sent.
 typedef ReplyNotSentTeller =
@@ -87,7 +93,7 @@ enum NotificationActionResult {
   /// attempted and nothing is wrong.
   ignored,
 
-  /// This client closed before it had taken the reply, which was handed over.
+  /// This client closed before it had taken the reply, and the next one has.
   handedOver,
 
   /// The repository refused. The notification is deliberately left up.
@@ -134,6 +140,7 @@ class NotificationActionHandler {
     ChatReminderSetter? remindLater,
     ActionHandOver? handOver,
     ReplyNotSentTeller? notSent,
+    KeptReplies? kept,
     Duration muteDuration = kMuteForAnHour,
   }) : _repository = repository,
        _neverRemindChat = neverRemindChat,
@@ -144,6 +151,7 @@ class NotificationActionHandler {
        _remindLater = remindLater,
        _handOver = handOver,
        _notSent = notSent,
+       _kept = kept,
        _muteDuration = muteDuration;
 
   final ChatRepository _repository;
@@ -164,6 +172,9 @@ class NotificationActionHandler {
 
   /// Set where no other client takes over when this one closes.
   final ReplyNotSentTeller? _notSent;
+
+  /// Told how far a reply that is kept there has got.
+  final KeptReplies? _kept;
   final Duration _muteDuration;
 
   /// Handles one activation, or declines to.
@@ -206,13 +217,13 @@ class NotificationActionHandler {
           sendId: activation.sendId,
         );
       case WeftNotificationActions.markRead:
-        return _markRead(chatId);
+        return _markRead(chatId, activation.payload);
       case WeftNotificationActions.muteForAnHour:
-        return _mute(chatId);
+        return _mute(chatId, activation.payload);
       case WeftNotificationActions.stopReplyReminder:
         return _stopReminders(chatId, activation.payload.eventId);
       case WeftNotificationActions.neverRemindChat:
-        return _neverRemind(chatId);
+        return _neverRemind(chatId, activation.payload);
       case WeftNotificationActions.remindInAnHour:
         return _later(chatId, activation, LaterChoice.remindInAnHour);
       case WeftNotificationActions.remindTonight:
@@ -229,9 +240,43 @@ class NotificationActionHandler {
     }
   }
 
+  /// The chat a notification that is still up belongs to now, and the network
+  /// to answer on where that is another than it was posted for: a merge, or the
+  /// end of one, moved its room. Null when nobody can say; then nothing may
+  /// happen to the chat that has the old id.
+  ({String chatId, ChatNetwork? via})? _targetOf(
+    String chatId,
+    NotificationPayload payload,
+  ) {
+    final room = payload.roomId;
+    if (room.isEmpty) return (chatId: chatId, via: null);
+    final chat = _repository.chatForRoom(room);
+    if (chat == null) {
+      final other = _repository.chatForRoom(chatId);
+      return other == null || other.roomIds.contains(room)
+          ? (chatId: chatId, via: null)
+          : null;
+    }
+    if (chat.id == chatId) return (chatId: chatId, via: null);
+    final network = chat.sources
+        .firstWhere((source) => source.roomId == room)
+        .network;
+    return chat.sourceFor(network)?.roomId == room
+        ? (chatId: chat.id, via: network)
+        : null;
+  }
+
+  static NotificationActionResult _noTarget(String chatId) {
+    debugPrint('weft: a notification of $chatId is of no chat any more');
+    return NotificationActionResult.failed;
+  }
+
   /// Sends what the user typed into the shade.
   ///
-  /// No `via`, which is the whole of the network decision: [ChatRepository.send]
+  /// To the chat the notification came from, also where that is no longer part
+  /// of the contact it was posted for.
+  ///
+  /// Otherwise no `via`, which is the whole of the network decision: [ChatRepository.send]
   /// resolves the chat's own send network through `sendSourceFor`, exactly as
   /// the composer does. So a reply from the shade rides the leg the user last
   /// chose in that conversation, rather than the leg this particular message
@@ -251,16 +296,36 @@ class NotificationActionHandler {
     if (body.isEmpty) return NotificationActionResult.ignored;
 
     final repository = _repository;
+    final target = _targetOf(chatId, payload);
+    if (target == null) {
+      await _notSent?.call(
+        NotificationActivation(
+          payload: payload,
+          actionId: WeftNotificationActions.reply,
+          input: body,
+          after: after,
+          sendId: sendId,
+        ),
+      );
+      return _noTarget(chatId);
+    }
     try {
       if ((after ?? sendId) != null && repository is SendOrder) {
         await (repository as SendOrder).sendNext(
-          chatId,
+          target.chatId,
           body,
           id: sendId,
           after: after,
+          onTaken: sendId == null
+              ? null
+              : ({required rest, restId}) =>
+                    _kept?.taken(sendId, rest: rest, restId: restId),
+          via: target.via,
         );
+      } else if (target.via case final via?) {
+        await repository.send(target.chatId, body, via: via);
       } else {
-        await repository.send(chatId, body);
+        await repository.send(target.chatId, body);
       }
     } on ClientClosedException catch (closed) {
       final rest = NotificationActivation(
@@ -275,8 +340,12 @@ class NotificationActionHandler {
         await _notSent?.call(rest);
         return NotificationActionResult.failed;
       }
-      await handOver(rest);
-      return NotificationActionResult.handedOver;
+      return switch (await handOver(rest)) {
+        NotificationActionResult.replied ||
+        NotificationActionResult.handedOver =>
+          NotificationActionResult.handedOver,
+        _ => NotificationActionResult.failed,
+      };
     } on Object catch (error) {
       // Offline, a room that has gone away, a homeserver saying no. The
       // notification is left standing on purpose: it is the only remaining
@@ -285,8 +354,10 @@ class NotificationActionHandler {
         'weft: a notification reply to $chatId could not be sent: '
         '$error',
       );
+      _settleKept(sendId);
       return NotificationActionResult.failed;
     }
+    _settleKept(sendId);
 
     // The answer goes on the row before the receipt goes out: the receipt
     // makes the chat read, and a read chat's row is taken down unless it is
@@ -314,9 +385,26 @@ class NotificationActionHandler {
     // Answering is reading. The receipt is also what clears this notification
     // from the user's other devices, so it is worth doing even though the
     // reply already tells them as much.
-    await _markReadQuietly(chatId);
+    await _markReadQuietly(target.chatId);
     if (show == null) await _dismissQuietly(chatId);
     return NotificationActionResult.replied;
+  }
+
+  /// A reply that is out, or that the server refused, is no longer kept. One
+  /// that waits for the connection is, so that it can be said.
+  void _settleKept(String? sendId) {
+    final kept = _kept;
+    final repository = _repository;
+    if (kept == null || sendId == null) return;
+    if (kept.of(sendId)?.state != KeptReplyState.queued) return;
+    if (repository is SendQueueSource &&
+        KeptReplySettler.failuresOf(
+          repository as SendQueueSource,
+          KeptReplies.idOf(sendId),
+        ).contains(SendFailure.offline)) {
+      return;
+    }
+    kept.forget(sendId);
   }
 
   /// Moves the read marker, which is what dismisses the notification
@@ -328,9 +416,14 @@ class NotificationActionHandler {
   /// own `alreadyRead` rule now suppresses the message, and the homeserver's
   /// unread count drops — which is what makes the push gateway send the
   /// clearing push `WeftNotificationService.handlePush` turns into a dismissal.
-  Future<NotificationActionResult> _markRead(String chatId) async {
+  Future<NotificationActionResult> _markRead(
+    String chatId,
+    NotificationPayload payload,
+  ) async {
+    final target = _targetOf(chatId, payload);
+    if (target == null) return _noTarget(chatId);
     try {
-      await _repository.markRead(chatId);
+      await _repository.markRead(target.chatId);
     } on Object catch (error) {
       debugPrint('weft: $chatId could not be marked read: $error');
       return NotificationActionResult.failed;
@@ -349,9 +442,14 @@ class NotificationActionHandler {
   /// Sennit-only because Matrix push rules cannot express an expiry, and pushing
   /// an unconditional server mute down for it would leave the room silent
   /// forever on every other client the user runs. See `push_rules.dart`.
-  Future<NotificationActionResult> _mute(String chatId) async {
+  Future<NotificationActionResult> _mute(
+    String chatId,
+    NotificationPayload payload,
+  ) async {
+    final target = _targetOf(chatId, payload);
+    if (target == null) return _noTarget(chatId);
     try {
-      _muteChat(chatId, until: clock.now().add(_muteDuration));
+      _muteChat(target.chatId, until: clock.now().add(_muteDuration));
     } on Object catch (error) {
       debugPrint('weft: $chatId could not be muted: $error');
       return NotificationActionResult.failed;
@@ -378,11 +476,16 @@ class NotificationActionHandler {
   }
 
   /// "Not for this chat" on a reply reminder: excluded, as in the settings.
-  Future<NotificationActionResult> _neverRemind(String chatId) async {
+  Future<NotificationActionResult> _neverRemind(
+    String chatId,
+    NotificationPayload payload,
+  ) async {
     final exclude = _neverRemindChat;
     if (exclude == null) return NotificationActionResult.ignored;
+    final target = _targetOf(chatId, payload);
+    if (target == null) return _noTarget(chatId);
     try {
-      await exclude(chatId);
+      await exclude(target.chatId);
     } on Object catch (error) {
       debugPrint('weft: reply reminders for $chatId could not stop: $error');
       return NotificationActionResult.failed;
@@ -402,12 +505,14 @@ class NotificationActionHandler {
       LaterChoice.remindInAnHour => now.add(const Duration(hours: 1)),
       LaterChoice.remindTonight => remindTonightAt(now),
     };
-    if (at == null) return _mute(chatId);
+    if (at == null) return _mute(chatId, activation.payload);
 
     final remind = _remindLater;
     if (remind == null) return NotificationActionResult.ignored;
+    final target = _targetOf(chatId, activation.payload);
+    if (target == null) return _noTarget(chatId);
     try {
-      await remind(chatId, roomId: activation.payload.roomId, at: at);
+      await remind(target.chatId, roomId: activation.payload.roomId, at: at);
     } on Object catch (error) {
       debugPrint('weft: a reminder for $chatId could not be set: $error');
       return NotificationActionResult.failed;

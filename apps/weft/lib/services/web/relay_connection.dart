@@ -85,6 +85,19 @@ class RelayConnection {
     unawaited(_open());
   }
 
+  /// Starts, and says whether the relay answered within [patience] at the
+  /// first try.
+  Future<bool> startWithin(Duration patience) {
+    final first = statuses
+        .firstWhere(
+          (status) => status != RelayStatus.connecting,
+          orElse: () => RelayStatus.off,
+        )
+        .timeout(patience, onTimeout: () => RelayStatus.unreachable);
+    start();
+    return first.then((status) => status == RelayStatus.connected);
+  }
+
   Future<void> stop() async {
     _running = false;
     _retry?.cancel();
@@ -132,7 +145,7 @@ class RelayConnection {
     // A ping the relay answers without waking up, so neither it nor anything
     // in between drops an idle line.
     final ping = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (socket.readyState == WebSocket.open) socket.add('ping');
+      if (_running && socket.readyState == WebSocket.open) socket.add('ping');
     });
     _set(RelayStatus.connected);
     socket.listen(
@@ -194,17 +207,21 @@ class RelayConnection {
     }
     switch (m['t']) {
       case 'get':
-        await _get(
-          socket,
-          m['r']! as int,
-          m['p']! as String,
-          m['e'] as String?,
-        );
+        try {
+          await _get(
+            socket,
+            m['r']! as int,
+            m['p']! as String,
+            m['e'] as String?,
+          );
+        } on StateError {
+          // The line was closed in the middle of it.
+        }
       case 'open':
         final id = m['c']! as int;
         final channel = _RelayedSocket(id, socket);
         _channels[id] = channel;
-        unawaited(server.serveSocket(channel, relayed: true));
+        unawaited(server.serveSocket(channel, relayed: true, line: this));
       case 'text':
         _channels[m['c']]?.received(m['d']);
       case 'close':
@@ -276,7 +293,8 @@ class _RelayedSocket implements FrameSocket {
 
   @override
   void add(Object frame) {
-    if (_relay.readyState != WebSocket.open) return;
+    // Nothing after a goodbye, not even what was being sealed meanwhile.
+    if (_in.isClosed || _relay.readyState != WebSocket.open) return;
     if (frame is String) {
       _relay.add(jsonEncode({'t': 'text', 'c': _id, 'd': frame}));
     } else if (frame is List<int>) {

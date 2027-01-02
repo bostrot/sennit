@@ -8,13 +8,14 @@ import 'package:intl/intl.dart' show DateFormat, Intl;
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/a11y.dart';
 import '../../app/chat_mute.dart';
-import '../../app/companion_providers.dart' show companionServiceProvider;
 import '../../app/companion_row.dart';
 import '../../app/draft_providers.dart';
 import '../../app/inbox_shortcuts.dart';
 import '../../app/labels.dart';
 import '../../app/localisation.dart';
+import '../../app/merge_actions.dart';
 import '../../services/contacts/device_contacts.dart';
 import '../../app/message_scheduler.dart';
 import '../../app/outgoing_waiting_entry.dart';
@@ -39,6 +40,7 @@ import 'empty_chat_list.dart';
 import 'home_tabs.dart';
 import 'inbox_layout.dart';
 import 'inbox_menu_badges.dart';
+import 'inbox_more_menu.dart';
 import 'inbox_shortcut_bar.dart';
 import 'inbox_split.dart';
 import 'pinned_chats_sliver.dart';
@@ -68,7 +70,6 @@ Future<void> showChatContextMenu(
   Chat chat,
   Offset position,
 ) async {
-  final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
   final repository = ref.read(chatRepositoryProvider);
   // The menu's words, in the reader's language: these seven were English
   // literals, in an app that is otherwise translated into six.
@@ -76,6 +77,7 @@ Future<void> showChatContextMenu(
   final muted = isChatMuted(ref, chat);
   final snoozed = ref.read(snoozeViewProvider).isSnoozed(chat.id);
   final canPin = repository.canPin(chat.id);
+  final mergeSide = mergeSideOf(repository, chat);
   // Up and down among the pins as the inbox shows them; the keyboard's and
   // the mouse's way to do what a drag does.
   final shownPins = chat.pinned
@@ -86,79 +88,85 @@ Future<void> showChatContextMenu(
       : const <String>[];
   final pinIndex = shownPins.indexOf(chat.id);
 
-  PopupMenuItem<String> item(
+  WeftMenuEntry<String> item(
     String value,
     IconData icon,
     String label, {
-    Color? color,
-  }) => PopupMenuItem(
+    bool destructive = false,
+  }) => WeftMenuEntry(
     value: value,
-    height: MacMetrics.menuItemHeight,
-    child: Row(
-      children: [
-        Icon(icon, size: 16, color: color),
-        const SizedBox(width: WeftSpace.sm),
-        Text(label, style: color == null ? null : TextStyle(color: color)),
-      ],
-    ),
+    icon: icon,
+    label: label,
+    destructive: destructive,
   );
 
-  final choice = await showMenu<String>(
-    context: context,
-    position: RelativeRect.fromRect(
-      position & Size.zero,
-      Offset.zero & overlay.size,
-    ),
-    items: [
-      // First, because it is the one verb here that changes nothing — and the
-      // reason it exists is that every other way of looking at a conversation
-      // marks it read.
-      item('peek', Icons.visibility_outlined, l10n.inboxMenuPeek),
-      if (chat.unreadCount > 0)
-        item('read', Icons.mark_email_read_outlined, l10n.inboxMarkRead)
-      else
-        item('unread', Icons.mark_email_unread_outlined, l10n.inboxMarkUnread),
-      if (muted)
-        item('unmute', Icons.notifications_active_outlined, l10n.commonUnmute)
-      else
-        // "Mute…": the ellipsis says a choice of how long follows.
-        item('mute', Icons.notifications_off_outlined, l10n.inboxMenuMuteFor),
-      if (snoozed)
-        item('unsnooze', Icons.alarm_off_rounded, l10n.snoozeUnsnooze)
-      else
-        // "Snooze…": a choice of until when follows.
-        item('snooze', Icons.snooze_rounded, l10n.snoozeMenuItem),
-      if (chat.pinned)
-        item('unpin', Icons.push_pin_outlined, l10n.inboxMenuUnpin)
-      else if (canPin)
-        item('pin', Icons.push_pin_rounded, l10n.inboxMenuPin),
-      if (pinIndex > 0)
-        item('pinUp', Icons.arrow_upward_rounded, l10n.inboxMenuMoveUp),
-      if (pinIndex >= 0 && pinIndex < shownPins.length - 1)
-        item('pinDown', Icons.arrow_downward_rounded, l10n.inboxMenuMoveDown),
-      if (chat.archived)
-        item('unarchive', Icons.unarchive_outlined, l10n.inboxUnarchive)
-      else
-        item('archive', Icons.archive_outlined, l10n.inboxArchive),
-      item('label', Icons.label_outline_rounded, l10n.inboxMenuLabels),
-      item(
-        'select',
-        Icons.check_circle_outline_rounded,
-        l10n.inboxMenuSelectChat,
-      ),
-      if (chatCanBeBlocked(chat) && ref.read(personBlockerProvider) != null)
+  final choice = await showWeftMenu<String>(
+    context,
+    at: position,
+    groups: [
+      [
+        // First, because it is the one verb here that changes nothing — and
+        // the reason it exists is that every other way of looking at a
+        // conversation marks it read.
+        item('peek', Icons.visibility_outlined, l10n.inboxMenuPeek),
+        if (chat.unreadCount > 0)
+          item('read', Icons.mark_email_read_outlined, l10n.inboxMarkRead)
+        else
+          item(
+            'unread',
+            Icons.mark_email_unread_outlined,
+            l10n.inboxMarkUnread,
+          ),
+      ],
+      [
+        if (muted)
+          item('unmute', Icons.notifications_active_outlined, l10n.commonUnmute)
+        else
+          // "Mute…": the ellipsis says a choice of how long follows.
+          item('mute', Icons.notifications_off_outlined, l10n.inboxMenuMuteFor),
+        if (snoozed)
+          item('unsnooze', Icons.alarm_off_rounded, l10n.snoozeUnsnooze)
+        else
+          // "Snooze…": a choice of until when follows.
+          item('snooze', Icons.snooze_rounded, l10n.snoozeMenuItem),
+        if (chat.pinned)
+          item('unpin', Icons.push_pin_outlined, l10n.inboxMenuUnpin)
+        else if (canPin)
+          item('pin', Icons.push_pin_rounded, l10n.inboxMenuPin),
+        if (pinIndex > 0)
+          item('pinUp', Icons.arrow_upward_rounded, l10n.inboxMenuMoveUp),
+        if (pinIndex >= 0 && pinIndex < shownPins.length - 1)
+          item('pinDown', Icons.arrow_downward_rounded, l10n.inboxMenuMoveDown),
+      ],
+      [
+        if (chat.archived)
+          item('unarchive', Icons.unarchive_outlined, l10n.inboxUnarchive)
+        else
+          item('archive', Icons.archive_outlined, l10n.inboxArchive),
+        item('label', Icons.label_outline_rounded, l10n.inboxMenuLabels),
+        if (mergeSide != null)
+          item('merge', Icons.merge_rounded, l10n.chatMergeWith),
         item(
-          'block',
-          Icons.block_rounded,
-          l10n.blockAction,
-          color: Theme.of(context).colorScheme.error,
+          'select',
+          Icons.check_circle_outline_rounded,
+          l10n.inboxMenuSelectChat,
         ),
-      item(
-        'delete',
-        Icons.delete_outline_rounded,
-        l10n.commonDelete,
-        color: Theme.of(context).colorScheme.error,
-      ),
+      ],
+      [
+        if (chatCanBeBlocked(chat) && ref.read(personBlockerProvider) != null)
+          item(
+            'block',
+            Icons.block_rounded,
+            l10n.blockAction,
+            destructive: true,
+          ),
+        item(
+          'delete',
+          Icons.delete_outline_rounded,
+          l10n.commonDelete,
+          destructive: true,
+        ),
+      ],
     ],
   );
   if (choice == null || !context.mounted) return;
@@ -194,6 +202,8 @@ Future<void> showChatContextMenu(
       await repository.setArchived(chat.id, archived: false);
     case 'label':
       await showLabelSheet(context, ref, {chat.id});
+    case 'merge':
+      await ref.read(mergeStarterProvider)(context, anchor: mergeSide);
     case 'select':
       ref.read(chatSelectionProvider.notifier).toggle(chat.id);
     case 'block':
@@ -577,7 +587,12 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
   Widget build(BuildContext context) {
     final chats = ref.watch(visibleChatsProvider);
     final filter = ref.watch(networkFilterProvider);
-    final selectedChatId = ref.watch(selectedChatProvider);
+    // As the inbox has it now: a chat merged while it is open keeps its row
+    // marked.
+    final selectedChatId = switch (ref.watch(selectedChatProvider)) {
+      final id? => ref.read(chatRepositoryProvider).chatForRoom(id)?.id ?? id,
+      null => null,
+    };
     final mediaHeaders = ref.watch(mediaHeadersProvider);
     final wide = MediaQuery.sizeOf(context).width >= kTwoPaneBreakpoint;
 
@@ -595,7 +610,10 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
 
     void open(Chat chat) {
       ref.read(selectedChatProvider.notifier).select(chat.id);
-      ref.read(chatRepositoryProvider).markRead(chat.id);
+      final repository = ref.read(chatRepositoryProvider);
+      // Before the badge goes: the chat draws its "new messages" line there.
+      ref.read(openingReadPointsProvider).remember(repository, chat.id);
+      repository.markRead(chat.id);
       if (!wide) unawaited(pushChat(Navigator.of(context), chat.id));
     }
 
@@ -712,11 +730,12 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                             status: const StatusBar(),
                             statusAfter: (before, {except = const {}}) =>
                                 StatusBar(before: before, except: except),
-                            statusMenu: (chat, entry) => unawaited(
+                            statusMenu: (at, chat, entry) => unawaited(
                               showStatusMenu(
                                 context,
                                 ref,
                                 entry,
+                                anchor: weftMenuAnchor(at),
                                 onPeek: () => unawaited(
                                   showChatPreview(context, chat.id),
                                 ),
@@ -728,6 +747,7 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                             ),
                             networks: const InboxNetworkChips(),
                             archiveNote: InboxNotes(
+                              chatBeside: wide,
                               onSignIn: (loss) =>
                                   unawaited(reconnectLost(context, ref, loss)),
                               openerOf: (network) =>
@@ -754,8 +774,16 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                       if (chats.isEmpty)
                         SliverFillRemaining(
                           hasScrollBody: false,
-                          child: EmptyChatList(
-                            filtered: _EmptyInbox(rail: layout.rail),
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              bottom: layout.tabs
+                                  ? WeftNavBar.extent +
+                                        MediaQuery.paddingOf(context).bottom
+                                  : 0,
+                            ),
+                            child: EmptyChatList(
+                              filtered: _EmptyInbox(rail: layout.rail),
+                            ),
                           ),
                         )
                       else ...[
@@ -843,6 +871,31 @@ class InboxSelectionBar extends ConsumerWidget {
     ref.read(chatSelectionProvider.notifier).clear();
   }
 
+  /// Shows what the two selected chats would become, or says why they cannot
+  /// be one.
+  Future<void> _mergeBoth(BuildContext context, WidgetRef ref) async {
+    final repository = ref.read(chatRepositoryProvider);
+    final chosen = [
+      for (final chat in ref.read(chatsProvider).value ?? const <Chat>[])
+        if (selected.contains(chat.id)) chat,
+    ];
+    if (chosen.length != 2) return;
+    final sides = [for (final chat in chosen) mergeSideOf(repository, chat)];
+    if (sides case [final a?, final b?] when obstacleBetween(a, b) == null) {
+      final selection = ref.read(chatSelectionProvider.notifier);
+      if (await ref.read(mergeStarterProvider)(context, anchor: a, other: b)) {
+        selection.clear();
+      }
+      return;
+    }
+    final obstacle =
+        chosen.map((c) => obstacleOf(repository, c)).nonNulls.firstOrNull ??
+        (sides.contains(null)
+            ? MergeObstacle.notAPerson
+            : MergeObstacle.alreadyMerged);
+    showWeftMessage(context, mergeObstacleLabel(context.l10n, obstacle));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
@@ -873,7 +926,16 @@ class InboxSelectionBar extends ConsumerWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(width: WeftSpace.sm),
+            // Beside the count rather than among the others: it is there for
+            // two chats only, and on a phone the row's start is scrolled away.
+            if (selected.length == 2)
+              IconButton(
+                tooltip: l10n.mergeTwoChats,
+                icon: const Icon(Icons.merge_rounded),
+                onPressed: () => _mergeBoth(context, ref),
+              )
+            else
+              const SizedBox(width: WeftSpace.sm),
             // Seven actions no longer fit a phone across; the row scrolls
             // from its end so the count stays put and Delete — the one worth
             // being careful with — is where the thumb starts.
@@ -1376,7 +1438,7 @@ class _EmptyDetail extends StatelessWidget {
                       // makes a mirrored screen look subtly assembled wrong.
                       begin: AlignmentDirectional.topStart,
                       end: AlignmentDirectional.bottomEnd,
-                      colors: [context.colors.primary, context.colors.tertiary],
+                      colors: context.todoColors.markGradient,
                     ),
                   ),
                   child: Icon(

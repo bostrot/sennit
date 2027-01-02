@@ -102,9 +102,9 @@ void main() {
         scene.wait(hours: 1);
       }
       expect(seen, [
+        AttentionKind.statistics,
         AttentionKind.contacts,
         AttentionKind.design,
-        AttentionKind.statistics,
         AttentionKind.rating,
         AttentionKind.tip,
       ]);
@@ -248,8 +248,8 @@ void main() {
         scene.wait(days: 1);
       }
       expect(days, {
-        7: 'design',
-        14: 'statistics',
+        7: 'statistics',
+        14: 'design',
         21: 'star',
         28: 'tip',
         // There is no second one that fits.

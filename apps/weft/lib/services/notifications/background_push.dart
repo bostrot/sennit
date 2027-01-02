@@ -46,6 +46,7 @@ import '../status/status_feed.dart' show isStatusBroadcastChat;
 import 'background_actions.dart';
 import 'client_lease.dart';
 import 'headless_keep_alive.dart';
+import 'kept_replies.dart';
 import 'notification_actions.dart';
 import '../../features/lock/app_lock.dart' show appLockEnabled;
 import 'notification_channels.dart' show WeftNotificationActions;
@@ -380,17 +381,110 @@ Future<void> runBackgroundNotificationAction(
   // Reply and Mark read are what the car and a watch send, with nothing of
   // Sennit on screen; they hold the process up until they are done.
   if (title != null) {
-    await keepAliveWhile(() => _performAction(activation), title: title);
+    await keepAliveWhile(
+      () => _performAction(activation),
+      title: title,
+      unprotected: () => _performKept(activation),
+    );
   } else {
     await _performAction(activation);
   }
 }
 
-Future<void> _performAction(NotificationActivation activation) =>
-    _busyWith(() => _performActionHere(activation));
+/// Performs [activation] in a process Android may end at any moment, which
+/// would lose the reply in it without a word. So it is kept until it is known
+/// to be out, and a notice says how it stands when that takes long.
+Future<NotificationActionResult?> _performKept(
+  NotificationActivation activation,
+) async {
+  final text = replyTextOf(activation);
+  if (text == null) return _performAction(activation);
+  final reply = NotificationActivation(
+    payload: activation.payload,
+    actionId: WeftNotificationActions.reply,
+    input: text,
+    after: activation.after,
+    sendId: activation.sendId ?? KeptReplies.newId(),
+  );
+  final id = reply.sendId!;
+  final going = KeptReplies.beginGoing(id);
+  final kept = await _keptReplies();
+  kept?.keep(reply, text);
 
-Future<void> _performActionHere(NotificationActivation activation) async {
-  if (await forwardNotificationAction(activation) != null) return;
+  _ReplyNotice? said;
+  Future<void> say(_ReplyNotice notice) async {
+    if (said == notice) return;
+    said = notice;
+    await _sayReply(reply, notice);
+  }
+
+  // Null once it is out.
+  _ReplyNotice? standing() => switch (kept?.of(id)?.state) {
+    KeptReplyState.going => _ReplyNotice.open,
+    KeptReplyState.queued => _ReplyNotice.waiting,
+    KeptReplyState.unsent => _ReplyNotice.notSent,
+    null => kept == null ? _ReplyNotice.open : null,
+  };
+  final started = Stopwatch()..start();
+  final watch = Timer.periodic(const Duration(seconds: 1), (_) {
+    if (started.elapsed < kUnprotectedReplyNotice) return;
+    if (standing() case final notice?) unawaited(say(notice));
+  });
+
+  NotificationActionResult? result;
+  // Where nobody takes a reply it is said at once.
+  var told = false;
+  try {
+    result = await _performAction(reply);
+    told = result == null;
+    return result;
+  } finally {
+    watch.cancel();
+    final sent =
+        result == NotificationActionResult.replied ||
+        result == NotificationActionResult.handedOver;
+    if (kept?.of(id)?.state == KeptReplyState.unsent) told = true;
+    if (!sent) kept?.giveUp(id);
+    KeptReplies.endGoing(id, going);
+    final state = kept?.of(id)?.state;
+    if (state == KeptReplyState.queued) {
+      await say(_ReplyNotice.waiting);
+    } else if (sent && state != KeptReplyState.unsent) {
+      kept?.forget(id);
+      await cancelReplyNotSent(reply);
+    } else if (!told) {
+      await say(_ReplyNotice.notSent);
+    }
+  }
+}
+
+/// Before Android freezes a process nothing keeps running, which it does
+/// after about ten seconds.
+const Duration kUnprotectedReplyNotice = Duration(seconds: 6);
+
+/// Null when the settings cannot be opened now.
+Future<KeptReplies?> _keptReplies() async {
+  try {
+    // A key store that does not answer must not hold the reply up.
+    final stores = await _stores().timeout(const Duration(seconds: 3));
+    return KeptReplies(stores.settings);
+  } on Object catch (error) {
+    debugPrint('weft: a reply was not kept: ${error.runtimeType}');
+    return null;
+  }
+}
+
+Future<NotificationActionResult?> _performAction(
+  NotificationActivation activation,
+) => _busyWith(() => _performActionHere(activation));
+
+/// Null when nobody took the action, so it is certain that nothing went.
+Future<NotificationActionResult?> _performActionHere(
+  NotificationActivation activation,
+) async {
+  if (await forwardNotificationAction(activation) case final result?) {
+    return result;
+  }
 
   // Stopping a reply reminder needs no session: the ledger and the queue are
   // in the settings store. Booting a Matrix client for it would make every
@@ -401,7 +495,7 @@ Future<void> _performActionHere(NotificationActivation activation) async {
       store: () async => (await _stores()).settings,
     );
     debugPrint('weft: background notification action: ${result.name}');
-    return;
+    return result;
   }
   if (activation.actionId == WeftNotificationActions.neverRemindChat) {
     final result = await neverRemindChatHeadless(
@@ -409,7 +503,7 @@ Future<void> _performActionHere(NotificationActivation activation) async {
       store: () async => (await _stores()).settings,
     );
     debugPrint('weft: background notification action: ${result.name}');
-    return;
+    return result;
   }
 
   await bootWhenKeyAnswers(
@@ -428,22 +522,86 @@ Future<void> _performActionHere(NotificationActivation activation) async {
     );
     debugPrint('weft: background notification action: ${result?.name}');
     // Nobody took it, so it is certain that it did not go.
-    if (result == null) await tellReplyNotSent(activation);
-    return;
+    if (result == null) {
+      final kept = await _keptReplies();
+      if (kept == null) {
+        await _sayReply(activation, _ReplyNotice.notSent);
+      } else {
+        await tellReplyNotSent(activation, kept);
+      }
+    }
+    return result;
   }
   final result = await actions.handle(activation);
   debugPrint('weft: background notification action: ${result.name}');
+  return result;
+}
+
+/// Keeps the reply in [activation] for its chat and says that it was not sent.
+Future<void> tellReplyNotSent(
+  NotificationActivation activation,
+  KeptReplies kept,
+) {
+  if (replyTextOf(activation) case final text?) {
+    final reply = activation.sendId == null
+        ? NotificationActivation(
+            payload: activation.payload,
+            sendId: KeptReplies.newId(),
+          )
+        : activation;
+    if (kept.of(reply.sendId!) == null) kept.keep(reply, text);
+    kept.giveUp(reply.sendId!);
+  }
+  return _sayReply(activation, _ReplyNotice.notSent);
+}
+
+/// How a reply that is not out stands.
+enum _ReplyNotice {
+  /// Its words are in the chat, to be sent again.
+  notSent,
+
+  /// Not in the queue yet. The app finishes it, or has it in the chat.
+  open,
+
+  /// In the queue.
+  waiting,
 }
 
 /// [showReplyNotSent] in the app's language.
-Future<void> tellReplyNotSent(NotificationActivation activation) {
+Future<void> _sayReply(NotificationActivation activation, _ReplyNotice notice) {
   final l10n = weftPlatformL10n();
   return showReplyNotSent(activation, (
-    title: l10n.replyNotSentNoticeTitle,
-    body: l10n.replyNotSentNoticeBody,
+    title: notice == _ReplyNotice.notSent
+        ? l10n.replyNotSentNoticeTitle
+        : l10n.replyNotYetNoticeTitle,
+    body: switch (notice) {
+      _ReplyNotice.notSent => l10n.replyNotSentNoticeBody,
+      _ReplyNotice.open => l10n.replyOpenNoticeBody,
+      _ReplyNotice.waiting => l10n.replyWaitingNoticeBody,
+    },
     channel: l10n.notificationChannelOutgoing,
     channelDescription: l10n.notificationChannelOutgoingDescription,
   ));
+}
+
+/// Settles what is kept in [replies] on [repository], which has the client,
+/// now and whenever its queue changes.
+Future<StreamSubscription<Object?>> settleKeptReplies(
+  KeptReplies replies,
+  MatrixChatRepository repository,
+) async {
+  final settler = KeptReplySettler(
+    replies: replies,
+    order: repository,
+    queue: repository,
+    unsent: (reply) => _sayReply(reply, _ReplyNotice.notSent),
+    out: cancelReplyNotSent,
+  );
+  final changes = repository.sendFailureChanges.listen(
+    (_) => unawaited(settler.settle()),
+  );
+  await settler.begin();
+  return changes;
 }
 
 /// The session the current background process opened, for the daemon's
@@ -789,6 +947,7 @@ final _boot = SharedOpening<WeftNotificationService?>(
         ReminderList.record(stores.settings, reminder);
       },
       handOver: _performAction,
+      kept: KeptReplies(stores.settings),
     );
     _bootedActions = actions;
     _bootedActionServer = NotificationActionServer.serve(
@@ -819,6 +978,8 @@ final _boot = SharedOpening<WeftNotificationService?>(
     unawaited(lost.resume());
     await service.start();
     await _settleWaiting(service);
+    // Ends with the chats.
+    unawaited(settleKeptReplies(KeptReplies(stores.settings), repository));
     return service;
   },
   close: (_) => _closeBooted(),

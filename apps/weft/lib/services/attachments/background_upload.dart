@@ -8,6 +8,8 @@ import 'package:background_downloader/background_downloader.dart' as bd;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:weft_attachments/weft_attachments.dart'
+    show UploadState, UploadTask;
 import 'package:weft_matrix/weft_matrix.dart';
 
 /// From this size up an upload goes to the system's transfer service.
@@ -17,8 +19,9 @@ import 'package:weft_matrix/weft_matrix.dart';
 /// and it is the case this exists for.
 const int kBackgroundUploadMinBytes = 8 * 1024 * 1024;
 
-/// The task group background uploads run under. Their notifications are
-/// configured per group, so the model downloads' text never lands on a photo.
+/// The task group background uploads run under. No notification is configured
+/// for it: on iOS the plugin's are ordinary banners, and one per photo would
+/// be noise. The bubble in the chat shows the progress.
 const String kMediaUploadGroup = 'media-upload';
 
 /// Sends large uploads through an iOS background `URLSession`.
@@ -57,10 +60,17 @@ class NativeBackgroundUploader implements BackgroundUploader {
   /// Ids cancelled before their task existed.
   final Set<String> _cancelled = {};
 
-  bool _configured = false;
-
   /// Whether this platform has a transfer service worth handing uploads to.
   static bool get isSupportedHere => !kIsWeb && Platform.isIOS;
+
+  /// Whether the system is sending [task] now, with or without the app.
+  static bool isSending(UploadTask task) =>
+      isSupportedHere && isLargeAndSending(task);
+
+  @visibleForTesting
+  static bool isLargeAndSending(UploadTask task) =>
+      task.state == UploadState.uploading &&
+      task.plan.sizeBytes >= kBackgroundUploadMinBytes;
 
   @override
   bool handles(int length) => length >= _minBytes;
@@ -75,13 +85,7 @@ class NativeBackgroundUploader implements BackgroundUploader {
     void Function(int sent, int total)? onProgress,
   }) async {
     _cancelled.remove(uploadId);
-    if (!_configured) {
-      _configured = true;
-      // No notification: on iOS the plugin's are ordinary banners, and one
-      // per photo would be noise. The bubble in the chat shows the progress.
-      _files.configureNotificationForGroup(kMediaUploadGroup);
-    }
-
+    await (_cleared ??= _forgetEarlier());
     // The session uploads from a file, never from memory — the bytes have to
     // outlive this process being suspended.
     final support = await _directory();
@@ -125,6 +129,21 @@ class NativeBackgroundUploader implements BackgroundUploader {
       } on FileSystemException {
         // Already gone; nothing to tidy.
       }
+    }
+  }
+
+  /// Uploads of an earlier run end here: nobody hears their answer any more,
+  /// and what they were sending is sent again.
+  Future<void>? _cleared;
+
+  Future<void> _forgetEarlier() async {
+    try {
+      final earlier = await _files.allTaskIds(group: kMediaUploadGroup);
+      if (earlier.isNotEmpty) await _files.cancelTasksWithIds(earlier);
+      final folder = Directory(p.join((await _directory()).path, 'uploads'));
+      if (folder.existsSync()) await folder.delete(recursive: true);
+    } on Object catch (error) {
+      debugPrint('weft: earlier uploads not cleared: ${error.runtimeType}');
     }
   }
 

@@ -11,6 +11,7 @@ import '../motion_gate.dart';
 import '../semantics.dart';
 import '../strings.dart';
 import '../theme.dart';
+import '../todo_colors.dart';
 import 'network_glyph.dart';
 
 /// The corner of a squircle avatar, as a share of its size.
@@ -80,7 +81,12 @@ class WeftAvatar extends StatelessWidget {
     this.fill,
     this.ink,
     this.badgeShare = 0.36,
+    this.bridge,
   });
+
+  /// The bridge the badge stands for when Weft has no network for it; its
+  /// picture is asked for with [imageHeaders].
+  final BridgeIdentity? bridge;
 
   /// The network badge's size, as a share of [size]. More for a small avatar
   /// whose badge is the only thing naming the network.
@@ -138,7 +144,7 @@ class WeftAvatar extends StatelessWidget {
         networks.map((n) => n.label).join(', '),
       )
     else if (showNetworkBadge && networks.length == 1)
-      words.onNetwork(networks.single.label),
+      words.onNetwork(bridge?.name ?? networks.single.label),
     if (online) words.online,
   ]);
 
@@ -284,6 +290,8 @@ class WeftAvatar extends StatelessWidget {
                   child: NetworkGlyph(
                     network: networks.single,
                     size: size * badgeShare,
+                    bridge: bridge,
+                    imageHeaders: imageHeaders,
                   ),
                 ),
               ),
@@ -320,7 +328,7 @@ class WeftAvatar extends StatelessWidget {
   LinearGradient _noteGradient(BuildContext context) => LinearGradient(
     begin: AlignmentDirectional.topStart,
     end: AlignmentDirectional.bottomEnd,
-    colors: [context.colors.primary, context.colors.tertiary],
+    colors: context.todoColors.markGradient,
   );
 
   LinearGradient _initialsGradient(BuildContext context) {

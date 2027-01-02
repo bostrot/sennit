@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../../app/advanced_settings.dart';
 import '../../app/calendar_labels.dart';
 import '../../app/calendar_providers.dart' show icsCalendarProvider;
 import '../../app/localisation.dart';
@@ -85,7 +86,13 @@ class _DeviceCalendarScreenState extends ConsumerState<DeviceCalendarScreen> {
             if (access.value case final value?
                 when value != CalendarAccess.unsupported &&
                     value != CalendarAccess.restricted)
-              _PhoneCalendar(onRequest: _request),
+              if (ref.watch(calendarMirrorProvider) != null)
+                SettingsAdvanced(
+                  area: AdvancedArea.calendar,
+                  summary: l10n.settingsAdvancedCalendarSummary,
+                  inset: true,
+                  children: [_PhoneCalendar(onRequest: _request)],
+                ),
           ],
         ),
       ),
@@ -152,7 +159,15 @@ class _AccessCard extends StatelessWidget {
               color: context.colors.primary,
             ),
             const SizedBox(width: WeftSpace.md),
-            Expanded(child: Text(message, style: context.text.bodyMedium)),
+            Expanded(
+              child: ShortText(
+                message,
+                more: access == CalendarAccess.notAsked
+                    ? l10n.deviceCalendarMore
+                    : null,
+                style: context.text.bodyMedium,
+              ),
+            ),
           ],
         ),
         if (action != null) ...[
@@ -365,23 +380,24 @@ class _PhoneCalendarState extends ConsumerState<_PhoneCalendar> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Divider(height: WeftSpace.xl),
-        SwitchListTile(
+        MoreTile(
           key: const ValueKey('phone-calendar'),
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.deviceCalendarMirrorTitle),
-          subtitle: Text(l10n.deviceCalendarMirrorSubtitle),
+          text: l10n.deviceCalendarMirrorSubtitle,
+          more: l10n.deviceCalendarMirrorMore,
           value: on,
           onChanged: _busy
               ? null
               : (value) => unawaited(_run(value ? _turnOn : _turnOff)),
         ),
-        if (on && shared)
-          SwitchListTile(
+        if (on && shared) ...[
+          MoreTile(
             key: const ValueKey('phone-calendar-subscribed'),
             contentPadding: EdgeInsets.zero,
             title: Text(l10n.deviceCalendarMirrorSubscribedTitle),
-            subtitle: Text(l10n.deviceCalendarMirrorSubscribedSubtitle),
+            text: l10n.deviceCalendarMirrorSubscribedSubtitle,
+            more: l10n.deviceCalendarMirrorSubscribedMore,
             value: mirror.includesSubscribed,
             onChanged: _busy
                 ? null
@@ -399,6 +415,7 @@ class _PhoneCalendarState extends ConsumerState<_PhoneCalendar> {
                     }),
                   ),
           ),
+        ],
       ],
     );
   }

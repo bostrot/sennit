@@ -1,17 +1,24 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart' show MatrixException;
+import 'package:path/path.dart' as p;
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/settings/delete_account_screen.dart';
 import 'package:weft/services/account/account_deletion.dart';
+import 'package:weft/services/attachments/media_shrinker.dart'
+    show kOutgoingMediaFolder;
 import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart';
+
+import 'support/local_erase.dart';
 
 /// A bridge with a fixed set of logins, recording what was signed out.
 class _Bridge implements BridgeLoginBackend {
@@ -164,7 +171,9 @@ void main() {
       final stores = WeftStores.inMemory()
         ..llmApiKey = 'sk-secret'
         ..calendarIcsUrl = 'https://calendar.example.org/private.ics';
-      stores.settings.setString(WeftSettings.themeMode, 'dark');
+      stores.settings
+        ..setString(WeftSettings.themeMode, 'dark')
+        ..setBool(WeftSettings.screenShieldDefault, value: true);
       stores.search.indexMessage(
         WeftMessage(
           eventId: r'$1',
@@ -194,10 +203,102 @@ void main() {
           .call();
 
       expect(stores.settings.getString(WeftSettings.themeMode), isNull);
+      // Whoever signs in next used Sennit before.
+      expect(stores.settings.screenShieldOn, isTrue);
       expect(await stores.search.keywordSearch('zebracorn'), isEmpty);
       expect(stores.llmApiKey, isNull);
       expect(stores.calendarIcsUrl, isNull);
     });
+
+    test('deletes the attachments that were still to be sent', () async {
+      final support = Directory.systemTemp.createTempSync('wipe');
+      addTearDown(() => support.deleteSync(recursive: true));
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            ..setMockMethodCallHandler(
+              paths,
+              (call) async => call.method == 'getApplicationCacheDirectory'
+                  ? p.join(support.path, 'cache')
+                  : support.path,
+            );
+      addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+      for (final folder in [kOutgoingMediaFolder, 'uploads', 'media']) {
+        File(p.join(support.path, folder, '1-0', 'film.mp4'))
+          ..parent.createSync(recursive: true)
+          ..writeAsBytesSync([1]);
+      }
+      final models = Directory(p.join(support.path, 'models'))..createSync();
+      final stores = WeftStores.inMemory();
+      stores.settings.setJson(WeftSettings.sendFiles, {
+        '1': <String, Object?>{},
+      });
+      final container = ProviderContainer(
+        overrides: [storesProvider.overrideWithValue(stores)],
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(
+            Provider(
+              (ref) =>
+                  () => wipeLocalData(ref),
+            ),
+          )
+          .call();
+
+      expect(stores.settings.getJson(WeftSettings.sendFiles), isNull);
+      for (final folder in [kOutgoingMediaFolder, 'uploads', 'media']) {
+        expect(Directory(p.join(support.path, folder)).existsSync(), isFalse);
+      }
+      expect(models.existsSync(), isTrue, reason: 'nothing of the account');
+    });
+
+    test(
+      'a folder that cannot be deleted does not keep the others',
+      () async {
+        final support = Directory.systemTemp.createTempSync('wipe');
+        addTearDown(() => support.deleteSync(recursive: true));
+        const paths = MethodChannel('plugins.flutter.io/path_provider');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              ..setMockMethodCallHandler(
+                paths,
+                (call) async => call.method == 'getApplicationCacheDirectory'
+                    ? p.join(support.path, 'cache')
+                    : support.path,
+              );
+        addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+        for (final folder in [kOutgoingMediaFolder, 'uploads', 'media']) {
+          File(p.join(support.path, folder, '1-0', 'film.mp4'))
+            ..parent.createSync(recursive: true)
+            ..writeAsBytesSync([1]);
+        }
+        // Nobody may delete what is in there.
+        final held = p.join(support.path, 'media', '1-0');
+        Process.runSync('chmod', ['555', held]);
+        addTearDown(() => Process.runSync('chmod', ['755', held]));
+        final stores = WeftStores.inMemory();
+        final container = ProviderContainer(
+          overrides: [storesProvider.overrideWithValue(stores)],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(
+              Provider(
+                (ref) =>
+                    () => wipeLocalData(ref),
+              ),
+            )
+            .call();
+
+        for (final folder in [kOutgoingMediaFolder, 'uploads']) {
+          expect(Directory(p.join(support.path, folder)).existsSync(), isFalse);
+        }
+      },
+      skip: Platform.isWindows ? 'no chmod' : false,
+    );
   });
 
   group('DeleteAccountScreen', () {
@@ -205,6 +306,7 @@ void main() {
       WidgetTester tester, {
       List<BridgeSignOutTarget> bridges = const [],
       Future<void> Function(AccountReauth reauth)? deactivate,
+      LocalErase after = LocalErase.none,
     }) async {
       // Phone-width and tall enough for the whole form in the test font, whose
       // square glyphs wrap the consequence list to twice its real height.
@@ -229,6 +331,7 @@ void main() {
           overrides: [
             ownUserIdProvider.overrideWithValue('@alice:matrix.example.org'),
             accountDeletionProvider.overrideWithValue(deletion),
+            localEraseProvider.overrideWith(() => FixedLocalErase(after)),
           ],
           child: MaterialApp(
             localizationsDelegates: weftLocalizationsDelegates,
@@ -339,6 +442,16 @@ void main() {
       expect(run.log, ['bridges', 'deactivate', 'wipe']);
       expect(find.byType(DeleteAccountScreen), findsNothing);
       expect(find.text('Your account was deleted.'), findsOneWidget);
+    });
+
+    testWidgets('does not say it is done while something is left here', (
+      tester,
+    ) async {
+      final run = await pump(tester, after: LocalErase.owed);
+      await confirm(tester);
+      expect(run.log.last, 'wipe');
+      expect(find.byType(DeleteAccountScreen), findsNothing);
+      expect(find.text('Your account was deleted.'), findsNothing);
     });
 
     testWidgets('a wrong password is said, and asked again', (tester) async {

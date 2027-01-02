@@ -9,9 +9,11 @@ import android.provider.Telephony
 import android.telephony.PhoneNumberUtils
 import android.telephony.TelephonyManager
 import android.util.Log
+import com.bostrot.weft.R
 import java.util.Locale
 
-/// The system SMS/MMS provider, read and written.
+/// The system SMS/MMS provider, read and written. The MMS half of it is
+/// [MmsStore].
 ///
 /// Weft keeps no SMS database of its own, and that is not a shortcut. The
 /// default SMS app is the *only* app on the device that writes to
@@ -39,15 +41,6 @@ object SmsProvider {
     /// `content://mms-sms/canonical-addresses` — the numbers a thread's
     /// `recipient_ids` point into. Not exposed as a constant by `Telephony`.
     private val CANONICAL_ADDRESSES: Uri = Uri.parse("content://mms-sms/canonical-addresses")
-
-    /// The `addr` sub-table of one MMS: `content://mms/<id>/addr`.
-    private const val MMS_ADDR_PATH = "addr"
-
-    /// `PduHeaders.FROM` — the address type meaning "the sender".
-    private const val MMS_ADDRESS_TYPE_FROM = 137
-
-    /// The SMIL layout part every MMS carries, which is not an attachment.
-    private const val MMS_SMIL_TYPE = "application/smil"
 
     // --- Reads -------------------------------------------------------------
 
@@ -80,12 +73,23 @@ object SmsProvider {
                     ?.trim()
                     ?.split(" ")
                     ?.mapNotNull { addresses[it] }
+                    ?.map { if (it == MmsStore.WITHHELD) context.getString(R.string.sms_unknown_sender) else it }
                     ?: emptyList()
+                val snippet = cursor.stringOrNull(Telephony.Threads.SNIPPET)
                 threads += mapOf(
                     "id" to id.toString(),
                     "addresses" to recipients,
                     "e164" to e164Of(recipients, region),
-                    "snippet" to cursor.stringOrNull(Telephony.Threads.SNIPPET),
+                    "snippet" to snippet?.let {
+                        MmsText.fromStore(it, cursor.intOrNull(Telephony.Threads.SNIPPET_CHARSET))
+                    },
+                    // The provider has no words for a picture. The message
+                    // itself then, so the inbox can say what it is.
+                    "last" to if (snippet.isNullOrBlank()) {
+                        eachRow { messages(context, id.toString(), 1).lastOrNull() }
+                    } else {
+                        null
+                    },
                     "unreadCount" to (unread[id.toString()] ?: 0),
                     "lastMessageAt" to cursor.longOrNull(Telephony.Threads.DATE),
                     // The provider has no archive column in the simple view;
@@ -98,6 +102,15 @@ object SmsProvider {
         return threads
     }
 
+    /// [read]'s row, or null when it cannot be read: one broken row must not
+    /// cost the list it is in.
+    internal inline fun <T> eachRow(read: () -> T?): T? = try {
+        read()
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "a message could not be read: ${e.javaClass.simpleName}")
+        null
+    }
+
     /// Every message in [threadId], oldest first, SMS and MMS interleaved.
     fun messages(
         context: Context,
@@ -106,7 +119,7 @@ object SmsProvider {
     ): List<Map<String, Any?>> {
         val rows = mutableListOf<Map<String, Any?>>()
         rows += smsRows(context, threadId, limit)
-        rows += mmsRows(context, threadId, limit)
+        rows += MmsStore.rows(context, threadId, limit)
         rows.sortBy { it["timestamp"] as? Long ?: 0L }
         // Trimmed from the *front*: when a thread has more messages than the
         // limit, the wanted end is the recent one.
@@ -131,14 +144,11 @@ object SmsProvider {
     /// anything else happens, because Flutter may not be running and a message
     /// that reached the device must survive that.
     ///
-    /// A message already there is not stored again. The phone hands a text over
-    /// a second time when it went down before the first delivery was
-    /// acknowledged, and [sentAtMs] (the network's own stamp) with the sender
-    /// and the text is what tells the two deliveries are one message.
+    /// Always a new row. Looking like one that is there is no reason not to:
+    /// what is a repeat is [SmsArrivals]' to say.
     ///
     /// Null when the provider would not take it; [SmsUnstored] keeps it then.
     fun writeInbox(context: Context, message: IncomingSms): Map<String, Any?>? {
-        storedInbox(context, message)?.let { return it }
         val uri = insert(
             context,
             Telephony.Sms.Inbox.CONTENT_URI,
@@ -152,14 +162,29 @@ object SmsProvider {
         return messageAt(context, uri)
     }
 
-    private fun storedInbox(context: Context, message: IncomingSms): Map<String, Any?>? = query(
-        context,
-        Telephony.Sms.Inbox.CONTENT_URI,
-        null,
-        "${Telephony.Sms.ADDRESS} = ? AND ${Telephony.Sms.DATE_SENT} = ? AND ${Telephony.Sms.BODY} = ?",
-        arrayOf(message.address, message.sentAtMs.toString(), message.body),
-        null,
-    )?.use { cursor -> if (cursor.moveToFirst()) smsRow(cursor) else null }
+    /// How many texts like [message] are stored; see [inboxSearch].
+    fun inboxCopies(context: Context, message: IncomingSms): Int =
+        inboxCopies(context, message) { it.count } ?: 0
+
+    /// The newest of them.
+    fun inboxCopy(context: Context, message: IncomingSms): Map<String, Any?>? =
+        inboxCopies(context, message) { if (it.moveToFirst()) smsRow(it) else null }
+
+    private fun <T> inboxCopies(
+        context: Context,
+        message: IncomingSms,
+        read: (Cursor) -> T?,
+    ): T? {
+        val (where, values) = inboxSearch(message)
+        return query(
+            context,
+            Telephony.Sms.Inbox.CONTENT_URI,
+            null,
+            where,
+            values.toTypedArray(),
+            "${Telephony.Sms._ID} DESC",
+        )?.use(read)
+    }
 
     /// The received messages of [threadId] nobody has read or put away, oldest
     /// first: what its notification shows. At most the newest [limit].
@@ -175,7 +200,9 @@ object SmsProvider {
         )?.use { cursor ->
             while (cursor.moveToNext()) rows += smsRow(cursor)
         }
-        return rows.reversed()
+        rows += MmsStore.unseen(context, threadId, limit)
+        rows.sortBy { it["timestamp"] as? Long ?: 0L }
+        return rows.takeLast(limit)
     }
 
     /// The thread texts from [address] are in, or null when there is none yet.
@@ -188,15 +215,41 @@ object SmsProvider {
         "${Telephony.Sms.DATE} DESC LIMIT 1",
     )?.use { if (it.moveToFirst()) it.longOrNull(Telephony.Sms.THREAD_ID)?.toString() else null }
 
+    /// The thread texts to [address] belong in, made when there is none.
+    fun threadFor(context: Context, address: String): String? = try {
+        Telephony.Threads.getOrCreateThreadId(context, address).toString()
+    } catch (e: Exception) {
+        null
+    }
+
+    /// The SIM card (subscription id) the last text from [address] came in on,
+    /// or null when there is none or the phone did not note it.
+    ///
+    /// By thread, not by [address]: the store knows "0170 …" and "+49 170 …" as
+    /// one conversation.
+    fun lastReceivedOn(context: Context, address: String): Int? = try {
+        val thread = Telephony.Threads.getOrCreateThreadId(context, address)
+        query(
+            context,
+            Telephony.Sms.Inbox.CONTENT_URI,
+            arrayOf(Telephony.Sms.SUBSCRIPTION_ID),
+            "${Telephony.Sms.THREAD_ID} = ?",
+            arrayOf(thread.toString()),
+            "${Telephony.Sms.DATE} DESC LIMIT 1",
+        )?.use { if (it.moveToFirst()) it.intOrNull(Telephony.Sms.SUBSCRIPTION_ID) else null }
+    } catch (e: Exception) {
+        null
+    }
+
     /// How many received messages of [threadId] are unread.
-    fun unreadIn(context: Context, threadId: String): Int = query(
+    fun unreadIn(context: Context, threadId: String): Int = (query(
         context,
         Telephony.Sms.Inbox.CONTENT_URI,
         arrayOf(Telephony.Sms._ID),
         "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.READ} = 0",
         arrayOf(threadId),
         null,
-    )?.use { it.count } ?: 0
+    )?.use { it.count } ?: 0) + (MmsStore.unread(context, threadId)[threadId] ?: 0)
 
     /// Notes that the notification for [threadId] was put away: still unread,
     /// but the next message does not bring these back into the shade.
@@ -212,9 +265,11 @@ object SmsProvider {
         } catch (e: Exception) {
             Log.w(TAG, "could not mark a thread seen: ${e.javaClass.simpleName}")
         }
+        MmsStore.mark(context, threadId, values, "${Telephony.Mms.SEEN} = 0")
     }
 
-    /// Stores a message on its way out, returning the row's URI.
+    /// Stores a message of the user's, returning the row's URI. [type] is the
+    /// outbox, or failed for one that is not sent at all.
     ///
     /// The outbox, not the sent folder, and the difference is visible to the
     /// user: `MESSAGE_TYPE_OUTBOX` is what `smsDeliveryState` reads as
@@ -224,11 +279,12 @@ object SmsProvider {
     /// off the device cannot sit in the thread wearing a tick.
     ///
     /// A URI rather than a row because the caller's next move is to update it.
-    fun writeOutbox(
+    fun writeOwn(
         context: Context,
         address: String,
         body: String,
         timestampMs: Long,
+        type: Int,
         subscriptionId: Int? = null,
     ): Uri? = insert(
         context,
@@ -236,7 +292,7 @@ object SmsProvider {
         address,
         body,
         timestampMs,
-        Telephony.Sms.MESSAGE_TYPE_OUTBOX,
+        type,
         read = true,
         subscriptionId = subscriptionId,
     )
@@ -269,6 +325,21 @@ object SmsProvider {
         }
     }
 
+    /// The failed text with the number [id], or null: it went out after all,
+    /// or was deleted since.
+    fun failedMessage(context: Context, id: Long): Map<String, Any?>? =
+        messageAt(context, messageUri(id))?.takeIf(SmsSender::hasFailed)
+
+    fun messageUri(id: Long): Uri = ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, id)
+
+    /// Deletes the text with the number [id] for good.
+    fun delete(context: Context, id: Long): Boolean = try {
+        context.contentResolver.delete(messageUri(id), null, null) > 0
+    } catch (e: Exception) {
+        Log.w(TAG, "could not delete a message: ${e.javaClass.simpleName}")
+        false
+    }
+
     /// Marks every message in [threadId] read, returning how many changed.
     ///
     /// Provider state, not Weft's: the unread badge in the *system* — and in
@@ -278,7 +349,8 @@ object SmsProvider {
             put(Telephony.Sms.READ, 1)
             put(Telephony.Sms.SEEN, 1)
         }
-        return try {
+        val pictures = MmsStore.mark(context, threadId, values, "${Telephony.Mms.READ} = 0")
+        return pictures + try {
             context.contentResolver.update(
                 Telephony.Sms.CONTENT_URI,
                 values,
@@ -379,7 +451,7 @@ object SmsProvider {
     /// view carries a `read` *flag*, which cannot say "four unread" — and a
     /// per-thread count query would be one round trip per row on screen.
     private fun unreadCounts(context: Context): Map<String, Int> {
-        val out = mutableMapOf<String, Int>()
+        val out = MmsStore.unread(context).toMutableMap()
         query(
             context,
             Telephony.Sms.CONTENT_URI,
@@ -427,136 +499,6 @@ object SmsProvider {
         "subscriptionId" to cursor.intOrNull(Telephony.Sms.SUBSCRIPTION_ID),
     )
 
-    /// MMS rows for [threadId], each with its text folded in and its first real
-    /// part named.
-    ///
-    /// Three sub-queries per message — parts for the body and the attachment,
-    /// `addr` for the sender — which is why the limit matters. An MMS carries
-    /// its text as a *part*, not a column, so a body read from the message row
-    /// alone is always empty.
-    private fun mmsRows(context: Context, threadId: String, limit: Int): List<Map<String, Any?>> {
-        val rows = mutableListOf<Map<String, Any?>>()
-        query(
-            context,
-            Telephony.Mms.CONTENT_URI,
-            null,
-            "${Telephony.Mms.THREAD_ID} = ?",
-            arrayOf(threadId),
-            "${Telephony.Mms.DATE} DESC LIMIT $limit",
-        )?.use { cursor ->
-            while (cursor.moveToNext()) {
-                val id = cursor.longOrNull(Telephony.Mms._ID) ?: continue
-                val box = cursor.intOrNull(Telephony.Mms.MESSAGE_BOX)
-                    ?: Telephony.Mms.MESSAGE_BOX_INBOX
-                val outgoing = box == Telephony.Mms.MESSAGE_BOX_SENT ||
-                    box == Telephony.Mms.MESSAGE_BOX_OUTBOX
-                val parts = mmsParts(context, id)
-                rows += mapOf(
-                    "id" to "mms-$id",
-                    "threadId" to threadId,
-                    "address" to (mmsSender(context, id) ?: ""),
-                    "body" to parts.text,
-                    "subject" to cursor.stringOrNull(Telephony.Mms.SUBJECT),
-                    // The one unit mismatch in the provider: `sms.date` is
-                    // milliseconds and `mms.date` is seconds. Interleaving the
-                    // two without this multiply sorts every MMS to 1970.
-                    "timestamp" to ((cursor.longOrNull(Telephony.Mms.DATE) ?: 0L) * 1000L),
-                    "type" to if (outgoing) {
-                        Telephony.Sms.MESSAGE_TYPE_SENT
-                    } else {
-                        Telephony.Sms.MESSAGE_TYPE_INBOX
-                    },
-                    "status" to Telephony.Sms.STATUS_NONE,
-                    "read" to ((cursor.intOrNull(Telephony.Mms.READ) ?: 0) != 0),
-                    "attachmentUri" to parts.attachmentUri,
-                    "attachmentMimeType" to parts.attachmentMimeType,
-                    "attachmentSizeBytes" to parts.attachmentSizeBytes,
-                )
-            }
-        }
-        return rows
-    }
-
-    private class MmsParts(
-        val text: String,
-        val attachmentUri: String?,
-        val attachmentMimeType: String?,
-        val attachmentSizeBytes: Int?,
-    )
-
-    private fun mmsParts(context: Context, messageId: Long): MmsParts {
-        val text = StringBuilder()
-        var attachmentUri: String? = null
-        var attachmentMimeType: String? = null
-        var attachmentSize: Int? = null
-
-        query(
-            context,
-            Uri.parse("content://mms/part"),
-            null,
-            "mid = ?",
-            arrayOf(messageId.toString()),
-            null,
-        )?.use { cursor ->
-            while (cursor.moveToNext()) {
-                val partId = cursor.longOrNull("_id") ?: continue
-                val type = cursor.stringOrNull("ct") ?: continue
-                when {
-                    type == "text/plain" -> {
-                        val body = cursor.stringOrNull("text")
-                        if (!body.isNullOrEmpty()) {
-                            if (text.isNotEmpty()) text.append('\n')
-                            text.append(body)
-                        }
-                    }
-                    // SMIL is the layout, not content — a slideshow's timing,
-                    // which no one wants rendered as an attachment.
-                    type == MMS_SMIL_TYPE -> Unit
-                    attachmentUri == null -> {
-                        attachmentUri = "content://mms/part/$partId"
-                        attachmentMimeType = type
-                        attachmentSize = partSize(context, partId)
-                    }
-                }
-            }
-        }
-        return MmsParts(text.toString(), attachmentUri, attachmentMimeType, attachmentSize)
-    }
-
-    /// Bytes behind an MMS part, or null when the provider will not say.
-    ///
-    /// There is no size column: the length is the file descriptor's. Null is a
-    /// normal answer and means "unknown", which is a different decision from
-    /// "empty" everywhere it is read.
-    private fun partSize(context: Context, partId: Long): Int? = try {
-        context.contentResolver
-            .openFileDescriptor(Uri.parse("content://mms/part/$partId"), "r")
-            ?.use { it.statSize.coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }
-    } catch (e: Exception) {
-        null
-    }
-
-    /// The number an MMS came from.
-    ///
-    /// The `addr` sub-table holds every party including this device; type 137
-    /// (`PduHeaders.FROM`) is the one that is not us.
-    private fun mmsSender(context: Context, messageId: Long): String? {
-        val uri = ContentUris.withAppendedId(Telephony.Mms.CONTENT_URI, messageId)
-            .buildUpon()
-            .appendPath(MMS_ADDR_PATH)
-            .build()
-        return query(
-            context,
-            uri,
-            null,
-            "type = ?",
-            arrayOf(MMS_ADDRESS_TYPE_FROM.toString()),
-            null,
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.stringOrNull("address") else null
-        }
-    }
-
     /// Every read goes through here so that one missing permission is an empty
     /// list rather than a crash.
     ///
@@ -565,7 +507,7 @@ object SmsProvider {
     /// this side: a read can be in flight when the user hands the role to
     /// another app, and the `SecurityException` that follows is a normal event,
     /// not a bug.
-    private fun query(
+    internal fun query(
         context: Context,
         uri: Uri,
         projection: Array<String>?,
@@ -582,17 +524,17 @@ object SmsProvider {
         null
     }
 
-    private fun Cursor.stringOrNull(column: String): String? {
+    internal fun Cursor.stringOrNull(column: String): String? {
         val index = getColumnIndex(column)
         return if (index < 0 || isNull(index)) null else getString(index)
     }
 
-    private fun Cursor.longOrNull(column: String): Long? {
+    internal fun Cursor.longOrNull(column: String): Long? {
         val index = getColumnIndex(column)
         return if (index < 0 || isNull(index)) null else getLong(index)
     }
 
-    private fun Cursor.intOrNull(column: String): Int? {
+    internal fun Cursor.intOrNull(column: String): Int? {
         val index = getColumnIndex(column)
         return if (index < 0 || isNull(index)) null else getInt(index)
     }

@@ -38,6 +38,12 @@ enum MergeSignal {
 
   nameSimilar('Very similar name', 0.50),
   avatarSimilar('Nearly identical avatar', 0.40),
+
+  /// One is called by a name the other has too: "Joanne" and "Joanne Trenkel",
+  /// "Joanne K." and "Joanne Trenkel". Far too common to propose anything on;
+  /// it only orders the list of someone already looking for a match. See
+  /// [MergeScorer.resemblances].
+  nameShared('Shares a name', 0.20),
   sharedGroups('Shared group memberships', 0.15);
 
   const MergeSignal(this.explanation, this.weight);
@@ -79,9 +85,9 @@ class MergeCandidate {
   /// auto-merges — a phone or email match still only suggests, because those
   /// can be shared devices and family addresses.
   ///
-  /// A network that opts out ([ChatNetwork.allowsAutoMerge], SimpleX) is
-  /// only ever suggested: its names are self-chosen per profile, and the
-  /// person kept that identity apart on purpose.
+  /// A network that opts out ([ChatNetwork.allowsAutoMerge]: SimpleX, Steam)
+  /// is only ever suggested: its names are self-chosen, so the same name is a
+  /// hint and no proof.
   ///
   /// The pair is not the whole check: [IdentityGraph.applyAutoMerges] also
   /// refuses two *contacts* that each already reach someone on the same
@@ -162,6 +168,62 @@ class MergeScorer {
     final b = fb.handle;
     if (a.id == b.id) return null;
 
+    final signals = _signals(fa, fb);
+
+    if (sharedGroupRoomIds.isNotEmpty) {
+      signals.add(MergeSignal.sharedGroups);
+    }
+
+    if (signals.isEmpty) return null;
+
+    // At least one signal must be *exact* — a name, a number or an email
+    // matching to the letter. Resemblance alone (similar names, similar
+    // avatars, shared groups) used to clear the score bar in combination,
+    // and the result was an endless drip of look-alike pairs: merge one,
+    // the next weak candidate takes its place. Soft signals still raise
+    // confidence and still show as evidence; they no longer open the door.
+    const exact = {
+      MergeSignal.phoneExact,
+      MergeSignal.emailExact,
+      MergeSignal.nameExact,
+      MergeSignal.nameMiddleDropped,
+    };
+    if (!signals.any(exact.contains)) return null;
+
+    var inverse = 1.0;
+    for (final s in signals) {
+      inverse *= 1 - s.weight;
+    }
+    final combined = 1 - inverse;
+    if (combined < config.suggestThreshold) return null;
+
+    signals.sort((x, y) => y.weight.compareTo(x.weight));
+    return MergeCandidate(a: a, b: b, score: combined, signals: signals);
+  }
+
+  /// Everything that speaks for [a] and [b] being one person, strongest first
+  /// — also what is too weak for [score] to propose a merge on.
+  ///
+  /// For someone who has already said "this is the same person as…" and is
+  /// looking for the other chat: a wrong guess there costs a glance, not a
+  /// suggestion nobody asked for.
+  List<MergeSignal> resemblances(NetworkHandle a, NetworkHandle b) {
+    final fa = _Features.of(a, config);
+    final fb = _Features.of(b, config);
+    final signals = _signals(fa, fb);
+    final named =
+        signals.contains(MergeSignal.nameExact) ||
+        signals.contains(MergeSignal.nameMiddleDropped) ||
+        signals.contains(MergeSignal.nameSimilar);
+    if (!named && _sharesName(fa.name, fb.name)) {
+      signals.add(MergeSignal.nameShared);
+    }
+    return signals..sort((x, y) => y.weight.compareTo(x.weight));
+  }
+
+  List<MergeSignal> _signals(_Features fa, _Features fb) {
+    final a = fa.handle;
+    final b = fb.handle;
     final signals = <MergeSignal>[];
 
     final phoneA = fa.phone;
@@ -208,35 +270,7 @@ class MergeScorer {
       signals.add(MergeSignal.avatarSimilar);
     }
 
-    if (sharedGroupRoomIds.isNotEmpty) {
-      signals.add(MergeSignal.sharedGroups);
-    }
-
-    if (signals.isEmpty) return null;
-
-    // At least one signal must be *exact* — a name, a number or an email
-    // matching to the letter. Resemblance alone (similar names, similar
-    // avatars, shared groups) used to clear the score bar in combination,
-    // and the result was an endless drip of look-alike pairs: merge one,
-    // the next weak candidate takes its place. Soft signals still raise
-    // confidence and still show as evidence; they no longer open the door.
-    const exact = {
-      MergeSignal.phoneExact,
-      MergeSignal.emailExact,
-      MergeSignal.nameExact,
-      MergeSignal.nameMiddleDropped,
-    };
-    if (!signals.any(exact.contains)) return null;
-
-    var inverse = 1.0;
-    for (final s in signals) {
-      inverse *= 1 - s.weight;
-    }
-    final combined = 1 - inverse;
-    if (combined < config.suggestThreshold) return null;
-
-    signals.sort((x, y) => y.weight.compareTo(x.weight));
-    return MergeCandidate(a: a, b: b, score: combined, signals: signals);
+    return signals;
   }
 
   /// Scores every cross-network pair in [handles], strongest first.
@@ -301,6 +335,16 @@ class MergeScorer {
     out.sort((x, y) => y.score.compareTo(x.score));
     return out;
   }
+}
+
+/// Whether two normalised names have a word of three letters or more in common.
+/// A digit makes it a number or an account id, not a name.
+bool _sharesName(String a, String b) {
+  final own = {
+    for (final word in a.split(' '))
+      if (word.length > 2 && !_Features._digit.hasMatch(word)) word,
+  };
+  return own.isNotEmpty && b.split(' ').any(own.contains);
 }
 
 /// "first last" of a normalised name with at least two parts, else null.

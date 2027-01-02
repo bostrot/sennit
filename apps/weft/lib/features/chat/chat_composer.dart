@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 
 import '../../app/localisation.dart';
+import '../../app/providers.dart';
 import '../../app/shortcuts.dart';
 import 'composer_formatting.dart';
 import 'chat_timeline.dart';
@@ -144,7 +146,9 @@ class ChatComposer extends StatelessWidget {
         null =>
           sendNetwork == null
               ? l10n.chatComposerMessage
-              : l10n.chatComposerMessageVia(sendNetwork.label),
+              : l10n.chatComposerMessageVia(
+                  chat?.entryFor(sendNetwork).label ?? sendNetwork.label,
+                ),
       };
 
   bool get _merged => chat?.isMerged ?? false;
@@ -172,6 +176,7 @@ class ChatComposer extends StatelessWidget {
           composing: composing!,
           onCancel: onCancelContext,
           quoteStaysOn: _quoteStaysOn(sendNetwork),
+          chat: chat,
         ),
       // Rebuilt per keystroke rather than with the whole view: the
       // segment count is a live number, and the encryption warning has to
@@ -442,8 +447,13 @@ class ChatComposer extends StatelessWidget {
       // machine all landed in a calendar with the message
       // unsent. Scheduling is "Send later" in the attach
       // menu, where it has a name.
+      final name = _editing
+          ? context.l10n.chatSaveEdit
+          : context.l10n.commonSend;
       return Tooltip(
-        message: _editing ? context.l10n.chatSaveEdit : context.l10n.commonSend,
+        message: name,
+        // It would name whatever is around the button, not the button.
+        excludeFromSemantics: true,
         // Hover shows it; a hold does not. A `Tooltip` claims
         // long presses by default and would win the press
         // from the button under it — the label would appear
@@ -452,6 +462,7 @@ class ChatComposer extends StatelessWidget {
         child: ComposerSendButton(
           onPressed: onSend,
           icon: _editing ? Icons.check_rounded : Icons.send_rounded,
+          name: name,
         ),
       );
     },
@@ -614,9 +625,13 @@ class _ComposerContextBar extends StatelessWidget {
     required this.composing,
     this.onCancel,
     this.quoteStaysOn,
+    this.chat,
   });
 
   final ComposerContext composing;
+
+  /// For what to call the networks of a bridge Weft has none for.
+  final Chat? chat;
   final VoidCallback? onCancel;
 
   /// Set when the reply goes out on another network than the message it
@@ -647,6 +662,7 @@ class _ComposerContextBar extends StatelessWidget {
     // reading the timeline gets no other sign that the composer has changed
     // what it does.
     final staysOn = editing ? null : quoteStaysOn;
+    final quoted = chat?.entryFor(message.network, roomId: message.roomId);
     final row = Row(
       children: [
         ExcludeSemantics(
@@ -657,7 +673,17 @@ class _ComposerContextBar extends StatelessWidget {
           ),
         ),
         const SizedBox(width: WeftSpace.sm),
-        Expanded(child: ReplyChip(preview: preview, own: false, compact: true)),
+        Expanded(
+          child: Consumer(
+            builder: (context, ref, _) => ReplyChip(
+              preview: preview,
+              own: false,
+              compact: true,
+              bridge: quoted?.bridge,
+              imageHeaders: ref.watch(mediaHeadersProvider),
+            ),
+          ),
+        ),
         IconButton(
           tooltip: editing
               ? context.l10n.chatCancelEdit
@@ -686,7 +712,10 @@ class _ComposerContextBar extends StatelessWidget {
                 children: [
                   row,
                   Text(
-                    context.l10n.chatReplyQuoteStaysOn(staysOn.label),
+                    context.l10n.chatReplyQuoteStaysOn(
+                      chat?.entryFor(staysOn, roomId: message.roomId).label ??
+                          staysOn.label,
+                    ),
                     style: context.text.bodySmall?.copyWith(
                       color: context.colors.onSurfaceVariant,
                     ),

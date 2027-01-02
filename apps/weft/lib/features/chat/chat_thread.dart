@@ -226,8 +226,9 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   }
 
   /// Scrolls a loaded [eventId] into view and highlights it — briefly, or for
-  /// as long as it stays the [hold]ing search match.
-  void showEvent(String eventId, {bool hold = false}) {
+  /// as long as it stays the [hold]ing search match. With [at], that part of
+  /// the row is what comes into view.
+  void showEvent(String eventId, {bool hold = false, GlobalKey? at}) {
     final timeline = threadIdentity;
     setState(() => highlightEventId = eventId);
     // Scrolls to the widget itself rather than to an index: index-anchored
@@ -236,7 +237,8 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       for (var attempt = 0; attempt < 40 && mounted; attempt++) {
         if (!identical(timeline, threadIdentity)) return;
-        final target = messageKeys[eventId]?.currentContext;
+        final target =
+            at?.currentContext ?? messageKeys[eventId]?.currentContext;
         if (target != null && target.mounted) {
           await Scrollable.ensureVisible(
             target,
@@ -332,7 +334,11 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// own — a send the user just made is not news to them.
   ///
   /// [messages] is newest-first, matching the reversed list.
-  void announceIncoming(List<WeftMessage> messages, {bool merged = false}) {
+  void announceIncoming(
+    List<WeftMessage> messages, {
+    bool merged = false,
+    Chat? chat,
+  }) {
     final newest = messages.firstOrNull;
     if (newest == null) return;
 
@@ -349,7 +355,11 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       context,
       semanticsSentence([
         context.l10n.chatNewMessageFrom(newest.senderName),
-        if (merged) context.l10n.chatOnNetwork(newest.network.label),
+        if (merged)
+          context.l10n.chatOnNetwork(
+            chat?.entryFor(newest.network, roomId: newest.roomId).label ??
+                newest.network.label,
+          ),
         body,
       ]),
     );
@@ -593,6 +603,9 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     );
   }
 
+  /// Whether what opens from here covers the whole window.
+  bool get useRootNavigator => true;
+
   /// The message in a view where a *part* of it can be selected and copied —
   /// long-press on the bubble acts on the whole message, so partial copy
   /// lives here.
@@ -600,6 +613,7 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     final text = messageDocument(message).plainText;
     await showDialog<void>(
       context: context,
+      useRootNavigator: useRootNavigator,
       builder: (context) => AlertDialog(
         title: Text(context.l10n.messageActionSelectText),
         content: SingleChildScrollView(
@@ -801,7 +815,8 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       message.timestamp.difference(older.timestamp).inMinutes < 5;
 
   /// The conversation: a list built from the bottom, in the reading column,
-  /// with the button back to the newest message over it.
+  /// with the button back to the newest message over it, and [jumpUp] above
+  /// that one.
   ///
   /// [indexOfKey] finds the row a message moved to, so that it keeps its
   /// row when one arrives below it. Every arrival moves every index by one,
@@ -811,6 +826,7 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     required int itemCount,
     required NullableIndexedWidgetBuilder itemBuilder,
     required int? Function(String eventId) indexOfKey,
+    Widget? jumpUp,
   }) {
     threadScroll.rowOf = indexOfKey;
     return
@@ -822,10 +838,16 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       enabled: context.isMac,
       // Part of the reading column, so on a wide window the button sits at
       // the edge of the messages rather than out at the edge of the glass.
-      overlay: JumpToLatestButton(
-        visible: awayFromLatest,
-        arrived: arrivedWhileAway,
-        onPressed: jumpToLatest,
+      overlay: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ?jumpUp,
+          JumpToLatestButton(
+            visible: awayFromLatest,
+            arrived: arrivedWhileAway,
+            onPressed: jumpToLatest,
+          ),
+        ],
       ),
       child: selectableMessages(
         Builder(

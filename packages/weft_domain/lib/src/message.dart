@@ -147,6 +147,43 @@ bool deliveryStateIsComplete({
   return receiptsEnabled || state != DeliveryState.delivered;
 }
 
+/// Why there is no picture and no text in a message the mobile network sent.
+enum MmsState {
+  /// The phone was told about it and has not fetched it yet.
+  waiting,
+
+  /// It was not fetched in time, and the carrier no longer keeps it.
+  expired,
+
+  /// It was fetched, and nobody put anything into it.
+  empty,
+}
+
+/// Stands in for the content of a picture or group message (MMS) that is not
+/// there. The phone is first told only that one is waiting at the carrier.
+@immutable
+class MmsPlaceholder {
+  const MmsPlaceholder(this.state, {this.sizeBytes, this.expiresAt});
+
+  final MmsState state;
+
+  /// What the carrier says the message weighs.
+  final int? sizeBytes;
+
+  /// Until when the carrier keeps it.
+  final DateTime? expiresAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MmsPlaceholder &&
+      other.state == state &&
+      other.sizeBytes == sizeBytes &&
+      other.expiresAt == expiresAt;
+
+  @override
+  int get hashCode => Object.hash(state, sizeBytes, expiresAt);
+}
+
 /// A single message, normalised away from Matrix event shapes.
 ///
 /// The merged timeline orders on [timestamp] with [eventId] and [roomId] as
@@ -192,6 +229,7 @@ class WeftMessage {
     this.mediaSpoiler = false,
     this.encrypted = false,
     this.undecryptable = false,
+    this.mms,
     this.bridgedLinkPreviews,
     this.membershipChange,
     this.mentionNames = const {},
@@ -461,6 +499,12 @@ class WeftMessage {
   /// turns the same event into an ordinary message.
   final bool undecryptable;
 
+  /// Set when this is a picture message whose content is not here, and why.
+  ///
+  /// Like [undecryptable] it comes with an empty [body], and everything that
+  /// would show the body says this instead: a bubble is never empty.
+  final MmsPlaceholder? mms;
+
   /// Link previews the *sender* attached to the event, raw from the wire.
   ///
   /// `bridgeLinkPreviewsKey` from the mautrix bridges, or MSC4095's
@@ -600,6 +644,7 @@ class WeftMessage {
       mediaSpoiler: mediaSpoiler,
       encrypted: encrypted,
       undecryptable: undecryptable,
+      mms: mms,
       bridgedLinkPreviews: bridgedLinkPreviews,
       membershipChange: membershipChange,
       mentionNames: mentionNames ?? this.mentionNames,
@@ -630,6 +675,7 @@ class WeftMessage {
       other.editedAt == editedAt &&
       other.redacted == redacted &&
       other.undecryptable == undecryptable &&
+      other.mms == mms &&
       other.deliveryState == deliveryState &&
       other.replyPreview == replyPreview &&
       other.membershipChange == membershipChange &&
@@ -646,6 +692,7 @@ class WeftMessage {
     editedAt,
     redacted,
     undecryptable,
+    mms,
     deliveryState,
     replyPreview,
     membershipChange,

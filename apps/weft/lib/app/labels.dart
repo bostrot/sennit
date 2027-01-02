@@ -66,6 +66,16 @@ class ChatLabels extends Notifier<Map<String, Set<String>>> {
     _persist();
   }
 
+  /// Makes [labels] the ones on [chatId].
+  void put(String chatId, Set<String> labels) {
+    state = {
+      for (final entry in state.entries)
+        if (entry.key != chatId) entry.key: entry.value,
+      if (labels.isNotEmpty) chatId: labels,
+    };
+    _persist();
+  }
+
   void _persist() {
     storesOrNull(ref)?.settings.setJson(_labelsKey, {
       'chats': {

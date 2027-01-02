@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
-import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
+import '../../app/apart_container.dart';
 import '../../app/localisation.dart';
-import '../../app/providers.dart';
-import '../../app/session_providers.dart';
 import '../../app/settings.dart';
 import '../../app/stores.dart';
 import '../../data/preview_repository.dart';
@@ -50,33 +48,10 @@ class _InboxPreviewState extends State<InboxPreview> {
     final l10n = context.l10n;
     final stores = _stores = WeftStores.inMemory()
       ..settings.setString(WeftSettings.design, widget.design.id);
-    _container = ProviderContainer(
-      overrides: [
-        storesProvider.overrideWithValue(stores),
-        storesBootstrapProvider.overrideWith((ref) async => stores),
-        // The app's own session is running behind this. Starting another here
-        // put a second client on its database and, on leaving this page,
-        // closed it under the app.
-        matrixSessionProvider.overrideWith((ref) {
-          final session = WeftMatrixSession(
-            databaseOverride: () =>
-                throw StateError('The preview has no account'),
-          );
-          ref.onDispose(session.dispose);
-          return session;
-        }),
-        sessionBootstrapProvider.overrideWithValue(
-          const AsyncData(WeftSessionState.loggedOut),
-        ),
-        sessionStateProvider.overrideWithValue(
-          const AsyncData(WeftSessionState.loggedOut),
-        ),
-        chatRepositoryProvider.overrideWithValue(
-          PreviewChatRepository(l10n, widget.clock()),
-        ),
-        clockProvider.overrideWithValue(widget.clock),
-        catchingUpProvider.overrideWith((ref) => Stream.value(false)),
-      ],
+    _container = apartContainer(
+      stores: stores,
+      repository: PreviewChatRepository(l10n, widget.clock()),
+      clock: widget.clock,
     );
   }
 

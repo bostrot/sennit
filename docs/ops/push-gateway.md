@@ -135,5 +135,5 @@ curl -s -H 'Host: push.bostrot.com' -H 'Content-Type: application/json' \
 ```
 
 From outside: the same against `https://push.bostrot.com`. In the app,
-Settings → Notifications shows "Registered with your homeserver." once the
+Settings → Notifications → Advanced shows "Registered with your homeserver." once the
 pusher is on the account.

@@ -29,14 +29,24 @@ class FirstStart {
   /// A new user starts with Clean, somebody who used Sennit here before keeps
   /// what they had.
   void creating() {
-    if (!_settings.getBool(WeftSettings.onboardingDone) &&
-        _settings.getString(WeftSettings.design) == null) {
-      _settings.setString(WeftSettings.designDefault, WeftDesign.clean.id);
+    if (newHere) {
+      _settings.setString(WeftSettings.designDefault, _newDesign.id);
     }
     _settings
       ..setBool(WeftSettings.createdHere, value: true)
       ..remove(WeftSettings.firstStartPage);
   }
+
+  static const WeftDesign _newDesign = WeftDesign.clean;
+
+  /// Whether nobody has used Sennit or chosen a design here yet.
+  bool get newHere =>
+      !_settings.getBool(WeftSettings.onboardingDone) &&
+      _settings.getString(WeftSettings.design) == null;
+
+  /// What the app looks like once somebody has an account here; [now] is what
+  /// it looks like today.
+  WeftDesign designAhead(WeftDesign now) => newHere ? _newDesign : now;
 
   void notCreated() {
     _settings.remove(WeftSettings.createdHere);

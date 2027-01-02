@@ -329,6 +329,8 @@ Future<void> passVerificationGate(
     await $.tap(
       find.text(wantsNotifications ? 'Turn on notifications' : 'Not now'),
     );
+    // Whether this device may be counted is left without an answer.
+    await $.tap(find.text('Skip'));
   }
   await pumpUntil(
     $,
@@ -484,7 +486,7 @@ Future<void> chooseDeviceAction(
   String entry,
 ) async {
   await $.tap(
-    find.descendant(of: tile, matching: find.byType(PopupMenuButton<String>)),
+    find.descendant(of: tile, matching: find.byType(WeftMenuButton<String>)),
   );
   await $.tap(find.text(entry));
 }
@@ -643,6 +645,9 @@ Future<void> setMentionsOnly(
 }) async {
   await openInboxMenu($, 'Notifications');
   final row = find.widgetWithText(SwitchListTile, 'Only notify for mentions');
+  final fold = find.byKey(const ValueKey('settings-advanced-notifications'));
+  await $.scrollUntilVisible(finder: fold, maxScrolls: 40);
+  if (row.evaluate().isEmpty) await $.tap(fold);
   await pumpUntil(
     $,
     () => showing(row),

@@ -9,6 +9,7 @@ import 'package:weft_domain/weft_domain.dart' show Chat;
 import 'package:weft_remote/weft_remote.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../services/analytics/usage_consent.dart' show UsageConsent;
 import '../services/backup/backup_service.dart' show kSennitVersion;
 import '../services/background/background_work.dart';
 import '../services/companion/companion.dart' show kCompanionPrefix;
@@ -16,6 +17,7 @@ import '../services/now/now_web.dart' show saveNowAnswers;
 import '../services/remote/remote_protocol.dart';
 import '../services/web/pairing_registry.dart';
 import '../services/web/relay_connection.dart';
+import '../services/web/relay_lines.dart';
 import '../services/web/sennit_web_server.dart';
 import '../services/web/web_bundle_store.dart';
 import 'broadcast_lists.dart' show saveBroadcastRow;
@@ -81,6 +83,7 @@ class SennitWebServing {
     this.twoPlaces = false,
     this.relay = RelayStatus.off,
     this.relayAddress,
+    this.move = const RelayMove(),
   });
 
   /// The LAN listener is open.
@@ -112,6 +115,9 @@ class SennitWebServing {
   /// Where a browser opens this device through the relay.
   final Uri? relayAddress;
 
+  /// Where a new relay address stands.
+  final RelayMove move;
+
   /// Where a browser on the same network opens Sennit Web.
   List<Uri> get urls => [
     for (final a in addresses) Uri(scheme: 'http', host: a, port: port),
@@ -128,6 +134,7 @@ class SennitWebServing {
     bool? twoPlaces,
     RelayStatus? relay,
     Uri? relayAddress,
+    RelayMove? move,
   }) => SennitWebServing(
     running: running ?? this.running,
     port: port ?? this.port,
@@ -139,6 +146,7 @@ class SennitWebServing {
     twoPlaces: twoPlaces ?? this.twoPlaces,
     relay: relay ?? this.relay,
     relayAddress: relayAddress ?? this.relayAddress,
+    move: move ?? this.move,
   );
 }
 
@@ -157,9 +165,8 @@ const String kSennitWebRelayUrl = 'web.relay_url';
 /// decision made for a moment, not a standing setting.
 class SennitWebController extends Notifier<SennitWebServing> {
   SennitWebServer? _server;
-  RelayConnection? _relay;
+  RelayLines? _relay;
   StreamSubscription<void>? _changes;
-  StreamSubscription<RelayStatus>? _relayStatus;
 
   /// The foreground job that keeps an Android phone serving with the app in
   /// the background; its ongoing notification is the system-wide sign that
@@ -186,7 +193,6 @@ class SennitWebController extends Notifier<SennitWebServing> {
     ref.onDispose(() {
       _keepAlive?.end();
       unawaited(_changes?.cancel());
-      unawaited(_relayStatus?.cancel());
       unawaited(_relay?.stop());
       unawaited(_server?.stop());
     });
@@ -282,6 +288,7 @@ class SennitWebController extends Notifier<SennitWebServing> {
       phoneKey: state.phoneKey,
       relay: state.relay,
       relayAddress: state.relayAddress,
+      move: state.move,
       connected: state.connected,
       twoPlaces: state.twoPlaces,
     );
@@ -295,27 +302,45 @@ class SennitWebController extends Notifier<SennitWebServing> {
     if (server == null) return;
     final stores = ref.read(storesProvider);
     stores.settings.setString(kSennitWebRelayUrl, url.toString());
-    var secret = await stores.secrets.read(SecretStore.sennitWebRelaySecret);
-    if (secret == null) {
-      secret = RelayConnection.newSecret();
-      await stores.secrets.write(SecretStore.sennitWebRelaySecret, secret);
-    }
-    final relay = _relay = RelayConnection(
+    if (_relay != null) return;
+    late final RelayLines relay;
+    relay = _relay = RelayLines(
       relay: url,
-      secret: secret,
       server: server,
+      secrets: stores.secrets,
+      onChange: () {
+        if (identical(_relay, relay)) _publishRelay(relay);
+      },
     );
-    _relayStatus = relay.statuses.listen(
-      (status) => state = state.copyWith(relay: status),
-    );
-    state = state.copyWith(relayAddress: relay.address);
-    relay.start();
-    _holdKeepAlive();
+    try {
+      await relay.start();
+    } on Object {
+      if (identical(_relay, relay)) await stopRelay();
+      rethrow;
+    }
+    if (identical(_relay, relay)) _holdKeepAlive();
   }
 
+  void _publishRelay(RelayLines relay) {
+    final address = relay.address;
+    if (address != state.relayAddress && !state.running) {
+      _keepAlive?.update(detail: address?.toString());
+    }
+    state = state.copyWith(
+      relay: relay.status,
+      relayAddress: address,
+      move: relay.move,
+    );
+  }
+
+  /// Gives this device a new relay address; see [RelayLines.newAddress].
+  Future<void> newRelayAddress({required bool atOnce}) async =>
+      _relay?.newAddress(atOnce: atOnce);
+
+  /// Ends the address before this one now.
+  Future<void> endOldRelayAddress() async => _relay?.endOldAddress();
+
   Future<void> stopRelay() async {
-    await _relayStatus?.cancel();
-    _relayStatus = null;
     await _relay?.stop();
     _relay = null;
     for (final s in [...?_server?.sessions]) {
@@ -339,6 +364,10 @@ class SennitWebController extends Notifier<SennitWebServing> {
         .read(backgroundWorkProvider)
         .begin(
           weftPlatformL10n().sennitWebServingBanner,
+          link: 'weft://web',
+          tellsPause: true,
+          // On for hours and mostly idle: a request wakes the phone.
+          keepAwake: false,
           detail: (state.urls.firstOrNull ?? state.relayAddress)?.toString(),
         );
   }
@@ -416,12 +445,16 @@ class SennitWebController extends Notifier<SennitWebServing> {
   /// Every preference except this device's own pairing and sync state, the AI
   /// companion, whose conversation is not for the browser, and what waits to
   /// be sent: a browser that had the scheduled messages would send them as
-  /// well.
+  /// well. Nor this device's own answer about usage statistics, and an earlier
+  /// yes only while it applies here.
   @visibleForTesting
   static Map<String, String> sennitWebSettings(WeftStores stores) => {
     for (final row in stores.db.raw.select('SELECT key, value FROM settings'))
       if (!(row['key'] as String).startsWith('web.') &&
           !(row['key'] as String).startsWith('sync.') &&
+          !(row['key'] as String).startsWith('usage.') &&
+          (row['key'] != WeftSettings.usageStats ||
+              UsageConsent.of(stores.settings) == UsageConsent.earlier) &&
           !(row['key'] as String).startsWith(kCompanionPrefix) &&
           !(row['key'] as String).startsWith('schedule.') &&
           row['key'] != kOutgoingRequestsKey)

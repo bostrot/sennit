@@ -173,6 +173,7 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
                   imageUrl: chat.avatarUrl,
                   imageHeaders: headers,
                   networks: chat.networks,
+                  bridge: chat.soleBridge,
                   size: 40,
                 ),
                 title: Text(chat.title),

@@ -24,6 +24,7 @@ import 'bridge_external_sign_in.dart';
 import 'bridge_guides.dart';
 import 'connected_page.dart';
 import 'sign_in_way_screen.dart';
+import '../../app/secret_on_screen.dart';
 
 /// Connecting an account, as one guided flow.
 ///
@@ -1410,76 +1411,79 @@ class _LoginFieldState extends State<_LoginField> {
     // asked, and never filled in from a text message.
     final isCode = field.type.contains('2fa') && !field.isPin;
 
-    return TextField(
-      controller: widget.controller,
-      autofocus: widget.autofocus,
-      autocorrect: false,
-      enableSuggestions: false,
-      obscureText: field.isSecret && !isCode && !_revealed,
-      onChanged: (_) => widget.onChanged(),
-      onSubmitted: widget.last ? (_) => widget.onSubmit() : null,
-      textInputAction: widget.last
-          ? TextInputAction.done
-          : TextInputAction.next,
-      // Only what is the person's own wherever they sign in: their number,
-      // their address, a code just texted to them. A username and password
-      // here are another network's, and saying so to the password manager
-      // has it offer the one it keeps for this app — the person's Sennit
-      // account, typed into a form for Instagram. Null keeps it out.
-      autofillHints: switch (field.type) {
-        _ when field.isPin => null,
-        'phone_number' => const [AutofillHints.telephoneNumber],
-        'email' => const [AutofillHints.email],
-        '2fa_code' => const [AutofillHints.oneTimeCode],
-        _ => null,
-      },
-      keyboardType: switch (field.keyboardHint) {
-        'phone' => TextInputType.phone,
-        'email' => TextInputType.emailAddress,
-        'number' => TextInputType.number,
-        'url' => TextInputType.url,
-        _ => TextInputType.text,
-      },
-      // A verification code is read off another screen a digit at a time, so
-      // it is set wide and tracked; a token is pasted and read back to check
-      // it, so it is monospace.
-      style: switch (field.type) {
-        'token' => context.text.bodyMedium?.copyWith(fontFamily: 'monospace'),
-        _ when isCode || field.isPin => context.text.titleMedium?.copyWith(
-          letterSpacing: 6,
+    return SecretOnScreen(
+      secret: field.isSecret || isCode,
+      child: TextField(
+        controller: widget.controller,
+        autofocus: widget.autofocus,
+        autocorrect: false,
+        enableSuggestions: false,
+        obscureText: field.isSecret && !isCode && !_revealed,
+        onChanged: (_) => widget.onChanged(),
+        onSubmitted: widget.last ? (_) => widget.onSubmit() : null,
+        textInputAction: widget.last
+            ? TextInputAction.done
+            : TextInputAction.next,
+        // Only what is the person's own wherever they sign in: their number,
+        // their address, a code just texted to them. A username and password
+        // here are another network's, and saying so to the password manager
+        // has it offer the one it keeps for this app — the person's Sennit
+        // account, typed into a form for Instagram. Null keeps it out.
+        autofillHints: switch (field.type) {
+          _ when field.isPin => null,
+          'phone_number' => const [AutofillHints.telephoneNumber],
+          'email' => const [AutofillHints.email],
+          '2fa_code' => const [AutofillHints.oneTimeCode],
+          _ => null,
+        },
+        keyboardType: switch (field.keyboardHint) {
+          'phone' => TextInputType.phone,
+          'email' => TextInputType.emailAddress,
+          'number' => TextInputType.number,
+          'url' => TextInputType.url,
+          _ => TextInputType.text,
+        },
+        // A verification code is read off another screen a digit at a time, so
+        // it is set wide and tracked; a token is pasted and read back to check
+        // it, so it is monospace.
+        style: switch (field.type) {
+          'token' => context.text.bodyMedium?.copyWith(fontFamily: 'monospace'),
+          _ when isCode || field.isPin => context.text.titleMedium?.copyWith(
+            letterSpacing: 6,
+          ),
+          _ => null,
+        },
+        inputFormatters: [
+          // First: digitsOnly would otherwise eat the tab before it is seen.
+          const TabMovesFocusFormatter(),
+          if (field.keyboardHint == 'number')
+            FilteringTextInputFormatter.digitsOnly,
+        ],
+        decoration: InputDecoration(
+          // The bridge's own words are English.
+          labelText: field.type == 'phone_number'
+              ? context.l10n.connectNumberField
+              : field.name,
+          hintText: field.placeholder,
+          helperText: field.description ?? widget.hint,
+          helperMaxLines: 3,
+          errorText: widget.error,
+          errorMaxLines: 3,
+          suffixIcon: field.isSecret && !isCode
+              ? IconButton(
+                  tooltip: _revealed
+                      ? context.l10n.commonHide
+                      : context.l10n.commonShow,
+                  icon: Icon(
+                    _revealed
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    size: 18,
+                  ),
+                  onPressed: () => setState(() => _revealed = !_revealed),
+                )
+              : null,
         ),
-        _ => null,
-      },
-      inputFormatters: [
-        // First: digitsOnly would otherwise eat the tab before it is seen.
-        const TabMovesFocusFormatter(),
-        if (field.keyboardHint == 'number')
-          FilteringTextInputFormatter.digitsOnly,
-      ],
-      decoration: InputDecoration(
-        // The bridge's own words are English.
-        labelText: field.type == 'phone_number'
-            ? context.l10n.connectNumberField
-            : field.name,
-        hintText: field.placeholder,
-        helperText: field.description ?? widget.hint,
-        helperMaxLines: 3,
-        errorText: widget.error,
-        errorMaxLines: 3,
-        suffixIcon: field.isSecret && !isCode
-            ? IconButton(
-                tooltip: _revealed
-                    ? context.l10n.commonHide
-                    : context.l10n.commonShow,
-                icon: Icon(
-                  _revealed
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  size: 18,
-                ),
-                onPressed: () => setState(() => _revealed = !_revealed),
-              )
-            : null,
       ),
     );
   }
@@ -1626,131 +1630,136 @@ class _WaitStepState extends State<_WaitStep> {
           ];
     final hasWay = signInWay(l10n, widget.network, type, iphone: false) != null;
 
-    return FirstStartPage(
-      onBack: widget.onBack,
-      mark: _Mark(widget.network),
-      markBeside: true,
-      title: title,
-      actions: [
-        if (here != null)
-          FilledButton.icon(
-            onPressed: () => unawaited(_openApp(here)),
-            icon: const Icon(Icons.open_in_new_rounded, size: 18),
-            label: Text(l10n.phoneAwayAction(widget.networkName)),
-          )
-        else if (isQr && widget.onPhone)
-          Builder(
-            builder: (button) => FilledButton.icon(
-              onPressed: () => unawaited(_shareQr(button, data)),
-              icon: const Icon(Icons.ios_share_rounded, size: 18),
-              label: Text(l10n.bridgeFlowShareQr),
-            ),
-          ),
-      ],
-      children: [
-        if (widget.reconnecting) ...[
-          Semantics(
-            liveRegion: true,
-            child: _Notice(text: l10n.bridgeFlowReconnecting, info: true),
-          ),
-          const SizedBox(height: WeftSpace.md),
-        ],
-        if (isQr && widget.onPhone) ...[
-          _Notice(
-            text: l10n.bridgeFlowQrOnThisPhone(widget.networkName),
-            info: true,
-          ),
-          const SizedBox(height: WeftSpace.md),
-        ],
-        if (isQr) ...[
-          Center(child: QrCard.data(data, size: 240, semanticsLabel: title)),
-          const SizedBox(height: WeftSpace.md),
-          Text(
-            widget.refreshes > 0
-                ? l10n.bridgeFlowRefreshed
-                : l10n.bridgeFlowRefreshes,
-            textAlign: TextAlign.center,
-            style: context.text.bodyMedium?.copyWith(
-              color: context.colors.onSurfaceVariant,
-            ),
-          ),
-        ],
-        if (data != null && type == 'code')
-          _BigCode(
-            code: data,
-            copied: _copied == data,
-            onCopy: () => unawaited(_copy(data)),
-          ),
-        if (data != null && type == 'emoji')
-          Center(
-            child: Text(
-              data,
-              style: const TextStyle(fontSize: 64),
-              semanticsLabel: data,
-            ),
-          ),
-        const SizedBox(height: WeftSpace.md),
-        if (steps.isNotEmpty)
-          GuideSteps(steps)
-        else if (step.instructions != null && type != 'nothing')
-          _LinkedText(
-            step.instructions!,
-            textAlign: TextAlign.center,
-            style: context.text.bodyMedium,
-            onLink: widget.onLink,
-          ),
-        if (hasWay)
-          Center(
-            child: TextButton.icon(
-              onPressed: () => widget.onShowWay(type),
-              icon: const Icon(Icons.help_rounded, size: 18),
-              label: Text(
-                type == 'code'
-                    ? l10n.connectNoNotification
-                    : l10n.connectShowWay,
+    return SecretOnScreen(
+      secret: data != null,
+      child: FirstStartPage(
+        onBack: widget.onBack,
+        mark: _Mark(widget.network),
+        markBeside: true,
+        title: title,
+        actions: [
+          if (here != null)
+            FilledButton.icon(
+              onPressed: () => unawaited(_openApp(here)),
+              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              label: Text(l10n.phoneAwayAction(widget.networkName)),
+            )
+          else if (isQr && widget.onPhone)
+            Builder(
+              builder: (button) => FilledButton.icon(
+                onPressed: () => unawaited(_shareQr(button, data)),
+                icon: const Icon(Icons.ios_share_rounded, size: 18),
+                label: Text(l10n.bridgeFlowShareQr),
               ),
             ),
-          ),
-        if (widget.again) ...[
-          const SizedBox(height: WeftSpace.sm),
-          Text(
-            l10n.connectKeepsChats,
-            textAlign: TextAlign.center,
-            style: context.text.bodyMedium?.copyWith(
-              color: context.colors.onSurfaceVariant,
-            ),
-          ),
         ],
-        if (widget.sentPhone != null)
-          _SentPhone(
-            number: widget.sentPhone!,
-            onChange: widget.onChangePhone!,
-          ),
-        const SizedBox(height: WeftSpace.md),
-        const _Waiting(),
-        const SizedBox(height: WeftSpace.sm),
-        if (type == 'qr') ...[
-          Center(
-            child: TextButton(
-              onPressed: () => setState(() => _trouble = !_trouble),
-              child: Text(l10n.bridgeFlowTroubleScanning),
+        children: [
+          if (widget.reconnecting) ...[
+            Semantics(
+              liveRegion: true,
+              child: _Notice(text: l10n.bridgeFlowReconnecting, info: true),
             ),
-          ),
-          if (_trouble)
-            Text(
-              l10n.bridgeFlowTroubleScanningBody,
+            const SizedBox(height: WeftSpace.md),
+          ],
+          if (isQr && widget.onPhone) ...[
+            _Notice(
+              text: l10n.bridgeFlowQrOnThisPhone(widget.networkName),
+              info: true,
+            ),
+            const SizedBox(height: WeftSpace.md),
+          ],
+          if (isQr) ...[
+            Center(child: QrCard.data(data, size: 240, semanticsLabel: title)),
+            if (qrRenewsItself(widget.network)) ...[
+              const SizedBox(height: WeftSpace.md),
+              Text(
+                widget.refreshes > 0
+                    ? l10n.bridgeFlowRefreshed
+                    : l10n.bridgeFlowRefreshes,
+                textAlign: TextAlign.center,
+                style: context.text.bodyMedium?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+          if (data != null && type == 'code')
+            _BigCode(
+              code: data,
+              copied: _copied == data,
+              onCopy: () => unawaited(_copy(data)),
+            ),
+          if (data != null && type == 'emoji')
+            Center(
+              child: Text(
+                data,
+                style: const TextStyle(fontSize: 64),
+                semanticsLabel: data,
+              ),
+            ),
+          const SizedBox(height: WeftSpace.md),
+          if (steps.isNotEmpty)
+            GuideSteps(steps)
+          else if (step.instructions != null && type != 'nothing')
+            _LinkedText(
+              step.instructions!,
               textAlign: TextAlign.center,
-              style: context.text.bodySmall?.copyWith(
+              style: context.text.bodyMedium,
+              onLink: widget.onLink,
+            ),
+          if (hasWay)
+            Center(
+              child: TextButton.icon(
+                onPressed: () => widget.onShowWay(type),
+                icon: const Icon(Icons.help_rounded, size: 18),
+                label: Text(
+                  type == 'code'
+                      ? l10n.connectNoNotification
+                      : l10n.connectShowWay,
+                ),
+              ),
+            ),
+          if (widget.again) ...[
+            const SizedBox(height: WeftSpace.sm),
+            Text(
+              l10n.connectKeepsChats,
+              textAlign: TextAlign.center,
+              style: context.text.bodyMedium?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
             ),
+          ],
+          if (widget.sentPhone != null)
+            _SentPhone(
+              number: widget.sentPhone!,
+              onChange: widget.onChangePhone!,
+            ),
+          const SizedBox(height: WeftSpace.md),
+          const _Waiting(),
+          const SizedBox(height: WeftSpace.sm),
+          if (type == 'qr') ...[
+            Center(
+              child: TextButton(
+                onPressed: () => setState(() => _trouble = !_trouble),
+                child: Text(l10n.bridgeFlowTroubleScanning),
+              ),
+            ),
+            if (_trouble)
+              Text(
+                l10n.bridgeFlowTroubleScanningBody,
+                textAlign: TextAlign.center,
+                style: context.text.bodySmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+          ],
+          _OtherWays(
+            onUseQr: widget.onUseQr,
+            onTryAnother: widget.onTryAnother,
+            onStartOver: widget.onStartOver,
+          ),
         ],
-        _OtherWays(
-          onUseQr: widget.onUseQr,
-          onTryAnother: widget.onTryAnother,
-          onStartOver: widget.onStartOver,
-        ),
-      ],
+      ),
     );
   }
 }

@@ -237,6 +237,15 @@ const Map<ChatNetwork, NetworkLoginGuide> networkLoginGuides = {
     order: ['new-profile'],
     kinds: {'new-profile': LoginMethodKind.newProfile},
   ),
+  // matrix-steam-bridge. The QR code leads on a phone too: signing in with a
+  // password means typing Steam's own password here. It stays beside the code
+  // there, for who has no second screen.
+  ChatNetwork.steam: NetworkLoginGuide(
+    order: ['qr', 'password'],
+    advanced: {'password'},
+    phoneAdvanced: {},
+    kinds: {'qr': LoginMethodKind.qr, 'password': LoginMethodKind.password},
+  ),
   // LinkedIn's own page signs in past its captchas, e-mailed codes and app
   // approvals; the password flow knows some of those, not all.
   ChatNetwork.linkedin: NetworkLoginGuide(
@@ -586,6 +595,10 @@ List<WayStep>? signInWay(
       return null;
   }
 }
+
+/// Whether [network]'s bridge replaces a QR code on screen by a fresh one.
+/// The Steam bridge gives one per attempt and fails when it runs out.
+bool qrRenewsItself(ChatNetwork network) => network != ChatNetwork.steam;
 
 /// What to do on the phone while a code is on screen, one line per step.
 ///

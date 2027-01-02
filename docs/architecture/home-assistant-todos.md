@@ -8,13 +8,14 @@ tags:
 related:
   - '[[apple-reminders]]'
   - '[[multi-device]]'
+  - '[[todo-order]]'
 ---
 
 # To-dos in Home Assistant
 
 The to-do list and one to-do list in Home Assistant can be kept the same,
 both ways. Off unless switched on in the to-do settings. It uses the address
-and token from Settings → Integrations, and is not in Sennit Web.
+and token from Settings › Tools & connections › Integrations, and is not in Sennit Web.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
@@ -37,6 +38,10 @@ people in the home may see the list.
   Assistant stays there. The time moves along when the day changes in Sennit.
 - `supported_features` says what a list takes. A shopping list has no dates,
   so they stay in Sennit, and the settings say so.
+- Priority and order stay in Sennit, and the settings say so. Home Assistant
+  has no priority. Its lists have an order, but no item says when it was moved
+  or by whom, and some lists sort themselves, so two sides would keep undoing
+  each other. See [[todo-order]].
 - To-dos that were done before the list was connected are not added.
 
 ## One to-do, one item

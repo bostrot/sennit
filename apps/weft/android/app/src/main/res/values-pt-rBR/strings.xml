@@ -51,6 +51,14 @@
     <string name="sms_mark_read">Marcar lida</string>
     <string name="sms_hidden_preview">Nova mensagem</string>
     <string name="sms_you">Você</string>
+    <string name="sms_sending">Enviando mensagem…</string>
     <string name="sms_not_sent">Mensagem não enviada.</string>
-    <string name="sms_mms_not_loaded">Mensagem com imagem ou de grupo (MMS). O Sennit ainda não consegue carregá-las.</string>
+    <string name="sms_open_to_send">Mensagem não enviada. Abra o Sennit e envie por lá: o Android precisa antes da sua permissão.</string>
+    <string name="sms_other_card">Enviado pelo chip atual. O chip desta conversa não está disponível.</string>
+    <string name="sms_mms_not_loaded">Mensagem com imagem, ainda não carregada</string>
+    <string name="sms_unknown_sender">Remetente desconhecido</string>
+    <string name="sms_mms_photo">Foto</string>
+    <string name="sms_mms_video">Vídeo</string>
+    <string name="sms_mms_audio">Áudio</string>
+    <string name="sms_mms_file">Arquivo</string>
 </resources>

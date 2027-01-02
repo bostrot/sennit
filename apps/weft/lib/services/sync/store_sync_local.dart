@@ -4,7 +4,9 @@ import 'package:weft_sync/weft_sync.dart';
 
 import '../../app/stores.dart';
 import '../agenda/ics_calendar.dart' show mergeIcsLines;
+import '../ai/person_memory.dart' show MemoryBook;
 import '../now/now_marks.dart';
+import '../todo/todo_marks.dart' show TodoSignals;
 import '../todo/todo_store.dart';
 import 'accepted_requests.dart';
 
@@ -77,9 +79,18 @@ class StoreSyncLocal implements SyncLocal {
     SecretStore.homeAssistantToken => _stores.setHomeAssistantToken(value),
     SecretStore.paperlessToken => _stores.setPaperlessToken(value),
     SecretStore.calendarIcsUrl => _stores.setCalendarIcsUrl(value),
-    SecretStore.personMemory => _stores.setPersonMemory(value),
+    SecretStore.personMemory => _stores.setPersonMemory(_withRooms(value)),
     _ => Future<void>.value(),
   };
+
+  /// The memory as it arrived, with the rooms this device knows and an older
+  /// app dropped; see [MemoryBook.withRoomsOf]. The very same text when there
+  /// are none, so that two devices do not keep answering each other.
+  String? _withRooms(String? blob) {
+    final book = MemoryBook.decode(blob);
+    final next = book.withRoomsOf(MemoryBook.decode(_stores.personMemory));
+    return identical(next, book) ? blob : next.encode();
+  }
 
   @override
   Set<String> get lost => {
@@ -88,18 +99,38 @@ class StoreSyncLocal implements SyncLocal {
   };
 
   /// The calendar links are a list in one value: a link added on the phone
-  /// and one added on the desktop are both kept. So are the accepted requests.
+  /// and one added on the desktop are both kept. So are the accepted requests,
+  /// and what was learned about people.
   /// Two answers to one question of the start tab go by a rule of their own.
   @override
   SyncMerge? mergeFor(String key) => switch (key) {
     '${SyncKeys.secret}${SecretStore.calendarIcsUrl}' => mergeIcsLines,
     '${SyncKeys.setting}${WeftSettings.acceptedRequests}' =>
       mergeAcceptedRequests,
+    _usageStats => _mergeUsageStats,
+    '${SyncKeys.secret}${SecretStore.personMemory}' => MemoryBook.merge,
     _ when key.startsWith(_nowMark) => NowMarkStore.merge,
+    // Each device may have seen a message the other has not.
+    _ when key.startsWith(_todoSignal) => TodoSignals.mergeRows,
     _ => null,
   };
 
+  static const String _usageStats =
+      '${SyncKeys.setting}${WeftSettings.usageStats}';
+
+  /// A no to usage statistics wins on every device, whenever it was said.
+  static String? _mergeUsageStats({
+    String? base,
+    String? mine,
+    String? theirs,
+  }) => (mine ?? base) == 'false' || theirs == 'false' ? 'false' : theirs;
+
+  @override
+  bool holds(String key, String value) =>
+      key == _usageStats && value == 'false';
+
   static const String _nowMark = SyncKeys.setting + NowMarkStore.prefix;
+  static const String _todoSignal = SyncKeys.setting + TodoStore.signalPrefix;
 
   @override
   bool expired(String key, String? value, Hlc? hlc) =>

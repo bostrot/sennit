@@ -364,8 +364,8 @@ const _assist = NowAssist(
 );
 
 final _found = NowFound(
-  chatId: '!sofia:example.org',
-  chatTitle: 'Sofia Brandt',
+  chatId: _noraId,
+  chatTitle: 'Nora Lind',
   text: 'The tent is in the attic, behind the skis',
   at: nowClock.subtract(const Duration(days: 7)),
 );

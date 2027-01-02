@@ -10,6 +10,7 @@ import '../../app/outgoing_card.dart';
 import '../../app/outgoing_requests.dart';
 import '../../app/outgoing_tools_providers.dart';
 import '../../app/schedule_time_picker.dart';
+import '../../app/waiting_separations.dart';
 import '../../services/schedule/scheduled_actions.dart';
 
 /// Everything waiting on a time: messages queued to send and reminders. Above
@@ -49,7 +50,9 @@ class ScheduledScreen extends ConsumerWidget {
                 ),
               )
             : ListView(
-                padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
+                padding: EdgeInsets.only(
+                  bottom: WeftSpace.xxl + MediaQuery.paddingOf(context).bottom,
+                ),
                 children: [
                   if (waiting.isNotEmpty) ...[
                     _Header(l10n.outgoingWaitingHeader),
@@ -121,7 +124,7 @@ class _Header extends StatelessWidget {
   );
 }
 
-enum _Action { sendAgain, people, editText, changeTime, delete }
+enum _Action { choosePerson, sendAgain, people, editText, changeTime, delete }
 
 class _ScheduledMessageTile extends ConsumerWidget {
   const _ScheduledMessageTile({required this.message});
@@ -134,6 +137,22 @@ class _ScheduledMessageTile extends ConsumerWidget {
 
     Future<void> act(_Action action) async {
       switch (action) {
+        case _Action.choosePerson:
+          for (final key in message.failed) {
+            if (!context.mounted) return;
+            // Also a single one: only here it has its address, and the name
+            // may be that of two people.
+            final chat = await pickSeparated(
+              context,
+              ref,
+              title: context.l10n.scheduledChoosePerson,
+              body: message.body,
+              chats: scheduler.choicesFor(message.id, key),
+            );
+            if (chat == null || !context.mounted) return;
+            if (!await confirmSendTo(context, chat.title)) return;
+            await scheduler.sendTo(message.id, key, chat);
+          }
         case _Action.sendAgain:
           await scheduler.sendAgain(message.id);
         case _Action.people:
@@ -179,7 +198,10 @@ class _ScheduledMessageTile extends ConsumerWidget {
           ? l10n.scheduledPartly(message.done.length, people)
           : null,
       actions: [
-        if (message.stuck) _Action.sendAgain,
+        if (message.separated)
+          _Action.choosePerson
+        else if (message.stuck)
+          _Action.sendAgain,
         if (message.isBroadcast) _Action.people,
         _Action.editText,
         _Action.changeTime,
@@ -206,7 +228,10 @@ class _ReminderTile extends ConsumerWidget {
           if (when != null) await reminders.reschedule(reminder, when);
         case _Action.delete:
           await reminders.cancel(reminder);
-        case _Action.editText || _Action.people || _Action.sendAgain:
+        case _Action.editText ||
+            _Action.people ||
+            _Action.choosePerson ||
+            _Action.sendAgain:
           break;
       }
     }
@@ -253,6 +278,7 @@ class _EntryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     String label(_Action action) => switch (action) {
+      _Action.choosePerson => l10n.scheduledChoosePerson,
       _Action.sendAgain => l10n.scheduledSendAgain,
       _Action.people => l10n.broadcastListPeople,
       _Action.editText => l10n.scheduledEditText,
@@ -286,12 +312,26 @@ class _EntryTile extends StatelessWidget {
         ],
       ),
       isThreeLine: body.isNotEmpty,
-      trailing: PopupMenuButton<_Action>(
+      trailing: WeftMenuButton<_Action>(
         tooltip: l10n.commonMore,
         onSelected: onAction,
-        itemBuilder: (context) => [
-          for (final action in actions)
-            PopupMenuItem(value: action, child: Text(label(action))),
+        groups: (_) => [
+          [
+            for (final action in actions)
+              WeftMenuEntry(
+                value: action,
+                icon: switch (action) {
+                  _Action.choosePerson => Icons.person_search_outlined,
+                  _Action.sendAgain => Icons.refresh_rounded,
+                  _Action.people => Icons.people_outline_rounded,
+                  _Action.editText => Icons.edit_outlined,
+                  _Action.changeTime => Icons.schedule_rounded,
+                  _Action.delete => Icons.delete_outline_rounded,
+                },
+                label: label(action),
+                destructive: action == _Action.delete,
+              ),
+          ],
         ],
       ),
     );

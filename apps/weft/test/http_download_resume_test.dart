@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -53,6 +54,40 @@ void main() {
 
     expect(target.readAsBytesSync(), [7, 8, 9, 10]);
   });
+
+  for (final (name, answers) in [
+    ('that stopped sending', true),
+    ('that never answers', false),
+  ]) {
+    test('Cancel works on a connection $name', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        if (!answers) return;
+        request.response
+          ..bufferOutput = false
+          ..contentLength = 100
+          ..add([1, 2, 3]);
+        await request.response.flush();
+      });
+      var wanted = true;
+      final transport = HttpModelDownloadTransport();
+      addTearDown(transport.dispose);
+      final download = transport.download(
+        url: Uri.parse('http://127.0.0.1:${server.port}/model'),
+        target: target,
+        expectedBytes: 100,
+        displayName: 'model',
+        shouldContinue: () async => wanted,
+      );
+      Timer(const Duration(milliseconds: 700), () => wanted = false);
+      await expectLater(
+        download.timeout(const Duration(seconds: 5)),
+        throwsA(isA<DownloadCancelled>()),
+      );
+      if (answers) expect(target.readAsBytesSync(), [1, 2, 3]);
+    });
+  }
 
   test('a file already complete is left as it is', () async {
     target.writeAsBytesSync([1, 2, 3]);

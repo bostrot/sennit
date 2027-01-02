@@ -48,6 +48,14 @@ class ToolsRepository extends RecordingChatRepository {
   /// Makes sending to these chats fail.
   Set<String> refuses = {};
 
+  /// Makes the server keep every mute as it is.
+  bool keepsMutes = false;
+
+  @override
+  Future<void> setMuted(String chatId, {required bool muted}) => keepsMutes
+      ? Future.error(StateError('refused'))
+      : super.setMuted(chatId, muted: muted);
+
   /// Holds back every send until it completes.
   Completer<void>? hold;
 

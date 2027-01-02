@@ -174,6 +174,12 @@ class NetworkShareCapabilities {
       network: ChatNetwork.simplex,
       maxAttachmentBytes: 1024 * 1024 * 1024,
     ),
+    // matrix-steam-bridge uploads pictures and videos, up to Steam's own 30 MB.
+    ChatNetwork.steam: NetworkShareCapability(
+      network: ChatNetwork.steam,
+      kinds: {MessageKind.image, MessageKind.video},
+      maxAttachmentBytes: 30 * 1024 * 1024,
+    ),
     // MMS. No documents, and a payload ceiling set by the carrier rather than
     // by anyone the user can appeal to.
     ChatNetwork.sms: NetworkShareCapability(

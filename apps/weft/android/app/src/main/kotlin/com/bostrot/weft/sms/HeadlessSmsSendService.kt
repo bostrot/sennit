@@ -21,6 +21,12 @@ import android.util.Log
 /// it looks. That path is not a shortcut around the app's own send; it is the
 /// same write, reached without an engine.
 ///
+/// Android's own phone app does not start this: since Android 8 at the latest
+/// Telecom sends the answer itself. Another phone app that came with the phone
+/// may, with `startService` or with `startForegroundService`, and does not say
+/// which. The second is a promise that [startForeground] is called, whatever
+/// the intent holds; one that is not kept ends the whole app.
+///
 /// The service stops itself as soon as the send is handed to the radio.
 /// Delivery arrives later on a broadcast, which [SmsStatusReceiver] handles in
 /// whatever process is alive by then.
@@ -28,15 +34,21 @@ class HeadlessSmsSendService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        try {
-            handle(intent)
-        } catch (e: Exception) {
-            // A crash here is a crash on the call screen, in another app's
-            // task. There is nothing to show the user and nothing to retry.
-            Log.w(TAG, "respond-via-message failed", e)
-        }
-        stopSelf(startId)
+        serve(
+            // The type is the manifest's.
+            promise = { startForeground(SmsNotifications.ID_SENDING, SmsNotifications.sending(this)) },
+            work = { handle(intent) },
+            end = {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+            },
+            failed = ::say,
+        )
         return START_NOT_STICKY
+    }
+
+    private fun say(step: String, why: Exception) {
+        Log.w(TAG, "respond-via-message: $step failed: ${why.javaClass.simpleName}")
     }
 
     private fun handle(intent: Intent?) {
@@ -45,8 +57,18 @@ class HeadlessSmsSendService : Service() {
         val body = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
         if (body.isNullOrEmpty()) return
 
-        for (address in recipients(intent.data)) {
-            SmsSender.send(this, address, body)
+        each(recipients(intent.data), failed = ::say) { address ->
+            SmsSender.send(this, address, body, keep = true).report(
+                // An open chat shows it at once, also one that is there to be
+                // tried again.
+                show = SmsBridge::deliverSent,
+                sent = {},
+                notSent = { why ->
+                    SmsProvider.threadFor(this, address)?.let {
+                        SmsNotifications.showNotSent(this, it, address, why)
+                    }
+                },
+            )
         }
     }
 
@@ -64,7 +86,46 @@ class HeadlessSmsSendService : Service() {
             .filter { it.isNotEmpty() }
     }
 
-    private companion object {
-        const val TAG = "WeftSms"
+    companion object {
+        private const val TAG = "WeftSms"
+
+        /// The order that is right for both ways of being started: the
+        /// [promise] before anything is looked at, and the [end] whatever
+        /// happened.
+        ///
+        /// Android 12 and later may refuse the promise. It then was not asked
+        /// for, and the [work] is done all the same. Nor does an exception from
+        /// [work] go any further: it would be a crash on the call screen, in
+        /// another app's task.
+        fun serve(
+            promise: () -> Unit,
+            work: () -> Unit,
+            end: () -> Unit,
+            failed: (step: String, why: Exception) -> Unit,
+        ) {
+            for ((step, act) in listOf("startForeground" to promise, "sending" to work, "ending" to end)) {
+                try {
+                    act()
+                } catch (e: Exception) {
+                    failed(step, e)
+                }
+            }
+        }
+
+        /// Runs [send] for every one of [recipients], also after one it failed
+        /// for.
+        fun <T> each(
+            recipients: List<T>,
+            failed: (step: String, why: Exception) -> Unit,
+            send: (T) -> Unit,
+        ) {
+            for (one in recipients) {
+                try {
+                    send(one)
+                } catch (e: Exception) {
+                    failed("sending", e)
+                }
+            }
+        }
     }
 }

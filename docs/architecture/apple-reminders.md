@@ -11,6 +11,7 @@ related:
   - '[[calendar]]'
   - '[[multi-device]]'
   - '[[home-assistant-todos]]'
+  - '[[todo-order]]'
 ---
 
 # Apple Reminders
@@ -47,6 +48,12 @@ It has no notification of its own for a to-do that is due, so nothing
 alerts twice. Whether Reminders notifies about reminders without a time is
 the user's setting there.
 
+A priority set by hand goes both ways: high is 1 in Reminders (1 to 4 when
+read), normal 5, low 9 (6 to 9), and none is "Automatic". One Sennit worked
+out stays in Sennit. It changes with the day, so it would rewrite reminders
+nobody touched, and come back looking like one set by hand. See
+[[todo-order]].
+
 Repeating reminders stay out, because Sennit's to-dos do not repeat.
 
 ## One to-do, one reminder
@@ -66,9 +73,11 @@ Repeating reminders stay out, because Sennit's to-dos do not repeat.
 ## Changes and conflicts
 
 `reminders.links` holds what both sides said when they were last the same.
-Each of title, day and tick is taken from the side that differs from it. Where
-both do, the later change wins: `TodoItem.changedAt` against the reminder's
-modification date. A change taken over from Reminders keeps the time it was
+Each of title, day, tick and priority is taken from the side that differs from
+it. Where both do, the later change wins: `TodoItem.changedAt`, or
+`TodoMarks.levelAt` for the priority, against the reminder's modification
+date. A link from before priorities were compared says nothing about them;
+one that is set then wins over none. A change taken over from Reminders keeps the time it was
 made there, so it does not beat a later one.
 
 A reminder that is gone takes its to-do along only after 30 seconds in front,

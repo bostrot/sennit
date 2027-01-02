@@ -45,8 +45,8 @@ void main() {
       stores: WeftStores.inMemory(),
     );
     await tester.pumpAndSettle();
-    expect(find.text(en.debugLogTitle), findsOneWidget);
-    expect(find.text(en.debugLogExplanation), findsOneWidget);
+    expect(find.text(en.settingsReportTitle), findsOneWidget);
+    expect(find.textContaining(en.debugLogExplanation), findsOneWidget);
     expect(find.text('Sennit debug log\nline two'), findsOneWidget);
     final share = tester.widget<FilledButton>(
       find.ancestor(
@@ -66,6 +66,6 @@ void main() {
     );
     await tester.enterText(find.byType(SettingsSearchField), 'debug log');
     await tester.pumpAndSettle();
-    expect(find.text(en.debugLogTitle), findsOneWidget);
+    expect(find.text(en.settingsReportTitle), findsOneWidget);
   });
 }

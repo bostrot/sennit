@@ -408,9 +408,8 @@ class _AutoReplyRuleEditorState extends ConsumerState<AutoReplyRuleEditor> {
 
             SettingsSectionHeader(
               title: l10n.autoReplyCooldownTitle,
-              subtitle: l10n.autoReplyCooldownSubtitle(
-                kAutoReplyMaxPerConversation,
-              ),
+              subtitle: l10n.autoReplyCooldownSubtitle,
+              more: l10n.autoReplyCooldownMore(kAutoReplyMaxPerConversation),
             ),
             Semantics(
               // A slider announces "45" and nothing else. The unit and the
@@ -815,7 +814,7 @@ class _MinutePicker extends StatelessWidget {
     // so a locale that writes "9 AM" gets it — and so the device's own
     // 24-hour setting is honoured rather than overridden by a format literal.
     final words = MaterialLocalizations.of(context);
-    return DropdownButtonFormField<int>(
+    return WeftDropdownField<int>(
       initialValue: (minute ~/ 60) * 60,
       decoration: InputDecoration(labelText: label),
       items: [

@@ -102,24 +102,79 @@ class MemoryBook {
       _union(suggestions, keys);
 
   /// The facts learned for [keys], oldest first, without duplicates.
-  List<LearnedFact> learnedFor(Iterable<String> keys) {
-    final seen = <String>{};
-    return [
-      for (final key in keys)
-        for (final fact in learned[key] ?? const <LearnedFact>[])
-          if (seen.add(factKey(fact.text))) fact,
-    ];
+  ///
+  /// Given the [rooms] a chat is made of now, those that stand there: one
+  /// that was rewritten from what another room said is back once that room is
+  /// out of the chat, see [LearnedFact.over]. With [only], just the ones
+  /// learned from these rooms and no other ([LearnedFact.usableIn]) — what a
+  /// suggestion nobody asked for may be written from — and, without [pins],
+  /// not even what the user pinned elsewhere. Without [rooms], every fact that
+  /// nothing replaced.
+  List<LearnedFact> learnedFor(
+    Iterable<String> keys, {
+    Set<String>? rooms,
+    bool only = false,
+    bool pins = true,
+  }) => [
+    for (final fact in _all(keys))
+      if (rooms == null
+          ? fact.pinned || fact.over.isEmpty
+          : !fact.hiddenIn(rooms) &&
+                (!only ||
+                    (pins ? fact.usableIn(rooms) : fact.learnedIn(rooms))))
+        fact,
+  ];
+
+  /// Every fact under [keys], those no longer standing somewhere included:
+  /// what the operations that write a layer back work on. The same words
+  /// under two keys are one fact, learned from the rooms of both.
+  List<LearnedFact> _all(Iterable<String> keys) {
+    final at = <String, int>{};
+    final facts = <LearnedFact>[];
+    for (final key in keys) {
+      for (final fact in learned[key] ?? const <LearnedFact>[]) {
+        final id =
+            '${fact.over.isEmpty || fact.pinned}${fact.style} '
+            '${factKey(fact.text)}';
+        final i = at[id];
+        if (i == null) {
+          at[id] = facts.length;
+          facts.add(fact);
+        } else {
+          facts[i] = facts[i].copyWith(
+            pinned: facts[i].pinned || fact.byUser,
+            confirmed: facts[i].confirmed || fact.byUser,
+            from: _withRooms(facts[i].from, fact.from),
+          );
+        }
+      }
+    }
+    return facts;
   }
 
   /// Everything known about [keys], as a prompt is told it: the user's note,
   /// then the learned facts it does not already say, as a list. The style
   /// profile is not among them — the reply prompts are told it on its own,
   /// see [styleFor] — unless [withStyle].
-  String memoryFor(Iterable<String> keys, {bool withStyle = false}) {
+  ///
+  /// [rooms], [only] and [pins] as in [learnedFor]; the user's note is always
+  /// in it.
+  String memoryFor(
+    Iterable<String> keys, {
+    bool withStyle = false,
+    Set<String>? rooms,
+    bool only = false,
+    bool pins = true,
+  }) {
     final keyList = keys.toList();
     final note = noteFor(keyList);
     final facts = [
-      for (final fact in learnedFor(keyList))
+      for (final fact in learnedFor(
+        keyList,
+        rooms: rooms,
+        only: only,
+        pins: pins,
+      ))
         if ((withStyle || !fact.style) && !_noteSays(note, fact.text))
           '- ${fact.text}',
     ];
@@ -132,8 +187,32 @@ class MemoryBook {
   /// The style profile learned for [keys]: under a chat's, how the user
   /// writes there; under a person's, how they write; under [kOwnStyleKey],
   /// how the user usually writes. Null when there is none.
-  LearnedFact? styleFor(Iterable<String> keys) =>
-      learnedFor(keys).where((f) => f.style).firstOrNull;
+  ///
+  /// One person can have several, each learned in another chat: the user's
+  /// own choice first, then the one from [rooms], then the newest. [only] and
+  /// [pins] as in [learnedFor].
+  LearnedFact? styleFor(
+    Iterable<String> keys, {
+    Set<String>? rooms,
+    bool only = false,
+    bool pins = true,
+  }) {
+    int rank(LearnedFact f) => f.pinned
+        ? 2
+        : rooms != null && f.usableIn(rooms)
+        ? 1
+        : 0;
+    LearnedFact? best;
+    for (final f in learnedFor(keys, rooms: rooms, only: only, pins: pins)) {
+      if (!f.style) continue;
+      if (best == null ||
+          rank(f) > rank(best) ||
+          (rank(f) == rank(best) && f.at.isAfter(best.at))) {
+        best = f;
+      }
+    }
+    return best;
+  }
 
   /// Whether the last automatic update touched any of [keys].
   bool undoTouches(Iterable<String> keys) =>
@@ -247,6 +326,273 @@ class MemoryBook {
     );
   }
 
+  /// The facts under [keys] that no AI is told because nobody knows which
+  /// rooms they were learned from.
+  List<LearnedFact> unplacedFor(Iterable<String> keys) => [
+    for (final f in learnedFor(keys))
+      if (!f.tellable) f,
+  ];
+
+  /// This book with only what an AI may be told: without the facts and styles
+  /// that are not [LearnedFact.tellable]. To read from, not to save.
+  MemoryBook get tellable => _copy(
+    learned: {
+      for (final MapEntry(:key, :value) in learned.entries)
+        key: [
+          for (final f in value)
+            if (f.tellable) f,
+        ],
+    },
+  );
+
+  /// What was learned in a room that was [replaced] by another, by its id,
+  /// counted as learned in the new one too, and what is filed under the old
+  /// room moved to it. This book itself when there is nothing of the kind.
+  MemoryBook withRoomsReplaced(Map<String, String> replaced) {
+    if (replaced.isEmpty) return this;
+    var changed = false;
+    List<List<String>> also(List<List<String>> sets) {
+      final more = [
+        for (final set in sets)
+          if (set.any(replaced.containsKey))
+            {for (final room in set) replaced[room] ?? room}.toList()..sort(),
+      ];
+      final next = _withRooms(sets, more);
+      if (LearnedFact._sameRooms(next, sets)) return sets;
+      changed = true;
+      return next;
+    }
+
+    Map<String, T> moved<T>(Map<String, T> map, T Function(T a, T b) join) {
+      final next = {...map};
+      for (final MapEntry(key: old, value: room) in replaced.entries) {
+        for (final prefix in const ['room:', 'dm:']) {
+          final was = next.remove('$prefix$old');
+          if (was == null) continue;
+          changed = true;
+          final now = next['$prefix$room'];
+          next['$prefix$room'] = now == null ? was : join(was, now);
+        }
+      }
+      return next;
+    }
+
+    List<String> joined(List<String> a, List<String> b) =>
+        List.unmodifiable({...a, ...b});
+    final facts = {
+      for (final MapEntry(:key, :value) in learned.entries)
+        key: List<LearnedFact>.unmodifiable([
+          for (final f in value)
+            f.copyWith(from: also(f.from), over: also(f.over)),
+        ]),
+    };
+    final next = _copy(
+      notes: moved(notes, (a, b) => a == b ? a : '$a\n\n$b'),
+      learned: moved(facts, (a, b) => List.unmodifiable([...a, ...b])),
+      suggestions: moved(suggestions, joined),
+      dismissed: moved(dismissed, joined),
+    );
+    return changed ? next : this;
+  }
+
+  /// This book as another device sent it, with the rooms [here] still knows.
+  ///
+  /// An app from before rooms were kept drops them from every fact when it
+  /// saves the memory: nothing would be used any more, and what something else
+  /// had taken the place of would be back beside it. Such an app also saves
+  /// over the last update made [here] when it did not know of it yet; that is
+  /// made again. It drops the mark of a pin the same way
+  /// ([LearnedFact.confirmed]). This book itself when nothing is missing.
+  MemoryBook withRoomsOf(MemoryBook here) {
+    var changed = false;
+    final last = undo;
+    final made = here.undo;
+    final missed = made != null && last != null && last.at.isBefore(made.at)
+        ? made
+        : null;
+    List<LearnedFact> filled(List<LearnedFact> facts, List<LearnedFact> known) {
+      final left = [
+        for (final f in known)
+          if (f.over.isEmpty) f,
+        for (final f in known)
+          if (f.over.isNotEmpty) f,
+      ];
+      return List.unmodifiable([
+        for (final f in facts)
+          if (!f.unplaced)
+            f
+          else
+            () {
+              final i = left.indexWhere((k) => _says(k, f));
+              if (i < 0) return f;
+              final k = left.removeAt(i);
+              final confirmed = f.byUser || (f.pinned && k.byUser);
+              if (k.from.isEmpty &&
+                  k.over.isEmpty &&
+                  confirmed == f.confirmed) {
+                return f;
+              }
+              changed = true;
+              return f.copyWith(
+                confirmed: confirmed,
+                from: k.from,
+                over: f.over.isEmpty ? k.over : f.over,
+              );
+            }(),
+      ]);
+    }
+
+    Map<String, List<LearnedFact>> all(Map<String, List<LearnedFact>> map) => {
+      for (final MapEntry(:key, :value) in map.entries)
+        key: filled(value, [
+          ...?here.learned[key],
+          // What the last update replaced, for undoing it there.
+          for (final f in here.undo?.before[key] ?? const <LearnedFact>[])
+            if (!(here.learned[key] ?? const []).any((k) => _says(k, f))) f,
+        ]),
+    };
+
+    final facts = all(learned);
+    for (final MapEntry(:key, value: was)
+        in missed?.before.entries ??
+            const <MapEntry<String, List<LearnedFact>>>[]) {
+      final now = here.learned[key] ?? const <LearnedFact>[];
+      final got = facts[key] ?? const <LearnedFact>[];
+      bool among(List<LearnedFact> facts, LearnedFact f) =>
+          facts.any((k) => _says(k, f));
+      final no = {for (final d in dismissed[key] ?? const []) factKey(d)};
+      final again = [
+        for (final f in got)
+          if (f.pinned || !among(was, f) || among(now, f)) f,
+        for (final f in now)
+          if (!among(was, f) && !among(got, f) && !no.contains(factKey(f.text)))
+            f,
+      ];
+      if (listEquals(again, got)) continue;
+      changed = true;
+      facts[key] = List.unmodifiable(again);
+    }
+    facts.removeWhere((_, v) => v.isEmpty);
+    final next = _copy(
+      learned: facts,
+      undo: last == null
+          ? null
+          : MemoryUndo(
+              at: last.at,
+              before: all(last.before),
+              added: last.added,
+            ),
+    );
+    return changed ? next : this;
+  }
+
+  static bool _says(LearnedFact a, LearnedFact b) =>
+      a.style == b.style && factKey(a.text) == factKey(b.text);
+
+  /// Two versions of the stored memory put together, when it changed on two
+  /// devices at once: what either added is kept, and what either rewrote,
+  /// dropped or deleted since [base] stays gone. Where both changed the same
+  /// note, [mine] is kept — [theirs] on the first contact, when there is no
+  /// [base]. Null when nothing is left.
+  static String? merge({String? base, String? mine, String? theirs}) {
+    final was = MemoryBook.decode(base);
+    final a = MemoryBook.decode(mine).withRoomsOf(was);
+    final b = MemoryBook.decode(theirs).withRoomsOf(a).withRoomsOf(was);
+    // An empty book is never stored: one that reads as empty is unreadable,
+    // which is not the same as everything forgotten.
+    if (theirs != null && b.isEmpty) return mine;
+    if (mine != null && a.isEmpty) return theirs;
+
+    // One entry of each kind: gone if one side took it out, else whichever
+    // side changed it.
+    T? pick<T>(T? was, T? mine, T? theirs, bool Function(T a, T b) same) {
+      if (was != null && (mine == null || theirs == null)) return null;
+      if (mine == null || theirs == null) return mine ?? theirs;
+      return was != null && same(mine, was) ? theirs : mine;
+    }
+
+    List<LearnedFact> facts(
+      List<LearnedFact> was,
+      List<LearnedFact> mine,
+      List<LearnedFact> theirs,
+    ) {
+      final left = [...theirs];
+      final before = [...was];
+      LearnedFact? take(List<LearnedFact> from, LearnedFact like) {
+        var i = from.indexWhere(
+          (f) => _says(f, like) && f.over.isEmpty == like.over.isEmpty,
+        );
+        if (i < 0) i = from.indexWhere((f) => _says(f, like));
+        return i < 0 ? null : from.removeAt(i);
+      }
+
+      bool same(LearnedFact a, LearnedFact b) => a == b;
+      return [
+        for (final f in mine)
+          if ((take(left, f), take(before, f)) case (final other, final old))
+            if (pick(old, f, other, same) case final kept?)
+              other == null
+                  ? kept
+                  : kept.copyWith(
+                      confirmed: kept.pinned && (f.byUser || other.byUser),
+                      from: _withRooms(f.from, other.from),
+                      over: _withRooms(f.over, other.over),
+                    ),
+        for (final f in left)
+          if (take(before, f) == null) f,
+      ]..sort((a, b) => a.at.compareTo(b.at));
+    }
+
+    List<String> texts(
+      List<String>? was,
+      List<String>? mine,
+      List<String>? b,
+    ) => [
+      for (final t in {...?mine, ...?b})
+        if (was == null ||
+            !was.contains(t) ||
+            ((mine?.contains(t) ?? false) && (b?.contains(t) ?? false)))
+          t,
+    ];
+
+    Map<String, T> each<T>(
+      Map<String, T> was,
+      Map<String, T> mine,
+      Map<String, T> theirs,
+      T? Function(T? was, T? mine, T? theirs) one,
+    ) => {
+      for (final key in {...mine.keys, ...theirs.keys})
+        key: ?one(was[key], mine[key], theirs[key]),
+    };
+
+    final merged = MemoryBook(
+      notes: each(was.notes, a.notes, b.notes, (w, m, t) {
+        if (w == null) return t ?? m;
+        return m == w ? t : m ?? (t == w ? null : t);
+      }),
+      learned: each(was.learned, a.learned, b.learned, (w, m, t) {
+        final kept = facts(w ?? const [], m ?? const [], t ?? const []);
+        return kept.isEmpty ? null : kept;
+      }),
+      suggestions: each(was.suggestions, a.suggestions, b.suggestions, (
+        w,
+        m,
+        t,
+      ) {
+        final kept = texts(w, m, t);
+        return kept.isEmpty ? null : kept;
+      }),
+      dismissed: each(was.dismissed, a.dismissed, b.dismissed, (w, m, t) {
+        final kept = texts(w, m, t);
+        return kept.isEmpty ? null : kept;
+      }),
+      // Undoing one side's update would take the other's with it.
+      merged: a.merged || b.merged,
+      backup: a.backup ?? b.backup,
+    );
+    return merged.isEmpty ? null : merged.encode();
+  }
+
   /// [other]'s notes and learned facts added under the keys this book has
   /// none for — the restore rule every table in a backup follows: what is
   /// here wins.
@@ -255,29 +601,74 @@ class MemoryBook {
     learned: {...other.learned, ...learned},
   );
 
-  /// The note for every key, learned facts included — what a backup carries.
-  /// Restored, the facts come back as part of the note: the user's from then
-  /// on.
-  /// The user's usual style is left out: a note under [kOwnStyleKey] would be
-  /// nobody's, and the style is learned again. So are temporary facts, which
-  /// a note would keep long past their day.
-  Map<String, String> get notesWithLearned {
-    final lasting = _copy(
-      learned: {
-        for (final MapEntry(:key, :value) in learned.entries)
-          key: [
-            for (final f in value)
-              if (!f.temporary) f,
-          ],
-      }..removeWhere((_, v) => v.isEmpty),
-    );
-    return {
-      for (final key in {...notes.keys, ...lasting.learned.keys})
-        if (key != kOwnStyleKey)
-          if (lasting.memoryFor([key], withStyle: true) case final memory
-              when memory.isNotEmpty)
-            key: memory,
+  /// What a backup carries, which has one text per key: the notes, and all
+  /// learned facts as one entry under [kArchivedFactsKey], read back by
+  /// [MemoryBook.fromArchive]. Not as part of the notes: those are the user's
+  /// words, used in every chat of that person, and a fact is only used where
+  /// it was learned.
+  Map<String, String> get toArchive => {
+    ...notes,
+    if (learned.isNotEmpty) kArchivedFactsKey: jsonEncode(_factsJson(learned)),
+  };
+
+  /// The book [toArchive] wrote. An older archive holds the learned facts as
+  /// a list at the end of each note. They come back as facts nobody knows the
+  /// chat of, see [_splitOldNote]: as notes they would pass for the user's
+  /// words, which are used in every chat.
+  factory MemoryBook.fromArchive(Map<String, String> archived) {
+    final notes = {...archived}..remove(kArchivedFactsKey);
+    if (archived[kArchivedFactsKey] case final kept?) {
+      Object? facts;
+      try {
+        facts = jsonDecode(kept);
+      } on FormatException {
+        // Unreadable: the notes are still worth restoring.
+      }
+      return MemoryBook(notes: notes, learned: _factsFromJson(facts));
+    }
+    final split = {
+      for (final MapEntry(:key, :value) in notes.entries)
+        key: _splitOldNote(value),
     };
+    return MemoryBook(
+      notes: {
+        for (final MapEntry(:key, value: (:note, facts: _)) in split.entries)
+          if (note.isNotEmpty) key: note,
+      },
+      learned: {
+        for (final MapEntry(:key, value: (note: _, :facts)) in split.entries)
+          if (facts.isNotEmpty) key: facts,
+      },
+    );
+  }
+
+  /// A note as archives before [kArchivedFactsKey] hold it, taken apart: the
+  /// learned facts were its last paragraph, each a "- " line of its own.
+  ///
+  /// A list right below other text is the user's, and so is one with a line
+  /// too long to have been learned. A list that stands alone could be either,
+  /// and is taken for learned: pinning a line of one's own again is less bad
+  /// than one person's words in the chat with another.
+  static ({String note, List<LearnedFact> facts}) _splitOldNote(String text) {
+    final at = text.lastIndexOf('\n\n');
+    final lines = text.substring(at < 0 ? 0 : at + 2).trimRight().split('\n');
+    if (!lines.every(
+      (l) => RegExp(r'^- \S').hasMatch(l) && l.length <= kStyleMaxChars + 2,
+    )) {
+      return (note: text, facts: const []);
+    }
+    return (
+      note: at < 0 ? '' : text.substring(0, at).trimRight(),
+      facts: [
+        for (final line in lines)
+          LearnedFact(
+            line.substring(2).trim(),
+            at: kLearnedSometime,
+            style: line.length > kPersonFactMaxChars + 2,
+            checked: true,
+          ),
+      ],
+    );
   }
 
   bool get isEmpty =>
@@ -300,14 +691,16 @@ class MemoryBook {
     final keyList = keys.toList();
     return _copy(
       learned: _setAllFacts(learned, keyList, [
-        for (final f in learnedFor(keyList))
+        for (final f in _all(keyList))
           if (_same(f, fact))
             LearnedFact(
               words,
               at: now,
               pinned: true,
+              confirmed: true,
               edited: true,
               style: f.style,
+              from: f.from,
               until: f.until,
               after: f.after,
               past: f.past,
@@ -319,7 +712,8 @@ class MemoryBook {
     );
   }
 
-  /// [fact] pinned — kept as it is whatever the model learns — or let go.
+  /// [fact] pinned — kept as it is whatever the model learns, and used in
+  /// every chat with that person ([LearnedFact.byUser]) — or let go.
   MemoryBook pinLearned(
     Iterable<String> keys,
     LearnedFact fact, {
@@ -328,8 +722,8 @@ class MemoryBook {
     final keyList = keys.toList();
     return _copy(
       learned: _setAllFacts(learned, keyList, [
-        for (final f in learnedFor(keyList))
-          _same(f, fact) ? f.copyWith(pinned: pinned) : f,
+        for (final f in _all(keyList))
+          _same(f, fact) ? f.copyWith(pinned: pinned, confirmed: pinned) : f,
       ]),
     );
   }
@@ -340,8 +734,8 @@ class MemoryBook {
     final keyList = keys.toList();
     return _copy(
       learned: _setAllFacts(learned, keyList, [
-        for (final f in learnedFor(keyList))
-          if (!_same(f, fact)) f,
+        for (final f in _all(keyList))
+          if (factKey(f.text) != factKey(fact.text)) f,
       ]),
       dismissed: _withDismissed(dismissed, keyList, [fact.text]),
     );
@@ -372,6 +766,21 @@ class MemoryBook {
   /// [factExpiry], and one already over when it is learned — the
   /// conversation was about last week — goes in as what it became, or not
   /// at all; see [LearnedFact.expiredAt].
+  ///
+  /// [rooms] are the ones the chat is made of, and [read] those of them the
+  /// conversation was in: every fact and style keeps the rooms it was learned
+  /// from ([LearnedFact.from]). Only what was learned from this chat's rooms
+  /// is rewritten, dropped or taken as known by the update. Something learned
+  /// before a second room was read with it stays, for the day the two are
+  /// taken apart ([LearnedFact.over]). Without [rooms], nothing is known
+  /// about where the facts come from.
+  ///
+  /// The model also writes from what it was shown of the memory, so where that
+  /// came from counts as read too, see [_shownRooms].
+  ///
+  /// A fact nobody knows the rooms of ([LearnedFact.unplaced]) is not touched:
+  /// the model was not shown it. Only one that says the same, word for word,
+  /// takes its place, and it does not count towards the limits.
   ({MemoryBook book, int added, int updated, int dropped}) applyLearning(
     MemoryUpdate update, {
     required List<String> chatKeys,
@@ -379,13 +788,65 @@ class MemoryBook {
     required List<NumberedFact> numbered,
     required DateTime now,
     List<String>? ownStyleKeys,
+    Set<String>? rooms,
+    Set<String>? read,
   }) {
+    final source = [
+      if (rooms != null)
+        {
+          ...?read,
+          if (read == null)
+            ...rooms
+          else
+            ..._shownRooms(
+              read,
+              rooms,
+              numbered: numbered,
+              keys: [
+                chatKeys,
+                ?ownStyleKeys,
+                for (final person in people) person.keys,
+              ],
+            ),
+        }.toList()..sort(),
+    ];
+    // What this chat may build on, and what it sees at all.
+    bool stands(LearnedFact f) =>
+        rooms == null ? f.pinned || f.over.isEmpty : !f.hiddenIn(rooms);
+    bool known(LearnedFact f) =>
+        stands(f) && (rooms == null || f.usableIn(rooms));
+    // Learned here already, wherever else it may be used by the user's pin.
+    bool here(LearnedFact f) =>
+        stands(f) && (rooms == null || f.learnedIn(rooms));
+    bool replaceable(LearnedFact f) =>
+        !f.pinned && known(f) && (rooms == null || !f.unplaced);
+    // [f] rewritten with what was just read.
+    List<List<String>> widened(LearnedFact f) => rooms == null
+        ? f.from
+        : _withRooms(const [], [
+            for (final from in f.from)
+              {...from, ...source.single}.toList()..sort(),
+          ]);
+    // [facts] with what is at [i] replaced by [by], or dropped for null. The
+    // old one is kept where the new one, or this chat, does not reach.
+    void replace(List<LearnedFact> facts, int i, LearnedFact? by) {
+      final was = facts[i];
+      final reach = by == null ? widened(was) : by.from;
+      final kept =
+          was.from.isEmpty ||
+              reach.isEmpty ||
+              was.from.every((from) => reach.any(from.toSet().containsAll))
+          ? null
+          : was.copyWith(over: _withRooms(was.over, reach));
+      facts.replaceRange(i, i + 1, [?kept, ?by]);
+    }
+
     // Every layer the update may touch, as lists to change in place.
     final layers = <String, ({List<String> keys, List<LearnedFact> facts})>{};
     ({List<String> keys, List<LearnedFact> facts}) layer(List<String> keys) =>
         layers.putIfAbsent(
           keys.join('\u0000'),
-          () => (keys: keys, facts: learnedFor(keys).toList()),
+          () => (keys: keys, facts: _all(keys).toList()),
         );
     var added = 0;
     var updated = 0;
@@ -399,16 +860,26 @@ class MemoryBook {
       final target = numbered[change.id - 1];
       final facts = layer(target.keys).facts;
       final i = facts.indexWhere(
-        (f) => !f.style && factKey(f.text) == factKey(target.text),
+        (f) =>
+            !f.style &&
+            replaceable(f) &&
+            factKey(f.text) == factKey(target.text),
       );
-      if (i < 0 || facts[i].pinned) continue;
+      if (i < 0) continue;
       final text = _cleanFact(change.fact);
       if (text == null) continue;
       final was = facts[i];
       final timed = change.until != null;
       if (factKey(text) == factKey(was.text) && !timed) continue;
+      final from = widened(was);
       final fact = timed
-          ? _newFact(text, until: change.until, after: change.after, now: now)
+          ? _newFact(
+              text,
+              until: change.until,
+              after: change.after,
+              now: now,
+              from: from,
+            )
           : LearnedFact(
               text,
               at: now,
@@ -416,14 +887,15 @@ class MemoryBook {
               after: was.after,
               past: was.past,
               checked: true,
+              from: from,
             );
       if (fact == null) {
-        facts.removeAt(i);
+        replace(facts, i, null);
         dropped++;
         continue;
       }
       if (fact == was) continue;
-      facts[i] = fact;
+      replace(facts, i, fact);
       remember(target.keys, text);
       updated++;
     }
@@ -431,11 +903,15 @@ class MemoryBook {
       if (id < 1 || id > numbered.length) continue;
       final target = numbered[id - 1];
       final facts = layer(target.keys).facts;
-      final before = facts.length;
-      facts.removeWhere(
-        (f) => !f.pinned && !f.style && factKey(f.text) == factKey(target.text),
+      final i = facts.indexWhere(
+        (f) =>
+            !f.style &&
+            replaceable(f) &&
+            factKey(f.text) == factKey(target.text),
       );
-      dropped += before - facts.length;
+      if (i < 0) continue;
+      replace(facts, i, null);
+      dropped++;
     }
     for (final addition in update.adds) {
       final cleaned = _cleanFact(addition.fact);
@@ -445,6 +921,7 @@ class MemoryBook {
         until: addition.until,
         after: addition.after,
         now: now,
+        from: source,
       );
       // Over already, and nothing worth keeping about it.
       if (fact == null) continue;
@@ -458,15 +935,22 @@ class MemoryBook {
       // Said in the chat's memory already counts for a person's fact too.
       if (person != null && _noteSays(noteFor(chatKeys), text)) continue;
       final facts = layer(keys).facts;
-      if (facts.any((f) => !f.style && factKey(f.text).contains(key))) {
+      if (facts.any(
+        (f) => !f.style && here(f) && factKey(f.text).contains(key),
+      )) {
+        continue;
+      }
+      // Learned in another chat, and now here too.
+      if (_alsoFrom(facts, fact)) {
+        updated++;
         continue;
       }
       // More than an unpinned fact said: it takes that one's place.
       final i = facts.indexWhere(
-        (f) => !f.pinned && !f.style && key.contains(factKey(f.text)),
+        (f) => !f.style && replaceable(f) && key.contains(factKey(f.text)),
       );
       if (i >= 0) {
-        facts[i] = fact;
+        replace(facts, i, fact);
         updated++;
       } else {
         facts.add(fact);
@@ -486,13 +970,28 @@ class MemoryBook {
       final key = factKey(text);
       if (_dismissedFor(keys).any((d) => factKey(d) == key)) continue;
       final facts = layer(keys).facts;
-      final i = facts.indexWhere((f) => f.style);
+      if (facts.any(
+        (f) => f.style && known(f) && (f.pinned || factKey(f.text) == key),
+      )) {
+        continue;
+      }
+      final style = LearnedFact(text, at: now, style: true, from: source);
+      if (_alsoFrom(facts, style)) {
+        updated++;
+        continue;
+      }
+      // Another chat's stays beside this one's.
+      final i = facts.indexWhere((f) => f.style && replaceable(f));
       if (i >= 0) {
-        if (facts[i].pinned || factKey(facts[i].text) == key) continue;
-        facts[i] = LearnedFact(text, at: now, style: true);
+        replace(
+          facts,
+          i,
+          // The model wrote it on from the one before.
+          rooms == null ? style : style.copyWith(from: widened(facts[i])),
+        );
         updated++;
       } else {
-        facts.add(LearnedFact(text, at: now, style: true));
+        facts.add(style);
         added++;
       }
       remember(keys, text);
@@ -512,7 +1011,11 @@ class MemoryBook {
       final limit = id == chatKeys.join('\u0000')
           ? kChatLearnedLimit
           : kPersonLearnedLimit;
-      next = _setAllFacts(next, keys, _keepNewest(facts, limit));
+      next = _setAllFacts(
+        next,
+        keys,
+        _keepNewest(facts, limit, keepUnplaced: rooms != null),
+      );
     }
     return (
       book: _copy(
@@ -523,6 +1026,74 @@ class MemoryBook {
       updated: updated,
       dropped: dropped,
     );
+  }
+
+  /// The rooms among [rooms] that the model could write from without having
+  /// [read] them: those of the facts it was shown — the [numbered] ones, and
+  /// the pinned ones and the styles under [keys]. Of several times a fact was
+  /// learned, the one that asks for the fewest more. All of them for one that
+  /// does not say, and for the user's note, which may be about any of them.
+  Set<String> _shownRooms(
+    Set<String> read,
+    Set<String> rooms, {
+    required List<NumberedFact> numbered,
+    required List<List<String>> keys,
+  }) {
+    if (read.containsAll(rooms)) return const {};
+    final shown = <LearnedFact?>[
+      for (final n in numbered)
+        _all(n.keys)
+            .where((f) => !f.style && factKey(f.text) == factKey(n.text))
+            .where((f) => f.usableIn(rooms))
+            .firstOrNull,
+      for (final k in keys) ...[
+        if (noteFor(k).isNotEmpty) null,
+        for (final f in learnedFor(k, rooms: rooms, only: true, pins: false))
+          if (f.pinned || f.style) f,
+      ],
+      for (final f in learnedFor(const [kOwnStyleKey]))
+        if (f.learnedIn(rooms)) f,
+    ];
+    final more = <String>{};
+    for (final f in shown) {
+      final sets = [
+        for (final from in f?.from ?? const <List<String>>[])
+          if (rooms.containsAll(from)) from.toSet().difference(read),
+      ]..sort((a, b) => a.length.compareTo(b.length));
+      if (sets.isEmpty) return rooms;
+      more.addAll(sets.first);
+    }
+    return more;
+  }
+
+  /// [fact] noted as learned from its rooms too, where [facts] hold the same
+  /// words from elsewhere. False when they do not.
+  static bool _alsoFrom(List<LearnedFact> facts, LearnedFact fact) {
+    if (fact.from.isEmpty) return false;
+    final i = facts.indexWhere(
+      (f) =>
+          f.over.isEmpty &&
+          f.style == fact.style &&
+          factKey(f.text) == factKey(fact.text),
+    );
+    if (i < 0) return false;
+    final was = facts[i];
+    facts[i] = was.edited || was.pinned
+        ? was.copyWith(from: _withRooms(was.from, fact.from))
+        : was.from.isEmpty
+        ? fact
+        : LearnedFact(
+            was.text,
+            at: was.at,
+            style: was.style,
+            until: was.until,
+            // Said in one of the two places only, it is not the other's.
+            after: was.after == fact.after ? was.after : null,
+            past: was.past,
+            checked: was.checked,
+            from: _withRooms(was.from, fact.from),
+          );
+    return true;
   }
 
   /// Every temporary fact whose day has passed at [now] gone, or turned into
@@ -547,13 +1118,18 @@ class MemoryBook {
 
   /// The learned facts never sorted into lasting or temporary — learned
   /// before that was asked — that the model may sort: not pinned, not a
-  /// style. Each once, oldest first.
+  /// style, and not one it may not be told ([LearnedFact.tellable]). Each
+  /// once, oldest first.
   List<LearnedFact> get unchecked {
     final seen = <String>{};
     return [
       for (final facts in learned.values)
         for (final f in facts)
-          if (!f.checked && !f.pinned && !f.style && seen.add(factKey(f.text)))
+          if (!f.checked &&
+              !f.pinned &&
+              !f.style &&
+              f.tellable &&
+              seen.add(factKey(f.text)))
             f,
     ]..sort((a, b) => a.at.compareTo(b.at));
   }
@@ -577,6 +1153,7 @@ class MemoryBook {
         if (fact.checked ||
             fact.pinned ||
             fact.style ||
+            !fact.tellable ||
             !askedKeys.contains(id)) {
           kept.add(fact);
           continue;
@@ -615,7 +1192,7 @@ class MemoryBook {
     if (personKeys.every(chatSet.contains)) return this;
     final chatNote = noteFor(chatKeys);
     final chatFacts = [
-      for (final f in learnedFor(chatKeys))
+      for (final f in _all(chatKeys))
         if (!f.style) f,
     ];
     final chatWaiting = suggestionsFor(chatKeys);
@@ -637,19 +1214,18 @@ class MemoryBook {
       if (extraNote.isNotEmpty) extraNote,
     ].join('\n\n');
 
-    final personFacts = learnedFor(personKeys).toList();
+    final personFacts = _all(personKeys);
     for (final fact in chatFacts) {
-      final i = personFacts.indexWhere(
-        (f) => !f.style && factKey(f.text) == factKey(fact.text),
-      );
+      final i = personFacts.indexWhere((f) => !f.style && _same(f, fact));
       if (i < 0) {
         personFacts.add(fact);
-      } else if (fact.pinned && !personFacts[i].pinned) {
+      } else if ((fact.pinned && !personFacts[i].pinned) ||
+          (fact.byUser && !personFacts[i].byUser)) {
         personFacts[i] = fact;
       }
     }
     final chatStyles = [
-      for (final f in learnedFor(chatKeys))
+      for (final f in _all(chatKeys))
         if (f.style) f,
     ];
 
@@ -738,11 +1314,13 @@ class MemoryBook {
 
   /// The learned facts of the chat under [chatKeys] and of its [people] that
   /// the model may change, numbered from 1 in the order returned — pinned ones
-  /// are not among them. At most [maxChars] of them in all, the chat's first.
+  /// are not among them, nor, given the chat's [rooms], what was learned
+  /// anywhere else: rewritten here it would pass for this chat's. At most [maxChars] of them in all, the chat's first.
   List<NumberedFact> numberedFacts(
     List<String> chatKeys,
     List<MemoryPerson> people, {
     int maxChars = 6000,
+    Set<String>? rooms,
   }) {
     final result = <NumberedFact>[];
     var used = 0;
@@ -754,8 +1332,10 @@ class MemoryBook {
       for (final p in people)
         if (p.keys.join('\u0000') != chatId) (p.keys, p.name),
     ]) {
-      for (final fact in learnedFor(keys)) {
+      for (final fact in learnedFor(keys, rooms: rooms, only: rooms != null)) {
+        // Rewritten, it would lose that it is the user's wording.
         if (fact.pinned || fact.style) continue;
+        if (rooms != null && fact.unplaced) continue;
         used += fact.text.length + 12;
         if (used > maxChars) return result;
         result.add((
@@ -770,7 +1350,8 @@ class MemoryBook {
   }
 
   static bool _same(LearnedFact a, LearnedFact b) =>
-      factKey(a.text) == factKey(b.text);
+      factKey(a.text) == factKey(b.text) &&
+      (a.pinned || a.over.isEmpty) == (b.pinned || b.over.isEmpty);
 
   static MemoryPerson? _personNamed(List<MemoryPerson> people, String? name) {
     final wanted = name?.trim().toLowerCase() ?? '';
@@ -796,6 +1377,7 @@ class MemoryBook {
     required String? until,
     required String? after,
     required DateTime now,
+    List<List<String>> from = const [],
   }) {
     final end = factExpiry(until, now: now);
     final note = after == null ? null : _cleanFact(after);
@@ -805,6 +1387,7 @@ class MemoryBook {
       until: end,
       after: end == null ? null : note,
       checked: true,
+      from: from,
     ).expiredAt(now);
   }
 
@@ -819,19 +1402,35 @@ class MemoryBook {
     return text;
   }
 
-  /// [facts] cut to the newest [limit], every pinned one and the style
-  /// profile kept, in the order they were.
-  static List<LearnedFact> _keepNewest(List<LearnedFact> facts, int limit) {
-    if (facts.length <= limit) return facts;
-    final unpinned = [
-      for (final f in facts)
-        if (!f.pinned && !f.style) f,
-    ]..sort((a, b) => b.at.compareTo(a.at));
-    final room = math.max(0, limit - (facts.length - unpinned.length));
-    final keep = unpinned.take(room).toSet();
+  /// [facts] cut to the newest [limit], every pinned one kept, in the order
+  /// they were. Those kept for when a chat is taken apart and the styles are
+  /// counted for themselves, so neither pushes out a fact in use. With
+  /// [keepUnplaced], those nobody knows the rooms of are neither counted nor
+  /// cut: there will be no more of them, and they may be all there is.
+  static List<LearnedFact> _keepNewest(
+    List<LearnedFact> facts,
+    int limit, {
+    required bool keepUnplaced,
+  }) {
+    bool stays(LearnedFact f) => f.pinned || (keepUnplaced && f.unplaced);
+    final keep = Set<LearnedFact>.identity();
+    void newest(bool Function(LearnedFact f) which, int most) {
+      final some = [
+        for (final f in facts)
+          if (!stays(f) && which(f)) f,
+      ]..sort((a, b) => b.at.compareTo(a.at));
+      keep.addAll(some.take(math.max(0, most)));
+    }
+
+    final fixed = facts.where(
+      (f) => f.pinned || (f.style && f.over.isEmpty && !stays(f)),
+    );
+    newest((f) => !f.style && f.over.isEmpty, limit - fixed.length);
+    newest((f) => !f.style && f.over.isNotEmpty, limit);
+    newest((f) => f.style, kLearnedStyleLimit);
     return [
       for (final f in facts)
-        if (f.pinned || f.style || keep.contains(f)) f,
+        if (stays(f) || keep.contains(f)) f,
     ];
   }
 
@@ -962,6 +1561,31 @@ class MemoryBook {
       '${suggestions.length} with suggestions)';
 }
 
+/// The entry of a backup that holds the learned facts of the whole book, see
+/// [MemoryBook.toArchive]. No memory is filed under it.
+const String kArchivedFactsKey = 'learned-facts';
+
+/// When a fact was learned whose day nobody kept.
+final DateTime kLearnedSometime = DateTime.fromMillisecondsSinceEpoch(0);
+
+/// [sets] of rooms with [more] added: each once, and none that asks for more
+/// rooms than another one there.
+List<List<String>> _withRooms(
+  List<List<String>> sets,
+  Iterable<List<String>> more,
+) {
+  var result = [...sets];
+  for (final add in more) {
+    if (result.any(add.toSet().containsAll)) continue;
+    result = [
+      for (final set in result)
+        if (!set.toSet().containsAll(add)) set,
+      add,
+    ];
+  }
+  return List.unmodifiable(result);
+}
+
 /// Whether a line of [note] says [fact] already, compared through [factKey].
 bool _noteSays(String note, String fact) {
   final key = factKey(fact);
@@ -981,12 +1605,15 @@ class LearnedFact {
     this.text, {
     required this.at,
     this.pinned = false,
+    this.confirmed = false,
     this.edited = false,
     this.style = false,
     this.until,
     this.after,
     this.past = false,
     this.checked = false,
+    this.from = const [],
+    this.over = const [],
   });
 
   /// One short sentence.
@@ -997,6 +1624,14 @@ class LearnedFact {
 
   /// The user edited or pinned it: the model never changes or drops it.
   final bool pinned;
+
+  /// Whether they pinned or edited it knowing that it is used in other chats
+  /// too: marked since the memory page says so. A pin from before, or made in
+  /// an older app, only kept the model from changing it.
+  final bool confirmed;
+
+  /// Whether the user made it theirs, wherever it was learned.
+  bool get byUser => pinned && confirmed;
 
   /// The user wrote this version of it.
   final bool edited;
@@ -1021,6 +1656,35 @@ class LearnedFact {
   /// [MemoryBook.unchecked].
   final bool checked;
 
+  /// The rooms it was learned from: every entry is one time it was learned,
+  /// with the rooms that were read then. Empty for a fact from before this
+  /// was kept.
+  final List<List<String>> from;
+
+  /// Where something else took its place: in a chat with all the rooms of an
+  /// entry. Taken apart, the chat has this fact again.
+  final List<List<String>> over;
+
+  /// Whether a chat made of [rooms] may use it unasked: everything it was
+  /// learned from is in that chat, or the user made it theirs.
+  bool usableIn(Set<String> rooms) => byUser || learnedIn(rooms);
+
+  /// Whether nobody knows which rooms it was learned from: it is from before
+  /// that was kept, or went through a version that does not.
+  bool get unplaced => from.isEmpty;
+
+  /// Whether an AI may be told it at all. One nobody knows the rooms of may
+  /// have been learned in a group, or in the chat with somebody else: it is
+  /// kept and shown, and told to nobody until it is learned again in a known
+  /// chat, or the user makes it theirs.
+  bool get tellable => byUser || !unplaced;
+
+  /// Whether all it was learned from, at one time, is among [rooms].
+  bool learnedIn(Set<String> rooms) => from.any(rooms.containsAll);
+
+  /// Whether something else took its place in a chat made of [rooms].
+  bool hiddenIn(Set<String> rooms) => !pinned && over.any(rooms.containsAll);
+
   /// Whether it goes at some point.
   bool get temporary => until != null;
 
@@ -1038,19 +1702,29 @@ class LearnedFact {
       until: end.add(kPastNoteKeep),
       past: true,
       checked: true,
+      from: from,
+      over: over,
     ).expiredAt(now);
   }
 
-  LearnedFact copyWith({bool? pinned}) => LearnedFact(
+  LearnedFact copyWith({
+    bool? pinned,
+    bool? confirmed,
+    List<List<String>>? from,
+    List<List<String>>? over,
+  }) => LearnedFact(
     text,
     at: at,
     pinned: pinned ?? this.pinned,
+    confirmed: confirmed ?? this.confirmed,
     edited: edited,
     style: style,
     until: until,
     after: after,
     past: past,
     checked: checked,
+    from: from ?? this.from,
+    over: over ?? this.over,
   );
 
   /// This fact as sorted by the model: lasting, or temporary until [until].
@@ -1058,24 +1732,43 @@ class LearnedFact {
     text,
     at: at,
     pinned: pinned,
+    confirmed: confirmed,
     edited: edited,
     style: style,
     until: until,
     after: until == null ? null : after,
     checked: true,
+    from: from,
+    over: over,
   );
 
   Map<String, Object?> toJson() => {
     't': text,
     'at': at.millisecondsSinceEpoch,
     if (pinned) 'pin': true,
+    if (confirmed) 'ok': true,
     if (edited) 'edit': true,
     if (style) 'style': true,
     if (until != null) 'until': until!.millisecondsSinceEpoch,
     if (after != null) 'after': after,
     if (past) 'past': true,
     if (checked) 'c': true,
+    if (from.isNotEmpty) _fromKey: from,
+    if (over.isNotEmpty) _overKey: over,
   };
+
+  /// Not `from` and `over`: builds that were never released wrote rooms there
+  /// that they had only worked out, and could be wrong about.
+  static const String _fromKey = 'rooms';
+  static const String _overKey = 'overRooms';
+
+  static List<List<String>> _roomsFromJson(Object? raw) => [
+    if (raw is List)
+      for (final set in raw)
+        // One that is not all there would say less than it did.
+        if (set is List && set.isNotEmpty && set.every((r) => r is String))
+          List<String>.unmodifiable(set),
+  ];
 
   static LearnedFact? fromJson(Object? json) {
     if (json is! Map) return null;
@@ -1088,12 +1781,15 @@ class LearnedFact {
       text,
       at: DateTime.fromMillisecondsSinceEpoch(at),
       pinned: json['pin'] == true,
+      confirmed: json['ok'] == true,
       edited: json['edit'] == true,
       style: json['style'] == true,
       until: until is int ? DateTime.fromMillisecondsSinceEpoch(until) : null,
       after: after is String && after.trim().isNotEmpty ? after : null,
       past: json['past'] == true,
       checked: json['c'] == true,
+      from: _roomsFromJson(json[_fromKey]),
+      over: _roomsFromJson(json[_overKey]),
     );
   }
 
@@ -1103,16 +1799,37 @@ class LearnedFact {
       other.text == text &&
       other.at == at &&
       other.pinned == pinned &&
+      other.confirmed == confirmed &&
       other.edited == edited &&
       other.style == style &&
       other.until == until &&
       other.after == after &&
       other.past == past &&
-      other.checked == checked;
+      other.checked == checked &&
+      _sameRooms(other.from, from) &&
+      _sameRooms(other.over, over);
+
+  static bool _sameRooms(List<List<String>> a, List<List<String>> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!listEquals(a[i], b[i])) return false;
+    }
+    return true;
+  }
 
   @override
-  int get hashCode =>
-      Object.hash(text, at, pinned, edited, style, until, after, past, checked);
+  int get hashCode => Object.hash(
+    text,
+    at,
+    pinned,
+    confirmed,
+    edited,
+    style,
+    until,
+    after,
+    past,
+    checked,
+  );
 
   @override
   String toString() =>
@@ -1218,6 +1935,9 @@ const int kChatLearnedLimit = 24;
 /// The same for one person, whose memory is meant to stay a few lines.
 const int kPersonLearnedLimit = 10;
 
+/// The most learned style profiles one person keeps, each from another chat.
+const int kLearnedStyleLimit = 6;
+
 /// The keys [MemoryBook] files [chat]'s own memory under: one per room the
 /// chat is made of, so a merged chat finds what was written while its rooms
 /// were separate chats, and each keeps it if they are split again.
@@ -1275,6 +1995,8 @@ class AiMemory {
     this.about,
     this.people = const [],
     this.style = AiStyle.none,
+    this.here,
+    this.learnedHere,
   });
 
   /// The chat memory, untrimmed.
@@ -1290,6 +2012,21 @@ class AiMemory {
   /// How the user writes here, and how the people do: for the features that
   /// write a message the user sends, see [stylePromptBlock].
   final AiStyle style;
+
+  /// The part of it that was learned from the rooms this chat is made of now,
+  /// or that the user wrote or pinned about it; see `aiMemoryFrom`.
+  final AiMemory? here;
+
+  /// As [here], without what the user pinned or edited in another chat.
+  final AiMemory? learnedHere;
+
+  /// What a reply may be written from that is suggested without the user
+  /// asking for one: [here], and nothing where that is not known.
+  AiMemory get ofThisChatOnly => here ?? const AiMemory();
+
+  /// What a reply may be written from that is sent without anybody reading it
+  /// first: the user's notes and [learnedHere].
+  AiMemory get forAutomaticReply => learnedHere ?? const AiMemory();
 
   bool get isEmpty =>
       chat.trim().isEmpty &&

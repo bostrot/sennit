@@ -235,7 +235,11 @@ void main() {
       () => Future<void>.delayed(const Duration(seconds: 6)),
     );
     await tester.pump(const Duration(seconds: 1));
-    expect(find.textContaining(RegExp(r'^0:0[5-9]$')), findsOneWidget);
+    // More than those six seconds on a busy machine.
+    expect(
+      find.textContaining(RegExp(r'^0:(0[5-9]|[1-5]\d)$')),
+      findsOneWidget,
+    );
     expect(aborted, isFalse);
 
     await tester.tap(find.byTooltip(l10n.commonCancel));

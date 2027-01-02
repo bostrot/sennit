@@ -53,7 +53,13 @@ typedef SyncMerge =
 /// matters by still having it.
 typedef SyncExpiry = bool Function(String key, String? value, Hlc? hlc);
 
+/// Whether this device's own [value] of [key] stands against any other,
+/// however much later that one was written: a newer one is then merged like
+/// two edits instead of replacing it. The key needs a [SyncMerge].
+typedef SyncHold = bool Function(String key, String value);
+
 SyncMerge? _noMerge(String key) => null;
+bool _noHold(String key, String value) => false;
 bool _keepAll(String key, String? value, Hlc? hlc) => false;
 
 /// One round's outcome.
@@ -94,7 +100,8 @@ class Reconciled {
 /// read it, not because someone removed it: it is no edit, and the value last
 /// shared is written back. A key in [merges] that changed here and in
 /// [remote] since the last round — or meets [remote] for the first time — is
-/// merged instead of one side replacing the other.
+/// merged instead of one side replacing the other. So is one whose value here
+/// [holds], changed or not.
 Reconciled reconcile({
   required Map<String, SyncRecord> state,
   required Map<String, String> local,
@@ -102,6 +109,7 @@ Reconciled reconcile({
   required HlcClock clock,
   Set<String> lost = const {},
   SyncMerge? Function(String key) mergeFor = _noMerge,
+  SyncHold holds = _noHold,
   SyncExpiry expired = _keepAll,
 }) {
   final next = {
@@ -159,7 +167,8 @@ Reconciled reconcile({
           : known
           ? null
           : record?.entry;
-      if (edited && theirs != null) {
+      final held = now != null && theirs?.value != now && holds(key, now);
+      if ((edited || held) && theirs != null) {
         clock.receive(theirs.hlc);
         final merged = merge(
           base: known ? record.value : null,

@@ -6,12 +6,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/draft_providers.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/app/taken_out.dart';
 import 'package:weft/features/chat/chat_view.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
+import 'package:weft/services/notifications/kept_replies.dart';
+import 'package:weft/services/notifications/notification_service.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
 
+import 'support/background_process.dart';
 import 'support/golden_harness.dart';
 import 'support/load_repository.dart';
 
@@ -79,6 +83,66 @@ void main() {
     );
   });
 
+  testWidgets('a reply from a notification that was not sent comes into the '
+      'open chat, and typing there does not lose it', (tester) async {
+    final app = await open(tester);
+    app.select(first);
+    await tester.pumpAndSettle();
+    await tester.enterText(composer().last, 'half a thought');
+    // In the background: another isolate gives it up.
+    final kept = KeptReplies(stores.settings);
+    final id = KeptReplies.newId();
+    kept
+      ..keep(
+        NotificationActivation(
+          payload: replyTo(first, 'on my way').payload,
+          sendId: id,
+        ),
+        'on my way',
+      )
+      ..giveUp(id);
+    await tester.pump(const Duration(seconds: 2));
+    expect(stores.settings.getString('draft.$first'), 'half a thought');
+    expect(kept.all, hasLength(1));
+
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump(const Duration(seconds: 2));
+    const both = 'half a thought\non my way';
+    expect(tester.widget<TextField>(composer().last).controller!.text, both);
+    expect(stores.settings.getString('draft.$first'), both);
+    expect(kept.all, isEmpty);
+  });
+
+  testWidgets('a reply that was not sent shows in the inbox and in its chat', (
+    tester,
+  ) async {
+    final kept = KeptReplies(stores.settings);
+    final id = KeptReplies.newId();
+    kept
+      ..keep(
+        NotificationActivation(
+          payload: replyTo(first, 'on my way').payload,
+          sendId: id,
+        ),
+        'on my way',
+      )
+      ..giveUp(id);
+    final app = await open(tester);
+    await tester.pumpAndSettle();
+    expect(rowDraft(tester, first), 'on my way');
+    app.select(first);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(composer().last).controller!.text,
+      'on my way',
+    );
+  });
+
   testWidgets('a draft is saved while typing, before the chat is left', (
     tester,
   ) async {
@@ -127,12 +191,17 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(stores.settings.getString('draft.$mergedId'), 'see you at');
 
+    container.read(takenOutProvider).addRooms([second]);
     repository.comeApart();
     await tester.pumpAndSettle();
-    await tester.enterText(composer().last, 'see you at the pier');
     await tester.pump(const Duration(seconds: 2));
-    expect(stores.settings.getString('draft.$first'), 'see you at the pier');
+    expect(stores.settings.getString('draft.$first'), 'see you at');
     expect(stores.settings.getString('draft.$second'), isNull);
+    // What is typed from here on is for the chat on screen.
+    await tester.enterText(composer().last, 'who is this?');
+    await tester.pump(const Duration(seconds: 2));
+    expect(stores.settings.getString('draft.$first'), 'see you at');
+    expect(stores.settings.getString('draft.$second'), 'who is this?');
     expect(stores.settings.getString('draft.$mergedId'), isNull);
   });
 }

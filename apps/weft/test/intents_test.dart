@@ -3,6 +3,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/intents.dart';
 
 void main() {
+  test('a link with broken escapes is no link, and does not throw', () {
+    for (final url in [
+      'weft://chat/%FF',
+      'weft://search?q=%FF',
+      'weft://chat/a?event=%FF',
+      'sms:+15550100?body=%FF',
+      'sms:%FF?body=hi',
+      'https://weft.bostrot.com/chat/%FF',
+    ]) {
+      expect(WeftLink.parse(url), isNull, reason: url);
+    }
+    for (final url in [
+      'https://matrix.to/#/%23a%FF:example.org',
+      'matrix:r/a%FF:example.org',
+      'matrix:roomid/a:example.org?via=%FF',
+    ]) {
+      expect(() => WeftLink.parse(url), returnsNormally, reason: url);
+    }
+  });
+
+  test('a long task\'s notification opens its page', () {
+    LongTaskPage? page(String link) => switch (WeftLink.parse(link)) {
+      OpenTaskLink(:final page) => page,
+      _ => null,
+    };
+    expect(page('weft://models'), LongTaskPage.models);
+    expect(page('weft://backup'), LongTaskPage.backup);
+    expect(page('weft://web'), LongTaskPage.web);
+  });
+
   group('WeftLink.parse', () {
     test('opens a chat from both schemes identically', () {
       final custom = WeftLink.parse('weft://chat/!abc:example.org');

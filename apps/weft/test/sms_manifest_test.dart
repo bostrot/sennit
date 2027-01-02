@@ -60,6 +60,21 @@ void main() {
     }
   });
 
+  test('asks for the phone state on Android 8.0 and older only', () {
+    // Android 8.0 throws on every send without it. Nothing newer needs it, and
+    // nobody else should be asked.
+    expect(
+      manifest,
+      matches(
+        RegExp(
+          r'android:name="android\.permission\.READ_PHONE_STATE"\s+'
+          'android:maxSdkVersion="26"/>',
+        ),
+      ),
+    );
+    expect('READ_PHONE_STATE'.allMatches(manifest), hasLength(1));
+  });
+
   test('declares the SMS_DELIVER receiver, guarded by BROADCAST_SMS', () {
     expect(manifest, contains('android:name=".sms.SmsReceiver"'));
     expect(
@@ -95,6 +110,19 @@ void main() {
         'android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE"',
       ),
     );
+  });
+
+  test('lets the respond-via-message service call startForeground', () {
+    // A phone app may start it with startForegroundService. From Android 14 a
+    // service without a type cannot answer that, and Android ends the app.
+    final service = manifest.substring(
+      manifest.indexOf('android:name=".sms.HeadlessSmsSendService"'),
+    );
+    expect(
+      service.substring(0, service.indexOf('>')),
+      contains('android:foregroundServiceType="shortService"'),
+    );
+    expect(manifest, contains('android.permission.FOREGROUND_SERVICE"'));
   });
 
   test('accepts ACTION_SENDTO on all four telephony schemes', () {

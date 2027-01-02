@@ -1,15 +1,20 @@
 /// Anonymous usage statistics, and only for someone who said yes to them.
 ///
 /// Sennit's own Plausible server (self-hosted, no cookies, no stored IP
-/// addresses) is told which screens are opened and a handful of feature
-/// events. What may go out is fixed here, in types rather than in strings: a
-/// screen is named after the widget that draws it, never after the chat or
-/// person on it, and every event detail is an enum value. There is no way to
-/// pass free text, a room, a user or a message into this file.
+/// addresses) is told once a day that the app was opened, which screens are
+/// opened and a handful of feature events; after a yes to the question asked
+/// now, only what `usage_list.dart` names. What may go out is fixed here, in
+/// types rather than in strings: a screen is named after the widget that draws
+/// it, never after the chat or person on it, and every event detail is an enum
+/// value or a version number. There is no way to pass free text, a room, a
+/// user or a message into this file.
 library;
 
 import 'package:flutter/widgets.dart';
 import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
+
+import 'usage_consent.dart';
+import 'usage_list.dart';
 
 /// The Plausible server and the site the events are filed under.
 const String kUsageStatsServer = 'https://analytics.bostrot.com';
@@ -22,6 +27,12 @@ typedef UsageSender =
       required String page,
       required Map<String, String> props,
     });
+
+/// The one event a day that says a device is in use.
+const String kAppOpenedEvent = 'App opened';
+
+/// A page was opened, by the name Plausible knows this under.
+const String kPageEvent = 'pageview';
 
 /// The AI features worth counting: the ones a person starts by hand.
 enum AiUsage { translate, quickMessage, transcribe }
@@ -45,19 +56,23 @@ enum ConnectObstacle {
 /// How Pro was bought.
 enum ProPurchaseSource { store, licence }
 
-/// Records screens and feature events, while [allowed] says so.
+/// Records screens and feature events, as far as [consent] goes.
 ///
-/// [allowed] is asked at every event rather than once, so switching the
-/// setting off stops the next event, not the next launch.
+/// It is asked at every event rather than once, so switching the setting off
+/// stops the next event, not the next launch.
 class UsageStats {
   UsageStats({
-    required this.allowed,
+    required this.consent,
     required UsageSender send,
     this.props = const {},
   }) : _send = send;
 
-  /// Whether the user opted in and nothing on the platform says otherwise.
-  final bool Function() allowed;
+  /// What the user said yes to; nothing where the platform says otherwise.
+  final UsageConsent Function() consent;
+
+  /// Whether to ask what stopped somebody from connecting a messenger. Only
+  /// with an earlier yes; the question asked now does not name it.
+  bool get asksWhatStopped => consent() == UsageConsent.earlier;
 
   /// The app version and the platform, sent with every event but
   /// [connectStopped].
@@ -65,8 +80,31 @@ class UsageStats {
 
   final UsageSender _send;
 
-  /// A screen was opened.
-  void screen(String page) => _event('pageview', page: page);
+  /// A screen was opened: under its own name with an earlier yes, else as the
+  /// kind of page it is, if it is one that is counted.
+  void screen(String page) {
+    final path = switch (consent()) {
+      UsageConsent.none => null,
+      UsageConsent.current => UsagePage.of(page)?.path,
+      UsageConsent.earlier => page,
+    };
+    if (path != null) _event(kPageEvent, page: path);
+  }
+
+  /// The app was started and shows the chats. An earlier yes had no such
+  /// event.
+  void started() {
+    if (consent() == UsageConsent.current) {
+      _event(kPageEvent, page: UsagePage.chatList.path);
+    }
+  }
+
+  /// This device used Sennit today; see `DailyCount`, which keeps it to once
+  /// a day.
+  void appOpened({int? systemVersion}) => _event(
+    kAppOpenedEvent,
+    detail: {'system_version': ?systemVersion?.toString()},
+  );
 
   void bridgeConnected(ChatNetwork network) =>
       _event('Bridge connected', detail: {'network': network.id});
@@ -93,13 +131,17 @@ class UsageStats {
     Map<String, String> detail = const {},
     bool bare = false,
   }) {
-    if (!allowed()) return;
+    final sent = {if (!bare) ...props, ...detail};
+    switch (consent()) {
+      case UsageConsent.none:
+        return;
+      case UsageConsent.current:
+        if (!onUsageList(name: name, page: page, props: sent)) return;
+      case UsageConsent.earlier:
+        break;
+    }
     // Statistics never get in the way: a failed send is a lost count.
-    _send(
-      name: name,
-      page: page,
-      props: {if (!bare) ...props, ...detail},
-    ).catchError((Object _) {});
+    _send(name: name, page: page, props: sent).catchError((Object _) {});
   }
 }
 

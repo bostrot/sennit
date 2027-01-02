@@ -12,6 +12,7 @@ import 'package:weft/features/components/qr_card.dart';
 import 'package:weft/features/settings/sennit_web_screen.dart';
 import 'package:weft/services/web/pairing_registry.dart';
 import 'package:weft/services/web/relay_connection.dart';
+import 'package:weft/services/web/relay_lines.dart';
 import 'package:weft/services/web/web_bundle_store.dart';
 
 /// The phone half of Sennit Web as the user sees it: the switch, where to
@@ -119,6 +120,112 @@ void main() {
     expect(find.text('Pair a browser'), findsNWidgets(2));
   });
 
+  group('a new relay address', () {
+    Future<void> connect(WidgetTester tester) async {
+      await pump(tester);
+      expect(find.text('New address'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'https://relay.example');
+      await tester.tap(find.text('Serve through the relay'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> ask(WidgetTester tester) async {
+      await tester.tap(find.text('New address'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Open browsers move to the new address'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Bookmarks of the old address'), findsOne);
+    }
+
+    final confirm = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(FilledButton),
+    );
+
+    testWidgets('with 7 days unless picked otherwise', (tester) async {
+      await connect(tester);
+      await ask(tester);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(serving.asked, isEmpty);
+
+      await ask(tester);
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(serving.asked, [false]);
+
+      await ask(tester);
+      expect(
+        find.text(
+          'Every browser over the relay then needs a new QR code, '
+          'open ones too.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Ends at once'));
+      await tester.pumpAndSettle();
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(serving.asked, [false, true]);
+    });
+
+    testWidgets('says until when the old one works, and ends it', (
+      tester,
+    ) async {
+      await connect(tester);
+      serving.move(RelayMove(oldUntil: DateTime(2027, 1, 8, 14, 30)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('until Fri, Jan 8, 2:30'), findsOneWidget);
+
+      // Another one now ends this one's predecessor, and says so.
+      await ask(tester);
+      expect(
+        find.text('The address before this one ends now.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('End old address now'));
+      await tester.pumpAndSettle();
+      expect(serving.ended, 0);
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(serving.ended, 1);
+    });
+
+    testWidgets('while it is set up, and when that failed', (tester) async {
+      await connect(tester);
+      serving.move(const RelayMove(isBusy: true));
+      await tester.pump();
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.ancestor(
+                of: find.text('New address'),
+                matching: find.byWidgetPredicate((w) => w is OutlinedButton),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      serving.move(const RelayMove(hasFailed: true));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('The current one stays'), findsOneWidget);
+    });
+
+    testWidgets('names a browser that cannot follow', (tester) async {
+      await connect(tester);
+      final hint = find.textContaining('pair it with a new QR code');
+      expect(hint, findsNothing);
+      serving.move(const RelayMove(needCode: {'browser-key'}));
+      await tester.pumpAndSettle();
+      expect(hint, findsOneWidget);
+    });
+  });
+
   testWidgets('a browser open in two places, kept or unpaired', (tester) async {
     final registry = PairingRegistry(stores.settings);
     await pump(tester);
@@ -192,6 +299,18 @@ class _FakeServing extends SennitWebController {
   Uri? pairingUrl({bool relayed = false}) => relayed
       ? Uri.parse('https://relay.example/abc/#p=phone-key&t=one-time-token')
       : Uri.parse('http://192.168.1.20:8787/#p=phone-key&t=one-time-token');
+
+  void move(RelayMove move) => state = state.copyWith(move: move);
+
+  final List<bool> asked = [];
+  int ended = 0;
+
+  @override
+  Future<void> newRelayAddress({required bool atOnce}) async =>
+      asked.add(atOnce);
+
+  @override
+  Future<void> endOldRelayAddress() async => ended++;
 
   Uri? startedWith;
 

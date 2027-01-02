@@ -90,8 +90,10 @@ void main() {
     await tester.tap(find.byTooltip('More'));
     await tester.pumpAndSettle();
     final entries = tester
-        .widgetList<PopupMenuItem<String>>(find.byType(PopupMenuItem<String>))
-        .map((item) => item.value!)
+        .widget<WeftMenuButton<String>>(find.byType(WeftMenuButton<String>))
+        .groups(tester.element(find.byType(InboxShell)))
+        .expand((group) => group)
+        .map((entry) => entry.value)
         .toList();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

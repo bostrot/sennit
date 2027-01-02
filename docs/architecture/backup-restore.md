@@ -256,6 +256,8 @@ this table — but facts true of *one device*:
   `companion.open_cards`, because what the AI companion may do without asking
   was said on one device, for that device, and a message card in a restored
   conversation must not be sent a second time. See [[companion-tools]].
+- `companion.setting_changes`, which settings an AI or a program changed or
+  wants to: a yes to one of them is for this device.
 - `mcp.requests`, what programs connected to the MCP server wait for a yes to,
   for the same reason; and `schedule.device`, which device the scheduled
   messages are of.
@@ -273,9 +275,11 @@ there is none; the two are never mixed. After a restore the companion reads its
 rows again and drops a message prepared for later, whose notification is on the
 device that wrote the archive.
 
-And one prefix, in `kSettingPrefixesExcludedFromBackup`: `now.mark.`, whom the
+Prefixes are in `kSettingPrefixesExcludedFromBackup`. One is `now.mark.`, whom the
 user put off or put away on the Now start tab
 ([ADR-009](../decisions/adr-009-now.md)). Sennit Web is not sent it either.
+Another is `send.kept_reply.`, a reply from a notification that is not out yet:
+it belongs to the device it was typed on.
 
 ## What an archive deliberately does not hold
 

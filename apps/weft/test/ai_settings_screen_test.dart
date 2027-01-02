@@ -11,6 +11,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/advanced_settings.dart';
 import 'package:weft/app/ai_sources.dart';
 import 'package:weft/app/llm_settings.dart';
 import 'package:weft/app/localisation.dart';
@@ -30,6 +31,7 @@ import 'package:weft_store/weft_store.dart';
 
 import 'support/fake_model_installer.dart';
 import 'support/golden_harness.dart';
+import 'support/settings_pages.dart';
 
 void main() {
   final en = lookupAppL10n(const Locale('en'));
@@ -67,10 +69,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AiSettingsScreen), findsOneWidget);
       expect(find.text(en.aiWhereTitle), findsOneWidget);
+      expect(find.byKey(const ValueKey('ai-advanced')), findsNothing);
+      await unfold(tester, AdvancedArea.ai);
 
       final doors = <Key, Type>{
         const ValueKey('ai-set-up-server'): EndpointsScreen,
         const ValueKey('ai-advanced'): AiAdvancedScreen,
+        const ValueKey('ai-auto-reply'): AutoReplyScreen,
         const ValueKey('ai-features'): AiFeaturesScreen,
         const ValueKey('ai-privacy'): AiPrivacyScreen,
       };

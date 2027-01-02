@@ -11,6 +11,7 @@ import '../../app/localisation.dart';
 import '../../app/calendar_labels.dart';
 import '../../app/calendar_providers.dart' show icsCalendarProvider;
 import '../../app/native_calendar_providers.dart';
+import '../../app/settings_paths.dart';
 import '../../app/stores.dart';
 import '../../services/agenda/device_calendar.dart';
 import '../../services/agenda/event_deletion.dart';
@@ -153,10 +154,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             icon: const Icon(Icons.add_rounded),
             onPressed: () => unawaited(_newEvent(_day)),
           ),
-          PopupMenuButton<_Mode>(
+          WeftMenuButton<_Mode>(
             tooltip: l10n.calendarView,
             icon: const Icon(Icons.calendar_view_month_outlined),
-            initialValue: _mode,
             onSelected: (mode) => setState(() {
               if (_mode == _Mode.month && mode != _Mode.month) {
                 _month = _gridMonth;
@@ -164,27 +164,28 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               if (mode == _Mode.month) _gridMonth = _month;
               _mode = mode;
             }),
-            itemBuilder: (_) => [
-              for (final (mode, icon, label) in [
-                (
-                  _Mode.month,
-                  Icons.calendar_view_month_outlined,
-                  l10n.calendarMonth,
-                ),
-                (_Mode.agenda, Icons.view_agenda_outlined, l10n.calendarAgenda),
-                (_Mode.day, Icons.view_day_outlined, l10n.calendarDay),
-              ])
-                PopupMenuItem(
-                  value: mode,
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(icon),
-                    title: Text(label),
-                    trailing: mode == _mode
-                        ? const Icon(Icons.check_rounded)
-                        : null,
+            groups: (_) => [
+              [
+                for (final (mode, icon, label) in [
+                  (
+                    _Mode.month,
+                    Icons.calendar_view_month_outlined,
+                    l10n.calendarMonth,
                   ),
-                ),
+                  (
+                    _Mode.agenda,
+                    Icons.view_agenda_outlined,
+                    l10n.calendarAgenda,
+                  ),
+                  (_Mode.day, Icons.view_day_outlined, l10n.calendarDay),
+                ])
+                  WeftMenuEntry(
+                    value: mode,
+                    icon: icon,
+                    label: label,
+                    selected: mode == _mode,
+                  ),
+              ],
             ],
           ),
         ],
@@ -224,7 +225,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   ),
                   Expanded(
                     child: switch (_mode) {
-                      _Mode.day => DayTimeline(key: ValueKey(_day), day: _day),
+                      _Mode.day => _FadeOverBar(
+                        child: DayTimeline(key: ValueKey(_day), day: _day),
+                      ),
                       _ => AgendaList(from: _day),
                     },
                   ),
@@ -267,7 +270,9 @@ class SharedCalendarNotice extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
               child: Text(
                 lost
-                    ? l10n.calendarSharedLinksLost
+                    ? l10n.calendarSharedLinksLost(
+                        SettingsPaths.integrations(l10n),
+                      )
                     : l10n.calendarSharedFailed(failed),
                 style: context.text.bodyMedium,
               ),
@@ -435,7 +440,9 @@ class _NoAccess extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(WeftSpace.xl),
+      padding:
+          const EdgeInsets.all(WeftSpace.xl) +
+          EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -709,7 +716,9 @@ class AgendaList extends ConsumerWidget {
         child: Text(context.l10n.calendarNothing),
       ),
       AsyncData(value: final list) => ListView(
-        padding: const EdgeInsets.only(bottom: WeftSpace.xl),
+        padding: EdgeInsets.only(
+          bottom: WeftSpace.xl + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           for (final (day, ofDay) in _byDay(list, from)) ...[
             Padding(
@@ -1298,6 +1307,56 @@ class _DayTimelineState extends ConsumerState<DayTimeline> {
           body: MultiDayBody(tileComponents: tiles),
         ),
       ],
+    );
+  }
+}
+
+/// A day's hours above a floating bar. They cannot run on behind it, as the
+/// view has no room after its last hour, so they fade out over it as long as
+/// there is more to scroll to.
+class _FadeOverBar extends StatefulWidget {
+  const _FadeOverBar({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_FadeOverBar> createState() => _FadeOverBarState();
+}
+
+class _FadeOverBarState extends State<_FadeOverBar> {
+  bool _more = true;
+
+  bool _update(ScrollMetrics metrics) {
+    if (metrics.axis != Axis.vertical) return false;
+    final more = metrics.extentAfter > 0;
+    if (more != _more) setState(() => _more = more);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final covered = MediaQuery.paddingOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: covered),
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: (n) => _update(n.metrics),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (n) => _update(n.metrics),
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (bounds) => LinearGradient(
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+              colors: [
+                _more && covered > 0 ? Colors.transparent : Colors.black,
+                Colors.black,
+              ],
+              stops: [0, (WeftSpace.xxl / bounds.height).clamp(0, 1)],
+            ).createShader(bounds),
+            child: widget.child,
+          ),
+        ),
+      ),
     );
   }
 }

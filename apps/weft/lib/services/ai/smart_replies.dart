@@ -21,6 +21,10 @@ import '../diagnostics/log_scrubber.dart';
 /// eight-word answers need no reasoning, and a Qwen behind litellm spent five
 /// to twelve seconds on it — past the old eight-second limit half the time.
 ///
+/// Of [memory] only what belongs to this chat is sent, see
+/// [AiMemory.ofThisChatOnly]: what one person wrote, or was written, must not
+/// turn up in a suggestion for another.
+///
 /// A timeout is rethrown rather than swallowed, so the notification service
 /// can count it as late; see [smartReplyTimeout] for how long it waits.
 Future<List<String>> suggestSmartReplies({
@@ -49,7 +53,7 @@ Future<List<String>> suggestSmartReplies({
     group: group,
     calendar: calendar,
     memory: memoryPromptBlock(
-      memory,
+      memory?.ofThisChatOnly,
       baseUrl: base,
       budget: limits,
       feature: AiFeature.smartReplies,

@@ -128,9 +128,11 @@ final reactionSkinToneProvider = NotifierProvider<ReactionSkinTone, String?>(
 Future<String?> showEmojiPickerSheet(
   BuildContext context, {
   BuildContext? anchorContext,
+  bool useRootNavigator = true,
 }) {
   return showWeftPanel<String>(
     context: context,
+    useRootNavigator: useRootNavigator,
     anchorContext: anchorContext,
     showDragHandle: true,
     isScrollControlled: true,
@@ -389,29 +391,19 @@ class _SkinTonePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<int>(
+    return WeftMenuButton<int>(
       tooltip: context.l10n.emojiSkinTone,
-      initialValue: kSkinTones.indexOf(tone),
       onSelected: (i) => onChanged(kSkinTones[i]),
-      itemBuilder: (context) => [
-        for (var i = 0; i < kSkinTones.length; i++)
-          PopupMenuItem(
-            value: i,
-            child: Semantics(
-              label: _name(context, kSkinTones[i]),
-              excludeSemantics: true,
-              child: Row(
-                children: [
-                  Text(
-                    _hand(kSkinTones[i]),
-                    style: const TextStyle(fontSize: 22),
-                  ),
-                  const SizedBox(width: WeftSpace.sm),
-                  Text(_name(context, kSkinTones[i])),
-                ],
-              ),
+      groups: (_) => [
+        [
+          for (final (i, skin) in kSkinTones.indexed)
+            WeftMenuEntry(
+              value: i,
+              leading: Text(_hand(skin), style: const TextStyle(fontSize: 22)),
+              label: _name(context, skin),
+              selected: skin == tone,
             ),
-          ),
+        ],
       ],
       child: Semantics(
         label: context.l10n.emojiSkinTone,

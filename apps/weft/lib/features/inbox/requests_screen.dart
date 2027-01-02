@@ -461,6 +461,7 @@ class _RequestCard extends ConsumerWidget {
                       imageUrl: chat.avatarUrl,
                       imageHeaders: ref.watch(mediaHeadersProvider),
                       networks: chat.networks,
+                      bridge: chat.soleBridge,
                       size: 40,
                       semanticsLabel: '',
                     ),

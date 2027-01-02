@@ -4,7 +4,6 @@ import 'package:weft_design/weft_design.dart';
 
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/inbox/mac_shell.dart';
-import 'package:weft/features/merge/merge_screen.dart';
 
 import 'support/golden_harness.dart';
 
@@ -18,8 +17,7 @@ import 'support/golden_harness.dart';
 /// 16 points from the bottom edge, and a 56pt button therefore covers the last
 /// 72 points of whatever scrolls underneath. A list that ends with its own
 /// padding and no more leaves its final row under that button for ever — there
-/// is no further to scroll. On the merge screen every row carries an *Unmerge*
-/// button, so the last contact in the list simply could not be unmerged.
+/// is no further to scroll.
 ///
 /// **A fixed pane is not free either.** The Mac shell's sidebar and list are
 /// fixed widths and the conversation is `Expanded`, so the thread pays for
@@ -30,16 +28,6 @@ void main() {
   setUpAll(loadGoldenFonts);
 
   group('a list under a floating action button', () {
-    /// The bottom of the viewport a FAB makes unusable.
-    ///
-    /// Read off the button that is actually on screen rather than assumed, so a
-    /// Material change to the FAB's size fails this instead of silently making
-    /// the clearance too small again.
-    double fabIntrusion(WidgetTester tester, Size window) {
-      final fab = tester.getRect(find.byType(FloatingActionButton).first);
-      return window.height - fab.top;
-    }
-
     /// Scrolls the list [row] is in to its very end.
     ///
     /// The list *containing the row*, rather than `find.byType(Scrollable)
@@ -54,7 +42,7 @@ void main() {
       // A list that does not scroll cannot put anything under the FAB, so an
       // assertion about its last row would pass whatever the padding was. That
       // is not a subtle failure mode — it is *the* failure mode for this test,
-      // and the first version of the merge case below had it: at 1.0× the
+      // and an earlier case here had it: at 1.0× the
       // fixtures are shorter than the window, so the row cleared the button by
       // hundreds of points with no bottom padding at all.
       expect(
@@ -67,42 +55,6 @@ void main() {
       position.jumpTo(position.maxScrollExtent);
       await tester.pumpAndSettle();
     }
-
-    testWidgets('the merge screen can scroll its last row clear', (
-      tester,
-    ) async {
-      const window = Size(412, 915);
-      // At 2.0×, which is where the walk photographed the FAB sitting on top of
-      // the last *Unmerge* button. It is also the only scale at which this
-      // screen's fixtures are taller than a phone — at 1.0× the list does not
-      // scroll, so there is no "last row against the bottom" to ask about.
-      await pumpWeft(
-        tester,
-        const MergeScreen(),
-        size: window,
-        variant: const WeftGoldenVariant(name: 'large_text', textScale: 2.0),
-      );
-
-      final unmerge = find.text('Unmerge');
-      expect(
-        unmerge,
-        findsWidgets,
-        reason: 'the demo fixtures carry at least one merged contact',
-      );
-      // To the very end, which is the only place the question is asked: a row
-      // in the middle of a scroll is *behind* the FAB and that is fine, because
-      // one flick moves it.
-      await scrollToEnd(tester, unmerge.first);
-      final last = tester.getRect(unmerge.last);
-      expect(
-        last.bottom,
-        lessThanOrEqualTo(window.height - fabIntrusion(tester, window)),
-        reason:
-            'the last Unmerge button is under the FAB with nowhere left to '
-            'scroll: it ends at ${last.bottom} and the FAB starts at '
-            '${window.height - fabIntrusion(tester, window)}',
-      );
-    });
 
     testWidgets('the inbox clears its compose button in both layouts', (
       tester,

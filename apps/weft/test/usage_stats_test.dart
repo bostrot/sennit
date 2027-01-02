@@ -5,16 +5,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/app/usage_question.dart';
 import 'package:weft/app/usage_stats_providers.dart';
 import 'package:weft/features/settings/settings_screen.dart';
-import 'package:weft/features/settings/settings_search.dart';
 import 'package:weft/features/settings/usage_stats_consent.dart';
+import 'package:weft/services/analytics/usage_consent.dart';
 import 'package:weft/services/analytics/usage_stats.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
 import 'support/golden_harness.dart';
+import 'support/settings_pages.dart';
 
 /// Anonymous usage statistics.
 ///
@@ -101,7 +103,7 @@ void main() {
     ) async {
       final pages = <String>[];
       final stats = UsageStats(
-        allowed: () => true,
+        consent: () => UsageConsent.earlier,
         send: ({required name, required page, required props}) async =>
             pages.add(page),
       );
@@ -129,6 +131,32 @@ void main() {
     });
   });
 
+  test('every language says that country and city are seen', () {
+    const words = {
+      'en': ('country', 'city'),
+      'de': ('Land', 'Stadt'),
+      'zh': ('国家或地区', '城市'),
+      'hi': ('देश', 'शहर'),
+      'es': ('país', 'ciudad'),
+      'ar': ('البلد', 'المدينة'),
+      'fr': ('pays', 'ville'),
+      'pt': ('país', 'cidade'),
+    };
+    expect(words.keys.toSet(), {
+      for (final locale in AppL10n.supportedLocales) locale.languageCode,
+    });
+    for (final MapEntry(key: language, value: (country, city))
+        in words.entries) {
+      final l10n = lookupAppL10n(Locale(language));
+      for (final text in [
+        l10n.usageStatsConsentBody,
+        l10n.settingsUsageStatsEarlierYes,
+      ]) {
+        expect(text, allOf(contains(country), contains(city)));
+      }
+    }
+  });
+
   group('consent', () {
     Future<void> pumpAsk(WidgetTester tester, List<bool> shown) async {
       await tester.pumpWidget(
@@ -154,18 +182,38 @@ void main() {
       );
     }
 
-    testWidgets('asked once; allowing turns the setting on', (tester) async {
+    testWidgets('the question says all of it', (tester) async {
+      await pumpAsk(tester, []);
+      await tester.tap(find.text('ask'));
+      await tester.pumpAndSettle();
+      expect(find.text('May Sennit count how it is used?'), findsOneWidget);
+      expect(
+        find.text(
+          'We count app starts, pages opened, messengers connected and '
+          'features used, with app version, system, country and city. No '
+          'lasting ID, and never your chats or contacts. We use Plausible, '
+          'a privacy-friendly analytics tool.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('asked once; allowing switches it on', (tester) async {
       final shown = <bool>[];
       await pumpAsk(tester, shown);
       await tester.tap(find.text('ask'));
       await tester.pumpAndSettle();
+      await tester.pump(UsageAnswers.rest);
 
       expect(find.byType(UsageStatsConsentDialog), findsOneWidget);
       expect(find.text(en.usageStatsConsentAllow), findsOneWidget);
       expect(find.text(en.usageStatsConsentDecline), findsOneWidget);
       await tester.tap(find.text(en.usageStatsConsentAllow));
       await tester.pumpAndSettle();
-      expect(stores.settings.getBool(WeftSettings.usageStats), isTrue);
+      expect(UsageConsent.of(stores.settings), UsageConsent.current);
+      // What an older Sennit on another device reads, and must not take for
+      // a yes to everything.
+      expect(stores.settings.getString(WeftSettings.usageStats), isNull);
 
       await tester.tap(find.text('ask'));
       await tester.pumpAndSettle();
@@ -178,11 +226,42 @@ void main() {
       await pumpAsk(tester, shown);
       await tester.tap(find.text('ask'));
       await tester.pumpAndSettle();
+      await tester.pump(UsageAnswers.rest);
       await tester.tap(find.text(en.usageStatsConsentDecline));
       await tester.pumpAndSettle();
 
-      expect(stores.settings.getBool(WeftSettings.usageStats), isFalse);
-      expect(stores.settings.getBool(WeftSettings.usageStatsAsked), isTrue);
+      expect(stores.settings.getString(WeftSettings.usageAllowed), 'false');
+
+      // Closed with a tap beside it: the same no, and never again either.
+      stores.settings.remove(WeftSettings.usageAllowed);
+      await tester.tap(find.text('ask'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.byType(UsageStatsConsentDialog), findsNothing);
+      expect(stores.settings.getString(WeftSettings.usageAllowed), 'false');
+      await tester.tap(find.text('ask'));
+      await tester.pumpAndSettle();
+      expect(find.byType(UsageStatsConsentDialog), findsNothing);
+      expect(shown, [true, true, false]);
+    });
+
+    testWidgets('a tap meant for the chat list is no answer', (tester) async {
+      await pumpAsk(tester, []);
+      final yes = find.widgetWithText(FilledButton, en.usageStatsConsentAllow);
+      await tester.tap(find.text('ask'));
+      await tester.pump();
+      for (final wait in [40, 100, 200, 200]) {
+        await tester.pump(Duration(milliseconds: wait));
+        await tester.tapAt(tester.getCenter(yes));
+        await tester.pump();
+        expect(find.byType(UsageStatsConsentDialog), findsOneWidget);
+        expect(UsageConsent.of(stores.settings), UsageConsent.none);
+      }
+      await tester.pump(UsageAnswers.rest);
+      await tester.tap(yes);
+      await tester.pumpAndSettle();
+      expect(UsageConsent.of(stores.settings), UsageConsent.current);
     });
 
     testWidgets('both answers carry the same weight', (tester) async {
@@ -211,11 +290,7 @@ void main() {
         size: const Size(500, 2400),
         stores: stores,
       );
-      await tester.enterText(
-        find.byType(SettingsSearchField),
-        en.settingsUsageStatsTitle,
-      );
-      await tester.pumpAndSettle();
+      await openFoundSetting(tester, en.settingsUsageStatsTitle);
 
       final toggle = find.widgetWithText(
         SwitchListTile,
@@ -226,9 +301,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
-      expect(stores.settings.getBool(WeftSettings.usageStats), isTrue);
-      // Answered here, so the first-start question never comes.
-      expect(stores.settings.getBool(WeftSettings.usageStatsAsked), isTrue);
+      expect(UsageConsent.of(stores.settings), UsageConsent.current);
+      // Answered here, so the question never comes.
+      expect(UsageConsent.answered(stores.settings), isTrue);
     });
   });
 }

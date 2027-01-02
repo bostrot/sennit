@@ -177,6 +177,14 @@
 		<string>voip</string>
 		<string>audio</string>
 	</array>
+	<!-- `WeftLinks` and `WeftIntents` open the links. With Flutter's own
+	     handling on as well, a second inbox was pushed over their page. -->
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).longtask.*</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
 
 import 'localisation.dart';
+import 'show_more.dart';
 
 /// One page of the first start, and of connecting a messenger: a way back and
 /// where it is at the top, then words that scroll, then the buttons, which
@@ -217,31 +218,28 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     height: 56,
-    child: Stack(
-      // Its whole width, or the way back would stand beside the dots.
-      fit: StackFit.expand,
-      children: [
-        if (onBack != null)
-          PositionedDirectional(
-            // Past the window's own buttons on a Mac.
-            start: WeftSpace.xs + WeftAppBar.insetFor(context),
-            top: 4,
-            child: BackButton(onPressed: onBack),
-          ),
-        if (onSkip != null)
-          PositionedDirectional(
-            end: WeftSpace.md,
-            top: 4,
-            child: TextButton(
-              onPressed: onSkip,
-              child: Text(context.l10n.commonSkip),
+    // The dots are in the middle, and make room for long words beside them.
+    child: NavigationToolbar(
+      middleSpacing: WeftSpace.xs,
+      leading: onBack == null
+          ? null
+          : Padding(
+              padding: EdgeInsetsDirectional.only(
+                // Past the window's own buttons on a Mac.
+                start: WeftSpace.xs + WeftAppBar.insetFor(context),
+              ),
+              child: Center(
+                widthFactor: 1,
+                child: BackButton(onPressed: onBack),
+              ),
             ),
-          ),
-        if (step case final step? when steps > 1)
-          Semantics(
-            label: context.l10n.tourProgress(step + 1, steps),
+      middle: switch (step) {
+        final step? when steps > 1 => Semantics(
+          label: context.l10n.tourProgress(step + 1, steps),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 for (var i = 0; i < steps; i++)
                   AnimatedContainer(
@@ -259,7 +257,18 @@ class _TopBar extends StatelessWidget {
               ],
             ),
           ),
-      ],
+        ),
+        _ => null,
+      },
+      trailing: onSkip == null
+          ? null
+          : Padding(
+              padding: const EdgeInsetsDirectional.only(end: WeftSpace.md),
+              child: TextButton(
+                onPressed: onSkip,
+                child: Text(context.l10n.commonSkip),
+              ),
+            ),
     ),
   );
 }
@@ -289,12 +298,16 @@ class FirstStartNote extends StatelessWidget {
     super.key,
     required this.icon,
     required this.text,
+    this.more,
     this.link,
     this.onLink,
   });
 
   final IconData icon;
   final String text;
+
+  /// What [text] leaves out, folded behind "More".
+  final String? more;
 
   /// Null for a note with nothing more to say.
   final String? link;
@@ -310,8 +323,9 @@ class FirstStartNote extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            ShortText(
               text,
+              more: more,
               style: context.text.bodyMedium?.copyWith(
                 color: context.colors.onSurfaceVariant,
                 height: 1.4,

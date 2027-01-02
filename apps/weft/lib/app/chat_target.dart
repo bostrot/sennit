@@ -41,6 +41,10 @@ class ChatTarget {
     this.deleteBody,
     this.draft = '',
     this.saveDraft,
+    this.showNetworks = false,
+    this.isGroup = false,
+    this.opensLinks = true,
+    this.panelsInside = false,
   });
 
   /// Tells one target from another. Never a room or chat id.
@@ -54,9 +58,9 @@ class ChatTarget {
   /// The face at a size.
   final Widget Function(double size) avatar;
 
-  /// What pressing the title does, and doing it.
+  /// What pressing the title does, and doing it; null where it does nothing.
   final String openHint;
-  final VoidCallback onOpen;
+  final VoidCallback? onOpen;
 
   /// Buttons after search, in reading order.
   final List<ChatTargetAction> actions;
@@ -98,6 +102,20 @@ class ChatTarget {
   /// What was typed and not sent.
   final String draft;
   final ValueChanged<String>? saveDraft;
+
+  /// Whether each message says which network it is from.
+  final bool showNetworks;
+
+  /// Whether several people write here: each has their name and face.
+  final bool isGroup;
+
+  /// Whether a tap on a link opens it.
+  final bool opensLinks;
+
+  /// Whether what opens from here, a menu or the emoji, stays in the navigator
+  /// around this page instead of covering the whole window. For a page with a
+  /// container of its own, which the window's navigator is outside of.
+  final bool panelsInside;
 }
 
 /// Draws a [ChatTarget] with the conversation screen's own parts.

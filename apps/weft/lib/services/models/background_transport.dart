@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:background_downloader/background_downloader.dart';
-import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -18,23 +17,21 @@ import 'model_transport.dart';
 /// viewer show its progress, and Save says where a copy went.
 const String kMediaDownloadGroup = 'media-download';
 
+/// The task group of model downloads, likewise without a notification of the
+/// plugin's: `BackgroundWork` says what is worth saying.
+const String kModelDownloadGroup = 'model-download';
+
 /// Hands the download to the operating system so it survives the app going
 /// away.
 ///
-/// On Android that means a foreground service, which is *why* there is a
-/// notification: the notification is not decoration, it is the price of being
-/// allowed to keep working in the background. On iOS a background URLSession
-/// continues while the app is suspended and wakes it when the file lands.
-///
-/// Either way the user can leave, lock the phone, and come back to a finished
-/// model instead of a download that silently died at 60%.
+/// On iOS a background URLSession continues while the app is suspended and
+/// after the system ended it, and wakes it when the file lands. Models take
+/// this path there and nowhere else; see [HttpModelDownloadTransport] for
+/// Android's. Chat attachments take it on both.
 class BackgroundModelDownloadTransport implements ModelDownloadTransport {
-  /// [group] null is a model download, with the progress and "finished"
-  /// notifications that make leaving the app safe. Any other group runs
-  /// silently: see [BackgroundModelDownloadTransport.media].
   BackgroundModelDownloadTransport({
     ModelDownloadTransport? fallback,
-    this.group,
+    this.group = kModelDownloadGroup,
     FileDownloader? downloader,
     Future<Directory> Function()? supportDirectory,
     bool? supported,
@@ -43,7 +40,7 @@ class BackgroundModelDownloadTransport implements ModelDownloadTransport {
        _supportDirectory = supportDirectory ?? getApplicationSupportDirectory,
        _supported = supported;
 
-  /// For chat attachments: no notification, in [kMediaDownloadGroup].
+  /// For chat attachments: [kMediaDownloadGroup].
   BackgroundModelDownloadTransport.media({
     ModelDownloadTransport? fallback,
     FileDownloader? downloader,
@@ -57,11 +54,8 @@ class BackgroundModelDownloadTransport implements ModelDownloadTransport {
          supported: supported,
        );
 
-  /// The plugin's task group, or null for its default one.
-  final String? group;
-
-  /// Whether this transport's downloads raise notifications.
-  bool get notifies => group == null;
+  /// The plugin's task group.
+  final String group;
 
   final FileDownloader? _downloader;
   final Future<Directory> Function() _supportDirectory;
@@ -83,41 +77,21 @@ class BackgroundModelDownloadTransport implements ModelDownloadTransport {
   Future<void> _configure() async {
     if (_configured) return;
     _configured = true;
-
-    final group = this.group;
-    if (group != null) {
-      // No arguments is no notification, for this group only: the model
-      // downloads' configuration below is the default one, and the plugin
-      // looks for a task's group before it falls back to the default.
-      _files.configureNotificationForGroup(group);
-      return;
-    }
-
-    _files.configureNotification(
-      running: const TaskNotification(
-        '{displayName}',
-        'Downloading — {progress}. Safe to leave the app.',
-      ),
-      complete: const TaskNotification('{displayName}', 'Download finished'),
-      error: const TaskNotification('{displayName}', 'Download failed'),
-      paused: const TaskNotification('{displayName}', 'Paused — will resume'),
-      progressBar: true,
+    // No notification is configured anywhere, so the plugin shows none.
+    if (group == kMediaDownloadGroup) return;
+    _files.registerCallbacks(
+      group: group,
+      taskStatusCallback: (update) =>
+          _followed[update.task.taskId]?.status(update),
+      taskProgressCallback: (update) =>
+          _followed[update.task.taskId]?.progress(update.progress),
     );
-
-    // Asked for here rather than at startup: this is the first moment the
-    // permission does something for the user. A refusal is not fatal — the
-    // download still runs, Android just cannot show its progress.
-    try {
-      final status = await _files.permissions.status(
-        PermissionType.notifications,
-      );
-      if (status == PermissionStatus.undetermined) {
-        await _files.permissions.request(PermissionType.notifications);
-      }
-    } catch (error) {
-      debugPrint('Notification permission request failed: $error');
-    }
+    // What happened while nobody listened.
+    await _files.resumeFromBackground();
   }
+
+  /// The downloads somebody waits for, by task.
+  final Map<String, _Followed> _followed = {};
 
   @override
   Future<void> download({
@@ -157,12 +131,19 @@ class BackgroundModelDownloadTransport implements ModelDownloadTransport {
 
     await _configure();
 
+    final directory = p.relative(target.parent.path, from: support.path);
+    final filename = p.basename(target.path);
     final task = DownloadTask(
+      // The same file is the same task, so the next start of the app finds
+      // the one the system still has.
+      taskId: group == kMediaDownloadGroup
+          ? null
+          : 'model.$directory.$filename'.replaceAll(RegExp('[^\\w.-]'), '_'),
       url: url.toString(),
-      filename: p.basename(target.path),
-      directory: p.relative(target.parent.path, from: support.path),
+      filename: filename,
+      directory: directory,
       baseDirectory: BaseDirectory.applicationSupport,
-      group: group ?? FileDownloader.defaultGroup,
+      group: group,
       headers: headers,
       displayName: displayName,
       updates: Updates.statusAndProgress,
@@ -185,19 +166,21 @@ class BackgroundModelDownloadTransport implements ModelDownloadTransport {
     }
 
     try {
-      final result = await _files.download(
-        task,
-        onProgress: (fraction) {
-          // Negative values are the plugin's way of signalling waiting,
-          // failed and paused states rather than any amount of progress.
-          if (fraction < 0 || expectedBytes <= 0) return;
-          onBytes?.call((fraction * expectedBytes).round());
-        },
-      );
+      void onProgress(double fraction) {
+        // Negative values are the plugin's way of signalling waiting,
+        // failed and paused states rather than any amount of progress.
+        if (fraction < 0 || expectedBytes <= 0) return;
+        onBytes?.call((fraction * expectedBytes).round());
+      }
+
+      final result = group == kMediaDownloadGroup
+          ? await _files.download(task, onProgress: onProgress)
+          : await _follow(task, target, expectedBytes, onProgress);
 
       switch (result.status) {
         case TaskStatus.complete:
           return;
+        case _ when cancelling:
         case TaskStatus.canceled:
           throw const DownloadCancelled();
         case TaskStatus.notFound:
@@ -213,6 +196,66 @@ class BackgroundModelDownloadTransport implements ModelDownloadTransport {
     }
   }
 
+  /// Runs [task], or goes on with it where the system has it already: from
+  /// before the app was ended, or paused.
+  Future<TaskStatusUpdate> _follow(
+    DownloadTask task,
+    File target,
+    int expectedBytes,
+    void Function(double fraction) onProgress,
+  ) async {
+    final followed = _followed[task.taskId] = _Followed(onProgress);
+    Timer? look;
+    try {
+      final known = await _files.taskForId(task.taskId);
+      if (known is DownloadTask) {
+        // False for one that is running, which needs nothing.
+        await _files.resume(known);
+      } else {
+        // The system moves a file here only when it is whole.
+        if (target.existsSync()) {
+          if (target.lengthSync() >= expectedBytes) {
+            return TaskStatusUpdate(task, TaskStatus.complete);
+          }
+          await target.delete();
+        }
+        if (!await _files.enqueue(task)) {
+          return TaskStatusUpdate(task, TaskStatus.failed);
+        }
+      }
+      // An update can be lost while the app is suspended. The system knows.
+      var gone = 0;
+      look = Timer.periodic(const Duration(seconds: 3), (_) async {
+        if (await _files.taskForId(task.taskId) != null) {
+          gone = 0;
+        } else if (target.existsSync()) {
+          followed.finish(TaskStatusUpdate(task, TaskStatus.complete));
+        } else if (++gone >= 3) {
+          followed.finish(TaskStatusUpdate(task, TaskStatus.failed));
+        }
+      });
+      return await followed.done.future;
+    } finally {
+      look?.cancel();
+      _followed.remove(task.taskId);
+    }
+  }
+
   @override
   void dispose() => _fallback.dispose();
+}
+
+class _Followed {
+  _Followed(this.progress);
+
+  final void Function(double fraction) progress;
+  final done = Completer<TaskStatusUpdate>();
+
+  void status(TaskStatusUpdate update) {
+    if (update.status.isFinalState) finish(update);
+  }
+
+  void finish(TaskStatusUpdate update) {
+    if (!done.isCompleted) done.complete(update);
+  }
 }

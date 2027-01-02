@@ -13,6 +13,7 @@ import 'package:weft_store/weft_store.dart';
 
 import 'support/fake_native_calendar.dart';
 import 'support/golden_harness.dart';
+import 'support/settings_pages.dart';
 
 void main() {
   final en = lookupAppL10n(const Locale('en'));
@@ -30,7 +31,7 @@ void main() {
       nativeCalendar: calendar,
     );
 
-    expect(find.text(en.deviceCalendarIntro), findsOneWidget);
+    expect(find.textContaining(en.deviceCalendarIntro), findsOneWidget);
     expect(calendar.requests, 0, reason: 'no prompt before the tap');
 
     await tester.tap(find.text(en.deviceCalendarAllow));
@@ -48,6 +49,7 @@ void main() {
   ) async {
     final calendar = FakeNativeCalendar(accessNow: CalendarAccess.notAsked);
     final stores = WeftStores.inMemory();
+    showAdvanced(stores);
     await pumpWeft(
       tester,
       const DeviceCalendarScreen(),
@@ -67,7 +69,7 @@ void main() {
       hasLength(1),
     );
 
-    await tester.tap(find.byKey(const ValueKey('phone-calendar')));
+    await tester.tap(find.text(en.deviceCalendarMirrorTitle));
     await tester.pumpAndSettle();
     expect(stores.settings.getBool(WeftSettings.calendarMirror), isFalse);
     expect(

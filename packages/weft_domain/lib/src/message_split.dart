@@ -22,6 +22,8 @@ int? textLimitFor(ChatNetwork network) => switch (network) {
   // simplex-chat refuses messages over about 15 kB; 3800 code units stay
   // under it even when every character takes four bytes.
   ChatNetwork.simplex => 3800,
+  // What matrix-steam-bridge declares.
+  ChatNetwork.steam => 4096,
   ChatNetwork.messenger => 20000,
   ChatNetwork.linkedin => 8000,
   ChatNetwork.slack => 40000,

@@ -9,6 +9,7 @@ import 'package:weft_store/weft_store.dart';
 
 import '../data/chat_repository.dart';
 import '../services/billing/entitlements.dart';
+import 'ai_settings/setting_changes.dart';
 import 'billing_providers.dart';
 import 'outgoing_requests.dart';
 import 'outgoing_tools_providers.dart';
@@ -170,7 +171,8 @@ class AppMcpDataSource implements WeftMcpDataSource {
   );
 }
 
-const String _mcpKeysSetting = 'mcp.api_keys';
+/// Where the key ring is kept, as hashes.
+const String kMcpKeysSetting = 'mcp.api_keys';
 
 /// The tools over the live app, without asking: for the app itself, once the
 /// user said yes. What a caller gets is a view of it.
@@ -185,7 +187,8 @@ class McpService {
     // companion's: the user is asked in Sennit, never by the program.
     _registry = _ref
         .read(mcpRegistryProvider)
-        .withOutgoing(_ref.read(programToolsProvider));
+        .withOutgoing(_ref.read(programToolsProvider))
+        .withSettings(_ref.read(programSettingToolsProvider));
     _server = WeftMcpHttpServer(registry: _registry, loadKeys: loadKeys);
     _tunnel = CloudflaredSupervisor();
   }
@@ -205,7 +208,7 @@ class McpService {
   SettingsStore get _settings => _ref.read(storesProvider).settings;
 
   List<McpApiKey> loadKeys() {
-    final json = _settings.getJson(_mcpKeysSetting);
+    final json = _settings.getJson(kMcpKeysSetting);
     final list = json?['keys'];
     if (list is! List) return const [];
     return [
@@ -215,7 +218,7 @@ class McpService {
   }
 
   void _saveKeys(List<McpApiKey> keys) {
-    _settings.setJson(_mcpKeysSetting, {
+    _settings.setJson(kMcpKeysSetting, {
       'keys': [for (final k in keys) k.toJson()],
     });
   }
@@ -240,6 +243,7 @@ class McpService {
     ]);
     // Nobody is left to have wanted it.
     _ref.read(outgoingRequestsProvider.notifier).refuseAll(keyId);
+    _ref.read(settingChangesProvider.notifier).refuseAll(keyId);
   }
 
   Future<int> start() async {

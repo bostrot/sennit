@@ -45,6 +45,38 @@ void main() {
     );
   }
 
+  testWidgets('a picture message that is not loaded has a preview', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: WeftTheme.build(),
+        home: Scaffold(
+          body: ChatTile(
+            chat: Chat(
+              id: chat.id,
+              title: chat.title,
+              sources: chat.sources,
+              lastMessage: WeftMessage(
+                eventId: 'sms:msg:mms-1',
+                roomId: 'sms:thread:1',
+                network: ChatNetwork.sms,
+                senderId: '+15550100001',
+                senderName: 'Anna Maven',
+                timestamp: DateTime(2026, 8, 18, 14, 32),
+                kind: MessageKind.text,
+                isOwn: false,
+                mms: const MmsPlaceholder(MmsState.waiting),
+              ),
+            ),
+            onTap: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Picture message, not loaded yet'), findsOneWidget);
+  });
+
   testWidgets('a note to self has no ticks', (tester) async {
     Future<void> show({required bool self}) => tester.pumpWidget(
       MaterialApp(

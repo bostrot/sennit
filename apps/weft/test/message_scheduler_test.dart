@@ -87,7 +87,18 @@ void main() {
 
     final again = await open(stores: world.stores);
     expect(again.scheduled.every((m) => m.separated), isTrue);
+    // Neither another time nor another try says who gets it.
+    final anna = again.scheduled.firstWhere((m) => m.id == 'm1').failed.single;
     await withClock(Clock.fixed(due), () => again.scheduler.sendAgain('m1'));
+    expect(again.repository.sent, isEmpty);
+    await withClock(
+      Clock.fixed(due),
+      () => again.scheduler.sendTo(
+        'm1',
+        anna,
+        again.scheduler.choicesFor('m1', anna).single,
+      ),
+    );
     expect(again.repository.sent.map((m) => m.chat), ['!anna']);
   });
 

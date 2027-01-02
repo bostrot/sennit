@@ -106,6 +106,23 @@ class ConversationContext<T> {
   int get length => _entries.length;
 }
 
+/// The messages of a conversation as it is now.
+extension CurrentConversation on ConversationContext<WeftMessage> {
+  /// [of] for the chat [chatId], without what was said in a room that is no
+  /// longer part of it. Taking one of three merged chats out leaves the id as
+  /// it was, and what is buffered under it is then somebody else's in part.
+  List<WeftMessage> ofChat(
+    String chatId,
+    Chat? Function(String roomId) chatForRoom,
+  ) {
+    final here = <String, bool>{};
+    return List.unmodifiable([
+      for (final m in of(chatId))
+        if (here[m.roomId] ??= chatForRoom(m.roomId)?.id == chatId) m,
+    ]);
+  }
+}
+
 /// [lines] without the oldest ones, until what is left fits in [maxChars] —
 /// the newest line always stays, since it is what is being answered.
 List<String> fitTranscript(List<String> lines, int maxChars) {

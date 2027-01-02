@@ -726,6 +726,7 @@ class BridgeCommandClient implements BridgeLoginBackend {
     ),
     ('phone number too short', 'FI.MAU.WHATSAPP.PHONE_NUMBER_TOO_SHORT'),
     ("qr code wasn't scanned in time", 'FI.MAU.BRIDGE.LOGIN_TIMED_OUT'),
+    ('qr code expired', 'FI.MAU.BRIDGE.LOGIN_TIMED_OUT'),
     ('maximum number of linked devices', 'FI.MAU.SIGNAL.DEVICE_LIMIT_REACHED'),
     ('invalid or already used', 'FI.MAU.SIGNAL.DEVICE_LINK_CODE_INVALID'),
     ('rate-limited the linking', 'FI.MAU.SIGNAL.DEVICE_LINK_RATE_LIMITED'),

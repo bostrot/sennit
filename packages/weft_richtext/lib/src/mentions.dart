@@ -304,5 +304,8 @@ String _decode(String value) {
   } on ArgumentError {
     // A stray `%` in an id is not worth losing the mention over.
     return value;
+  } on FormatException {
+    // Nor are escapes that are not text, such as `%FF`.
+    return value;
   }
 }

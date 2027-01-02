@@ -6,6 +6,7 @@ import 'package:weft_design/weft_design.dart';
 
 import '../../app/apple_reminders_providers.dart';
 import '../../app/localisation.dart';
+import '../../app/show_more.dart';
 import '../../services/todo/reminders/apple_reminders.dart';
 import '../../services/todo/reminders/reminder_sync.dart';
 
@@ -116,11 +117,12 @@ class _TodoRemindersSettingsState extends ConsumerState<TodoRemindersSettings> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(height: WeftSpace.xl),
-        SwitchListTile(
+        MoreTile(
           key: const ValueKey('todo-reminders'),
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.todoRemindersTitle),
-          subtitle: Text(l10n.todoRemindersSubtitle),
+          text: l10n.todoRemindersSubtitle,
+          more: l10n.todoRemindersMore,
           value: status.enabled,
           onChanged: _busy ? null : (on) => _toggle(status, on: on),
         ),
@@ -133,7 +135,7 @@ class _TodoRemindersSettingsState extends ConsumerState<TodoRemindersSettings> {
           ),
         if (status.enabled && _lists.isNotEmpty) ...[
           const SizedBox(height: WeftSpace.sm),
-          DropdownButtonFormField<String>(
+          WeftDropdownField<String>(
             // A new field for each list in use: it keeps its own value.
             key: ValueKey('todo-reminders-list-$current-$_busy'),
             isExpanded: true,
@@ -161,7 +163,11 @@ class _TodoRemindersSettingsState extends ConsumerState<TodoRemindersSettings> {
             onChanged: _busy ? null : (id) => _choose(status, id),
           ),
           const SizedBox(height: WeftSpace.sm),
-          Text(l10n.todoRemindersListHint, style: muted),
+          ShortText(
+            l10n.todoRemindersListHint,
+            more: l10n.todoRemindersListHintMore,
+            style: muted,
+          ),
         ],
       ],
     );

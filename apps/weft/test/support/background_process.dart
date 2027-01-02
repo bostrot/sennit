@@ -21,7 +21,15 @@ class BackgroundDevice {
       ..setMockMethodCallHandler(
         const MethodChannel('dexterous.com/flutter/local_notifications'),
         (call) async {
-          if (call.method == 'show') shown.add((call.arguments as Map)['id']);
+          if (call.method == 'show') {
+            final notice = call.arguments as Map;
+            shown.add(notice['id']);
+            titles.add(notice['title']);
+            bodies.add(notice['body']);
+          }
+          if (call.method == 'cancel') {
+            cancelled.add((call.arguments as Map)['id']);
+          }
           return call.method == 'initialize' ? true : null;
         },
       )
@@ -40,6 +48,12 @@ class BackgroundDevice {
 
   /// The ids of the notifications shown.
   final shown = <Object?>[];
+
+  /// What they said.
+  final titles = <Object?>[], bodies = <Object?>[];
+
+  /// The ids of those taken back.
+  final cancelled = <Object?>[];
 
   /// How often the index's key was asked for.
   int asked = 0;

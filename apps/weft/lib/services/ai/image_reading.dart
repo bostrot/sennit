@@ -362,6 +362,32 @@ class ImageReader {
     return _inFlight[message.eventId] ??= _enqueue(message);
   }
 
+  /// [message] read on this device only, for a caller that may not send it to
+  /// a model: its text, or a reading some feature already made. Not kept, so a
+  /// later [read] still asks the model.
+  Future<ImageReading?> readHere(WeftMessage message) {
+    if (!readable(message) || !_enabled()) return Future.value();
+    if (_readings[message.eventId] case final known?) {
+      return Future.value(known);
+    }
+    final recognizer = _recognizer;
+    if (recognizer == null) return Future.value();
+    final done = Completer<ImageReading?>();
+    _queue = _queue.then((_) async {
+      ImageReading? reading;
+      try {
+        final raw = await _bytesOf(message);
+        if (raw != null && raw.isNotEmpty) {
+          reading = await _recognized(recognizer, raw);
+        }
+      } on Object catch (error) {
+        debugPrint('weft: image reading: ${error.runtimeType}');
+      }
+      done.complete(reading);
+    });
+    return done.future;
+  }
+
   Future<ImageReading?> _enqueue(WeftMessage message) {
     final done = Completer<ImageReading?>();
     _queue = _queue.then((_) async {
@@ -397,7 +423,13 @@ class ImageReader {
       }
     }
     final recognizer = _recognizer;
-    if (recognizer == null) return null;
+    return recognizer == null ? null : _recognized(recognizer, raw);
+  }
+
+  Future<ImageReading?> _recognized(
+    ImageTextRecognizer recognizer,
+    Uint8List raw,
+  ) async {
     final text = await recognizer.recognize(raw);
     final words = text == null ? null : _clip(text);
     return words == null

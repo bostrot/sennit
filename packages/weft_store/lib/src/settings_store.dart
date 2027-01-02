@@ -68,8 +68,42 @@ class SettingsStore {
   void setJson(String key, Map<String, Object?> value) =>
       setString(key, jsonEncode(value));
 
+  /// Writes [value] and says whether that changed anything. One statement, so
+  /// of two copies of the app writing the same at once only one hears yes.
+  bool change(String key, String value) {
+    _db.raw.execute(
+      '''
+      INSERT INTO settings (key, value) VALUES (?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+      WHERE value <> excluded.value
+      ''',
+      [key, value],
+    );
+    return _db.raw.updatedRows > 0;
+  }
+
   void remove(String key) =>
       _db.raw.execute('DELETE FROM settings WHERE key = ?', [key]);
+
+  /// Puts [to] in the place of [from], or removes it when that is null. False
+  /// when [key] no longer is [from]: another isolate was there first.
+  bool replace(String key, String from, String? to) {
+    if (to == null) {
+      _db.raw.execute('DELETE FROM settings WHERE key = ? AND value = ?', [
+        key,
+        from,
+      ]);
+    } else {
+      _db.raw.execute(
+        'UPDATE settings SET value = ? WHERE key = ? AND value = ?',
+        [to, key, from],
+      );
+    }
+    return _db.raw.updatedRows > 0;
+  }
+
+  /// All that [change] does, or none of it.
+  T together<T>(T Function() change) => _db.transaction(change);
 
   /// Every stored preference, for device sync to compare against what it last
   /// shared.
@@ -77,6 +111,47 @@ class SettingsStore {
     for (final row in _db.raw.select('SELECT key, value FROM settings'))
       row['key'] as String: row['value'] as String,
   };
+
+  /// The keys that start with [prefix], for settings kept one row each.
+  List<String> keysUnder(String prefix) => [
+    for (final row in _db.raw.select(
+      'SELECT key FROM settings WHERE substr(key, 1, ?) = ?',
+      [prefix.length, prefix],
+    ))
+      row['key'] as String,
+  ];
+}
+
+/// Whether the window is kept out of screen capture; see
+/// [WeftSettings.screenShield].
+extension ScreenShieldStart on SettingsStore {
+  bool get screenShieldOn => getBool(
+    WeftSettings.screenShield,
+    fallback: getBool(WeftSettings.screenShieldDefault),
+  );
+
+  /// What [screenShieldOn] is to be once every setting is deleted. Null where
+  /// nothing was decided and there is nothing to decide it by.
+  bool? get screenShieldToKeep {
+    if (getString(WeftSettings.screenShield) != null ||
+        getString(WeftSettings.screenShieldDefault) != null) {
+      return screenShieldOn;
+    }
+    return all().isEmpty ? null : true;
+  }
+
+  /// Decides, the first time this version opens the settings, whether
+  /// screenshots start blocked. To be asked before anything else is written: a
+  /// new installation is one with no setting at all, and every version wrote
+  /// some at its first start. [replaced] when the settings are empty only
+  /// because the file with the old ones could not be opened any more.
+  void decideScreenShield({required bool replaced}) {
+    if (getString(WeftSettings.screenShieldDefault) != null) return;
+    setBool(
+      WeftSettings.screenShieldDefault,
+      value: replaced || all().isNotEmpty,
+    );
+  }
 }
 
 /// An entry the keychain holds but can never decrypt again: it was written
@@ -152,6 +227,10 @@ class SecretStore {
   /// device under a hash of it; losing it moves the device's relay address.
   static const String sennitWebRelaySecret = 'sennit_web_relay_secret';
 
+  /// The same for the relay address before this one, with the time until which
+  /// it still works, as JSON.
+  static const String sennitWebRelayOldSecret = 'sennit_web_relay_old_secret';
+
   /// The key the Matrix database is encrypted with. Never synced and never
   /// exported: it opens one file on one device.
   static const String matrixDatabaseKey = kMatrixDatabaseKeyEntry;
@@ -210,17 +289,26 @@ class SecretStore {
       iOptions: _afterFirstUnlock,
       mOptions: _afterFirstUnlockMac,
     );
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return write();
-    }
     try {
-      await androidSecretSaved.during(matrixDatabaseKey, write);
+      await _untilSaved(matrixDatabaseKey, write);
     } on SecretNotSavedException {
       // Still in memory, where the next to ask would take it for kept.
       await _storage.delete(key: matrixDatabaseKey);
       rethrow;
     }
   }
+
+  /// Writes [value] and comes back when it is kept, and with it everything
+  /// written before. For what others are told next. Throws
+  /// [SecretNotSavedException] when Android does not keep it; the old value
+  /// may be the one of the next start then.
+  Future<void> writeSaved(String key, String value) =>
+      _untilSaved(key, () => write(key, value));
+
+  Future<void> _untilSaved(String key, Future<void> Function() write) =>
+      kIsWeb || defaultTargetPlatform != TargetPlatform.android
+      ? write()
+      : androidSecretSaved.during(key, write);
 
   @visibleForTesting
   AndroidSecretSaved androidSecretSaved = AndroidSecretSaved();
@@ -325,6 +413,16 @@ class SecretStore {
       await _storage.delete(key: key);
     }
   }
+
+  /// [deleteAll] for a user erasing everything: also done when the storage
+  /// cannot be asked now but has noted that it is to be erased.
+  Future<void> eraseAll() async {
+    try {
+      await deleteAll();
+    } on Object {
+      if (!await _storage.eraseOwed) rethrow;
+    }
+  }
 }
 
 /// Null for an entry that is damaged; one that cannot be asked for now is no
@@ -373,6 +471,18 @@ class KeptSecrets {
 /// missing preference.
 abstract final class WeftSettings {
   static const String themeMode = 'appearance.theme_mode';
+
+  /// The user's answer to "Show advanced settings". Synced like the rest of
+  /// the look. Unset until it is touched: [advancedStart] answers until then.
+  static const String showAdvanced = 'appearance.show_advanced';
+
+  /// What the switch started as on this device, worked out once: on for
+  /// somebody who already used an advanced setting. Not synced, so that a
+  /// device working it out never speaks over a choice made on another.
+  static const String advancedStart = 'onboarding.advanced_start';
+
+  /// Set while the note about the new settings is still to be shown.
+  static const String advancedNote = 'onboarding.advanced_note';
 
   /// When false (the default), the network rail is single-select: tapping a
   /// network shows only it, tapping again returns to All.
@@ -495,19 +605,35 @@ abstract final class WeftSettings {
 
   /// Whether Sennit's window is kept out of screen capture — screenshots,
   /// recordings, screen sharing, Windows Recall and the assistants that read
-  /// the screen. On unless set, as in Signal; synced, so a device added later
-  /// starts with the answer the others already have.
+  /// the screen. Synced, so a device added later starts with the answer the
+  /// others already have. Unset, [screenShieldDefault] says.
   static const String screenShield = 'privacy.screen_shield';
 
-  /// Whether anonymous usage statistics go to Sennit's Plausible server.
-  /// Off until the user says yes: nothing is sent before that. Synced, like
-  /// the other privacy switches, so the answer given on one device holds on
-  /// all of them.
+  /// What [screenShield] is while nobody has set it: on for whoever used
+  /// Sennit before screenshots were allowed, off on a new installation.
+  /// Written once, by [ScreenShieldStart]. Never a choice, and kept on this
+  /// device, or it would overrule a choice made on another one.
+  static const String screenShieldDefault = 'onboarding.screen_shield_default';
+
+  /// The answer to the first question about usage statistics, which was asked
+  /// up to 1.0.53: screens opened, features used, the app version and the
+  /// platform. Nobody is asked it any more, so it is never written as true
+  /// again; see [usageAllowed] for the one asked now. Synced, and a no wins
+  /// over a yes on every device and in every backup.
   static const String usageStats = 'privacy.usage_stats';
 
-  /// Whether the user has been asked about [usageStats], so the question
-  /// comes once — per account rather than per device, since it syncs too.
+  /// Whether that first question was asked. Synced.
   static const String usageStatsAsked = 'privacy.usage_stats_asked';
+
+  /// This device's answer to the question asked now: app starts, pages opened
+  /// and features used, as listed in the app's `usage_list.dart`. There from
+  /// the moment the question opens. Never leaves the device, by sync or
+  /// backup, as every device is asked for itself.
+  static const String usageAllowed = 'usage.allowed';
+
+  /// The last calendar day (UTC) this device was counted as in use. Never
+  /// leaves the device either.
+  static const String usageCountedDay = 'usage.counted_day';
 
   /// Whether the timeline fetches pictures by itself. Off, each one waits for
   /// a tap. Per device, like the limit below: a phone on mobile data and a
@@ -703,6 +829,22 @@ abstract final class WeftSettings {
   /// were seen to, so no other device does that again.
   static const String separatedPrefix = 'merge.separated.';
 
+  /// One row for each chat that is merged, by room: the labels, the sound and
+  /// the rest it had of its own before that. Synced, like those.
+  static const String beforeMergePrefix = 'merge.before.';
+
+  /// The merged chats that came apart while nobody has said yet who left, with
+  /// their rooms. This device's own; see `ChatStateCarrier`.
+  static const String separatedWaiting = 'rooms.separated_waiting';
+
+  /// The rooms of merged chats that are not listed under their id any more, by
+  /// that id. This device's own; see `SeparatedChats`.
+  static const String separatedFormer = 'rooms.separated_former';
+
+  /// The pairs that came apart while this device has not heard who left, with
+  /// their rooms. This device's own; see `SeparatedChats`.
+  static const String separatedOpen = 'rooms.separated_open';
+
   /// One row for each pair merged by itself whose numbers are in one entry of
   /// an address book, by pair key. Synced: a device without that address book
   /// would take them for merged by name alone.
@@ -711,6 +853,9 @@ abstract final class WeftSettings {
   /// What people were called when the user first answered them, by room, as
   /// far as the homeserver was asked.
   static const String firstNames = 'rooms.first_names';
+
+  /// The rooms another room took the place of, by id; see `RoomHistory`.
+  static const String replacedRooms = 'rooms.replaced';
 
   /// Whether the note about contacts merged by name alone was put away.
   /// Synced, so it is shown once and not once on every device.
@@ -728,6 +873,10 @@ abstract final class WeftSettings {
   /// last said, and which the user was told about. This device's own.
   static const String lostSignIns = 'bridges.lost_sign_ins';
 
+  /// What each bridge last answered about one account's sign-ins, shown while
+  /// it is asked again. This device's own.
+  static const String lastKnownBridgeStates = 'bridges.last_known';
+
   /// Which of those notices were put away, by a number that names no account.
   /// Synced, so one put away here does not wait on the next device.
   static const String dismissedSignIns = 'inbox.dismissed_sign_ins';
@@ -735,6 +884,14 @@ abstract final class WeftSettings {
   /// Messages that failed to send and why, by event id. Kept on this device:
   /// the failed echoes it describes exist only here.
   static const String sendQueue = 'send.queue';
+
+  /// The attachments that are not sent yet, by the id they go out under, in
+  /// order. Only on this device, where their files are.
+  static const String sendFiles = 'send.files';
+
+  /// Replies typed into a notification and not known to be out, one entry
+  /// each, by an id of their own. Kept on this device; see `KeptReplies`.
+  static const String keptReplyPrefix = 'send.kept_reply.';
 
   /// Whether the first-start setup flow has run. It runs once per install —
   /// including once on the update that introduced it, which is deliberate:
@@ -967,6 +1124,15 @@ abstract final class WeftSettings {
   static const String aiSourceChat = 'ai.source.chat';
   static const String aiSourceSearch = 'ai.source.search';
   static const String aiSourceVoice = 'ai.source.voice';
+
+  /// What the user answered to "Search by meaning, too?" for Sennit AI:
+  /// `all`, `unencrypted` or `declined`. Absent until they answer, and until
+  /// then no message is sent for search. Per device, like [aiSource].
+  static const String aiSearchConsent = 'ai.source.search_consent';
+
+  /// How much text this device sent to Sennit AI for search this month:
+  /// `{"month": "2026-12", "chars": 1234}`. Per device.
+  static const String aiSearchSent = 'ai.source.search_sent';
 
   /// Every auto-reply rule, as one JSON blob under a `rules` key.
   ///
@@ -1204,6 +1370,9 @@ abstract final class WeftSettings {
   /// returns the previous answer without showing anything. This is what lets
   /// the rationale sheet be shown *before* that one chance is spent.
   static const String notifyPermissionAsked = 'notify.permission_asked';
+
+  /// Whether the note about notifications for long tasks was shown.
+  static const String notifyTaskAsked = 'notify.task_asked';
 
   /// Whether the built-in connection has had its one look against a working
   /// pusher. Turned off then if it was on; after that it is the user's alone.

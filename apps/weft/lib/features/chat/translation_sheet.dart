@@ -124,6 +124,8 @@ class _TranslationSheetState extends State<_TranslationSheet> {
                   child: DropdownButton<String>(
                     value: _language,
                     underline: const SizedBox.shrink(),
+                    borderRadius: WeftMenuLook.of(context).corners,
+                    dropdownColor: WeftMenuLook.of(context).fill,
                     items: [
                       for (final MapEntry(:key, :value)
                           in kTranslationLanguages.entries)

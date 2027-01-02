@@ -55,6 +55,13 @@ mixin HeldSends on sdk.Client {
   /// The messages the database has, so that the next client can send them.
   final _taken = <String>{};
 
+  /// Each of [_taken] as it is written.
+  final _takes = StreamController<String>.broadcast(sync: true);
+
+  void _take(String txnId) {
+    if (_taken.add(txnId)) _takes.add(txnId);
+  }
+
   /// Messages that are only to be written down.
   final _heldBack = <String>{};
 
@@ -90,7 +97,7 @@ mixin HeldSends on sdk.Client {
         final unsigned = event.unsigned;
         if (unsigned?[sdk.messageSendingStatusKey] ==
             sdk.EventStatus.sending.intValue) {
-          _taken.add(event.eventId);
+          _take(event.eventId);
         }
       }
     }
@@ -107,7 +114,7 @@ mixin HeldSends on sdk.Client {
     String txnId,
     Map<String, Object?> body,
   ) async {
-    _taken.add(txnId);
+    _take(txnId);
     if (_closing) throw _refusal('The client is closed');
     if (_heldBack.contains(txnId)) throw _refusal('Not yet');
     if (eventType != sdk.EventTypes.Encrypted) {
@@ -233,6 +240,10 @@ void release(sdk.Client client, String txnId) {
 /// then if this one could not.
 bool hasTaken(sdk.Client client, String txnId) =>
     client is HeldSends && client._taken.contains(txnId);
+
+/// The ids of the messages [client] writes down, each as soon as it is.
+Stream<String> takenBy(sdk.Client client) =>
+    client is HeldSends ? client._takes.stream : const Stream.empty();
 
 /// Whether a message for [room] waits, because its client is closing or
 /// cannot encrypt it yet, or because the room is not synced. The last ends

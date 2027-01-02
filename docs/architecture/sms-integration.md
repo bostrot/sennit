@@ -117,7 +117,7 @@ by looking for a fixed set in the merged manifest:
 | `WAP_PUSH_DELIVER` receiver | `.sms.MmsReceiver`, `BROADCAST_WAP_PUSH`, `application/vnd.wap.mms-message` |
 | `ACTION_RESPOND_VIA_MESSAGE` service | `.sms.HeadlessSmsSendService`, `SEND_RESPOND_VIA_MESSAGE` |
 | `ACTION_SENDTO` activity filter | `sms:`, `smsto:`, `mms:`, `mmsto:` on `MainActivity` |
-| Permissions | `READ_SMS`, `SEND_SMS`, `RECEIVE_SMS`, `RECEIVE_MMS` |
+| Permissions | `READ_SMS`, `SEND_SMS`, `RECEIVE_SMS`, `RECEIVE_MMS`; up to Android 8.0 also `READ_PHONE_STATE`, without which that version refuses to send |
 
 Miss one and the app is not offered the role. There is no exception, no log
 line and no failed call — the entry is simply absent from a system list, which
@@ -135,8 +135,13 @@ Two of the four entries are load-bearing beyond their own feature.
 while a call is ringing, usually over a locked screen and usually with Weft not
 running, so it sends **in Kotlin** through the same `SmsSender` and never starts
 a Flutter engine. Booting one to send eight words would take longer than the
-call rings. `MmsReceiver` exists mostly for eligibility — see
-[Incoming MMS are not retrieved](#incoming-mms-are-not-retrieved-and-say-so).
+call rings. For `MmsReceiver` see
+[A notice first, then the message](#a-notice-first-then-the-message).
+
+Android's own phone app never starts that service: from Android 8 to 17 the
+answer goes to Telecom, which sends it with `SmsManager`. Another preinstalled
+phone app may, with `startService` or `startForegroundService`, so the service
+always calls `startForeground` first, whatever it was sent.
 
 ### The decline path is the design
 
@@ -198,13 +203,25 @@ and with the broadcast held open (`SmsWork`):
 
 **The notification is drawn from the store, not from the broadcast.**
 `SmsNotifications.showThread` reads the thread's unread, unseen rows and posts
-them under one tag per thread. A broadcast delivered twice finds its row
-already there (`writeInbox` compares sender, sent time and text), and a process
-that died in between draws what is missing with the next text.
+them under one tag per thread. A process that died in between draws what is
+missing with the next text.
 
-**A row the provider refuses is kept.** `SmsUnstored` holds the text in the
-app's own preferences, the person sees it, and the next text or the next start
-of the app writes it to the store.
+**Two texts may say the same.** The phone hands a text over again when it went
+down before the first delivery was acknowledged, and Android gives an app
+nothing to tell that from two quick "ok" within one second. `SmsArrivals`
+therefore notes a text before it is stored and removes the note after: only one
+whose note is still there, with a copy in the store, is a repeat. In doubt the
+text is stored, because one shown twice is better than one lost.
+
+**A text is written down before it is stored.** Android hands it over once and
+may end Sennit at any moment. `SmsIntake` therefore keeps the text itself in the
+app's own preferences (`SmsUnstored`), with the number of texts just like it,
+puts it into the store and crosses it off. Cut off in between, or refused by the
+provider, it goes in with the next text or the next start; the count says
+whether it is in already. One the provider refuses is shown right away. Older
+ones that still wait go in first, but only once the new one is written down.
+A text that names no SIM card is counted under any card, because Android 14 and
+later store it under the phone's own choice.
 
 **Dart decides, Kotlin applies.** Mutes, quiet hours, labels, sounds, hidden
 previews and archived chats live in `NotificationPolicy`.
@@ -448,18 +465,27 @@ sequenceDiagram
   S->>P: writeOutbox → MESSAGE_TYPE_OUTBOX
   Note over P: DeliveryState.sending
   S->>R: sendMultipartTextMessage(parts, sentIntents, deliveryIntents)
-  R-->>B: ACTION_SENT (last part only)
+  R-->>B: ACTION_SENT (once per part)
   B->>P: type = sent | failed
   R-->>B: ACTION_DELIVERED (if the carrier reports at all)
   B->>P: status = STATUS_COMPLETE | STATUS_FAILED
   Note over P: DeliveryState.delivered
 ```
 
-Only the **last** segment's PendingIntent reports, so a three-segment message
-yields one outcome; a status receiver that moved the row to "sent" on part one
-would be overwriting its own later failure. `STATUS_NONE` is `-1` and
+Every segment reports for itself. One that fails marks the text as failed;
+"sent" and "delivered" are written when all segments are through (`SmsParts`
+keeps count, since each report may start the process anew). Which text and
+segment a report is about is in the intent's data (`SmsReport`), with the time
+the text was written: the store reuses a deleted row's number. `STATUS_NONE` is `-1` and
 `STATUS_COMPLETE` is `0`, so a status column defaulted to zero is a delivery
 tick nobody earned — there is a test for exactly that.
+
+With two SIM cards a message goes out through the one the last text of that
+conversation came in on (`SmsSender.replyCard`), whether it is sent from the
+chat, from a notification or from the call screen. Decided in Kotlin, so no
+caller can forget it. A card that is no longer in the phone is passed over for
+the phone's own choice, and `SmsOtherCard` says so in a toast, once per
+conversation and card, once the text is handed over.
 
 On the Dart side, `incoming` and `statusUpdates` are two streams on purpose: one
 appends a bubble and the other changes one already drawn, and merging them
@@ -468,13 +494,24 @@ duplicates every message the user sends.
 A message that failed after the app was closed has no bubble to turn red, so
 `SmsStatusReceiver` posts "Message not sent" for its thread.
 
+"Try again" sends it as a new row by the rules of a new text and then deletes
+the failed one (`SmsSender.resend`); "Discard" deletes it. Both on Android only
+so far: an iPhone answers neither call, and the screen says that it did not go
+through.
+
 ### Refusals and silent no-ops
 
 Three gaps are `StateError`s the composer already renders as a sentence, because
 a message that could not leave has to reach the person who wrote it:
 `sendAttachment` to an SMS leg (no PDU encoder), `send` to a group MMS thread
 (one address only — picking the first would look like a group reply and be a
-private message), and `send` where the platform returned no stored row.
+private message), and `send` where the platform did not send it. For that last
+one `SmsSendRefused` carries the reason, and the words go back into the text
+field. Nothing is sent that could not be stored first: it could only be reported
+as not sent, and be sent again. On Android 8.0 the text waits while the phone
+permission is asked for; from a notification or the call screen nothing can be
+asked, so "not sent" there says to open Sennit, and the reply is kept in the chat
+as failed: there is no text field its words could go back to.
 
 Not refusals: `setArchived`, `setMuted` and `deleteChat` on an SMS chat are
 **silent no-ops**, because `_roomsOf` filters SMS ids out when `getRoomById`
@@ -498,11 +535,10 @@ A queued message is therefore in the store as well. Unread counts come with the
 event, counted in the store, and `start()` drains before it reads the threads:
 adding one per event would count every text that started the process twice.
 
-`refreshStatus()` exists to avoid subscribing twice. `start()` is the only path
-that attaches to the three streams, so the SMS screen's "Check again" takes it
-only when nothing is subscribed yet — precisely the post-decline state — and
-otherwise just re-reads the status field. Calling `start()` unconditionally
-would leak a subscription per tap and duplicate every incoming message.
+`start()` subscribes once, however often it is called; after that it reads the
+role and the threads again. `refreshStatus()`, behind the SMS screen's "Check
+again", is that same call: permissions given in Android's settings bring chats
+that were not readable before.
 
 ## MMS: what is planned, and what is not
 
@@ -530,31 +566,39 @@ is about to wonder why the same photo sent fine an hour ago.
 forgets the rejection branch should fail to compile rather than hand the
 platform a part the carrier will drop.
 
-### Incoming MMS are not retrieved, and say so
-
-This is the one obligation of the role that Weft does not meet, and it is
-visible rather than quiet.
+### A notice first, then the message
 
 A `WAP_PUSH_DELIVER` does not carry the message. It carries an
-`M-Notification.ind` PDU saying *that* an MMS is waiting and where to fetch it.
-Retrieval is a separate HTTP transaction against the carrier's MMSC over the MMS
-APN, and the fetched PDU then has to be parsed and written into `content://mms`
-part by part. Android exposes the transport
-(`SmsManager.downloadMultimediaMessage`) but **not** the PDU encoder or parser —
-`com.google.android.mms.pdu` is hidden API, which is why every third-party SMS
-app on the store vendors a copy of AOSP's.
+`M-Notification.ind` PDU saying *that* an MMS is waiting, until when, and at
+which address. The default app is the only one told, and it is told once: a
+notice dropped is a message lost, on this phone and for the next SMS app.
 
-Weft does not vendor it yet. `MmsReceiver` posts a notification that a picture
-message arrived and could not be loaded, with the sender `MmsNotice` reads from
-the push, and emits `onMmsPush` → `SmsMmsPush`; `SmsChatRepository` re-reads
-the provider. It deliberately does **not** write a placeholder row, because a
-placeholder in `content://mms` is a message the rest of the phone — and the
-user's next SMS app — reads as real and can never fill in. MMS already in the
-provider, put there by whichever app held the role before, are read and shown
-normally, parts and all.
+So `MmsReceiver` keeps the notice before it does anything else.
+`MmsNotice.parse` reads it (only the address is required; Android's own reader
+refuses a notice with any header missing), and `MmsStore.writeNotice` stores
+it in `content://mms` the way Android's own code does: a row of the type 130
+with address, expiry, size, sender and SIM card. If the store refuses it, or no
+address can be found in it, `MmsUnstored` keeps the raw notice and tries again,
+as `SmsUnstored` does for texts. A notice delivered twice is recognised by the
+carrier's number and address for it, and by the address alone while the first
+one still waits.
 
-Stated at this length because the failure is otherwise invisible: an MMS that is
-never fetched looks exactly like an MMS nobody sent.
+All of it is a stranger's words. A broken field is left out and costs nothing
+else, an address or subject has a longest length, and a time more than a year
+away is no time. A row that cannot be read, on either side of the channel, is
+left out of its list and never takes the list with it.
+
+A row like that has nothing to show, so it crosses the channel with a state,
+`mms: waiting | expired | empty`, which becomes `WeftMessage.mms`. The bubble,
+the inbox row and the notification say that instead of being empty.
+
+Delivery and read reports come through the same broadcast and as rows of the
+same table. They are not messages, and neither shows up as one.
+
+For as long as fetching has not proved itself on a real phone, the SMS screen
+says above its button, and while Sennit is the SMS app, that new picture and
+group messages do not arrive (`smsNoMms`), and the dialog about RCS says it
+again. No sentence may promise MMS before that.
 
 ## `ACTION_SENDTO` opens the chat with that number
 
@@ -695,8 +739,23 @@ by the widget test.
 
 ## Not yet handled
 
-- **Incoming MMS are never downloaded.** Needs AOSP's PDU parser vendored in.
-  The largest gap here, and the one most visible to a user.
+- **A text can say "sending" for ever**, when Sennit is ended or the phone
+  switched off between handing it to Android and the answer, normally a few
+  seconds. It has no "Try again" and no "Discard" then. Do not mark it as
+  failed: most of these did go out, and people would send them twice. Proposal
+  from the review of 30 December 2026: at the start, texts still in the outbox
+  from before the phone was last switched on say "Not known if this was sent",
+  with "Try again" and "Discard". No report can come for those any more. Needs
+  that one text in all languages.
+- **The other SIM card is used with a notice, not a question.** And "Try again"
+  in a chat that never received a text does not look at the card of the first
+  try: it goes through the phone's default, like any new text there.
+- **Ended between crossing a received text off and showing it**, the text is in
+  the chat but no notification comes.
+- **Two texts with the same words and the same second count as one** if Sennit
+  is ended during the first. Android gives nothing to tell them from a repeat.
+- **Incoming MMS are kept, not downloaded.** Needs AOSP's PDU parser vendored
+  in. The largest gap here, and the one most visible to a user.
 - **No new SMS conversation from `ACTION_SENDTO`.** A number without a thread
   lands in the search; several numbers land in the inbox.
 - **No group MMS send.** Refused with a sentence rather than sent to the first

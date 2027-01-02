@@ -44,6 +44,12 @@ android {
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
+    lint {
+        // A call newer than the oldest Android Sennit runs on crashes there.
+        // Fatal, so the lint of every release build stops on it, CI's too.
+        fatal += "NewApi"
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

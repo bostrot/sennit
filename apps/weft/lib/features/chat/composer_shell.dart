@@ -154,13 +154,18 @@ class ComposerSendButton extends StatelessWidget {
     super.key,
     required this.icon,
     this.tooltip,
+    this.name,
     required this.onPressed,
   });
 
   final IconData icon;
 
-  /// Null where a [Tooltip] around it says it.
+  /// Null where a [Tooltip] around it shows it. That one gives the button no
+  /// name: it needs a [name] then.
   final String? tooltip;
+
+  /// What a screen reader calls the button when it has no [tooltip].
+  final String? name;
   final VoidCallback? onPressed;
 
   static const BoxConstraints _mac = BoxConstraints.tightFor(
@@ -179,7 +184,7 @@ class ComposerSendButton extends StatelessWidget {
         visualDensity: mac ? VisualDensity.compact : null,
         constraints: mac ? _mac : null,
         padding: mac ? EdgeInsets.zero : null,
-        icon: Icon(icon),
+        icon: Icon(icon, semanticLabel: name),
         tooltip: tooltip,
       );
     }
@@ -219,6 +224,7 @@ class ComposerSendButton extends StatelessWidget {
           // surface of its own.
           icon: Icon(
             icon == Icons.send_rounded ? Icons.arrow_upward_rounded : icon,
+            semanticLabel: name,
           ),
           tooltip: tooltip,
           onPressed: onPressed,

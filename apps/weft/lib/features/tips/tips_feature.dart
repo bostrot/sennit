@@ -21,11 +21,11 @@ class TipsFeature extends SennitFeature {
     if (c.read(tipsSupportedProvider))
       SettingsEntry(
         id: 'tips/discover',
-        section: SettingsSection.about,
-        icon: Icons.explore_outlined,
+        section: SettingsSection.start,
+        icon: Icons.lightbulb_rounded,
         title: (context) => context.l10n.discoverTitle,
         page: (_) => const DiscoverPage(),
-        tile: (_) => const _DiscoverTile(),
+        summary: (_) => const _DiscoverSummary(),
         searchRows: (context) => [
           (
             title: context.l10n.discoverTipsSwitch,
@@ -40,26 +40,19 @@ class TipsFeature extends SennitFeature {
       c.read(tipSignsProvider)?.onChats(chats);
 }
 
-class _DiscoverTile extends ConsumerWidget {
-  const _DiscoverTile();
+/// How many features there are to find.
+class _DiscoverSummary extends ConsumerWidget {
+  const _DiscoverSummary();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final left = ref.watch(
       discoverableTipsProvider.select((tips) => tips.length),
     );
-    return ListTile(
-      leading: const Icon(Icons.explore_outlined),
-      title: Text(context.l10n.discoverTitle),
-      subtitle: Text(
-        left == 0
-            ? context.l10n.discoverSubtitleNone
-            : context.l10n.discoverSubtitle(left),
-      ),
-      trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const DiscoverPage())),
+    return Text(
+      left == 0
+          ? context.l10n.discoverSubtitleNone
+          : context.l10n.discoverSubtitle(left),
     );
   }
 }

@@ -8,8 +8,10 @@ import '../services/companion/companion.dart' show kCompanionEnabledKey;
 import 'ai_sources.dart';
 import 'billing_providers.dart' show sennitAiEnabledProvider;
 import 'llm_settings.dart';
+import 'outgoing_tools_providers.dart' show readCompanionToolSettings;
 import 'session_providers.dart' show kRemoteClient;
 import 'stores.dart';
+import 'todo_providers.dart' show readTodoExcludedChats;
 
 /// What an AI feature needs from where the AI runs.
 enum AiNeed {
@@ -354,3 +356,27 @@ final aiFeatureSwitchedOffProvider = Provider.family<bool, AiFeatureSwitch>((
   final stores = storesOrNull(ref);
   return stores != null && feature.choiceIn(stores.settings) == false;
 });
+
+/// Whether what goes to the chat model or the vision model goes to Sennit AI.
+bool aiIsSennitAi(Ref ref, SettingsStore settings) =>
+    sennitAiSelected(settings, enabled: ref.read(sennitAiEnabledProvider));
+
+/// Whether a chat is kept from AI, under any of [ids], or by its [network]:
+/// left out of the to-do assistant, which is where the user says the AI does
+/// not read a chat, or of the companion; or a room of a bridge's own, where
+/// sign-in codes go by.
+bool Function(Iterable<String> ids, String network) keptFromAi(
+  SettingsStore settings,
+  Set<String> serviceChats,
+) {
+  final chats = {
+    ...readTodoExcludedChats(settings),
+    ...readCompanionToolSettings(settings).excludedChats,
+    ...serviceChats,
+  };
+  final networks = settings.getJson(
+    WeftSettings.remoteExcludedNetworks,
+  )?['networks'];
+  return (ids, network) =>
+      ids.any(chats.contains) || networks is List && networks.contains(network);
+}

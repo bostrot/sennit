@@ -448,6 +448,9 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     },
   );
 
+  // Chats merged or taken apart: what was suggested for the old make-up goes.
+  ref.listen(chatsProvider, (_, _) => service.dropStaleChips());
+
   ref.onDispose(() {
     unawaited(service.dispose());
     unawaited(pipeline.dispose());

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/encryption.dart' as enc;
+import 'package:weft/app/settings_paths.dart';
 import 'package:weft/app/device_unlock_providers.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/lost_sign_in_providers.dart';
@@ -86,7 +87,10 @@ void main() {
       expect(stores.settings.getBool(WeftSettings.syncEnabled), isTrue);
       expect(stores.settings.getBool(WeftSettings.syncSecrets), isFalse);
       expect(find.text(en.deviceSyncOfferTitle), findsNothing);
-      expect(find.text(en.deviceSyncOfferDone), findsOneWidget);
+      expect(
+        find.text(en.deviceSyncOfferDone(SettingsPaths.deviceSync(en))),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a no is kept, and leaves sync off', (tester) async {

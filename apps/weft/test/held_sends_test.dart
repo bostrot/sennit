@@ -9,10 +9,12 @@ import 'package:path/path.dart' as p;
 import 'package:weft/data/matrix_chat_repository.dart';
 import 'package:weft/services/notifications/background_actions.dart';
 import 'package:weft/services/notifications/client_lease.dart';
+import 'package:weft/services/notifications/kept_replies.dart';
 import 'package:weft/services/notifications/notification_actions.dart';
 import 'package:weft/services/notifications/notification_channels.dart';
 import 'package:weft/services/notifications/notification_presentation.dart';
 import 'package:weft/services/notifications/notification_service.dart';
+import 'package:weft/services/sync/store_sync_local.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart';
@@ -223,12 +225,14 @@ void main() {
     MatrixChatRepository repository, {
     ActionHandOver? handOver,
     ReplyNotSentTeller? notSent,
+    KeptReplies? kept,
   }) => NotificationActionHandler(
     repository: repository,
     muteChat: (_, {until}) {},
     dismiss: (_) async {},
     handOver: handOver,
     notSent: notSent,
+    kept: kept,
   );
 
   void synced(sdk.Client client) => client.onSyncStatus.add(
@@ -275,8 +279,7 @@ void main() {
     await background.dispose();
     final handled = handler(
       chats,
-      handOver: (activation) async =>
-          expect(await forwardNotificationAction(activation), isNotNull),
+      handOver: forwardNotificationAction,
     ).handle(_reply);
 
     // The app takes a moment to start.
@@ -332,7 +335,10 @@ void main() {
     final passedOn = <NotificationActivation>[];
     final handled = handler(
       chats,
-      handOver: (activation) async => passedOn.add(activation),
+      handOver: (activation) async {
+        passedOn.add(activation);
+        return NotificationActionResult.replied;
+      },
     ).handle(_reply);
     await until(() => chats.sendFailures.isNotEmpty);
     await Future<void>.delayed(const Duration(milliseconds: 200));
@@ -437,7 +443,10 @@ void main() {
     final handled =
         handler(
           chats,
-          handOver: (activation) async => passedOn.add(activation),
+          handOver: (activation) async {
+            passedOn.add(activation);
+            return NotificationActionResult.replied;
+          },
         ).handle(
           NotificationActivation(
             payload: _reply.payload,
@@ -525,7 +534,10 @@ void main() {
     final handled =
         handler(
           chats,
-          handOver: (activation) async => passedOn.add(activation),
+          handOver: (activation) async {
+            passedOn.add(activation);
+            return NotificationActionResult.replied;
+          },
         ).handle(
           NotificationActivation(
             payload: _reply.payload,
@@ -611,5 +623,150 @@ void main() {
     });
     expect(server.sent.map((s) => s.$2).toSet(), hasLength(3));
     expect(server.sent, hasLength(3));
+  });
+
+  group('a kept reply', () {
+    late KeptReplies kept;
+    final unsent = <String?>[];
+    final out = <String?>[];
+    setUp(() {
+      kept = KeptReplies(settings);
+      unsent.clear();
+      out.clear();
+    });
+
+    NotificationActivation keep(String text) {
+      final reply = NotificationActivation(
+        payload: _reply.payload,
+        actionId: _reply.actionId,
+        input: text,
+        sendId: KeptReplies.newId(),
+      );
+      kept.keep(reply, text);
+      return reply;
+    }
+
+    KeptReplySettler settler(MatrixChatRepository chats) => KeptReplySettler(
+      replies: kept,
+      order: chats,
+      queue: chats,
+      unsent: (reply) async => unsent.add(reply.input),
+      out: (reply) async => out.add(reply.sendId),
+    );
+
+    String? draft() =>
+        settings.getString('${StoreSyncLocal.draftPrefix}$_roomId');
+
+    test('leaves its words to the queue as soon as it is written down, and '
+        'goes out once', () async {
+      server.online = false;
+      final (background, chats) = await open();
+      final reply = keep('on my way');
+      final handled = handler(chats, kept: kept).handle(reply);
+      await until(() => background.attempts > 0);
+      // Long before the send gives up.
+      expect(kept.of(reply.sendId!)!.state, KeptReplyState.queued);
+      expect(kept.of(reply.sendId!)!.text, isEmpty);
+      expect(kept.takeUnsent([_roomId]), isNull);
+      await background.dispose();
+      expect(await handled, NotificationActionResult.replied);
+      // It still waits, which is worth saying.
+      expect(kept.of(reply.sendId!)!.state, KeptReplyState.queued);
+      server.online = true;
+
+      final (app, appChats) = await open();
+      final settling = settler(appChats);
+      await settling.begin();
+      expect(out, isEmpty);
+      synced(app);
+      await until(() => appChats.sendFailures.isEmpty);
+      await settling.settle();
+      expect(server.sent.map((s) => s.$2), [reply.sendId]);
+      expect(out, [reply.sendId]);
+      expect(unsent, isEmpty);
+      expect(kept.all, isEmpty);
+      expect(draft(), isNull);
+    });
+
+    test('that is out is not kept', () async {
+      final (_, chats) = await open();
+      final reply = keep('on my way');
+      expect(
+        await handler(chats, kept: kept).handle(reply),
+        NotificationActionResult.replied,
+      );
+      expect(kept.all, isEmpty);
+    });
+
+    test('of a process that ended is in the queue or in the chat', () async {
+      server.online = false;
+      final (background, chats) = await open();
+      // Written down, but the process ended before it could say so.
+      final written = keep('written');
+      final handled = handler(chats).handle(written);
+      await until(() => background.attempts > 0);
+      await background.dispose();
+      await handled;
+      final lost = keep('lost');
+
+      final (_, appChats) = await open();
+      await settler(appChats).begin();
+      expect(kept.of(written.sendId!)!.state, KeptReplyState.queued);
+      expect(kept.of(lost.sendId!)!.state, KeptReplyState.unsent);
+      expect(unsent, ['lost']);
+      expect(kept.takeUnsent([_roomId]), 'lost');
+      expect(draft(), 'lost');
+    });
+
+    test('that somebody in this process still sends is left alone', () async {
+      final (_, chats) = await open();
+      final reply = keep('on my way');
+      final going = KeptReplies.beginGoing(reply.sendId!);
+      await settler(chats).begin();
+      expect(kept.of(reply.sendId!)!.state, KeptReplyState.going);
+      KeptReplies.endGoing(reply.sendId!, going);
+      await settler(chats).begin();
+      expect(kept.of(reply.sendId!)!.state, KeptReplyState.unsent);
+    });
+
+    test('that is long has an id for each part', () async {
+      final (_, chats) = await open(protocol: 'instagram');
+      final reply = keep('${'a' * 900} ${'b' * 900}');
+      expect(
+        await handler(chats, kept: kept).handle(reply),
+        NotificationActionResult.replied,
+      );
+      expect(server.sent.map((s) => s.$2), [reply.sendId, '${reply.sendId}.1']);
+      expect(kept.all, isEmpty);
+    });
+
+    test('that is long keeps what is not written down yet', () async {
+      server.online = false;
+      final (background, chats) = await open(protocol: 'instagram');
+      final first = 'a' * 900, second = 'b' * 900;
+      final reply = keep('$first $second');
+      final handled = handler(
+        chats,
+        kept: kept,
+        handOver: (_) async => null,
+      ).handle(reply);
+      await until(() => background.attempts > 0);
+      expect(kept.of(reply.sendId!)!.text, second);
+      await background.dispose();
+      expect(await handled, NotificationActionResult.failed);
+      kept.giveUp(reply.sendId!);
+      expect(kept.takeUnsent([_roomId]), second);
+    });
+  });
+
+  test('a reply handed over that nobody could send has failed', () async {
+    final (client, chats) = await open();
+    await client.dispose();
+    for (final result in [null, NotificationActionResult.failed]) {
+      expect(
+        await handler(chats, handOver: (_) async => result).handle(_reply),
+        NotificationActionResult.failed,
+      );
+    }
   });
 }

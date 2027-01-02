@@ -3,7 +3,7 @@
 *Published at <https://erictrenkel.com/apps/sennit/privacy.html> — that
 hosted copy is the one the app stores link to.*
 
-*Effective: 28 December 2026*
+*Effective: 30 December 2026*
 
 Sennit is a messenger for Matrix and the networks bridged into it. No ads, no
 tracking, and no telemetry unless you opt in to anonymous usage statistics.
@@ -24,36 +24,96 @@ described under *Sennit Pro* and *Push notifications* below.
 
 ## Anonymous usage statistics (opt-in)
 
-Sennit uses **Plausible Analytics**, a privacy-friendly, cookie-free analytics
-tool, **only if you opt in**. It is off until you say yes: Sennit asks once,
-after sign-in, and nothing is sent before you answer.
+Sennit uses [Plausible](https://plausible.io/data-policy), a
+privacy-friendly analytics tool without cookies, **only if you opt in**. It is
+off until you say yes: Sennit asks once on each device, as the last step of the
+first start, or once in the chat list if you had the app before and were never
+asked. Nothing is sent before you say yes. You do not have to answer: going on
+or closing the question is a no.
 
-- **What is sent:** the screens you open, named after the screen (for
-  example `/settings` or `/chat`, never which chat), and a few feature
-  events: a messenger connected (which network), an AI feature used
-  (translate, quick message or transcription), device sync switched on, and
-  Sennit Pro bought (store or licence key). Every event carries the app
-  version, the platform and the screen width. Plausible derives the country
-  from the connection and the device type from the screen width, and does
-  not store the IP address. If you have allowed usage statistics and leave
-  connecting a messenger without a connection, Sennit may ask what stopped
-  you; if you choose one of the four fixed answers, only that answer and the
-  name of the messenger are sent as the content of the event, and if you
-  skip the question, no answer is sent.
-- **What is never sent:** personal data, message content, contacts, names,
+If you say yes, this is all that is sent:
+
+- **App starts:** at most once per calendar day (UTC) that Sennit was opened on
+  the device, and each time you start it that the chat list was shown. The day
+  of the last count is kept on your device.
+- **Pages opened:** which kind of page, never which chat, person or messenger
+  it showed or what you searched for. There are only these: `/` (the chat list,
+  at a start), `/chat`, `/chat-info`, `/media`, `/search`, `/new-chat`,
+  `/requests`, `/threads`, `/saved-messages`, `/scheduled`, `/broadcasts`,
+  `/status`, `/call`, `/calendar`, `/todo`, `/ai-companion`, `/messengers`,
+  `/discover`, `/settings`, `/settings/ai`, `/settings/notifications`,
+  `/settings/security`, `/settings/backup`, `/settings/device-sync`,
+  `/settings/sennit-web` and `/settings/pro`. Other pages are not counted.
+- **Messengers connected:** that a messenger was connected, with its name (such
+  as Signal). Never your account, number or name there.
+- **Features used:** that an AI feature was used and which (translate, quick
+  message or transcription), and that device sync was switched on.
+- **With each of these:** the app version and the system (such as Android). The
+  daily count also has the system's main version number (such as 16; on Linux
+  the kernel's).
+
+What else there is to know:
+
+- **No lasting ID:** the app sends no ID of you, your device or your account.
+  As with every request, our server sees the IP address and the name the app
+  gives itself, which holds nothing but the system. From both, the site name
+  and a random value, Plausible calculates a value on the server, to tell how
+  many visitors there were on a day, and stores it with each event. So the
+  events of one day from one device can be linked with each other. The random
+  value is replaced every day and old ones are deleted, so the calculated value
+  changes daily and is not a lasting ID. Plausible does not store the IP
+  address.
+- **Country, region and city:** Plausible works them out from the IP address and
+  stores them with each event, and we see them. It does not store the IP
+  address itself. The place is approximate and can be wrong.
+- **What is never sent:** message content, search words, contacts, names,
   Matrix IDs, room IDs or anything you type. There are no cookies and no
-  identifier that follows you across apps, sites or devices.
+  identifier that follows you across apps, sites or days.
+- **Your answer is for one device.** Each of your devices asks for itself,
+  unless you said no to the earlier question (up to version 1.0.53): then you
+  are not asked again, and can switch it on in Settings → Privacy & security.
+  The answer and the day of the last count are neither synced nor put into a
+  backup.
+- **Sennit Web** is not counted with this answer: it is a window to your
+  phone, which is.
+- **If you said yes to the earlier question,** the one Sennit asked up to
+  version 1.0.53, that yes stays as it was, and you are not asked again. For
+  you the daily count leaves out the system's version number. Sennit also sends
+  every screen you open, named after the screen (for example `/ai-settings` or
+  `/chat`, never which chat), the messengers and features listed above, and
+  Sennit Pro bought (store or licence key). These carry the app version, the
+  system without its version number, and the screen width, from which Plausible
+  derives the kind of device. That answer syncs to your other devices if you
+  use device sync, and is part of a backup; a no you gave to the earlier
+  question always wins over a yes there. Sennit Web follows your phone in this:
+  a browser is counted once a day as well, with "web" as the system, and sends
+  the same events. Sennit leaves out the address it was opened at. A browser
+  adds some things to every request that no page can take out: its own name and
+  version, the kind of system it runs on, and your preferred languages.
+  Settings → Privacy & security shows which of the two applies to you.
+  Switching off ends the earlier yes on all devices that sync; if you switch it
+  on again, only what is listed at the top is sent, and only from that device.
+- **"What stopped you?"** If the earlier yes applies to you and you leave
+  connecting a messenger without a connection, Sennit may ask what stopped
+  you. The earlier question did not mention this, so nothing is sent by
+  itself: only if you pick one of the four fixed answers, that answer and the
+  name of the messenger are sent, as the question says. If you skip it,
+  nothing is sent.
 - **Where it goes:** Plausible Community Edition, self-hosted by us at
   `analytics.bostrot.com`, on our own server in Germany, reached through
-  Cloudflare. It is not shared with anyone and not used for advertising.
+  Cloudflare. It does not go to the company behind Plausible, is not shared
+  with anyone and not used for advertising. The linked policy describes how
+  Plausible works in their own hosted service.
 - **Legal basis:** your consent, Art. 6(1)(a) GDPR.
 - **Withdrawing:** switch off Settings → Privacy & security → *Share
-  anonymous usage statistics* at any time; it takes effect immediately. The
-  setting syncs to your other devices if you use device sync. In Sennit Web,
-  a browser set to send "Do Not Track" or Global Privacy Control sends
-  nothing, whatever the setting says.
-- **Retention:** Plausible keeps only aggregated counts, with no record of
-  you, for as long as the statistics are useful to us.
+  anonymous usage statistics* at any time, on each device you allowed it on; it
+  takes effect immediately. An earlier yes can also be switched off for one
+  browser in Sennit Web. There, a browser set to send "Do Not Track" or Global
+  Privacy Control sends nothing, whatever the setting says.
+- **Retention:** Plausible keeps each single event with its time, the country,
+  region and city and the value that changes daily, but not your IP address,
+  for as long as the statistics are useful to us. We look only at totals, not
+  at single events.
 
 ## Sennit Pro
 
@@ -87,8 +147,14 @@ own server, nothing is sent to Sennit AI at all.
 - **What is sent, and when.** Only what an AI feature you use needs — for
   example the recent messages of the chat you asked for a reply suggestion
   in, or the one picture you asked to have described — and only for that
-  request. Pictures are shrunk and their metadata (such as where they were
-  taken) removed first.
+  request; search by meaning, below, is the one exception. Pictures are
+  shrunk and their metadata (such as where they were taken) removed first.
+- **Search by meaning.** Only if you subscribe and agree to it in the app.
+  Then the text of your messages, old and new, and what you search for are
+  sent to Sennit AI, which turns them into numbers that describe their
+  meaning. The numbers are kept on your device only. You choose whether
+  end-to-end encrypted chats are included. Chats you left out of the AI are
+  never sent. You can switch it off at any time in Settings > AI.
 - **Where it goes.** To Sennit's gateway, run by the developer in Germany,
   and from there to an AI hosting provider, which runs an open model and
   processes the request on servers in the EU, only on the developer's behalf
@@ -120,8 +186,9 @@ own server, nothing is sent to Sennit AI at all.
   subscriptions, and how many accounts used up their free requests: totals
   only, linked to no account.
 - **Other people's messages.** Messages you ask about may contain what
-  others wrote to you. They are processed only to answer your request, as
-  above, and not kept.
+  others wrote to you. They are processed only to answer your request or, if
+  you agreed to search by meaning, to prepare that search, as above, and not
+  kept.
 
 Legal basis: performance of the contract (Art. 6(1)(b) GDPR).
 
@@ -143,8 +210,8 @@ asks you.
 - **What the gateway keeps:** nothing that links your token to your account
   or to a conversation. It keeps no access log; its error log is deleted
   after 7 days.
-- **Your choice:** in Settings → Notifications → Push you can use your own
-  gateway instead, or turn push off, which removes this device from your
+- **Your choice:** in Settings → Notifications → Advanced → Push you
+  can use your own gateway instead, or turn push off, which removes this device from your
   homeserver and deletes the push token. On Android, the built-in connection
   and UnifiedPush notify you without Google or Sennit's gateway. Builds from
   the release page do not use Sennit's gateway unless you choose it.
@@ -160,8 +227,8 @@ Apart from the push gateway described above, Sennit talks only to servers
   **Link previews** are fetched by that homeserver, never by your device, so
   the linked site does not see your IP address. They are on for chats that
   are not end-to-end encrypted (the homeserver already holds those messages)
-  and off for encrypted chats unless you turn them on in Settings → Link
-  previews, because asking tells the homeserver a link it could not otherwise
+  and off for encrypted chats unless you turn them on in Settings →
+  Privacy & security → Link previews, because asking tells the homeserver a link it could not otherwise
   read. Previews a bridge attached to a message are shown without asking
   anyone. A link you type is previewed the same way, and the card you see
   above the message field is sent with your message; you can remove it
@@ -169,9 +236,10 @@ Apart from the push gateway described above, Sennit talks only to servers
 - **Bridges you install** on your own infrastructure relay messages to
   third-party networks (for example WhatsApp or Telegram). Those networks
   see what any client on them sees; the bridge runs under your control.
-- **Optional AI endpoints.** Voice transcription, semantic search
-  embeddings, reply suggestions, quick messages and auto-reply only run if you
-  configure an endpoint for them. A quick message sends the last twelve
+- **Optional AI endpoints.** Voice transcription, reply suggestions, quick
+  messages and auto-reply only run if you configure an endpoint for them;
+  semantic search embeddings only if you do so, or if you subscribe to Sennit
+  AI and agree to it. A quick message sends the last twelve
   messages of the chat you picked it in, only when you pick it, and its
   draft lands in the composer — nothing is sent to the chat until you do. On-device models never send audio or text anywhere. If
   you point Sennit at a remote endpoint, the content you asked it to process
@@ -214,6 +282,17 @@ Apart from the push gateway described above, Sennit talks only to servers
     every message waits for you to tap Send or Schedule. You can let it send
     without asking, to chats you pick or to everyone; each such message is
     shown in its chat, and after a few people it asks again.
+  - *Use Sennit: change settings* lets it change how Sennit looks and sounds
+    when you ask for it in your own words, with Undo. What others notice,
+    what is about your privacy, what uses mobile data and what may send,
+    share or let an AI read something changes only after your tap, and so
+    does what would keep messages silent with no end. So does every other
+    change in "Ask every time", and once the companion has read any of your
+    data in Sennit, an answer of another server or a text you pasted. The lock, your keys, backups, accounts,
+    devices, deleting and its own permissions it cannot change at all.
+    Settings it looks up or changes are sent to the AI you set up, with their
+    values, but no address, key or token. Text in chats, quotes and pages
+    never changes a setting.
   - *MCP servers* you add receive what the companion passes to their tools,
     which can include what it read, and their answers go to your AI. By
     default you are asked before each call and shown everything it would
@@ -224,7 +303,13 @@ Apart from the push gateway described above, Sennit talks only to servers
     storage.
   - Programs you connect to Sennit's own MCP server with a key follow the
     same setting. What they ask for waits in Sennit for you, and the program
-    is told whether you agreed. These requests stay on this device.
+    is told whether you agreed. These requests stay on this device. A
+    program can change settings only with a permission of its own, off
+    unless you tick it for its key, and within the same limits: in "Ask
+    every time" each change waits for your tap. After a no it cannot ask for
+    the same change again for a day.
+  - What an AI or a program changed is listed under "Changed by AI" on this
+    device, and nowhere else.
   - None of these choices is synced or put into a backup, and messages the
     companion starts on its own never use a tool. The tools do not work with
     the model on this device.
@@ -285,9 +370,10 @@ then Sennit cannot read or send text messages at all.
   message history and the search index are encrypted, with a key made on the
   device and held in the platform keystore/keychain. A Linux desktop without a
   secret service has nowhere to keep that key; there they are not encrypted,
-  and Settings → Storage says so. On an iPhone where Sennit is your carrier
-  messaging app, texts are kept in separate files, protected by iOS's own file
-  encryption; their text in the search index is encrypted like the rest.
+  and Settings → Chats → Storage and media says so. On an iPhone where Sennit
+  is your carrier messaging app, texts are kept in separate files, protected
+  by iOS's own file encryption; their text in the search index is encrypted
+  like the rest.
 - Encryption keys, held in the platform keystore/keychain.
 - Notes about chats and people (personal memory), held in the same keychain.
 - Contact names, if you enable address-book matching. Matching happens

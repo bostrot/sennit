@@ -54,11 +54,24 @@ class _CompanionRowState extends ConsumerState<CompanionRow> {
           isOwn: false,
           body: last.kind == CompanionMessageKind.crisisResources
               ? l10n.companionCrisisTitle
+              : last.setting != null
+              ? _settingPreview(l10n, last.setting!)
               : last.card != null
               ? outgoingCardTitle(l10n, last.card!)
               : last.text.replaceAll(RegExp(r'\s+'), ' '),
           replyToEventId: last.replyTo,
         );
+
+  /// What the change is about; its setting alone would read like a message.
+  String _settingPreview(AppL10n l10n, String id) {
+    final change = ref
+        .read(settingChangesProvider)
+        .where((c) => c.id == id)
+        .firstOrNull;
+    return change == null
+        ? l10n.companionToolChangeSetting
+        : settingChangeTitle(l10n, change);
+  }
 
   void _hide() {
     final l10n = context.l10n;
@@ -121,34 +134,19 @@ class _CompanionRowState extends ConsumerState<CompanionRow> {
   }
 
   Future<void> _menu([Offset? at]) async {
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final row = context.findRenderObject()! as RenderBox;
-    final position = at ?? row.localToGlobal(row.size.center(Offset.zero));
-    final verbs = _verbs(context);
-    final chosen = await showMenu<VoidCallback>(
-      context: context,
-      position: RelativeRect.fromRect(
-        overlay.globalToLocal(position) & Size.zero,
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        for (final verb in verbs)
-          PopupMenuItem(
-            key: ValueKey('companion-menu-${verb.id}'),
-            value: verb.run,
-            // A finger needs more room than a pointer.
-            height: context.hasPointer
-                ? MacMetrics.menuItemHeight
-                : kMinInteractiveDimension,
-            child: Row(
-              children: [
-                Icon(verb.icon, size: context.hasPointer ? 16 : 20),
-                const SizedBox(width: WeftSpace.sm),
-                Flexible(child: Text(verb.label)),
-              ],
+    final chosen = await showWeftMenu<VoidCallback>(
+      context,
+      at: at,
+      groups: [
+        [
+          for (final verb in _verbs(context))
+            WeftMenuEntry(
+              key: ValueKey('companion-menu-${verb.id}'),
+              value: verb.run,
+              icon: verb.icon,
+              label: verb.label,
             ),
-          ),
+        ],
       ],
     );
     if (mounted) chosen?.call();

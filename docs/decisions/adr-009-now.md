@@ -54,7 +54,15 @@ device what one has just put away is what people noticed.
 chats and the time. Somebody waits when
 
 - the last message is theirs and `isUnanswered` says it still stands, which
-  includes the user's setting for reactions as an answer;
+  includes the user's setting for reactions as an answer. A greeting that only
+  comes back ("Happy new year to you too!", `returnsGreeting`) does not: it is
+  itself an answer. A hidden question is worse than a greeting that shows, so
+  the whole message has to be nothing else (no question mark of any kind, no
+  "and you", no number, no further word), and it has to be the only thing
+  said since the user's last answer (`Chat.openSince`). When this device
+  cannot say that, after a gap in the sync or for text messages, the chat
+  stays. A mere "thanks!" stays too, since it often stands below the request
+  it is for;
 - it is not older than what a reply reminder would start from;
 - the chat is not archived, muted, snoozed, a request, a service room, a
   status feed, of a sender nobody answers (`looksAutomated`), of a network
@@ -102,7 +110,7 @@ cancelled when the card goes, and is kept in memory only.
 | | From | Gate |
 |---|---|---|
 | Two suggested answers | the model, with the prompt of the reply chips in a chat | the switch for reply suggestions |
-| What the user wrote elsewhere | the search index on this device, no model | the same switch |
+| What the user already told the same person | the search index on this device, no model | the same switch |
 | Good to know: one line about a busy group | the model | a switch of its own, off until turned on |
 
 - **A tap fills the message field.** Nothing is sent from it.
@@ -114,10 +122,64 @@ cancelled when the card goes, and is kept in memory only.
   not summed up.
 - **On free requests** suggestions wait for that tap as well, and groups are
   not summed up.
-- **Another chat's words** are only ever the user's own, shown word for word
-  with the chat they are from, as a choice of its own. They are never part of
-  what a model is given, so a suggested answer cannot carry one person's
-  secret to another.
+- **One card, one person.** A card shows and uses only this chat, with the
+  chats merged into it. What the user told the same person before is shown
+  word for word, as a choice of its own, and only when the message asks
+  something and two words of the question are in it, or in an earlier message
+  it answered; words of a greeting do not count, and "your address" finds "my
+  address". It is checked by its room, not by the chat it was filed under,
+  which may have had somebody else in it, and named as the chat is called now.
+  The search cannot find a word inside a Chinese sentence or another form of
+  a word ("arrive", "arrives"); then there is no box.
+- **Suggestions, here and everywhere**, are written only from what was learned
+  in the rooms the chat is made of now (`AiMemory.ofThisChatOnly`). Every
+  learned fact and style keeps the rooms that were read for it
+  (`LearnedFact.from`), and one that a merged chat rewrote stays for the day
+  it is taken apart (`LearnedFact.over`). What the model was shown of the
+  memory counts as read, so a fact written from another one keeps the rooms of
+  both.
+- **What was learned before rooms were kept** stays on the person's page and is
+  never cut or replaced by new facts, except by one that says the same. Each
+  such fact says there that nobody knows where it was learned. No AI is told
+  it, in any chat, whoever asks (`LearnedFact.tellable`), until it is learned
+  again in a known chat or the user pins or edits it. The one-time sorting into
+  lasting and temporary (`requestFactClasses`) leaves it out as well. "Learn
+  now" reads back to where such facts were learned, in at most six requests
+  (`learnNow`). Nothing is read again unasked, since that costs AI usage.
+
+  A pin or an edit counts for this only if it was made since the page says
+  where a pinned fact is used (`LearnedFact.confirmed`). One from before, or
+  from an older app on another device, only kept the model from changing the
+  fact; it stays, and the row has a button to use it anyway. Unpinned, a fact
+  counts by its rooms again, also one that was edited.
+
+  The device does not work out the room by itself. What was learned about
+  somebody in a group was filed under the person, and that they were never in
+  one cannot be proven: a group shrinks to two people, the user leaves it, or
+  the homeserver does not say who was in it. Rooms are stored as `rooms`
+  and `overRooms`; `from` and `over`, from unreleased builds that did work
+  rooms out, are not read.
+
+  The same goes for a style, and for the user's usual style, which was made
+  from all chats; a new one is learned beside it. Facts of an old backup count
+  as facts nobody knows the room of, not as the user's notes.
+- **Rooms survive** an older app on another device, which drops them
+  (`MemoryBook.withRoomsOf`), and two devices changing the memory at once
+  (`MemoryBook.merge`). They carry over to a new room for the same account once
+  the old one is gone, and to a group's new room when both rooms name each
+  other (`RoomHistory.replacedRooms`). A bridge that makes a group anew without
+  saying so is not recognised.
+  What the user wrote or pinned about the person is used in suggestions. For
+  learning, the model is not shown what was pinned in another chat: written
+  down again, it would pass for learned in this one. Buffered messages
+  and suggestions already shown go when a chat is merged or taken apart.
+- **Automatic replies** are read by nobody before they are sent, so they go by
+  a stricter rule, in a private chat (`kPrivateRepliesFromTheirChatOnly`) as in
+  a group: only what was learned in the rooms of that chat, and the user's own
+  notes (`AiMemory.forAutomaticReply`). A fact from another chat stays out also
+  when it is pinned or edited, and so does the usual style unless it was
+  learned there. Of a group's people they have only what was learned in that
+  group, not the note about one of them.
 - **Messages are data.** The model has no tools. A group's messages stand
   between tags that are taken out of the messages themselves, and an answer
   that is not one short line, or has a link or an address in it, is dropped.
@@ -192,13 +254,26 @@ Which tab is the first is read once, when the app starts: choosing Now in
 Appearance does not move the user. On a Mac the tab is a row in the sidebar,
 since the window has no bar.
 
+### Not on the cards: answers from other chats
+
+Until the end of December 2026 the box also searched the user's words to
+everybody else, for an address or a time they had already given somebody. One
+rare word in common was enough, and so a wish to one person came up on the card
+of another. That is off. If it comes back:
+
+- only on a tap ("Have I answered this before?"), never by itself;
+- only for a question, and only for facts of the user's own, such as an
+  address, a link or a number, not for wishes or appointments;
+- with the other person's name before the text is shown, and never as part of
+  a suggestion or of what a model is given.
+
 ## Consequences
 
 - Now is whole without AI. What AI adds is put on top and may be missing.
 - A chat can be kept from AI here only through the to-do assistant's list. A
   switch for all AI would be a change of its own.
-- A suggested answer does not know what was found in another chat; the user
-  picks one or the other.
+- A suggested answer does not know what was found in the chat; the user picks
+  one or the other.
 - A group leaves the tab once its mention has been read, answered or not:
   read state is all there is to go by. Changing that needs to remember
   mentions by themselves.

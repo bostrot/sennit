@@ -56,6 +56,22 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
   /// state they are in is the one they chose, not a failure.
   SmsRoleOutcome? _outcome;
 
+  /// Android's settings were opened from here: read the choice on the way back.
+  bool _inSettings = false;
+  late final AppLifecycleListener _life;
+
+  @override
+  void initState() {
+    super.initState();
+    _life = AppLifecycleListener(onResume: _backFromSettings);
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final repository = ref.watch(smsRepositoryProvider);
@@ -110,6 +126,10 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
       ],
 
       if (status.isReady) ...[
+        if (!status.roleInSettings) ...[
+          const SizedBox(height: WeftSpace.lg),
+          const _NoMms(),
+        ],
         const SizedBox(height: WeftSpace.lg),
         const SmsContactsSection(),
       ],
@@ -142,8 +162,11 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
         SettingsSectionHeader(
           title: context.l10n.smsRoleTitle,
           subtitle: context.l10n.smsRoleSubtitle,
+          more: context.l10n.smsRoleMore,
         ),
         const SizedBox(height: WeftSpace.sm),
+        const _NoMms(),
+        const SizedBox(height: WeftSpace.lg),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: FilledButton.icon(
@@ -155,6 +178,17 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
       ],
 
       ?_outcomeNote(context, status),
+      // After "Don't ask again" Android shows no question any more, and does
+      // not say so. Its settings are then the only way.
+      if (_outcome == SmsRoleOutcome.denied && status.canRequestRole)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            icon: const Icon(Icons.open_in_new_rounded, size: 16),
+            label: Text(context.l10n.smsOpenDefaultApps),
+            onPressed: _busy ? null : _handBack,
+          ),
+        ),
     ];
   }
 
@@ -240,17 +274,20 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
           RcsStanding.withGoogleMessages => l10n.smsRcsWithGoogleMessages,
           RcsStanding.offForSennit => l10n.smsRcsOffForSennit,
           RcsStanding.offForOther => l10n.smsRcsOffForOther(holder),
+          RcsStanding.maybeWithOther => l10n.smsRcsMaybeOther(holder),
           RcsStanding.unknown => l10n.smsRcsUnknown,
           RcsStanding.unavailable => '',
         },
       ),
 
-      if (standing != RcsStanding.offForOther) ...[
+      if (standing != RcsStanding.offForOther &&
+          standing != RcsStanding.maybeWithOther) ...[
         const SizedBox(height: WeftSpace.sm),
-        Text(
+        ShortText(
           _hasGoogleMessagesBridge
               ? l10n.smsRcsBothViaBridge
-              : l10n.smsRcsBothViaMautrix,
+              : l10n.smsRcsBothViaConnect,
+          more: _hasGoogleMessagesBridge ? l10n.smsRcsBothViaBridgeMore : null,
           style: context.text.bodySmall?.copyWith(
             color: context.colors.onSurfaceVariant,
           ),
@@ -326,6 +363,7 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
     setState(() => _busy = true);
     try {
       final opened = await repository.openDefaultAppSettings();
+      _inSettings = opened;
       if (!mounted || opened) return;
       // A ROM with neither screen. Rare, and worth saying out loud rather than
       // leaving a button that does nothing.
@@ -350,11 +388,20 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        // With large text it is longer than a small phone.
+        scrollable: true,
         title: Text(context.l10n.smsRcsDialogTitle),
-        content: Text(
-          context.l10n.smsRcsDialogBody(
-            bridged ? context.l10n.smsRcsDialogBridgeClause : '',
-          ),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              context.l10n.smsRcsDialogBody(
+                bridged ? context.l10n.smsRcsDialogBridgeClause : '',
+              ),
+            ),
+            const SizedBox(height: WeftSpace.lg),
+            Text(context.l10n.smsNoMms),
+          ],
         ),
         actions: [
           TextButton(
@@ -399,6 +446,22 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
     }
   }
 
+  /// Sennit chosen in Android's settings goes on like a yes to its question.
+  Future<void> _backFromSettings() async {
+    if (!_inSettings) return;
+    _inSettings = false;
+    final repository = ref.read(smsRepositoryProvider);
+    if (repository == null || repository.status.roleInSettings) return;
+    final before = repository.status.isReady;
+    await repository.refreshStatus();
+    if (!mounted) return;
+    final chosen = !before && repository.status.isReady;
+    // Not chosen: the way there stays on the page.
+    setState(() => _outcome = chosen ? null : _outcome);
+    if (!chosen) return;
+    await requestDeviceContacts(context, ref);
+  }
+
   /// Re-reads the role, for the user who granted it in Android's own settings.
   Future<void> _recheck(SmsChatRepository repository) async {
     setState(() => _busy = true);
@@ -415,6 +478,41 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
   }
 }
 
+/// What is lost while Sennit is Android's SMS app: `MmsReceiver` is told of a
+/// picture or group message and cannot load it. Wherever the role is offered
+/// or held, and never folded away.
+class _NoMms extends StatelessWidget {
+  const _NoMms();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(WeftSpace.md),
+    decoration: BoxDecoration(
+      color: context.colors.errorContainer.withValues(alpha: 0.5),
+      borderRadius: WeftRadius.allMd,
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          Icons.warning_amber_rounded,
+          size: 20,
+          color: context.colors.onErrorContainer,
+        ),
+        const SizedBox(width: WeftSpace.md),
+        Expanded(
+          child: Text(
+            context.l10n.smsNoMms,
+            style: context.text.bodyMedium?.copyWith(
+              color: context.colors.onErrorContainer,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 /// The role's current state as a chip and a line, in the network's own colour.
 class _StatusRow extends StatelessWidget {
   const _StatusRow({required this.status});
@@ -424,9 +522,9 @@ class _StatusRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ready = status.availability == SmsAvailability.ready;
-    final color = ready
-        ? context.palette.online
-        : context.colors.onSurfaceVariant;
+    // The role alone reads nothing.
+    final on = ready && status.hasPermissions;
+    final color = on ? context.palette.online : context.colors.onSurfaceVariant;
 
     // "On" is a word with no subject. It qualifies *SMS*, and the only thing
     // saying so is a lettermark at the far end of the same row — which is 22dp
@@ -434,6 +532,8 @@ class _StatusRow extends StatelessWidget {
     return Semantics(
       container: true,
       label: switch (status.availability) {
+        SmsAvailability.ready when !on =>
+          context.l10n.smsStatusNoAccessSemantics,
         SmsAvailability.ready => context.l10n.smsStatusReadySemantics,
         SmsAvailability.notDefault => context.l10n.smsStatusNotDefaultSemantics,
         SmsAvailability.unsupported =>
@@ -443,14 +543,15 @@ class _StatusRow extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            ready ? Icons.check_circle_rounded : Icons.sms_failed_outlined,
+            on ? Icons.check_circle_rounded : Icons.sms_failed_outlined,
             size: 20,
             color: color,
           ),
           const SizedBox(width: WeftSpace.sm),
           Text(
             switch (status.availability) {
-              SmsAvailability.ready => context.l10n.smsStatusOn,
+              SmsAvailability.ready when on => context.l10n.smsStatusOn,
+              SmsAvailability.ready ||
               SmsAvailability.notDefault => context.l10n.smsStatusOff,
               SmsAvailability.unsupported => context.l10n.smsStatusUnavailable,
             },

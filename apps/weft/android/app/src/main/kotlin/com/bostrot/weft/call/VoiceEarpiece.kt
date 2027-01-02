@@ -26,11 +26,15 @@ object VoiceEarpiece {
     private const val NEAR_CM = 5f
 
     private var channel: MethodChannel? = null
+
+    /// The window the channel belongs to.
+    private var host: Context? = null
     private var listener: SensorEventListener? = null
     private var routed = false
 
     fun register(context: Context, engine: FlutterEngine) {
         val app = context.applicationContext
+        host = context
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, NAME).also {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -51,7 +55,10 @@ object VoiceEarpiece {
         }
     }
 
+    /// Nothing when a newer window than [context] has registered since.
     fun detach(context: Context) {
+        if (host !== context) return
+        host = null
         stop(context.applicationContext)
         channel?.setMethodCallHandler(null)
         channel = null

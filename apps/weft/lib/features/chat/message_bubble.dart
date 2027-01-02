@@ -24,6 +24,7 @@ import 'attachment_bubble.dart';
 import 'bridge_buttons_bar.dart';
 import 'jump_to_date.dart';
 import 'link_preview_card.dart';
+import 'mms_placeholder_content.dart';
 import 'reaction_bar.dart';
 import 'reply_chip.dart';
 import 'rich_text_view.dart';
@@ -36,9 +37,20 @@ import 'voice_playback_problem.dart';
 /// Silent and out of the selection, as the caption in a bubble is: each
 /// bubble says its network to a screen reader, and nobody wrote this.
 class NetworkChangeLine extends StatelessWidget {
-  const NetworkChangeLine({super.key, required this.network});
+  const NetworkChangeLine({
+    super.key,
+    required this.network,
+    this.bridge,
+    this.imageHeaders,
+  });
 
   final ChatNetwork network;
+
+  /// The bridge, when Weft has no network for it.
+  final BridgeIdentity? bridge;
+
+  /// Sent with the request for its picture.
+  final Map<String, String>? imageHeaders;
 
   /// Whether one belongs between [older] and [message].
   static bool belongs(
@@ -57,11 +69,16 @@ class NetworkChangeLine extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            NetworkGlyph(network: network, size: 16),
+            NetworkGlyph(
+              network: network,
+              bridge: bridge,
+              imageHeaders: imageHeaders,
+              size: 16,
+            ),
             const SizedBox(width: WeftSpace.dense),
             Flexible(
               child: Text(
-                network.label,
+                bridge?.name ?? network.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: context.text.labelMedium?.copyWith(
@@ -124,6 +141,56 @@ class DayDivider extends StatelessWidget {
       hint: onTap == null ? null : context.l10n.chatJumpToDate,
       onTap: onTap,
       child: divider,
+    );
+  }
+}
+
+/// Where the messages that were unread when the chat was opened begin.
+class NewMessagesDivider extends StatelessWidget {
+  const NewMessagesDivider({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final label = context.l10n.chatNewMessages;
+    final color = context.colors.primary;
+    final rule = Expanded(child: Divider(color: color));
+    // A heading, like the day's, so that a screen reader can jump to it. Not
+    // part of what a drag across the messages copies.
+    return Semantics(
+      header: true,
+      container: true,
+      excludeSemantics: true,
+      label: label,
+      child: SelectionContainer.disabled(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
+          // The label takes what it needs, up to where a piece of each rule
+          // would no longer fit, and the rules share the rest evenly.
+          child: LayoutBuilder(
+            builder: (context, constraints) => Row(
+              children: [
+                rule,
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth * 0.8,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: WeftSpace.md,
+                    ),
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: context.text.labelSmall?.copyWith(color: color),
+                    ),
+                  ),
+                ),
+                rule,
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -357,6 +424,8 @@ class MessageBubble extends ConsumerWidget {
   const MessageBubble({
     super.key,
     required this.message,
+    this.bridge,
+    this.replyBridge,
     this.delivery,
     this.deliveryIsComplete = true,
     this.sendFailure,
@@ -406,6 +475,12 @@ class MessageBubble extends ConsumerWidget {
     this.onDevice = false,
     this.noReceiver = false,
   });
+
+  /// The bridge [message] came over, when Weft has no network for it.
+  final BridgeIdentity? bridge;
+
+  /// The same for the message [replyPreview] quotes.
+  final BridgeIdentity? replyBridge;
 
   /// Whether nobody else receives the message, as in the note to self: it is
   /// then marked only while it is sending or when it failed.
@@ -625,7 +700,7 @@ class MessageBubble extends ConsumerWidget {
   /// them into a sentence would trade six findings for a worse one.
   String _senderLabel(AppL10n l10n) => semanticsSentence([
     message.isOwn ? l10n.commonYou : message.senderName,
-    if (showNetwork) l10n.chatOnNetwork(message.network.label),
+    if (showNetwork) l10n.chatOnNetwork(bridge?.name ?? message.network.label),
   ]);
 
   /// The metadata row as one clause: when it was sent, and — for the user's own
@@ -928,6 +1003,7 @@ class MessageBubble extends ConsumerWidget {
                                   ),
                                   imageHeaders: ref.watch(mediaHeadersProvider),
                                   size: style.avatarSize,
+                                  bridge: bridge,
                                   networks: [
                                     if (showNetwork &&
                                         style.networkMark ==
@@ -1059,11 +1135,15 @@ class MessageBubble extends ConsumerWidget {
                                     children: [
                                       NetworkGlyph(
                                         network: message.network,
+                                        bridge: bridge,
+                                        imageHeaders: ref.watch(
+                                          mediaHeadersProvider,
+                                        ),
                                         size: 12,
                                       ),
                                       const SizedBox(width: WeftSpace.xs),
                                       Text(
-                                        message.network.label,
+                                        bridge?.name ?? message.network.label,
                                         style: context.text.labelSmall?.copyWith(
                                           // The label is text and owes 4.5:1; the
                                           // hairline beside it is a graphic and owes
@@ -1124,6 +1204,8 @@ class MessageBubble extends ConsumerWidget {
                               ReplyChip(
                                 preview: replyPreview!,
                                 own: own,
+                                bridge: replyBridge,
+                                imageHeaders: ref.watch(mediaHeadersProvider),
                                 onTap: onJumpToReply == null
                                     ? null
                                     : () =>
@@ -1147,6 +1229,8 @@ class MessageBubble extends ConsumerWidget {
                             // event's metadata says nothing about what is in it.
                             else if (message.undecryptable)
                               _UndecryptableContent(own: own)
+                            else if (message.mms case final mms?)
+                              MmsPlaceholderContent(mms: mms, own: own)
                             else if (rendersAsAttachment(message))
                               AttachmentBubble(
                                 message: message,

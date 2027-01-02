@@ -31,6 +31,7 @@ Future<T?> showWeftPanel<T>({
   bool showDragHandle = false,
   Color? backgroundColor,
   double? maxHeightFactor,
+  AnimationStyle? sheetAnimationStyle,
 }) {
   if (!context.isMac) {
     // Kept below the status bar. A scroll-controlled sheet whose content is
@@ -50,11 +51,15 @@ Future<T?> showWeftPanel<T>({
             ),
       showDragHandle: showDragHandle,
       backgroundColor: backgroundColor,
+      sheetAnimationStyle: sheetAnimationStyle,
       builder: builder,
     );
   }
 
-  final anchor = _anchorRect(anchorContext);
+  final anchor = _anchorRect(
+    anchorContext,
+    Navigator.of(context, rootNavigator: useRootNavigator).context,
+  );
   if (anchor == null) {
     return showMacSheet<T>(
       context: context,
@@ -72,12 +77,16 @@ Future<T?> showWeftPanel<T>({
   );
 }
 
-/// The screen rect of the widget that opened a panel, or null if it has gone.
-Rect? _anchorRect(BuildContext? anchorContext) {
+/// Where the widget that opened a panel is in [navigator], which need not fill
+/// the window, or null if it has gone.
+Rect? _anchorRect(BuildContext? anchorContext, BuildContext navigator) {
   if (anchorContext == null || !anchorContext.mounted) return null;
   final box = anchorContext.findRenderObject();
   if (box is! RenderBox || !box.hasSize) return null;
-  final origin = box.localToGlobal(Offset.zero);
+  final origin = box.localToGlobal(
+    Offset.zero,
+    ancestor: navigator.findRenderObject(),
+  );
   return origin & box.size;
 }
 

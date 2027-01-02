@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart' show SyncStatus;
 import 'package:weft_store/weft_store.dart';
 
+import '../services/analytics/usage_consent.dart' show UsageConsent;
 import '../services/review/review_prompt.dart';
 import '../services/tips/attention.dart';
 import '../services/tips/tip.dart';
@@ -20,6 +21,7 @@ import 'providers.dart';
 import 'review_providers.dart';
 import 'session_providers.dart';
 import 'stores.dart';
+import 'waiting_separations.dart';
 import 'sync_providers.dart';
 import 'tip_providers.dart';
 
@@ -102,16 +104,18 @@ class Attention extends Notifier<AttentionCard?> {
 
   AttentionLog? get _log => ref.read(attentionLogProvider);
 
-  AttentionMoment _moment({required bool typing}) {
+  AttentionMoment _moment({required bool typing, bool chatBeside = true}) {
     final settings = ref.read(storesProvider).settings;
     final now = ref.read(clockProvider)();
     return AttentionMoment(
       firstStart: !kNoMatrix && FirstStart(settings).open,
       inCall: ref.read(currentCallProvider).hasCall,
       typing: typing,
+      chatOpen: chatBeside && ref.read(selectedChatProvider) != null,
       somethingElse:
           ref.read(signInNoteProvider) != null ||
           ref.read(separatedChatsProvider).isNotEmpty ||
+          ref.read(waitingSeparationsProvider).isNotEmpty ||
           ref.read(nameMergesNoteProvider) ||
           ref.read(unlockWaitingProvider) ||
           ref.read(settingsOfferProvider) ||
@@ -146,18 +150,23 @@ class Attention extends Notifier<AttentionCard?> {
 
   /// The chat list has been in front, untouched, for a moment. [returned]
   /// says that the user came back to it, rather than having just started the
-  /// app.
+  /// app; [chatBeside], that an open chat shows next to the list. On a phone
+  /// the last one stays selected after it was closed.
   ///
   /// A card shows by itself; anything else that takes the turn is returned,
   /// for the caller to open.
-  AttentionKind? look({required bool returned, required bool typing}) {
+  AttentionKind? look({
+    required bool returned,
+    required bool typing,
+    bool chatBeside = true,
+  }) {
     final log = _log;
     final parts = ref.read(attentionPartsProvider);
     if (log == null || parts == null) return null;
     log.start();
     if (ref.read(tipsSupportedProvider)) _noteUsed();
 
-    final moment = _moment(typing: typing);
+    final moment = _moment(typing: typing, chatBeside: chatBeside);
     if (moment.somethingElse) {
       // What just came through the door counts as well: closing it is not
       // the moment for the next one.
@@ -240,7 +249,8 @@ class Attention extends Notifier<AttentionCard?> {
       case AttentionKind.design:
         return parts.designDue(ref);
       case AttentionKind.statistics:
-        return !kDemoMode && !settings.getBool(WeftSettings.usageStatsAsked);
+        // Sennit Web has the phone's answer, and nowhere to keep one.
+        return !kNoMatrix && !UsageConsent.answered(settings);
       case AttentionKind.rating:
         return returned && (prompter?.due ?? false);
       case AttentionKind.star:

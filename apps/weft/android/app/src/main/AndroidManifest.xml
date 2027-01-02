@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Android 13+ will not show a single notification until the user has
          granted this at runtime. Declaring it is only half the job: the prompt
          is spent deliberately, behind the rationale sheet, because the system
@@ -24,6 +25,11 @@
     <uses-permission android:name="android.permission.READ_SMS"/>
     <uses-permission android:name="android.permission.SEND_SMS"/>
     <uses-permission android:name="android.permission.RECEIVE_SMS"/>
+    <!-- Android 8.0 refuses to send any text without it, a fault of that one
+         version. The role brings it along there; no newer Android asks. -->
+    <uses-permission
+        android:name="android.permission.READ_PHONE_STATE"
+        android:maxSdkVersion="26"/>
     <uses-permission android:name="android.permission.RECEIVE_MMS"/>
     <!-- The fifth, and the one whose absence produced the whole "Nothing
          changed" bug. It is not about receiving a WAP push — `MmsReceiver` is
@@ -100,7 +106,7 @@
     <!-- Long jobs the user started: a backup, a restore, attachments still
          uploading, the search backfill. `dataSync` is the type for exactly
          that, and like every type it needs its own permission from Android 14.
-         See `AndroidBackgroundWorkHost`. -->
+         See `LongTaskService`. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
@@ -143,6 +149,13 @@
             <meta-data
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
+              />
+            <!-- Links go through `MainActivity` and `WeftIntents`. Flutter's own
+                 way gives them to the navigator too, which has no named routes
+                 and throws. -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"
               />
             <!-- No MAIN/LAUNCHER filter here: the launcher entry is one of the
                  `activity-alias`es below, so the app icon can be switched. -->
@@ -425,10 +438,13 @@
         <!-- "Respond via message" from the incoming-call screen. The dialer
              starts this while Weft is not running and often while the screen is
              locked, so it sends in Kotlin and never wakes Flutter: an engine
-             start would take longer than the call rings. -->
+             start would take longer than the call rings. A phone app may start
+             it with startForegroundService, so it needs a type: `shortService`
+             is the one for a moment's work and wants no permission. -->
         <service
             android:name=".sms.HeadlessSmsSendService"
             android:exported="true"
+            android:foregroundServiceType="shortService"
             android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE">
             <intent-filter>
                 <action android:name="android.intent.action.RESPOND_VIA_MESSAGE"/>
@@ -453,6 +469,7 @@
         <service
             android:name=".call.WeftConnectionService"
             android:exported="true"
+            tools:targetApi="26"
             android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
             <intent-filter>
                 <action android:name="android.telecom.ConnectionService"/>
@@ -466,16 +483,14 @@
             android:name=".call.CallForegroundService"
             android:exported="false"
             android:foregroundServiceType="phoneCall"/>
-        <!-- flutter_local_notifications' own service, started by
-             `AndroidBackgroundWorkHost` while a long job runs so it survives the
-             user leaving the app. Does no work itself; its notification is the
-             job's progress. Stops with the task: swiping Sennit away ends the
-             engine the job runs in, and a notification outliving it would
-             claim a backup that is no longer happening. -->
+        <!-- What keeps a long task running after the user left the app: a
+             model download, a backup, uploads, the search index. Does no work
+             itself; its notification is the task's progress. Outlives the
+             window, because a download goes on without it; `LongTasks` ends it
+             when nothing else does. See docs/architecture/long-tasks.md. -->
         <service
-            android:name="com.dexterous.flutterlocalnotifications.ForegroundService"
+            android:name=".work.LongTaskService"
             android:exported="false"
-            android:stopWithTask="true"
             android:foregroundServiceType="dataSync"/>
         <!-- The built-in background connection. Holds the process (and the
              headless engine with the Matrix sync loop) alive behind a
@@ -712,6 +727,12 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- From the geolocator plugin, for following a position in the
+             background. Sennit asks for one position, when one is shared, and
+             that goes without it. -->
+        <service
+            android:name="com.baseflow.geolocator.GeolocatorLocationService"
+            tools:node="remove"/>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

@@ -14,7 +14,9 @@ import '../../app/stores.dart';
 import '../../services/agenda/ics_calendar.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/integrations/paperless.dart';
+import 'pro_screen.dart' show pushProScreen;
 import 'settings_section.dart';
+import '../../app/secret_on_screen.dart';
 
 /// The paperless-ngx client as settings describe it, or null when unset.
 final paperlessProvider = Provider<PaperlessClient?>((ref) {
@@ -33,6 +35,20 @@ final paperlessProvider = Provider<PaperlessClient?>((ref) {
   ref.onDispose(client.dispose);
   return client;
 });
+
+/// Opens [IntegrationsScreen] from elsewhere in the app, or the Pro screen
+/// while it is locked.
+void openIntegrations(BuildContext context, Ref ref) {
+  if (!ref.read(proControllerProvider).unlocks(ProFeature.integrations)) {
+    pushProScreen(context);
+    return;
+  }
+  unawaited(
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const IntegrationsScreen())),
+  );
+}
 
 /// Home Assistant, paperless-ngx and a shared calendar — all the user's own.
 class IntegrationsScreen extends ConsumerStatefulWidget {
@@ -295,6 +311,7 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
             SettingsSectionHeader(
               title: context.l10n.integrationsHomeAssistantTitle,
               subtitle: context.l10n.integrationsHomeAssistantSubtitle,
+              more: context.l10n.integrationsHomeAssistantMore,
             ),
             _field(
               _haUrl,
@@ -331,6 +348,7 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
             SettingsSectionHeader(
               title: context.l10n.integrationsCalendarTitle,
               subtitle: context.l10n.integrationsCalendarSubtitle,
+              more: context.l10n.integrationsCalendarMore,
             ),
             if (ref.read(storesProvider).calendarLinksLost)
               Row(
@@ -361,6 +379,8 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
                 field,
                 context.l10n.integrationsCalendarUrlField,
                 hint: 'webcal://calendar.example/basic.ics',
+                // Whoever has the link reads the whole calendar.
+                private: true,
                 // The last field stays: clearing it is how the last calendar
                 // is removed, and there must be somewhere to paste the next.
                 onRemove: _calendarUrls.length > 1
@@ -450,26 +470,32 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
     String label, {
     String? hint,
     bool secret = false,
+
+    /// Shown as typed, but kept out of screenshots like a [secret].
+    bool private = false,
     VoidCallback? onRemove,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: WeftSpace.md),
-      child: TextField(
-        controller: controller,
-        inputFormatters: const [TabMovesFocusFormatter()],
-        obscureText: secret,
-        autocorrect: false,
-        keyboardType: TextInputType.url,
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          suffixIcon: onRemove == null
-              ? null
-              : IconButton(
-                  onPressed: onRemove,
-                  icon: const Icon(Icons.close_rounded),
-                  tooltip: context.l10n.integrationsCalendarRemove,
-                ),
+      child: SecretOnScreen(
+        secret: secret || private,
+        child: TextField(
+          controller: controller,
+          inputFormatters: const [TabMovesFocusFormatter()],
+          obscureText: secret,
+          autocorrect: false,
+          keyboardType: TextInputType.url,
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: hint,
+            suffixIcon: onRemove == null
+                ? null
+                : IconButton(
+                    onPressed: onRemove,
+                    icon: const Icon(Icons.close_rounded),
+                    tooltip: context.l10n.integrationsCalendarRemove,
+                  ),
+          ),
         ),
       ),
     );
