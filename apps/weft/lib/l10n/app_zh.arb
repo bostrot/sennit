@@ -3670,5 +3670,6 @@
   "callRelayNone": "你的 homeserver 不提供通话中继，只有双方在同一网络时才能接通。",
   "callRelaySignedOut": "你的会话已过期，Sennit 无法获取此次通话所需的中继信息。",
   "callRelayUnreachable": "Sennit 无法从你的 homeserver 获取通话中继信息，此次通话可能无法接通。",
-  "callStatusStarted": "通话已开始"
+  "callStatusStarted": "通话已开始",
+  "voiceNoMicrophone": "未找到可用的麦克风。"
 }

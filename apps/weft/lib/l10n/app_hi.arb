@@ -3669,5 +3669,6 @@
   "callRelayNone": "आपका homeserver कोई कॉल रिले नहीं देता, इसलिए यह कॉल तभी जुड़ेगी जब आप दोनों एक ही नेटवर्क पर हों।",
   "callRelaySignedOut": "आपका सत्र समाप्त हो गया है, इसलिए Sennit इस कॉल के लिए ज़रूरी रिले जानकारी नहीं ले सका।",
   "callRelayUnreachable": "Sennit आपके homeserver से कॉल रिले जानकारी नहीं ले सका, इसलिए हो सकता है कि कॉल न जुड़े।",
-  "callStatusStarted": "कॉल शुरू हुई"
+  "callStatusStarted": "कॉल शुरू हुई",
+  "voiceNoMicrophone": "कोई काम करने वाला माइक्रोफ़ोन नहीं मिला।"
 }

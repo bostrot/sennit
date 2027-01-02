@@ -59,7 +59,16 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
   }
 
   Future<void> _start() async {
-    final ok = await _recorder.start();
+    bool ok;
+    try {
+      ok = await _recorder.start();
+    } on Exception catch (error) {
+      debugPrint('weft: recording did not start: ${error.runtimeType}');
+      if (!mounted) return;
+      showWeftMessage(context, context.l10n.voiceNoMicrophone);
+      widget.onCancel();
+      return;
+    }
     if (!mounted) {
       await _recorder.cancel();
       return;
@@ -234,10 +243,18 @@ class _PulsingDot extends StatefulWidget {
 
 class _PulsingDotState extends State<_PulsingDot>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  )..repeat(reverse: true);
+  late final AnimationController _pulse;
+
+  // Not lazily: a bar that closes before it ever recorded would first create
+  // the controller in dispose.
+  @override
+  void initState() {
+    super.initState();
+    _pulse = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    )..repeat(reverse: true);
+  }
 
   @override
   void didUpdateWidget(_PulsingDot oldWidget) {

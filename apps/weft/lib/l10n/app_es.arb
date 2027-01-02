@@ -3669,5 +3669,6 @@
   "callRelayNone": "Tu homeserver no ofrece retransmisión de llamadas, así que la llamada solo se conectará si ambos estáis en la misma red.",
   "callRelaySignedOut": "Tu sesión ha caducado, así que Sennit no pudo obtener los datos de retransmisión que necesita esta llamada.",
   "callRelayUnreachable": "Sennit no pudo obtener los datos de retransmisión de tu homeserver; es posible que la llamada no se conecte.",
-  "callStatusStarted": "Llamada iniciada"
+  "callStatusStarted": "Llamada iniciada",
+  "voiceNoMicrophone": "No se encontró ningún micrófono que funcione."
 }

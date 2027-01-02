@@ -36,6 +36,16 @@ void main() {
       await tester.pump();
     }
 
+    testWidgets('without a microphone it says so and closes', (tester) async {
+      recorder.noMicrophone = true;
+      await pump(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('No working microphone found.'), findsOneWidget);
+      // Lets the message leave, and its timer with it.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 30));
+    });
+
     testWidgets('pause holds the take and resume carries on', (tester) async {
       await pump(tester);
       expect(find.byTooltip('Pause recording'), findsOneWidget);
@@ -124,6 +134,7 @@ class _FakeRecorder implements VoiceRecorder {
   bool _paused = false;
   bool cancelled = false;
   bool stopped = false;
+  bool noMicrophone = false;
 
   void close() => _levels.close();
 
@@ -138,6 +149,7 @@ class _FakeRecorder implements VoiceRecorder {
 
   @override
   Future<bool> start() async {
+    if (noMicrophone) throw const NoMicrophoneException();
     _clock.start();
     return true;
   }

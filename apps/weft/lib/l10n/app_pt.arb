@@ -3670,5 +3670,6 @@
   "callRelayNone": "Seu homeserver não oferece retransmissão de chamadas, então a chamada só será conectada se vocês estiverem na mesma rede.",
   "callRelaySignedOut": "Sua sessão expirou, então o Sennit não conseguiu obter os dados de retransmissão desta chamada.",
   "callRelayUnreachable": "O Sennit não conseguiu obter os dados de retransmissão do seu homeserver; a chamada pode não ser conectada.",
-  "callStatusStarted": "Chamada iniciada"
+  "callStatusStarted": "Chamada iniciada",
+  "voiceNoMicrophone": "Nenhum microfone funcionando foi encontrado."
 }

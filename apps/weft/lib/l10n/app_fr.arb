@@ -3669,5 +3669,6 @@
   "callRelayNone": "Votre homeserver ne propose pas de relais d’appel : l’appel n’aboutira que si vous êtes tous deux sur le même réseau.",
   "callRelaySignedOut": "Votre session a expiré : Sennit n’a pas pu obtenir les informations de relais nécessaires à cet appel.",
   "callRelayUnreachable": "Sennit n’a pas pu obtenir les informations de relais de votre homeserver : l’appel risque de ne pas aboutir.",
-  "callStatusStarted": "Appel lancé"
+  "callStatusStarted": "Appel lancé",
+  "voiceNoMicrophone": "Aucun microphone fonctionnel trouvé."
 }

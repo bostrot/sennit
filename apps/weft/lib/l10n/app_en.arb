@@ -21016,5 +21016,9 @@
   "@callStatusStarted": {
     "description": "Line in a conversation and the chat list when someone placed a call.",
     "maxLength": 40
+  },
+  "voiceNoMicrophone": "No working microphone found.",
+  "@voiceNoMicrophone": {
+    "description": "Toast shown when a voice message cannot be recorded because the computer has no microphone or it cannot be opened."
   }
 }
