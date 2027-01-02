@@ -231,6 +231,7 @@ final class WeftRemindersChannel {
       "link": link,
       "linkable": reminder.url == nil || isOwn(reminder.url),
       "repeating": reminder.hasRecurrenceRules,
+      "priority": reminder.priority,
     ]
   }
 
@@ -348,6 +349,7 @@ final class WeftRemindersChannel {
       reminder.calendar = list
       reminder.title = change["title"] as? String ?? ""
       if let due = change["due"] as? String { Self.setDue(due, of: reminder) }
+      if let priority = change["priority"] as? Int { reminder.priority = priority }
       reminder.url = link.flatMap(URL.init(string:))
       reminder.notes = link
       try store.save(reminder, commit: false)
@@ -364,6 +366,8 @@ final class WeftRemindersChannel {
     }
     if let title = change["title"] as? String { reminder.title = title }
     if let due = change["due"] as? String { Self.setDue(due, of: reminder) }
+    // Shown in Reminders and nothing more: no alarm comes with it.
+    if let priority = change["priority"] as? Int { reminder.priority = priority }
     if let done = change["done"] as? Bool {
       if done {
         let at = (change["doneAt"] as? NSNumber)?.doubleValue

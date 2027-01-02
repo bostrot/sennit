@@ -10,6 +10,7 @@ import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_providers.dart';
 import 'package:weft/features/now/now_forgotten_screen.dart';
 import 'package:weft/services/now/now_forgotten.dart';
+import 'package:weft/services/todo/todo_item.dart';
 import 'package:weft/services/now/now_marks.dart';
 import 'package:weft/services/occasions/occasions.dart' show CalendarDay;
 import 'package:weft_design/weft_design.dart';
@@ -131,6 +132,25 @@ void main() {
       expect(of(20), isEmpty);
       expect(of(2, done: true), isEmpty);
       expect(of(2, chat: asked('Good night')), isEmpty);
+    });
+
+    test('to-dos in the order of the list, whatever their day', () {
+      final els = nowForgottenScene()[2];
+      final photos = nowPhotos(due: 5);
+      final cake = TodoItem(
+        id: 'cake',
+        title: 'Bring the cake',
+        createdAt: photos.createdAt,
+        due: photos.due!.subtract(const Duration(days: 4)),
+        chatId: photos.chatId,
+        sources: photos.sources,
+      );
+      List<String?> of(List<TodoItem> todos) => [
+        for (final row in nowForgotten([els], now: nowClock, todos: todos))
+          if (row.kind == NowOwedKind.todo) row.todo!.id,
+      ];
+      expect(of([photos, cake]), ['photos', 'cake']);
+      expect(of([cake, photos]), ['cake', 'photos']);
     });
 
     test('a question left out comes back with the next one', () {

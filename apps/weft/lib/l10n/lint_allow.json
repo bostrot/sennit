@@ -70,7 +70,8 @@
     "homeTabTodos": "'To-dos' is what this catalogue calls them in German.",
     "companionAskChat": "Same word as settingsSectionChats, singular.",
     "appearanceThemeAuto": "'Auto' is the short form German system settings use too.",
-    "aiSettingDensityNormal": "The same word."
+    "aiSettingDensityNormal": "The same word.",
+    "todoPriorityNormal": "'Normal' is German."
   },
   "es": {
     "contactGreetingsNo": "'No' is Spanish.",
@@ -95,7 +96,8 @@
     "homeTabChats": "Spanish messengers say 'Chats'.",
     "companionAskChat": "Same word as settingsSectionChats, singular.",
     "appearanceThemeAuto": "'Auto' is the short form Spanish uses for 'automático' too.",
-    "aiSettingDensityNormal": "The same word."
+    "aiSettingDensityNormal": "The same word.",
+    "todoPriorityNormal": "'Normal' is Spanish."
   },
   "fr": {
     "mediaQualityStandard": "'Standard' is the French word too.",
@@ -171,7 +173,8 @@
     "notificationSpoiler": "Same word as composerFormatSpoiler.",
     "appearanceDesign": "'Design' is the Portuguese word for it too.",
     "appearanceThemeAuto": "'Auto' is the short form Portuguese uses for 'automático' too.",
-    "aiSettingDensityNormal": "The same word."
+    "aiSettingDensityNormal": "The same word.",
+    "todoPriorityNormal": "'Normal' is Portuguese."
   },
   "zh": {
     "companionAiBadge": "Chinese UI writes 'AI' in Latin letters, as the rest of this catalogue does."

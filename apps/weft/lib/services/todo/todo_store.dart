@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:weft_store/weft_store.dart';
 
 import 'todo_item.dart';
+import 'todo_marks.dart';
 import 'todo_stats.dart';
 
 /// Where the to-do list sits in the settings table.
@@ -18,6 +19,36 @@ abstract final class TodoStore {
   /// `todo.log.<id>` → [TodoCompletion.toJson]: what the statistics count,
   /// one row per finished entry, kept when the entry is cleared or deleted.
   static const String logPrefix = 'todo.log.';
+
+  /// `todo.prio.<id>` → `{level, at}`: the priority set by hand; without a
+  /// level, automatic again since then.
+  static const String levelPrefix = 'todo.prio.';
+
+  /// `todo.pin.<id>` → [TodoPin.toJson]: the place in the smart order.
+  static const String pinPrefix = 'todo.pin.';
+
+  /// `todo.place.<id>` → the place in "My order", as `{key}`.
+  static const String placePrefix = 'todo.place.';
+
+  /// `todo.signal.<id>` → [TodoSignals.toJson].
+  static const String signalPrefix = 'todo.signal.';
+
+  /// The rows beside a to-do's own; see [TodoMarks] for why they are.
+  static const List<String> markPrefixes = [
+    levelPrefix,
+    pinPrefix,
+    placePrefix,
+    signalPrefix,
+  ];
+
+  /// The order of the list, a `TodoOrder`'s name.
+  static const String order = 'todo.order';
+
+  /// Set once the line that says the list is sorted now was closed.
+  static const String orderNoteClosed = 'todo.order_note_closed';
+
+  /// Whether levels are worked out for what the user set none for. Unset, on.
+  static const String autoPriority = 'todo.auto_priority';
 
   /// When the statistics were last cleared, as an ISO time: nothing done
   /// before it counts again, from this device or from another one.
@@ -50,12 +81,73 @@ abstract final class TodoStore {
   /// Every entry, newest first.
   static List<TodoItem> read(SettingsStore settings) {
     final items = <TodoItem>[];
-    for (final MapEntry(:key, :value) in settings.all().entries) {
+    final all = settings.all();
+    for (final MapEntry(:key, :value) in all.entries) {
       if (!key.startsWith(itemPrefix)) continue;
-      final item = decode(key.substring(itemPrefix.length), value);
-      if (item != null) items.add(item);
+      final id = key.substring(itemPrefix.length);
+      final item = decode(id, value);
+      if (item == null) continue;
+      items.add(item.copyWith(marks: _marksIn((key) => all[key], id)));
     }
     return items..sort(newestFirst);
+  }
+
+  /// The marks of the to-do [id]. A row this build cannot read counts as
+  /// none, and [put] leaves it be.
+  static TodoMarks _marksIn(String? Function(String key) row, String id) {
+    Object? json(String prefix) {
+      final value = row(prefix + id);
+      if (value == null) return null;
+      try {
+        return jsonDecode(value);
+      } on FormatException {
+        return null;
+      }
+    }
+
+    final level = json(levelPrefix);
+    final place = json(placePrefix);
+    return TodoMarks(
+      level: level is Map ? TodoImportance.from(level['level']) : null,
+      levelAt: level is Map && level['at'] is String
+          ? DateTime.tryParse(level['at'] as String)?.toLocal()
+          : null,
+      pin: TodoPin.fromJson(json(pinPrefix)),
+      place: switch (place) {
+        {'key': final String key} when isTodoKey(key) => key,
+        _ => null,
+      },
+      signals: TodoSignals.fromJson(json(signalPrefix)),
+    );
+  }
+
+  static void _putMarks(SettingsStore settings, String id, TodoMarks marks) {
+    final stored = _marksIn(settings.getString, id);
+    void write(String prefix, Map<String, Object?>? json) => json == null
+        ? settings.remove(prefix + id)
+        : settings.setString(prefix + id, jsonEncode(json));
+    if (marks.level != stored.level || marks.levelAt != stored.levelAt) {
+      write(levelPrefix, {
+        'level': ?marks.level?.name,
+        'at': ?marks.levelAt?.toUtc().toIso8601String(),
+      });
+    }
+    if (marks.pin != stored.pin) write(pinPrefix, marks.pin?.toJson());
+    if (marks.place != stored.place) {
+      write(placePrefix, marks.place == null ? null : {'key': marks.place});
+    }
+    if (marks.signals != stored.signals) {
+      write(
+        signalPrefix,
+        marks.signals.isEmpty ? null : marks.signals.toJson(),
+      );
+    }
+  }
+
+  static void _removeMarks(SettingsStore settings, String id) {
+    for (final prefix in markPrefixes) {
+      settings.remove(prefix + id);
+    }
   }
 
   /// The row [value] under [id], or null for one this build cannot read.
@@ -74,11 +166,20 @@ abstract final class TodoStore {
     return byCreated != 0 ? byCreated : a.id.compareTo(b.id);
   }
 
-  static void put(SettingsStore settings, TodoItem item) =>
-      settings.setString(itemPrefix + item.id, jsonEncode(item.toJson()));
+  /// Writes [item], only the rows that say something else now: a row written
+  /// again would win over another device's change to it.
+  static void put(SettingsStore settings, TodoItem item) {
+    final row = jsonEncode(item.toJson());
+    if (settings.getString(itemPrefix + item.id) != row) {
+      settings.setString(itemPrefix + item.id, row);
+    }
+    _putMarks(settings, item.id, item.marks);
+  }
 
-  static void remove(SettingsStore settings, String id) =>
-      settings.remove(itemPrefix + id);
+  static void remove(SettingsStore settings, String id) {
+    settings.remove(itemPrefix + id);
+    _removeMarks(settings, id);
+  }
 
   /// Removes the entry [id] but keeps its row as a marker that it was
   /// removed, `{"removed": <time>}`.
@@ -90,13 +191,15 @@ abstract final class TodoStore {
   /// onto the list. The marker has no title, so builds that do not know it
   /// skip it as a row they cannot read, and nothing of the entry's words is
   /// kept.
-  static void markRemoved(SettingsStore settings, String id, {DateTime? now}) =>
-      settings.setString(
-        itemPrefix + id,
-        jsonEncode({
-          'removed': (now ?? DateTime.now()).toUtc().toIso8601String(),
-        }),
-      );
+  static void markRemoved(SettingsStore settings, String id, {DateTime? now}) {
+    settings.setString(
+      itemPrefix + id,
+      jsonEncode({
+        'removed': (now ?? DateTime.now()).toUtc().toIso8601String(),
+      }),
+    );
+    _removeMarks(settings, id);
+  }
 
   /// Whether a row exists under [id]: an entry, open or done, or the marker
   /// of one that was removed.
@@ -286,6 +389,7 @@ abstract final class TodoStore {
       changed = true;
     }
     changed = _forgetOldRemovals(settings, now: now) || changed;
+    changed = _forgetLooseMarks(settings) || changed;
     changed = _backfillLog(settings) || changed;
     return _migrateExcluded(settings) || changed;
   }
@@ -300,6 +404,22 @@ abstract final class TodoStore {
     ];
     old.forEach(settings.remove);
     return old.isNotEmpty;
+  }
+
+  /// Drops the marks of to-dos that are gone: a build that does not know the
+  /// marks deletes a to-do without them.
+  static bool _forgetLooseMarks(SettingsStore settings) {
+    final all = settings.all();
+    final loose = [
+      for (final key in all.keys)
+        for (final prefix in markPrefixes)
+          if (key.startsWith(prefix))
+            if (all[itemPrefix + key.substring(prefix.length)] case final row
+                when row == null || removedAt(row) != null)
+              key,
+    ];
+    loose.forEach(settings.remove);
+    return loose.isNotEmpty;
   }
 
   static bool _migrateExcluded(SettingsStore settings) {

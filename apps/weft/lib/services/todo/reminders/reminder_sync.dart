@@ -225,7 +225,7 @@ class ReminderSync extends TodoListSync<ReminderProblem> {
     if (disposed || !enabled) return;
     if (_clearedElsewhere) return _disconnect();
 
-    final plan = compare(reminders, _readLinks());
+    final plan = compare(reminders, _readLinks(), levels: true);
     if (plan.emptied) return report(ReminderProblem.emptied);
 
     // Sennit's side first. If Reminders then refuses its part, the links stay

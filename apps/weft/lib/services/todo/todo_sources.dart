@@ -2,6 +2,7 @@ import 'package:weft_domain/weft_domain.dart';
 
 import 'todo_assistant.dart';
 import 'todo_item.dart';
+import 'todo_words.dart';
 
 /// How many messages one review names as an entry's sources.
 const int kTodoSourcesPerReview = 3;
@@ -18,7 +19,13 @@ const int kTodoSourcesPerReview = 3;
 /// that reads like a request or a promise ([mightConcernTodo]), else the
 /// latest one from the other side, else the latest one: a tap that lands near
 /// the request beats one that lands nowhere.
-List<TodoSource> todoSourcesFor(String title, List<WeftMessage> reviewed) {
+List<TodoSource> todoSourcesFor(String title, List<WeftMessage> reviewed) =>
+    mergeTodoSources(const [], [
+      for (final m in todoMessagesFor(title, reviewed)) sourceOf(m),
+    ]);
+
+/// The messages [todoSourcesFor] names.
+List<WeftMessage> todoMessagesFor(String title, List<WeftMessage> reviewed) {
   final candidates = [
     for (final message in reviewed)
       if (_usable(message)) message,
@@ -54,7 +61,7 @@ List<TodoSource> todoSourcesFor(String title, List<WeftMessage> reviewed) {
         candidates.last;
     picked = [fallback];
   }
-  return mergeTodoSources(const [], [for (final m in picked) sourceOf(m)]);
+  return picked;
 }
 
 /// Every proposal and edit in [changes] with the messages it came from.
@@ -72,30 +79,96 @@ TodoChanges withTodoSources(
   return TodoChanges(
     add: [
       for (final proposal in changes.add)
-        TodoProposal(
-          title: proposal.title,
-          due: proposal.due,
-          difficulty: proposal.difficulty,
-          sources: todoSourcesFor(proposal.title, reviewed),
-        ),
+        if (todoMessagesFor(proposal.title, reviewed) case final from)
+          TodoProposal(
+            title: proposal.title,
+            due: proposal.due,
+            difficulty: proposal.difficulty,
+            sources: mergeTodoSources(const [], [
+              for (final message in from) sourceOf(message),
+            ]),
+            signals: readTodoSignals(from).merge(proposal.signals),
+          ),
     ],
     complete: changes.complete,
     edit: {
       for (final MapEntry(key: id, value: edit) in changes.edit.entries)
-        id: TodoEdit(
-          title: edit.title,
-          due: edit.due,
-          sources: [
-            ...todoSourcesFor(
-              edit.title ?? titles[id] ?? '',
-              reviewed,
-            ).reversed.take(1),
-          ],
-        ),
+        if (_latestFor(edit.title ?? titles[id] ?? '', reviewed)
+            case final from)
+          id: TodoEdit(
+            title: edit.title,
+            due: edit.due,
+            sources: [for (final message in from) sourceOf(message)],
+            signals: readTodoSignals(from, added: false),
+          ),
     },
     remove: changes.remove,
   );
 }
+
+Iterable<WeftMessage> _latestFor(String title, List<WeftMessage> reviewed) => ([
+  ...todoMessagesFor(title, reviewed),
+]..sort((a, b) => b.timestamp.compareTo(a.timestamp))).take(1);
+
+/// The one of [open], the open to-dos from the chat [message] is in, that it
+/// asks about again, or null.
+///
+/// Decided here rather than by the model, which is told not to add an open
+/// to-do a second time and so says nothing about it. Careful, because the
+/// list then says "Nora asked twice": the message has to ask, and to share a
+/// word with the title that is neither a name in [chatTitle] nor one of the
+/// verbs every request has.
+TodoItem? todoAskedAgain(
+  WeftMessage message,
+  List<TodoItem> open, {
+  required String chatTitle,
+}) {
+  if (message.isOwn || !_usable(message) || !asksForTodo(message)) return null;
+  final names = _stems(chatTitle);
+  Set<String> telling(String text) => {
+    for (final stem in _stems(text))
+      if (!names.contains(stem) &&
+          !_common.contains(stem) &&
+          (stem.length > 3 || _cjk.hasMatch(stem)))
+        stem,
+  };
+  final said = telling(_textOf(message));
+  TodoItem? best;
+  var most = 0;
+  for (final item in open) {
+    if (item.done) continue;
+    final wanted = telling(item.title);
+    final shared = wanted.intersection(said).length;
+    // Two characters are half a word at most.
+    final enough = wanted.any(_cjk.hasMatch) ? 2 : 1;
+    if (shared < enough || shared * 3 < wanted.length || shared <= most) {
+      continue;
+    }
+    best = item;
+    most = shared;
+  }
+  return best;
+}
+
+/// Stems of the words any to-do or request may have, by [_stems]. Days are
+/// among them: "Are you coming on Saturday?" does not ask for the photos from
+/// Saturday again.
+final Set<String> _common = _stems(
+  'send bring call make give take come tell show from with this that your '
+  'please could would have about when what need want '
+  'schicken bringen anrufen machen geben nehmen kommen sagen zeigen holen '
+  'kaufen bitte kannst könntest noch schon nicht eine einen dein deine mein '
+  'meine wann mich dich für kaufst schickst bringst machst '
+  'envoyer apporter appeler faire donner prendre dire pour avec peux vous '
+  'enviar mandar traer llamar hacer comprar decir puedes para favor cuando '
+  'trazer ligar fazer dizer podes quando '
+  'भेजना लाना करना देना लेना बताना कृपया सकते '
+  'إرسال ارسال إحضار احضار شراء اتصال من إلى الى فضلك هل يمكنك يمكن '
+  'الأحد الأربعاء الإثنين '
+  '${[
+    for (final words in kTodoWords.values) ...[...words.today, ...words.tomorrow, ...words.weekdays.expand((d) => d), ...words.asking, ...words.urgent, ...words.stressed],
+  ].join(' ')}',
+);
 
 /// [message] as a source.
 TodoSource sourceOf(WeftMessage message) => TodoSource(

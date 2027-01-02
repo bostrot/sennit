@@ -9,6 +9,7 @@ import 'package:weft/app/mcp_service.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_providers.dart';
+import 'package:weft/services/todo/todo_marks.dart';
 import 'package:weft/services/companion/companion.dart';
 import 'package:weft/services/companion/companion_prompt.dart';
 import 'package:weft/services/companion/companion_tool_desk.dart';
@@ -390,6 +391,31 @@ void main() {
       // The encrypted one is there once the user says so.
       world.setTools((s) => s.copyWith(encryptedChats: true));
       expect((await call('get_chat', {'chat_id': '!enc'})).ok, isTrue);
+    });
+
+    test('to-dos come in the order of the list, with their priority', () async {
+      final world = ToolsWorld(
+        tools: const CompanionToolSettings(
+          read: true,
+          mode: CompanionToolMode.yolo,
+        ),
+      );
+      await world.ready();
+      final list = world.container.read(todoListProvider.notifier);
+      final wash = list.add('Wash the curtains')!;
+      list
+        ..add('Urgent: call the plumber')
+        ..add('Buy milk')
+        ..setPriority(wash.id, TodoImportance.low);
+      world.script.add(FakeLlmReply.tools([toolCall('list_todos')]));
+      await world.say('What is most important today?');
+      final told = world.told(1);
+      int at(String text) => told.indexOf(text);
+      expect(at('plumber'), isNonNegative);
+      expect(at('plumber'), lessThan(at('Buy milk')));
+      expect(at('Buy milk'), lessThan(at('curtains')));
+      expect(told, contains('high'));
+      expect(told, isNot(contains('normal')));
     });
 
     test('a to-do from a chat that is not there is not there either', () async {

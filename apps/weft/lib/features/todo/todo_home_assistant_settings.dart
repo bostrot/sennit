@@ -230,6 +230,7 @@ class _TodoHomeAssistantSettingsState
             if (!features.dates) note(l10n.todoHaNoDates),
             if (!features.complete) note(l10n.todoHaLimited),
           ],
+          note(l10n.todoHaOrderStays),
           if (counts) note(l10n.todoHaPoints),
         ],
       ],

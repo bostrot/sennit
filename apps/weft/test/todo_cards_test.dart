@@ -14,6 +14,7 @@ import 'package:weft/features/todo/todo_card.dart';
 import 'package:weft/features/todo/todo_screen.dart';
 import 'package:weft/services/todo/todo_groups.dart';
 import 'package:weft/services/todo/todo_item.dart';
+import 'package:weft/services/todo/todo_order.dart';
 import 'package:weft/services/todo/todo_store.dart';
 import 'package:weft_design/weft_design.dart';
 
@@ -24,10 +25,7 @@ void main() {
   setUpAll(loadGoldenFonts);
   final en = lookupAppL10n(const Locale('en'));
 
-  group('groupTodos', () {
-    TodoItem due(String id, DateTime? day) =>
-        TodoItem(id: id, title: id, createdAt: todoNow, due: day);
-
+  group('todoGroupOf', () {
     test('by calendar day, late at night too', () {
       final night = DateTime(2026, 8, 15, 23, 59);
       TodoGroup of(int days) => todoGroupOf(todoDay(days), now: night);
@@ -36,18 +34,6 @@ void main() {
       expect(of(kTodoSoonDays), TodoGroup.soon);
       expect(of(kTodoSoonDays + 1), TodoGroup.later);
       expect(todoGroupOf(null, now: night), TodoGroup.noDate);
-    });
-
-    test('keeps the order inside a group and drops empty groups', () {
-      final groups = groupTodos([
-        due('a', todoDay(9)),
-        due('b', null),
-        due('c', todoDay(1)),
-        due('d', null),
-      ], now: todoNow);
-      expect(groups.keys, [TodoGroup.soon, TodoGroup.noDate]);
-      expect(groups[TodoGroup.soon]!.map((i) => i.id), ['a', 'c']);
-      expect(groups[TodoGroup.noDate]!.map((i) => i.id), ['b', 'd']);
     });
   });
 
@@ -224,13 +210,14 @@ void main() {
   ) async {
     await pump(tester);
     final headings = tester
-        .widgetList<TodoGroupHeading>(find.byType(TodoGroupHeading))
-        .map((h) => (h.group, h.count));
+        .widgetList<TodoSectionHeading>(find.byType(TodoSectionHeading))
+        .map((h) => (h.kind, h.count));
     expect(headings, [
-      (TodoGroup.overdue, 1),
-      (TodoGroup.soon, 2),
-      (TodoGroup.later, 1),
-      (TodoGroup.noDate, 3),
+      (TodoSectionKind.overdue, 1),
+      (TodoSectionKind.today, 1),
+      (TodoSectionKind.soon, 1),
+      (TodoSectionKind.later, 1),
+      (TodoSectionKind.noDate, 3),
     ]);
     expect(
       tester.widgetList<TodoCard>(find.byType(TodoCard)).map((c) => c.item.id),
@@ -320,8 +307,9 @@ void main() {
         expect(fillOf(tester, item.id), neutral);
       }
       // The groups and the days have nothing to do with points.
-      expect(find.byType(TodoGroupHeading), findsNWidgets(4));
-      expect(find.text(en.todoDueToday), findsOneWidget);
+      expect(find.byType(TodoSectionHeading), findsNWidgets(5));
+      // The heading and the day on the card.
+      expect(find.text(en.todoDueToday), findsNWidgets(2));
     });
   });
 

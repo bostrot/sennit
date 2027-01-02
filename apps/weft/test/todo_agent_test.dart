@@ -57,6 +57,7 @@ void main() {
   late Object? failure;
   late List<TodoProblem?> reviewed;
   VoiceTranscripts? voices;
+  late List<String> noticed;
 
   TodoAgent agent() => TodoAgent(
     incoming: const Stream.empty(),
@@ -68,6 +69,7 @@ void main() {
     endpoint: () => configured,
     openItemsFor: (_) => open,
     apply: (_, changes) => applied.add(changes),
+    onMessage: (_, message) => noticed.add(message.body),
     memory: (_, _) => remembered,
     onReviewed: reviewed.add,
     voices: () => voices,
@@ -107,6 +109,7 @@ void main() {
     failure = null;
     reviewed = [];
     voices = null;
+    noticed = [];
   });
 
   WeftMessage voice(String id) => WeftMessage(
@@ -130,6 +133,20 @@ void main() {
     expect(asked.single, ['Grace: could you bring the cable tomorrow?']);
     expect(applied.single.add.single.title, 'Bring the cable');
   });
+
+  test(
+    'asked again is noticed without a model, not in a chat left out',
+    () async {
+      configured = null;
+      enabled = false;
+      await agent().handleMessage(msg('have you got the cable?'));
+      expect(noticed, ['have you got the cable?']);
+      expect(asked, isEmpty);
+      excluded = {room};
+      await agent().handleMessage(msg('the cable, please'));
+      expect(noticed, hasLength(1));
+    },
+  );
 
   test('a voice note without transcription is not reviewed', () async {
     await agent().handleMessage(voice(r'$voice'));
