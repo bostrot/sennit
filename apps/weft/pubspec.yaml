@@ -1,5 +1,6 @@
 name: weft
-description: "Weft — every conversation, one thread."
+# Windows shows this for the Microsoft Store package.
+description: "Sennit"
 publish_to: none
 version: 1.0.54+1878
 resolution: workspace
@@ -294,3 +295,27 @@ flutter_launcher_icons:
   macos:
     generate: true
     image_path: assets/brand/icon.png
+
+# The Microsoft Store package (docs/RELEASING.md, "Microsoft Store"). The four
+# PARTNER-CENTER values are placeholders: release.yml passes the real ones from
+# repository variables, and builds no package until all four are set.
+msix_config:
+  display_name: PARTNER-CENTER-RESERVED-NAME
+  publisher_display_name: PARTNER-CENTER-PUBLISHER-DISPLAY-NAME
+  publisher: CN=PARTNER-CENTER-PUBLISHER-ID
+  identity_name: PARTNER-CENTER-IDENTITY-NAME
+  logo_path: assets/brand/icon.png
+  architecture: x64
+  # Unsigned: the Store signs what is uploaded to it.
+  store: true
+  # Packs the build the zip was made from.
+  build_windows: false
+  install_certificate: false
+  os_min_version: 10.0.17763.0
+  capabilities: internetClient,privateNetworkClientServer,microphone,webcam,location
+  languages: en-us,de-de,zh-hans,hi-in,es-es,ar-sa,fr-fr,pt-br
+  # The GUID notification_service.dart registers; without it in the manifest a
+  # click on a notification does not reach a packaged app.
+  toast_activator:
+    clsid: b7f2b2e6-3a4a-4c1e-9f0e-6c9f2b1d5a10
+    display_name: Sennit

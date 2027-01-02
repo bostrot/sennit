@@ -364,6 +364,41 @@ jobs:
         with:
           name: windows
           path: dist/*
+      # The unsigned Microsoft Store package, from the build that is in the zip.
+      # It needs the four values Partner Center gives a reserved name, and it
+      # must never hold up a release: both steps may fail.
+      - name: Microsoft Store package
+        id: msix
+        if: >-
+          vars.MS_STORE_IDENTITY_NAME != '' && vars.MS_STORE_PUBLISHER != '' &&
+          vars.MS_STORE_PUBLISHER_DISPLAY_NAME != '' && vars.MS_STORE_DISPLAY_NAME != ''
+        continue-on-error: true
+        shell: pwsh
+        working-directory: apps/weft
+        env:
+          MS_STORE_IDENTITY_NAME: ${{ vars.MS_STORE_IDENTITY_NAME }}
+          MS_STORE_PUBLISHER: ${{ vars.MS_STORE_PUBLISHER }}
+          MS_STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.MS_STORE_PUBLISHER_DISPLAY_NAME }}
+          MS_STORE_DISPLAY_NAME: ${{ vars.MS_STORE_DISPLAY_NAME }}
+        run: |
+          dart pub global activate msix 3.18.0
+          New-Item -ItemType Directory -Force build/msix | Out-Null
+          dart pub global run msix:create `
+            --version "$($env:VERSION).0" `
+            --identity-name "$env:MS_STORE_IDENTITY_NAME" `
+            --publisher "$env:MS_STORE_PUBLISHER" `
+            --publisher-display-name "$env:MS_STORE_PUBLISHER_DISPLAY_NAME" `
+            --display-name "$env:MS_STORE_DISPLAY_NAME" `
+            --output-path build/msix `
+            --output-name "Sennit-$($env:VERSION)-windows-x64"
+      - name: Keep the Microsoft Store package
+        if: steps.msix.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: microsoft-store
+          path: apps/weft/build/msix/*.msix
+          if-no-files-found: error
 
   macos:
     needs: verify
@@ -661,6 +696,8 @@ jobs:
         run: |
           mv dist/github.md "$RUNNER_TEMP/release-notes.md"
           rm dist/release_notes.json
+          # For Partner Center only: unsigned, nobody can install it from here.
+          rm -f dist/*.msix
           ls -la dist/
       - name: Publish the GitHub release
         if: needs.verify.outputs.publish == 'true'
