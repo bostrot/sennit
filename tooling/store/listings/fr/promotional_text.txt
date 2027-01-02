@@ -1,1 +1,1 @@
-Vos discussions tiennent votre liste de tâches : Sennit note ce qu’on vous demande, transcrit les vocaux sur votre téléphone, suggère des réponses et vous le rappelle.
+Vos discussions dans une appli. L’assistant tient votre liste de tâches, transcrit les vocaux et suggère des réponses. Sur votre serveur et vos passerelles, au choix.

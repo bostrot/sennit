@@ -10,7 +10,7 @@ import 'package:weft_crispasr/weft_crispasr.dart';
 void main() {
   test('the build hook bundled the pinned runtime', () {
     expect(CohereTranscriber.isAvailable, isTrue);
-    expect(CohereTranscriber.version, '0.8.57');
+    expect(CohereTranscriber.version, '0.8.61');
   });
 
   test('a file that is not a model is refused, not crashed on', () async {

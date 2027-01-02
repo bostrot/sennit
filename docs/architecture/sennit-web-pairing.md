@@ -109,7 +109,8 @@ Why each part:
   (`PairingGuard`): `{error: busy, wait: seconds}`.
   It also answers 5 requests a minute from one address, 12 in all. The
   prompt shows the browser and system (`browserNameOf`), and when many
-  requests make others wait, Settings → Sennit Web says so.
+  requests make others wait, Settings → Sennit Web says so. Wrong picks on
+  the phone also lead to the pause, but do not count as many requests.
 - **Only from the page the phone serves**, opened under an IP address or a
   name of the local network; under any other name the answer is
   "unavailable" and the QR code is the way. Browsers already paired connect
@@ -135,17 +136,81 @@ without notice or moved between directions. A browser paired once reconnects
 with this handshake alone; revoking it on the phone ends its sessions and
 refuses its key from then on.
 
+### One key in two places
+
+All tabs of a browser share the storage that holds its key. When two
+connections with one key are open, the phone (`OneBrowserCheck`) hands one page
+a random note to leave in that storage and asks the others whether they find
+it. The page also tells its other tabs through a `BroadcastChannel`; either way
+of finding it counts.
+
+- Found: one browser. Several tabs, a reload, another address or a line that
+  came back all look like this. The home network and the relay are two
+  addresses, so there a browser has two keys and is never compared with itself.
+- Not found, by a page that did answer, three times in about half a minute:
+  two places. Settings → Sennit Web says so under that browser, with a button
+  to unpair it and one to keep it, and the icon in the inbox gets a dot.
+  Nothing is disconnected or removed.
+- No answer: not known, and nothing is said. That is so for a page that is
+  asleep or gone, or was opened before this version, and for a browser whose
+  storage was cleared.
+
+So the note only appears when both are open and answering at the same time.
+Two profiles made from one copy, for example on a new computer set up from the
+old one, are two places as well; that is what the second button is for.
+
 ### Limits
 
 Until a browser has proved its key, the phone takes 16 KB from it and waits
-15 s for each step. It holds 96 such connections, 32 of them from one address,
-and another 96 over the relay, where all browsers look like one address. When
-the places are taken, the connection that has waited longest makes room, first
-from the address with the most (`Places`). The one the phone is asking about
-does not count.
+15 s for each step. Web requests are limited the same way (`LimitedListener`):
+16 KB each, 15 to 30 s to arrive and 15 s more for a body.
 
-Web requests are limited the same way (`LimitedListener`): 16 KB each, 15 to
-30 s to arrive, 256 connections, 64 from one address. Nothing is compressed.
+A connection on the network is an open file, and some systems allow an app 256
+of them. So web requests and browsers share 128 places (`Places`):
+
+- Browsers that are in keep theirs, up to 96: two browsers with 48 tabs each.
+- At least 32 are always there for pages that load and browsers that come back.
+  One address has up to 64 of these: 48 tabs at once, and what they load the
+  page with. When all are taken, the one that has waited longest makes room,
+  first from the address with the most. The browser the phone is asking about
+  keeps its place.
+- When 96 are in, the phone closes the next one with code 4013. Its page says
+  that the phone has many connections open and tries again after 5 to 10 s.
+- One that is gone without a word usually gives its place back within about
+  two minutes: the phone sends a WebSocket ping when nothing came for a minute
+  and waits another minute (`LimitedWebSocket.watch`). A browser answers for a
+  quiet page and for one in the background. While the line has not taken
+  everything yet, no ping is sent, since the answer could only come after it;
+  a browser that went away in the middle of that keeps its place until the
+  system gives the connection up, which can take a quarter of an hour.
+
+So a computer that sleeps for longer is disconnected, and may not hear of it.
+When the page wakes (visible, online, or the clock jumped), it asks the phone
+for a sign of life and connects again when none comes (`watchPhone`). If the
+phone cannot be reached, the page tries again after 5 to 10 s, then after
+pauses that double up to 2 to 4 minutes, and at once when it wakes. It does
+not try again by itself when the phone does not know this browser.
+
+One try at a time: a connection that does not open within 10 s is closed, since
+a browser opens only one to the same address at once, and one that comes in
+after another try began is hung up. While the page waits for its first chats it
+gives up after 30 s in which nothing at all came. How long all of it takes does
+not matter: a frame of more than 32 KB, such as the first chats or a file, goes
+to the page in pieces (`SecureLink.inPieces`), and each of them is a sign of
+life. The page asks for that in its hello, so an older page gets whole frames.
+Only the page takes pieces, at most 512 MB for one frame
+(`SecureLink.mostInPieces`); the phone hangs up on the first one. A piece counts
+as a sign of life before it is checked, but the frame is sealed as a whole, so
+nothing false is ever shown.
+
+The bundle's files are read in pieces, at most 8 open at once and none while a
+slow browser takes its time. That makes 136, and leaves 120 to the app.
+
+Over the relay, all browsers share the phone's one connection to it. Of those
+that have not proved their key it holds 96.
+
+The page only asks for files this way: what a paired browser sends goes over
+the encrypted connection, however long that takes. Nothing is compressed.
 Switching off, or removing a browser, ends its connections.
 
 ## Crypto in the browser
@@ -184,11 +249,16 @@ shows them.
   browser leaving mid-prompt and the relay refusing.
 - `apps/weft/test/sennit_web_limits_test.dart`: sizes, times, pauses, and
   switching off in the middle of an exchange.
+- `apps/weft/test/one_browser_test.dart`: tabs, reloads and pages that do not
+  answer, and one key in two places.
+- `apps/weft/test/phone_watch_test.dart`: a page that wakes, with and without
+  an answer from the phone, and tries that hang or come too late.
 - `apps/weft/test/sennit_web_pairing_test.dart`: the Connect screen and the
   phone's dialog.
 - `tooling/web/e2e/pairing.mjs`: headless Chrome against a web build served
   by the real server on the LAN address: wrong number, the pause after it,
-  right number, reload without pairing. Run by hand (it needs a web build and Chrome):
+  right number, reload without pairing, a second tab, and a second browser
+  profile with the same storage. Run by hand (it needs a web build and Chrome):
 
   ```sh
   cd apps/weft && flutter build web --release --no-web-resources-cdn && cd ../..

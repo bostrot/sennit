@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +9,8 @@ import 'package:weft_domain/weft_domain.dart';
 import '../../app/broadcast_lists.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
+import '../../app/single_chat.dart';
+import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 import '../chat/send_network_chip.dart';
 import '../chat_picker/chat_picker.dart';
 import 'broadcast_lists_screen.dart' show BroadcastListBadge;
@@ -254,6 +258,14 @@ class _BroadcastListEditorState extends ConsumerState<BroadcastListEditor> {
               _MemberTile(
                 member: _members[i],
                 chat: resolveMember(_members[i], chats),
+                choices: openChoices(_members[i], chats),
+                onPickChat: (chat) => setState(
+                  () => _members = [..._members]
+                    ..[i] = BroadcastMember.ofChat(
+                      chat,
+                      network: _members[i].network,
+                    ),
+                ),
                 onPickNetwork: (network) => setState(
                   () => _members = [
                     for (var j = 0; j < _members.length; j++)
@@ -326,6 +338,8 @@ class _MemberTile extends ConsumerWidget {
   const _MemberTile({
     required this.member,
     required this.chat,
+    required this.choices,
+    required this.onPickChat,
     required this.onPickNetwork,
     required this.onRemove,
   });
@@ -334,7 +348,54 @@ class _MemberTile extends ConsumerWidget {
 
   /// Null when none of the person's chats is on this device.
   final Chat? chat;
+
+  /// The chats the user has yet to pick this person's from.
+  final List<Chat> choices;
+  final ValueChanged<Chat> onPickChat;
   final ValueChanged<ChatNetwork> onPickNetwork;
+
+  Future<void> _pickChat(BuildContext context, WidgetRef ref) async {
+    final ownId = ref.read(ownUserIdProvider);
+    final handles = ref.read(chatRepositoryProvider).identityGraph.handles;
+    // All of them may have the same name.
+    String where(Chat chat) => [
+      for (final source in chat.sources)
+        switch (handles.where((h) => h.roomId == source.roomId).firstOrNull) {
+          final handle? => networkAddress(
+            handle.network,
+            accountAddress(handle, ownId: ownId),
+          ),
+          null => source.network.label,
+        },
+    ].join('\n');
+    final picked = await showDialog<Chat>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(context.l10n.broadcastListPickChat),
+        children: [
+          for (final chat in choices)
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: WeftSpace.xl,
+              ),
+              leading: WeftAvatar(
+                label: chat.title,
+                imageUrl: chat.avatarUrl,
+                imageHeaders: ref.read(mediaHeadersProvider),
+                networks: chat.networks,
+                size: 40,
+                semanticsLabel: '',
+              ),
+              title: Text(chat.title),
+              subtitle: Text(where(chat)),
+              onTap: () => Navigator.of(context).pop(chat),
+            ),
+        ],
+      ),
+    );
+    if (picked != null) onPickChat(picked);
+  }
+
   final VoidCallback onRemove;
 
   @override
@@ -345,6 +406,7 @@ class _MemberTile extends ConsumerWidget {
     final network = chat == null ? null : memberNetwork(member, chat);
     return ListTile(
       contentPadding: EdgeInsets.zero,
+      onTap: choices.isEmpty ? null : () => unawaited(_pickChat(context, ref)),
       leading: WeftAvatar(
         label: name,
         imageUrl: chat?.avatarUrl,
@@ -354,7 +416,9 @@ class _MemberTile extends ConsumerWidget {
       ),
       title: Text(name),
       subtitle: Text(
-        network == null
+        choices.isNotEmpty
+            ? l10n.broadcastListPickChat
+            : network == null
             ? l10n.broadcastListMemberMissing
             : l10n.attachmentPreviewVia(network.label),
         style: chat == null

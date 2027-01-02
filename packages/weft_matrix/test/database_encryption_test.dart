@@ -75,10 +75,15 @@ class _SilentKeys implements MatrixDatabaseKeyStore {
   /// itself, and its lock with it.
   static final _alive = ReceivePort()..listen((_) {});
 
+  /// Kept, so that the open waiting for it is: a future nobody can complete
+  /// any more is garbage, with everything that waits for it, and collecting
+  /// the lock's connection lets go of the lock.
+  static final _answer = Completer<String?>();
+
   @override
   Future<String?> read() {
     asked.send(_alive.sendPort);
-    return Completer<String?>().future;
+    return _answer.future;
   }
 
   @override
@@ -529,7 +534,6 @@ void main() {
     await plainInstall();
     final patience = matrixDatabaseLockPatience;
     matrixDatabaseLockPatience = const Duration(milliseconds: 200);
-    addTearDown(() => matrixDatabaseLockPatience = patience);
     final asked = ReceivePort();
     final stuck = await Isolate.spawn(_openWithSilentKeychain, (
       path,
@@ -540,8 +544,13 @@ void main() {
     final ended = ReceivePort();
     stuck.addOnExitListener(ended.sendPort);
     addTearDown(() async {
+      matrixDatabaseLockPatience = patience;
       stuck.kill(priority: Isolate.immediate);
       await ended.first;
+      // Opens once the isolate has let go of its files, which are deleted
+      // next.
+      final db = await openWeftMatrixDatabase(path, keys: _MemoryKeys());
+      await db.close();
     });
     await asked.first;
     await expectLater(
@@ -717,6 +726,45 @@ void main() {
       expect(log.readAsStringSync(), 'what came last');
       expect(File(path).existsSync(), isTrue);
       expect(filesBeside().where((name) => name.contains('unread')), isEmpty);
+    });
+
+    test('is never given up by a background start', () async {
+      Future<void> refused(_MemoryKeys keys) async {
+        final (files, bytes) = (filesBeside(), File(path).readAsBytesSync());
+        final (key, writes) = (keys.value, keys.writes);
+        for (var i = 0; i < 2; i++) {
+          await expectLater(
+            openWeftMatrixDatabase(path, keys: keys, mayStartOver: false),
+            throwsA(anything),
+          );
+        }
+        expect(filesBeside(), files);
+        expect(File(path).readAsBytesSync(), bytes);
+        expect((keys.value, keys.writes), (key, writes));
+      }
+
+      final keys = await lost();
+      final key = keys.value;
+      await refused(keys..value = null);
+      await refused(keys..value = 'cd' * 32);
+      keys.value = key;
+      final db = await openWeftMatrixDatabase(
+        path,
+        keys: keys,
+        mayStartOver: false,
+      );
+      expect(await secrets(db), ['syt_secret_token']);
+      await db.close();
+
+      File(path).deleteSync();
+      halfEncrypted();
+      final journal = File('$path-journal');
+      final whole = journal.readAsBytesSync();
+      journal.writeAsBytesSync([
+        ...whole.take(512),
+        for (final byte in whole.skip(512)) byte ^ 0x5a,
+      ]);
+      await refused(_MemoryKeys()..value = 'cd' * 32);
     });
 
     test('goes after thirty days, or when everything is erased', () async {

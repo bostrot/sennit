@@ -52,14 +52,17 @@ void main() {
       }
     });
 
-    test('reads the phone number out of a bridge ghost user id', () {
-      final candidate = scorer.score(
-        handle('a', ChatNetwork.whatsapp, remoteId: '4915112345678'),
+    test('takes no phone number out of an account name', () {
+      for (final other in [
         handle('b', ChatNetwork.signal, phone: '+4915112345678'),
-      );
-
-      expect(candidate, isNotNull);
-      expect(candidate!.signals, contains(MergeSignal.phoneExact));
+        handle('b', ChatNetwork.imessage, remoteId: '4915112345678'),
+      ]) {
+        final candidate = scorer.score(
+          handle('a', ChatNetwork.whatsapp, remoteId: '4915112345678'),
+          other,
+        );
+        expect(candidate, isNull);
+      }
     });
   });
 

@@ -123,12 +123,26 @@ class BridgeCommandClient implements BridgeLoginBackend {
       // The bot greets a new chat unprompted, and a greeting read as the
       // answer to the first command puts every reply after it one off.
       if (_greeting.hasMatch(message.body)) return;
+      // Nor may the second answer to a first command sent twice.
+      if (message.body == _answeredTwice && _sent != _firstCommand) {
+        _answeredTwice = null;
+        return;
+      }
       _queue.add(message);
       final arrived = _arrived;
       _arrived = null;
       if (arrived != null && !arrived.isCompleted) arrived.complete();
     });
   }
+
+  static const _firstCommand = 'list-logins';
+
+  /// The command last sent.
+  String? _sent;
+
+  /// The reply to [_firstCommand] when it was sent twice: a bot that was only
+  /// slow says it a second time.
+  String? _answeredTwice;
 
   /// A cancel still settling, which the next command waits for.
   Future<void>? _cancelling;
@@ -140,6 +154,7 @@ class BridgeCommandClient implements BridgeLoginBackend {
     if (cancelling != null) await cancelling;
     await _channel.open();
     _queue.clear();
+    _sent = command;
     final prefix = commandPrefix;
     try {
       await _channel.send(prefix == null ? command : '$prefix $command');
@@ -180,8 +195,16 @@ class BridgeCommandClient implements BridgeLoginBackend {
   Future<BotDialect> _detect() async {
     final known = _dialect;
     if (known != null) return known;
-    await _command('list-logins');
-    final reply = await _nextText(replyTimeout);
+    await _command(_firstCommand);
+    // Asked once more by itself: what is written to a bot that is still
+    // joining the chat, or restarting, is lost on it.
+    final firstWait = replyTimeout ~/ 3;
+    var reply = await _nextText(firstWait);
+    if (reply == null) {
+      await _command(_firstCommand);
+      reply = await _nextText(replyTimeout - firstWait);
+      _answeredTwice = reply?.body;
+    }
     if (reply == null) throw _noAnswer();
     final text = reply.body.trim();
     if (_unknownCommand.hasMatch(text)) return _dialect = BotDialect.legacy;

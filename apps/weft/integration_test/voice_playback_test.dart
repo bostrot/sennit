@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +28,8 @@ import '../test/support/attachment_fixtures.dart';
 /// The limits here end a wait that never finishes. They cannot end a freeze
 /// of the whole app, which stops their timers too: libmpv did that when it
 /// looked for a PipeWire server that was not there (see
-/// `linux/runner/pipewire_guard.h`). CI's own limit per file ends that.
+/// `linux/runner/pipewire_guard.h`). CI's own limit per file ends that. The
+/// hang itself is rare, so the last check asks for what makes it possible.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -99,10 +102,42 @@ void main() {
 
       expect(reachedEnd, isTrue);
       expect(furthest, greaterThan(const Duration(milliseconds: 1000)));
+
+      // libmpv hangs when it stops a PipeWire thread it has just started. A
+      // thread needs a loop, so without a server there must not be one.
+      if (!_pipeWireRuns) {
+        expect(_canMakePipeWireLoop(), isFalse);
+      }
     },
     skip: kIsWeb || defaultTargetPlatform != TargetPlatform.linux,
     timeout: const Timeout(Duration(minutes: 3)),
   );
+}
+
+/// Whether this session has a PipeWire server, by its usual sockets.
+bool get _pipeWireRuns =>
+    [
+      '${Platform.environment['XDG_RUNTIME_DIR']}/pipewire-0',
+      '/run/pipewire/pipewire-0',
+    ].any(
+      (path) =>
+          FileSystemEntity.typeSync(path) != FileSystemEntityType.notFound,
+    );
+
+/// Whether PipeWire's client library, which libmpv links to, gives this process
+/// a thread loop. It is what libmpv asks for first.
+bool _canMakePipeWireLoop() {
+  final pipeWire = DynamicLibrary.open('libpipewire-0.3.so.0');
+  pipeWire.lookupFunction<
+    Void Function(Pointer<Void>, Pointer<Void>),
+    void Function(Pointer<Void>, Pointer<Void>)
+  >('pw_init')(nullptr, nullptr);
+  final loop = pipeWire
+      .lookupFunction<
+        Pointer<Void> Function(Pointer<Void>, Pointer<Void>),
+        Pointer<Void> Function(Pointer<Void>, Pointer<Void>)
+      >('pw_thread_loop_new')(nullptr, nullptr);
+  return loop != nullptr;
 }
 
 /// 1.5 seconds of a 440 Hz tone, mono Opus at 12 kbit/s in an Ogg container:

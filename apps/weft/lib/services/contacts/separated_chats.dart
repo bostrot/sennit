@@ -1,0 +1,142 @@
+import 'package:flutter/foundation.dart';
+import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_store/weft_store.dart';
+
+/// A chat that was merged with a contact by itself once and is on its own
+/// again.
+@immutable
+class SeparatedChat {
+  const SeparatedChat({
+    required this.id,
+    required this.from,
+    required this.name,
+  });
+
+  /// The full Matrix address of whom the chat is with.
+  final String id;
+
+  /// The handle it had been merged with.
+  final String from;
+  final String name;
+
+  /// The name with the address that tells two of the same name apart, kept
+  /// together where the text runs right to left.
+  String get label =>
+      name == id ? '\u2066$id\u2069' : '$name (\u2066$id\u2069)';
+
+  Map<String, Object?> _toJson() => {'id': id, 'from': from, 'name': name};
+
+  static SeparatedChat? _fromJson(Object? json) => switch (json) {
+    {
+      'id': final String id,
+      'from': final String from,
+      'name': final String name,
+    } =>
+      SeparatedChat(id: id, from: from, name: name),
+    _ => null,
+  };
+}
+
+/// What was taken out of a contact, and what is left of that.
+///
+/// [rooms] are the chat's own, [contactRooms] and [contactNetworks] those the
+/// contact still has. [mergedId] is the id the merged chat had, and [onlyChat]
+/// the chat the contact goes on in where that id is gone, since a contact with
+/// one chat left is listed as that chat.
+typedef Separation = ({
+  Set<String> rooms,
+  Set<String> contactRooms,
+  Set<ChatNetwork> contactNetworks,
+  String mergedId,
+  String? onlyChat,
+});
+
+/// The chats taken out of a contact that the user has not read about yet.
+/// This device's own: each says it where it did it.
+class SeparatedChats {
+  const SeparatedChats(this._settings);
+
+  final SettingsStore _settings;
+
+  List<SeparatedChat> get all => [
+    if (_settings.getJson(WeftSettings.separatedChats)?['chats']
+        case final List<Object?> chats)
+      for (final chat in chats) ?SeparatedChat._fromJson(chat),
+  ];
+
+  void add(Iterable<SeparatedChat> chats) {
+    final byId = {
+      for (final chat in [...all, ...chats]) chat.id: chat,
+    };
+    _settings.setJson(WeftSettings.separatedChats, {
+      'chats': [for (final chat in byId.values) chat._toJson()],
+    });
+  }
+
+  /// The pairs this device took apart itself and whose shared settings it has
+  /// yet to tidy up: who left, by `pairKey`. With [unsure] among them the user
+  /// has not said who does not belong.
+  static const String unsure = '?';
+
+  Map<String, Set<String>> get own => {
+    for (final MapEntry(:key, :value)
+        in (_settings.getJson(WeftSettings.separatedOwn) ?? const {}).entries)
+      if (value is List) key: {...value.whereType<String>()},
+  };
+  set own(Map<String, Set<String>> pairs) => pairs.isEmpty
+      ? _settings.remove(WeftSettings.separatedOwn)
+      : _settings.setJson(WeftSettings.separatedOwn, {
+          for (final MapEntry(:key, :value) in pairs.entries)
+            key: value.toList(),
+        });
+
+  /// Who left the contact when [pair] was taken apart, as the device that did
+  /// it says once the shared settings are tidied up. Null before that.
+  Set<String>? leftBy(String pair) => _settings
+      .getString('${WeftSettings.separatedPrefix}$pair')
+      ?.split('|')
+      .toSet();
+
+  void setLeftBy(String pair, Set<String>? who) {
+    final key = '${WeftSettings.separatedPrefix}$pair';
+    who == null
+        ? _settings.remove(key)
+        : _settings.setString(key, (who.toList()..sort()).join('|'));
+  }
+
+  /// The pairs whose chats this device has tidied up after for itself, by
+  /// `pairKey`.
+  Set<String> get done => _strings(WeftSettings.separatedDone);
+  set done(Set<String> pairs) => _set(WeftSettings.separatedDone, pairs);
+
+  /// The rooms nothing scheduled may go to before the user says so again.
+  Set<String> get held => _strings(WeftSettings.separatedHeld);
+  set held(Set<String> rooms) => _set(WeftSettings.separatedHeld, rooms);
+
+  /// The rooms for which that was taken back.
+  Set<String> get released => _strings(WeftSettings.separatedReleased);
+  set released(Set<String> rooms) =>
+      _set(WeftSettings.separatedReleased, rooms);
+
+  /// Takes back that [pairs] were taken apart, or that they ever were.
+  void forget(Set<String> pairs) {
+    for (final pair in pairs) {
+      if (leftBy(pair) != null) setLeftBy(pair, null);
+    }
+    if (pairs.any(own.containsKey)) {
+      own = {...own}..removeWhere((pair, _) => pairs.contains(pair));
+    }
+    if (pairs.any(done.contains)) done = done.difference(pairs);
+  }
+
+  Set<String> _strings(String key) => switch (_settings.getJson(key)?['ids']) {
+    final List<Object?> ids => {...ids.whereType<String>()},
+    _ => const {},
+  };
+
+  void _set(String key, Set<String> ids) => ids.isEmpty
+      ? _settings.remove(key)
+      : _settings.setJson(key, {'ids': ids.toList()});
+
+  void clear() => _settings.remove(WeftSettings.separatedChats);
+}

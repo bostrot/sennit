@@ -130,10 +130,10 @@ final localSpeechModelsProvider =
       final installer = ref.watch(modelInstallerProvider);
 
       final installed = <String>{
-        for (final spec in ModelCatalog.all)
-          if (spec.capability == ModelCapability.speechToText &&
-              await installer.isInstalled(spec))
-            spec.id,
+        for (final spec in ModelCatalog.withCapability(
+          ModelCapability.speechToText,
+        ))
+          if (await installer.isInstalled(spec)) spec.id,
       };
       final plan = onDeviceSpeechPlan(
         selectedId: settings.getString(WeftSettings.transcriptionLocalModel),
@@ -239,10 +239,7 @@ final transcriptionProviderProvider = FutureProvider<TranscriptionProvider?>((
           settings.getString(WeftSettings.transcriptionProvider),
         ),
         baseUrl: settings.getString(WeftSettings.transcriptionBaseUrl),
-        model: switch (settings.getString(WeftSettings.transcriptionModel)) {
-          final model? when model.trim().isNotEmpty => model.trim(),
-          _ => 'whisper-1',
-        },
+        model: settings.getString(WeftSettings.transcriptionModel) ?? '',
         languageHint: settings.getString(WeftSettings.transcriptionLanguage),
         autoTranscribe: settings.getBool(WeftSettings.transcriptionAutoRun),
       );

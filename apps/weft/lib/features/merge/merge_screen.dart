@@ -9,7 +9,10 @@ import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../app/phone_search.dart';
 import '../../app/providers.dart';
+import '../../app/single_chat.dart';
 import '../../data/chat_repository.dart';
+import '../../services/account/account_deletion.dart' show ownUserIdProvider;
+import 'name_merges_screen.dart';
 
 /// Merge management: what the scorer proposes, and what is already merged.
 ///
@@ -18,6 +21,13 @@ import '../../data/chat_repository.dart';
 /// trust. Nothing merges without a tap; dismissals and unmerges are sticky.
 class MergeScreen extends ConsumerStatefulWidget {
   const MergeScreen({super.key});
+
+  static const nameMergesKey = ValueKey('merge-name-merges');
+
+  /// Opens the contacts merged by name alone, for the user to look through.
+  static void openNameMerges(BuildContext context) => Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => const NameMergesScreen()));
 
   @override
   ConsumerState<MergeScreen> createState() => _MergeScreenState();
@@ -126,7 +136,9 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
     // Watching chats keeps this screen current as merges rebuild the inbox.
     ref.watch(chatsProvider);
 
+    final nameMerges = ref.watch(nameMergesProvider).merges;
     final suggestions = repository.identityGraph.suggestions();
+    final ownId = ref.watch(ownUserIdProvider);
     final merged = repository.identityGraph
         .contacts()
         .where((c) => c.isMerged)
@@ -174,6 +186,24 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
                 color: context.colors.onSurfaceVariant,
               ),
             ),
+            if (nameMerges.isNotEmpty) ...[
+              const SizedBox(height: WeftSpace.lg),
+              Card(
+                margin: EdgeInsets.zero,
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  key: MergeScreen.nameMergesKey,
+                  leading: Icon(
+                    Icons.people_outline_rounded,
+                    color: context.colors.primary,
+                  ),
+                  title: Text(l10n.nameMergesTitle),
+                  subtitle: Text(l10n.nameMergesCount(nameMerges.length)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => MergeScreen.openNameMerges(context),
+                ),
+              ),
+            ],
             const SizedBox(height: WeftSpace.xl),
             _SectionTitle(context.l10n.mergeSuggestions),
             const SizedBox(height: WeftSpace.sm),
@@ -188,6 +218,10 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
               for (final candidate in suggestions)
                 _SuggestionCard(
                   candidate: candidate,
+                  addresses: [
+                    for (final handle in [candidate.a, candidate.b])
+                      ?addressToShow(handle, ownId: ownId),
+                  ],
                   onMerge: () => _decide(
                     () =>
                         repository.mergeHandles(candidate.a.id, candidate.b.id),
@@ -236,11 +270,15 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
 class _SuggestionCard extends StatelessWidget {
   const _SuggestionCard({
     required this.candidate,
+    required this.addresses,
     required this.onMerge,
     required this.onReject,
   });
 
   final MergeCandidate candidate;
+
+  /// The full addresses of those the name alone says too little about.
+  final List<String> addresses;
   final VoidCallback onMerge;
   final VoidCallback onReject;
 
@@ -262,7 +300,7 @@ class _SuggestionCard extends StatelessWidget {
             Semantics(
               container: true,
               excludeSemantics: true,
-              label: _proposalLabel(context.l10n, candidate),
+              label: _proposalLabel(context.l10n, candidate, addresses),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -291,6 +329,19 @@ class _SuggestionCard extends StatelessWidget {
                       ),
                     ],
                   ),
+                  // Whole, on as many lines as it takes: the end is what tells
+                  // one server from another.
+                  for (final address in addresses)
+                    Padding(
+                      padding: const EdgeInsets.only(top: WeftSpace.xs),
+                      child: Text(
+                        // l10n-ignore: a Matrix address, kept left to right.
+                        '\u2066$address\u2069',
+                        style: context.text.bodySmall?.copyWith(
+                          color: context.colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: WeftSpace.sm),
                   // The evidence, one chip per signal the scorer found.
                   Wrap(
@@ -450,18 +501,22 @@ String handleLabel(AppL10n l10n, NetworkHandle handle) => l10n.mergeHandleLabel(
 );
 
 /// The suggestion as one sentence: who, how sure, and on what evidence.
-String _proposalLabel(AppL10n l10n, MergeCandidate candidate) =>
-    semanticsSentence([
-      l10n.mergeSuggestionSemantics(
-        handleLabel(l10n, candidate.a),
-        handleLabel(l10n, candidate.b),
-      ),
-      l10n.mergeSuggestionConfidence((candidate.score * 100).round()),
-      if (candidate.signals.isNotEmpty)
-        l10n.mergeSuggestionBecause(
-          candidate.signals.map(l10n.mergeSignal).join(l10n.listSeparator),
-        ),
-    ]);
+String _proposalLabel(
+  AppL10n l10n,
+  MergeCandidate candidate,
+  List<String> addresses,
+) => semanticsSentence([
+  l10n.mergeSuggestionSemantics(
+    handleLabel(l10n, candidate.a),
+    handleLabel(l10n, candidate.b),
+  ),
+  ...addresses,
+  l10n.mergeSuggestionConfidence((candidate.score * 100).round()),
+  if (candidate.signals.isNotEmpty)
+    l10n.mergeSuggestionBecause(
+      candidate.signals.map(l10n.mergeSignal).join(l10n.listSeparator),
+    ),
+]);
 
 /// A section title that a screen reader can jump between.
 ///

@@ -87,7 +87,10 @@ class CalendarFileSender {
         ),
       );
       final name = calendarFileName(title);
-      final payload = await _prepare(bytes, encrypted: room.encrypted);
+      final payload = await _prepare(
+        bytes,
+        encrypted: await encryptsFiles(room),
+      );
       final cipher = payload.file;
       // The server learns the name and type of a plain file only.
       final uri = await _client.uploadContent(

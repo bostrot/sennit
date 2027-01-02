@@ -50,7 +50,7 @@ static bool server_running() {
 
 void disable_pipewire_without_server() {
   if (server_running()) return;
-  setenv("PIPEWIRE_CONFIG_DIR", "/dev/null", 1);
-  // It reports the missing configuration on every attempt otherwise.
+  setenv("SPA_PLUGIN_DIR", "/dev/null", 1);
+  // It reports the missing plugins on every attempt otherwise.
   setenv("PIPEWIRE_DEBUG", "0", 0);
 }

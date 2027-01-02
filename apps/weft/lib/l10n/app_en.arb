@@ -352,6 +352,165 @@
   "@settingsKeepArchivedSubtitle": {
     "description": "Subtitle under the 'Keep chats archived' switch: what it does when on, then what happens when it is off. 'Silent' means no notification. Two or three lines."
   },
+  "separatedNoteTitle": "{count, plural, =1{1 chat is separate again} other{{count} chats are separate again}}",
+  "@separatedNoteTitle": {
+    "description": "Title of a note at the top of the inbox, shown once: this many chats had been merged into a contact automatically and are separate chats again. One line if possible.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "separatedNoteBody": "Were merged automatically: {chats}. Check who it is before you answer. They are no longer on your broadcast lists, and a nickname may have to be set again. You can merge them again yourself.",
+  "@separatedNoteBody": {
+    "description": "Under 'N chats are separate again': which chats, by name and Matrix address, and that the user should look who it is before answering. {chats} is a list such as 'Anna Maven (@anna:example.org)'. The button below opens the merged-chats screen, where they can be merged by hand. The chats were taken off the broadcast lists the contact is on, and lost a nickname the user had given the contact.",
+    "placeholders": {
+      "chats": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesTitle": "Check chats",
+  "@nameMergesTitle": {
+    "description": "Title of the screen, and of the entry in Merged chats that opens it, listing contacts whose chats Sennit merged on its own because the names were equal. Short: it sits in an app bar.",
+    "maxLength": 18
+  },
+  "nameMergesIntro": "These chats were merged by name alone. Keep those that belong to one person.",
+  "@nameMergesIntro": {
+    "description": "One or two short sentences at the top of that screen: why these are listed and what to do."
+  },
+  "nameMergesCount": "{count, plural, =1{1 contact merged by name alone} other{{count} contacts merged by name alone}}",
+  "@nameMergesCount": {
+    "description": "How many contacts that is: title of a note at the top of the inbox, and second line of the entry in Merged chats.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nameMergesNoteBody": "Make sure each of them is one person. You will also find this under Merged chats.",
+  "@nameMergesNoteBody": {
+    "description": "Under it in the inbox note. 'Merged chats' is the screen named by commonMergedChats."
+  },
+  "nameMergesCheck": "Check",
+  "@nameMergesCheck": {
+    "description": "Button of the inbox note; opens the screen. One word.",
+    "maxLength": 16
+  },
+  "nameMergesKeep": "Keep",
+  "@nameMergesKeep": {
+    "description": "Button on a contact: the chats belong to one person and stay merged. One word.",
+    "maxLength": 16
+  },
+  "nameMergesSeparate": "Separate",
+  "@nameMergesSeparate": {
+    "description": "Button on a contact: they are different people; take the chats apart. One word.",
+    "maxLength": 16
+  },
+  "nameMergesKeepSemantics": "Keep the chats with {name} merged",
+  "@nameMergesKeepSemantics": {
+    "description": "What a screen reader says for the Keep button.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesSeparateSemantics": "Separate the chats with {name}",
+  "@nameMergesSeparateSemantics": {
+    "description": "What a screen reader says for the Separate button.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesLater": "Later",
+  "@nameMergesLater": {
+    "description": "Button at the bottom of the screen: leave without deciding about the rest. One word.",
+    "maxLength": 16
+  },
+  "nameMergesLaterHint": "You will find this under Merged chats.",
+  "@nameMergesLaterHint": {
+    "description": "Shown for a moment after Later. 'Merged chats' is the screen named by commonMergedChats."
+  },
+  "nameMergesNeverAnswered": "You never answered this chat.",
+  "@nameMergesNeverAnswered": {
+    "description": "On one chat of a contact in the list of merged chats to check: the user has never written in it. One short line."
+  },
+  "nameMergesRenamed": "Renamed: was “{name}” when you first answered.",
+  "@nameMergesRenamed": {
+    "description": "On a chat whose account has another name now than when the user first answered it. {name} is the earlier name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesKept": "{name} stays one contact.",
+  "@nameMergesKept": {
+    "description": "Shown for a moment after Keep, with Undo.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesSeparated": "The chats with {name} are separate again.",
+  "@nameMergesSeparated": {
+    "description": "Shown for a moment after Separate, with Undo.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesUndo": "Undo",
+  "@nameMergesUndo": {
+    "description": "Takes back Keep or Separate. One word."
+  },
+  "nameMergesUnchecked": "Some could not be checked yet.",
+  "@nameMergesUnchecked": {
+    "description": "In place of the list when nothing is left on it, but the server has not yet answered about some of them. Not 'everything is checked'."
+  },
+  "nameMergesWhich": "Which chat does not belong to {name}?",
+  "@nameMergesWhich": {
+    "description": "Heading of the question after Separate. The chats to pick from follow. {name} is the contact.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesWhichHint": "Pick one or more. At least one chat stays.",
+  "@nameMergesWhichHint": {
+    "description": "Under that heading. Picking all of them is not possible. Two short sentences."
+  },
+  "nameMergesUnsure": "I am not sure",
+  "@nameMergesUnsure": {
+    "description": "Second button of that question: the user cannot say which chat it is. Short.",
+    "maxLength": 28
+  },
+  "nameMergesUnsureHint": "Takes all of them apart and removes nothing. Scheduled messages and broadcast lists wait for you.",
+  "@nameMergesUnsureHint": {
+    "description": "Under that button: what it does. 'Scheduled messages' are the ones to send later; 'broadcast lists' as in broadcastListsTitle."
+  },
+  "nameMergesTakenOut": "{count, plural, =1{1 chat no longer belongs to {name}.} other{{count} chats no longer belong to {name}.}}",
+  "@nameMergesTakenOut": {
+    "description": "Shown for a moment after picking those chats, with Undo.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nameMergesDone": "Everything is checked.",
+  "@nameMergesDone": {
+    "description": "In place of the list when nothing is left on it."
+  },
   "archiveNoteTitle": "{count, plural, =1{1 chat moved to the archive} other{{count} chats moved to the archive}}",
   "@archiveNoteTitle": {
     "description": "Title of a note at the top of the inbox, shown once after an update: this many chats left the inbox because they had been archived earlier. One line if possible.",
@@ -702,6 +861,58 @@
   "todoEditTitle": "Edit to-do",
   "@todoEditTitle": {
     "description": "Tooltip of a to-do's edit button, and title of the edit dialog."
+  },
+  "todoSendTitle": "Share to-dos",
+  "@todoSendTitle": {
+    "description": "Title of the sheet that sends one or several to-dos to a chat or another app."
+  },
+  "todoSendHeading": "To-dos:",
+  "@todoSendHeading": {
+    "description": "First line of the message sent when several to-dos are shared; the to-dos follow, one per line. The other person reads it."
+  },
+  "todoSendDue": "{title} (by {date})",
+  "@todoSendDue": {
+    "description": "One to-do in a shared message with the day it is due, such as 'Return the books (by Fri, Jan 1)'. The other person reads it.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "example": "Return the books"
+      },
+      "date": {
+        "type": "String",
+        "example": "Fri, Jan 1"
+      }
+    }
+  },
+  "todoSendOnlyThis": "Only this text is sent.",
+  "@todoSendOnlyThis": {
+    "description": "Under the preview of the message with the shared to-dos: nothing else is sent, such as the chat a to-do came from."
+  },
+  "todoSendFromChat": "The assistant wrote this from a chat. Check it for names.",
+  "@todoSendFromChat": {
+    "description": "Note under the preview when a shared to-do was written by the assistant from a chat, so it may mention somebody."
+  },
+  "todoSendMore": "Add to-dos",
+  "@todoSendMore": {
+    "description": "Button that unfolds the other open to-dos, to put them into the same message."
+  },
+  "todoSendShowMore": "Show {count} more",
+  "@todoSendShowMore": {
+    "description": "Button under the first to-dos offered: shows the others, with how many there are.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "todoSendChooseChat": "Choose chat",
+  "@todoSendChooseChat": {
+    "description": "Main button: goes on to the list of chats the to-dos can be sent to."
+  },
+  "todoSendOtherApp": "Other app",
+  "@todoSendOtherApp": {
+    "description": "Button that opens the phone's own share sheet with the to-dos."
   },
   "todoTitleField": "To-do",
   "@todoTitleField": {
@@ -1472,6 +1683,20 @@
   "@broadcastListAddPeople": {
     "description": "Button and screen title: choose chats to put on a broadcast list. Keep under ~18 chars.",
     "maxLength": 24
+  },
+  "broadcastListPickChat": "Pick the right chat",
+  "@broadcastListPickChat": {
+    "description": "Under a person on a broadcast list whose chats came apart, and title of what opens with a tap: the user picks which of them is that person's. Keep under ~28 chars.",
+    "maxLength": 32
+  },
+  "broadcastListUndecidedMembers": "{count, plural, =1{1 person is left out until you pick the right chat} other{{count} people are left out until you pick the right chats}}",
+  "@broadcastListUndecidedMembers": {
+    "description": "Toast after picking a broadcast list on which some people wait for broadcastListPickChat.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "broadcastListMemberMissing": "Not found on this device",
   "@broadcastListMemberMissing": {
@@ -2558,6 +2783,42 @@
     "description": "Line in place of an old picture or file when too many were asked for. {time} as in attachmentPhoneNoAnswerUntil. No full stop at the end.",
     "placeholders": {
       "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentOpenIn": "Open in {network}",
+  "@attachmentOpenIn": {
+    "description": "Button under \"No longer on the server\" and entry in a message's menu: opens the messenger the picture came from. {network} is a messenger's name. Keep short.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentOpensChat": "Opens the chat\nSent {when}",
+  "@attachmentOpensChat": {
+    "description": "Line above \"Open in …\" when that opens the chat but not the message itself, so that the picture can be found by its time. {when} is a date with time. Two short lines, split by \\n, in a box about 200 px wide. No full stops.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentOpensApp": "Opens only the app\nSent {when}",
+  "@attachmentOpensApp": {
+    "description": "As attachmentOpensChat, when only the messenger opens and not the chat.",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentOpenFailed": "Could not open {network}",
+  "@attachmentOpenFailed": {
+    "description": "Toast after a tap on \"Open in {network}\" when nothing opened. {network} is a messenger's name. No full stop.",
+    "placeholders": {
+      "network": {
         "type": "String"
       }
     }
@@ -4625,6 +4886,10 @@
       }
     }
   },
+  "smsRcsUnknown": "Sennit can’t tell whether RCS is on: Android doesn’t say which app is your SMS app. If you use RCS chats in Google Messages, they may stop when you make Sennit your SMS app.",
+  "@smsRcsUnknown": {
+    "description": "Subtitle under 'RCS' when Android does not say which app holds the messaging role, so Sennit cannot tell whether RCS is on. 'Sennit' and 'Google Messages' are product names."
+  },
   "smsAnotherApp": "Another app",
   "@smsAnotherApp": {
     "description": "Stands in for the name of whichever app holds the messaging role when Android will not say which it is. Appears at the start of a sentence."
@@ -5028,6 +5293,14 @@
   "modelsCohereNanoDescription": "Transcribes voice messages on this device. More accurate than Whisper in 14 languages; for others, an installed Whisper model takes over.",
   "@modelsCohereNanoDescription": {
     "description": "Description on the Cohere Nano model card in Local models. 'Cohere Nano' and 'Whisper' are model names and are never translated. Keep under ~140 chars."
+  },
+  "modelsWhisperSmallDescription": "Transcribes voice messages on this device in nearly every language, including those Cohere Nano does not know.",
+  "@modelsWhisperSmallDescription": {
+    "description": "Description on the Whisper Small model card in Local models. 'Cohere Nano' is a model name and is never translated. Keep under ~140 chars."
+  },
+  "modelsRecommended": "Recommended",
+  "@modelsRecommended": {
+    "description": "Small badge on the speech model card that suits the reader's language best. Under ~14 chars."
   },
   "modelsUseForSearchTitle": "Use for search",
   "@modelsUseForSearchTitle": {
@@ -6494,6 +6767,10 @@
   "@matrixInfoSelfHostBody": {
     "description": "Under matrixInfoSelfHostTitle, followed by a list of links."
   },
+  "matrixInfoLinkSennit": "Sennit’s server setup, bridges included (Docker)",
+  "@matrixInfoLinkSennit": {
+    "description": "First link under matrixInfoSelfHostBody: Sennit's own guide for setting up a server with its bridges in Docker. 'Sennit' and 'Docker' are product names."
+  },
   "matrixInfoLinkServers": "Overview of Matrix server software",
   "@matrixInfoLinkServers": {
     "description": "Link to matrix.org/ecosystem/servers."
@@ -7770,6 +8047,14 @@
   "bridgesNoneOffered": "Your server doesn’t offer any other messengers to connect yet.",
   "@bridgesNoneOffered": {
     "description": "Empty state when the user's server offers no messengers to connect."
+  },
+  "bridgesSearching": "Looking for messengers…",
+  "@bridgesSearching": {
+    "description": "Beside a spinner while Sennit asks the server which messengers it offers."
+  },
+  "bridgesSearchFailed": "Couldn’t look for messengers. Check your connection and refresh.",
+  "@bridgesSearchFailed": {
+    "description": "Shown instead of the list of messengers when the server could not be asked which ones it offers. A Refresh button is next to it or at the top of the page."
   },
   "bridgeInputCodeHeading": "Enter the code you were sent",
   "@bridgeInputCodeHeading": {
@@ -12811,6 +13096,10 @@
   "@sennitWebConnectUnreachable": {
     "description": "Sennit Web connect screen: the phone did not answer."
   },
+  "sennitWebConnectCrowded": "Your phone has many connections open right now. This page keeps trying by itself.",
+  "@sennitWebConnectCrowded": {
+    "description": "Sennit Web, in the browser: the phone has too many connections open to take this one; the page tries again every few seconds."
+  },
   "sennitWebConnectVersion": "Your phone runs a different Sennit version. Reload this page to get the one it serves now.",
   "@sennitWebConnectVersion": {
     "description": "Sennit Web connect screen: the phone runs a different Sennit version than this page."
@@ -12970,6 +13259,24 @@
         "example": "24 Nov 2026"
       }
     }
+  },
+  "sennitWebTwoPlaces": "This browser was open in two places at once on {date}. Tabs of one browser do not count. If you did not expect that, unpair it and pair it again.",
+  "@sennitWebTwoPlaces": {
+    "description": "Under a paired browser, in a calm tone: it was connected from two different computers or browser profiles at the same moment. {date} is a formatted date.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "24 Nov 2026"
+      }
+    }
+  },
+  "sennitWebTwoPlacesUnpair": "Unpair browser",
+  "@sennitWebTwoPlacesUnpair": {
+    "description": "Button under sennitWebTwoPlaces: removes this browser's pairing."
+  },
+  "sennitWebTwoPlacesKeep": "That’s fine",
+  "@sennitWebTwoPlacesKeep": {
+    "description": "Button under sennitWebTwoPlaces: the user expected it; keeps the pairing and takes the note away."
   },
   "sennitWebRevoke": "Unpair",
   "@sennitWebRevoke": {
@@ -13427,7 +13734,7 @@
     "description": "Title of a switch row in Settings → Privacy. Off by default; on sends anonymous usage statistics. Keep under ~40 chars.",
     "maxLength": 48
   },
-  "settingsUsageStatsSubtitle": "Screens opened and a few features used, via Plausible. No personal data, no message content.",
+  "settingsUsageStatsSubtitle": "Screens opened, a few features used, and your answer if Sennit asks what stopped you from connecting a messenger. Via Plausible. No personal data, no message content.",
   "@settingsUsageStatsSubtitle": {
     "description": "Subtitle under the 'Share anonymous usage statistics' switch. 'Plausible' is the name of the analytics tool and stays."
   },
@@ -13436,7 +13743,7 @@
     "description": "Title of the one-time dialog asking whether Sennit may send anonymous usage statistics. Neutral, not pushy. Keep under ~36 chars.",
     "maxLength": 48
   },
-  "usageStatsConsentBody": "Sennit can send anonymous usage statistics to Plausible Analytics on our own server: which screens are opened, a few features used (such as connecting a messenger or using AI), the app version and the platform. Plausible derives the country from the connection and does not store the IP address. No cookies.",
+  "usageStatsConsentBody": "Sennit can send anonymous usage statistics to Plausible Analytics on our own server: which screens are opened, a few features used (such as connecting a messenger or using AI), the app version and the platform. If you leave connecting a messenger unfinished, Sennit may ask what stopped you; the answer you pick and the messenger’s name are sent too. Plausible derives the country from the connection and does not store the IP address. No cookies.",
   "@usageStatsConsentBody": {
     "description": "Body of the usage-statistics dialog: what is sent. 'Plausible Analytics' is a product name and stays."
   },
@@ -16292,6 +16599,10 @@
   "@occasionNoticeSent": {
     "description": "Body of the notification when a birthday or holiday greeting was sent automatically. Keep under ~40 chars."
   },
+  "occasionNoticeNotSent": "Greeting not sent. Open the chat to send it",
+  "@occasionNoticeNotSent": {
+    "description": "Body of the notification when a birthday or holiday greeting should have been sent automatically but could not be, for example without a connection. It waits in the chat's composer as a draft; tapping opens the chat. Keep under ~60 chars."
+  },
   "occasionNoticeUpcoming": "Open the chat to get a greeting ready",
   "@occasionNoticeUpcoming": {
     "description": "Body of the reminder that arrives at the set time while Sennit was closed; opening the chat makes Sennit prepare the greeting. Keep under ~60 chars."
@@ -16503,6 +16814,38 @@
       }
     }
   },
+  "contactBirthdayUseContacts": "Show names and birthdays from your contacts?",
+  "@contactBirthdayUseContacts": {
+    "description": "Under the Birthday row on a person’s page while Sennit does not read the phone's address book. A button 'Use my contacts' follows; it turns on both names and birthdays."
+  },
+  "contactBirthdayOffer": "{name} in your contacts: {date}",
+  "@contactBirthdayOffer": {
+    "description": "Under the Birthday row when a contact has the same name but nothing else in common. A button to take it over follows. {name} is the contact, {date} the birthday.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The contact's name.",
+        "example": "Mia Sample"
+      },
+      "date": {
+        "type": "String",
+        "description": "The birthday.",
+        "example": "14 March"
+      }
+    }
+  },
+  "contactBirthdayUse": "Use",
+  "@contactBirthdayUse": {
+    "description": "Button that takes over the birthday offered from the contacts. Keep under ~16 chars."
+  },
+  "contactBirthdayChoose": "Your contacts give different birthdays. Tap to choose.",
+  "@contactBirthdayChoose": {
+    "description": "Under the Birthday row when two contacts with this person's number have different birthdays. Tapping opens the choice."
+  },
+  "contactBirthdayChooseOther": "Another date",
+  "@contactBirthdayChooseOther": {
+    "description": "Last entry of the choice between birthdays: enter a date by hand. Keep under ~24 chars."
+  },
   "contactBirthdayMonth": "Month",
   "@contactBirthdayMonth": {
     "description": "Label of the month field in the birthday dialog. Keep under ~16 chars."
@@ -16542,6 +16885,68 @@
   "contactGreetingsAutoSendSubtitle": "Instead of a draft, at the set time",
   "@contactGreetingsAutoSendSubtitle": {
     "description": "Under the auto-send switch on a person’s page."
+  },
+  "contactGreetingsFound": "{count, plural, =1{1 birthday found in your contacts} other{{count} birthdays found in your contacts}}",
+  "@contactGreetingsFound": {
+    "description": "Title of a question in the chat list and in the greetings settings, for a user who has greetings sent automatically. The names follow, then contactGreetingsAsk. Keep under ~50 chars.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many birthdays.",
+        "example": "12"
+      }
+    }
+  },
+  "contactGreetingsMore": "{count, plural, =1{{names} and 1 more} other{{names} and {count} more}}",
+  "@contactGreetingsMore": {
+    "description": "Under contactGreetingsFound: whose birthdays they are, when there are too many to name.",
+    "placeholders": {
+      "names": {
+        "type": "String",
+        "description": "The first few names.",
+        "example": "Anna, Ben, Mia"
+      },
+      "count": {
+        "type": "int",
+        "description": "How many people are not named.",
+        "example": "9"
+      }
+    }
+  },
+  "contactGreetingsAsk": "{count, plural, =1{Greet this person automatically too?} other{Greet these people automatically too?}}",
+  "@contactGreetingsAsk": {
+    "description": "The question under contactGreetingsFound and the names: whether birthday greetings are sent to them without asking each time. The buttons Yes, Choose and No follow. Until it is answered, Sennit only prepares a draft.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many people.",
+        "example": "12"
+      }
+    }
+  },
+  "contactGreetingsYes": "Yes",
+  "@contactGreetingsYes": {
+    "description": "Button under contactGreetingsAsk: greet all of them automatically. Keep under ~10 chars."
+  },
+  "contactGreetingsChoose": "Choose",
+  "@contactGreetingsChoose": {
+    "description": "Button under contactGreetingsAsk: opens the list of the people to tick those to greet automatically. Keep under ~12 chars."
+  },
+  "contactGreetingsNo": "No",
+  "@contactGreetingsNo": {
+    "description": "Button under contactGreetingsAsk: greet none of them automatically; Sennit still prepares a draft. Keep under ~10 chars."
+  },
+  "contactGreetingsChooseTitle": "Greet automatically",
+  "@contactGreetingsChooseTitle": {
+    "description": "Title of the list where the user ticks whom Sennit greets automatically on their birthday. Keep under ~32 chars."
+  },
+  "contactGreetingsBirthdayTitle": "On their birthday too",
+  "@contactGreetingsBirthdayTitle": {
+    "description": "Second switch on a person’s page, under contactGreetingsAutoSendTitle, when their birthday comes from the phone’s contacts: whether the birthday greeting is sent automatically too. Keep under ~40 chars."
+  },
+  "contactGreetingsBirthdaySubtitle": "The birthday is from your contacts. When this is off, you get a draft.",
+  "@contactGreetingsBirthdaySubtitle": {
+    "description": "Under contactGreetingsBirthdayTitle."
   },
   "todoDifficultyLabel": "Difficulty",
   "@todoDifficultyLabel": {
@@ -18983,6 +19388,14 @@
   "@scheduledNotSentNoticeBody": {
     "description": "Text of that notification."
   },
+  "replyNotSentNoticeTitle": "Reply not sent",
+  "@replyNotSentNoticeTitle": {
+    "description": "Title of a notification: a reply typed into a notification did not go out."
+  },
+  "replyNotSentNoticeBody": "Open the chat to check it, then send it again.",
+  "@replyNotSentNoticeBody": {
+    "description": "Text of that notification. Part of a long reply may have gone out, hence the look into the chat."
+  },
   "notificationChannelOutgoing": "Messages waiting for you",
   "@notificationChannelOutgoing": {
     "description": "Android notification channel name for messages that wait for the user's yes or were not sent."
@@ -18998,6 +19411,10 @@
   "scheduledUnsure": "May already have been sent. Check the chat first.",
   "@scheduledUnsure": {
     "description": "The same when nobody knows whether it went out, e.g. the app was closed while it was being sent."
+  },
+  "scheduledSeparated": "Not sent by itself: this chat is no longer part of the contact. Check who it is first.",
+  "@scheduledSeparated": {
+    "description": "In the list of scheduled messages: held back because the chat it goes to had been merged into a contact automatically and is a separate chat again. The user sends, moves or deletes it."
   },
   "scheduledPartly": "{sent} of {total} sent",
   "@scheduledPartly": {
@@ -20495,5 +20912,44 @@
         "type": "String"
       }
     }
+  },
+  "connectStoppedTitle": "What stopped you?",
+  "@connectStoppedTitle": {
+    "description": "Question under a messenger the person has just left without connecting it. Four answers follow.",
+    "maxLength": 40
+  },
+  "connectStoppedMissing": "It asked for something I don’t have",
+  "@connectStoppedMissing": {
+    "description": "Answer to connectStoppedTitle: a second screen, a phone number or a password was needed. Spoken by the person.",
+    "maxLength": 60
+  },
+  "connectStoppedCode": "The code or password didn’t work",
+  "@connectStoppedCode": {
+    "description": "Answer to connectStoppedTitle, spoken by the person.",
+    "maxLength": 60
+  },
+  "connectStoppedError": "It got stuck or showed an error",
+  "@connectStoppedError": {
+    "description": "Answer to connectStoppedTitle, spoken by the person.",
+    "maxLength": 60
+  },
+  "connectStoppedTrust": "I wasn’t sure who can read my chats",
+  "@connectStoppedTrust": {
+    "description": "Answer to connectStoppedTitle: not sure whether the chats stay private. Spoken by the person.",
+    "maxLength": 60
+  },
+  "connectStoppedNote": "Sent anonymously: your answer and “{network}”.",
+  "@connectStoppedNote": {
+    "description": "Small print under the answers: what is sent when one is tapped.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "connectStoppedThanks": "Thanks for telling us",
+  "@connectStoppedThanks": {
+    "description": "After an answer to connectStoppedTitle was tapped. The answer stands below it.",
+    "maxLength": 48
   }
 }

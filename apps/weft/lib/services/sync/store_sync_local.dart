@@ -200,6 +200,8 @@ class StoreSyncLocal implements SyncLocal {
         settings = true;
         // The repository holds the accepted requests in memory.
         if (name == WeftSettings.acceptedRequests) merges = true;
+        // It says which chat left, which the verdict alone does not.
+        if (name.startsWith(WeftSettings.separatedPrefix)) merges = true;
       } else if (key.startsWith(SyncKeys.merge)) {
         // Verdicts are never deleted, only overruled; a null is ignored.
         final parts = value?.split('|');

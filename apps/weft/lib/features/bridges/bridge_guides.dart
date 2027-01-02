@@ -444,13 +444,7 @@ String? connectNeeds(
 }) {
   // Its bridge has one way, a name and a password.
   if (network == ChatNetwork.bluesky) return l10n.connectNeedsPassword;
-  final guide = networkLoginGuides[network];
-  final lead =
-      ((onPhone ? guide?.phoneOrder : null) ?? guide?.order)?.firstOrNull;
-  if (guide == null || lead == null) return null;
-  final kind =
-      guide.kinds[lead] ?? classifyFlow(BridgeLoginFlow(id: lead, name: lead));
-  return switch (kind) {
+  return switch (_leadingKind(network, onPhone: onPhone)) {
     LoginMethodKind.pairingCode => l10n.connectNeedsSennitCode,
     LoginMethodKind.phone => l10n.connectNeedsNetworkCode(network.label),
     LoginMethodKind.qr =>
@@ -461,6 +455,26 @@ String? connectNeeds(
     _ => null,
   };
 }
+
+/// The kind of way that leads for [network], or null for one
+/// [networkLoginGuides] does not know.
+LoginMethodKind? _leadingKind(ChatNetwork network, {required bool onPhone}) {
+  final guide = networkLoginGuides[network];
+  final lead =
+      ((onPhone ? guide?.phoneOrder : null) ?? guide?.order)?.firstOrNull;
+  if (guide == null || lead == null) return null;
+  return guide.kinds[lead] ??
+      classifyFlow(BridgeLoginFlow(id: lead, name: lead));
+}
+
+/// What [signInWay] shows for the way that leads for [network], `code` or
+/// `qr`, or null when it takes neither.
+String? leadingDisplayType(ChatNetwork network, {required bool onPhone}) =>
+    switch (_leadingKind(network, onPhone: onPhone)) {
+      LoginMethodKind.pairingCode => 'code',
+      LoginMethodKind.qr => 'qr',
+      _ => null,
+    };
 
 /// What is drawn beside a step in the network's own app.
 enum WaySketch {

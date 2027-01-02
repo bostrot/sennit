@@ -18,7 +18,8 @@ abstract interface class NeutralNotice {
   Future<void> cancel();
 }
 
-/// Pushes that came while the message index did not open.
+/// Pushes that came while the message index did not open, or while another
+/// process had the Matrix client and did not take them.
 ///
 /// Who wrote, what, and whether that chat is muted are all behind a key the
 /// device's key store does not give out. So a push is written down, by its
@@ -45,10 +46,13 @@ class WaitingPushes {
 
   /// Notes [data] and lets the notice stand. A push that only says a chat was
   /// read elsewhere takes that chat's off again.
-  Future<void> add(Map<String, Object?> data) async {
+  ///
+  /// [quietly] leaves the notice out, for one that is most likely shown
+  /// properly in a moment. True when [data] is on the list now.
+  Future<bool> add(Map<String, Object?> data, {bool quietly = false}) async {
     final payload = MatrixPushPayload.fromJson(data);
     final roomId = payload?.roomId;
-    if (payload == null || roomId == null) return;
+    if (payload == null || roomId == null) return false;
     final file = await _file();
     final waiting = _read(file);
     if (payload.isClearing) {
@@ -62,12 +66,37 @@ class WaitingPushes {
         waiting.removeRange(0, waiting.length - _most);
       }
     }
+    await _write(file, waiting);
+    if (payload.isClearing) return false;
+    if (!quietly) await _notice.show();
+    return true;
+  }
+
+  /// Whether [data] still waits: no process has seen to it since [add].
+  Future<bool> holds(Map<String, Object?> data) async {
+    final eventId = MatrixPushPayload.fromJson(data)?.eventId;
+    return _read(await _file()).any((push) => push['event_id'] == eventId);
+  }
+
+  /// Takes [data] off again, which was seen to some other way.
+  Future<void> remove(Map<String, Object?> data) async {
+    final eventId = MatrixPushPayload.fromJson(data)?.eventId;
+    final file = await _file();
+    final waiting = _read(file);
+    final before = waiting.length;
+    waiting.removeWhere((push) => push['event_id'] == eventId);
+    if (waiting.length < before) await _write(file, waiting);
+  }
+
+  /// In one step, because another process may read it at any moment.
+  Future<void> _write(File file, List<Map<String, Object?>> waiting) async {
     if (waiting.isEmpty) {
       if (file.existsSync()) file.deleteSync();
       return _notice.cancel();
     }
-    file.writeAsStringSync(jsonEncode(waiting), flush: true);
-    if (!payload.isClearing) await _notice.show();
+    File('${file.path}.${identityHashCode(this)}')
+      ..writeAsStringSync(jsonEncode(waiting), flush: true)
+      ..renameSync(file.path);
   }
 
   /// The index is open: every waiting push goes to [handle], and the notice
@@ -78,8 +107,11 @@ class WaitingPushes {
     try {
       final file = await _file();
       if (!file.existsSync()) return;
-      final waiting = _read(file);
-      file.deleteSync();
+      // Out of the way first, so that one another process adds just now is
+      // not deleted unread.
+      final taken = file.renameSync('${file.path}.taken');
+      final waiting = _read(taken);
+      taken.deleteSync();
       await _notice.cancel();
       for (final push in waiting) {
         try {

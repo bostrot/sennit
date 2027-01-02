@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -197,6 +199,35 @@ void main() {
     test('someone with no chat left is not found', () {
       final member = BroadcastMember.ofChat(ada);
       expect(resolveMember(member, [adaSignal]), isNull);
+    });
+
+    test('is nobody until the user has picked one of two chats', () {
+      final member = BroadcastMember(
+        name: 'Ada',
+        rooms: [...ada.roomIds, ...adaSignal.roomIds],
+        undecided: true,
+      );
+      final read = BroadcastMember.fromJson(
+        jsonDecode(jsonEncode(member.toJson())),
+      )!;
+      expect(read, member);
+      expect(resolveMember(read, [ada, adaSignal]), isNull);
+      expect(openChoices(read, [ada, adaSignal]), [ada, adaSignal]);
+      // The other is not on this device.
+      expect(resolveMember(read, [adaSignal]), isNull);
+      expect(openChoices(read, [adaSignal]), [adaSignal]);
+      expect(openChoices(read, const []), isEmpty);
+      // They are one again.
+      final merged = Chat(
+        id: 'm',
+        title: 'Ada',
+        sources: [...ada.sources, ...adaSignal.sources],
+      );
+      expect(resolveMember(read, [merged]), merged);
+      expect(
+        resolveMember(read.copyWith(undecided: false), [ada, adaSignal]),
+        isNotNull,
+      );
     });
 
     test('the network picked for a person wins while the chat has it', () {

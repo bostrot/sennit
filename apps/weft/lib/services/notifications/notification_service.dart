@@ -68,6 +68,8 @@ class NotificationActivation {
     required this.payload,
     this.actionId,
     this.input,
+    this.after,
+    this.sendId,
   });
 
   final NotificationPayload payload;
@@ -78,6 +80,13 @@ class NotificationActivation {
 
   /// Text typed into an inline reply. Null for every other action.
   final String? input;
+
+  /// The message [input] goes on from, when it is the rest of a long reply
+  /// that another client began to send.
+  final String? after;
+
+  /// The id another client began to send [input] under.
+  final String? sendId;
 
   bool get isTap => actionId == null;
 

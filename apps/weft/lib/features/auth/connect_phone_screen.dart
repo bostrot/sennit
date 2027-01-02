@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
@@ -23,7 +24,9 @@ class ConnectPhoneScreen extends StatefulWidget {
     super.key,
     required this.problem,
     required this.onRetry,
+    this.isTrying = false,
     this.pair = phone.pairWithPhone,
+    this.wakes,
   });
 
   final PhoneConnectionProblem problem;
@@ -31,7 +34,21 @@ class ConnectPhoneScreen extends StatefulWidget {
   /// Connects again — after pairing, with the token the phone handed over.
   final VoidCallback onRetry;
 
+  /// Whether it is connecting right now.
+  final bool isTrying;
+
   final PairByNumber pair;
+
+  /// Each time the page may have its connection back; `pageWakes` if null.
+  final Stream<void>? wakes;
+
+  /// How long until a page tries again at a phone with too many connections.
+  /// Up to twice as long, so that many tabs do not all come at once.
+  static const Duration retryAfter = Duration(seconds: 5);
+
+  /// The longest such pause for a phone that does not answer: each one is
+  /// twice as long as the one before.
+  static const Duration longestPause = Duration(minutes: 2);
 
   @override
   State<ConnectPhoneScreen> createState() => _ConnectPhoneScreenState();
@@ -44,15 +61,108 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
   String? _code;
   PairingFailure? _failure;
   Duration? _wait;
-  bool _unreachable = false;
+  PhoneConnectionProblem? _problem;
+  Timer? _retry;
+  late final StreamSubscription<void> _waking;
+
+  /// How often in a row the phone did not answer.
+  int _unanswered = 0;
+
+  /// The page woke while it was connecting, which may have come too early.
+  bool _wokeMeanwhile = false;
+
+  /// Asked for a try that [ConnectPhoneScreen.isTrying] does not tell of yet.
+  /// A page nobody sees is not built again until somebody does.
+  bool _isStarting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _waking = (widget.wakes ?? phone.pageWakes).listen((_) => _wake());
+    _tryAgainLater();
+  }
+
+  void _wake() {
+    if (widget.problem != PhoneConnectionProblem.unreachable) return;
+    _unanswered = 0;
+    if (widget.isTrying || _isStarting) {
+      _wokeMeanwhile = true;
+    } else {
+      _start();
+    }
+  }
+
+  /// Tries again, unless it is about to already.
+  void _start() {
+    _retry?.cancel();
+    if (_isStarting) return;
+    _isStarting = true;
+    widget.onRetry();
+  }
+
+  @override
+  void didUpdateWidget(ConnectPhoneScreen old) {
+    super.didUpdateWidget(old);
+    // Over before anybody saw it begin.
+    final isOver = _isStarting && !widget.isTrying;
+    _isStarting = false;
+    if (isOver ||
+        old.problem != widget.problem ||
+        old.isTrying != widget.isTrying) {
+      _tryAgainLater();
+    }
+  }
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    unawaited(_waking.cancel());
+    super.dispose();
+  }
+
+  void _tryAgainLater() {
+    _retry?.cancel();
+    final again = switch (widget.problem) {
+      PhoneConnectionProblem.crowded ||
+      PhoneConnectionProblem.unreachable => _start,
+      _ when _problem == PhoneConnectionProblem.crowded => () => unawaited(
+        _connect(),
+      ),
+      _ => null,
+    };
+    if (again == null || widget.isTrying) return;
+    var pause = ConnectPhoneScreen.retryAfter;
+    if (widget.problem == PhoneConnectionProblem.unreachable) {
+      if (_wokeMeanwhile) {
+        pause = Duration.zero;
+      } else {
+        for (
+          var i = 0;
+          i < _unanswered && pause < ConnectPhoneScreen.longestPause;
+          i++
+        ) {
+          pause *= 2;
+        }
+        if (pause > ConnectPhoneScreen.longestPause) {
+          pause = ConnectPhoneScreen.longestPause;
+        }
+        _unanswered++;
+      }
+    } else {
+      _unanswered = 0;
+    }
+    _wokeMeanwhile = false;
+    _retry = Timer(pause * (1 + Random().nextDouble()), again);
+  }
 
   Future<void> _connect() async {
+    _retry?.cancel();
     setState(() {
       _step = _Step.asking;
       _code = null;
       _failure = null;
       _wait = null;
-      _unreachable = false;
+      _problem = null;
     });
     try {
       await widget.pair(
@@ -65,7 +175,7 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
           }
         },
       );
-      if (mounted) widget.onRetry();
+      if (mounted) _start();
     } on PairingException catch (e) {
       if (mounted) {
         setState(() {
@@ -74,12 +184,16 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
           _wait = e.wait;
         });
       }
-    } on PhoneConnectionException {
+    } on PhoneConnectionException catch (e) {
       if (mounted) {
         setState(() {
+          // Not by itself once the phone's user was asked.
+          _problem = _step == _Step.showing
+              ? PhoneConnectionProblem.unreachable
+              : e.problem;
           _step = _Step.idle;
-          _unreachable = true;
         });
+        _tryAgainLater();
       }
     }
   }
@@ -91,10 +205,13 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
     final body = switch (widget.problem) {
       PhoneConnectionProblem.notPaired => l10n.sennitWebConnectNotPaired,
       PhoneConnectionProblem.unreachable => l10n.sennitWebConnectUnreachable,
+      PhoneConnectionProblem.crowded => l10n.sennitWebConnectCrowded,
       PhoneConnectionProblem.versionMismatch => l10n.sennitWebConnectVersion,
     };
-    final failure = _unreachable
-        ? l10n.sennitWebConnectUnreachable
+    final failure = _problem != null
+        ? _problem == PhoneConnectionProblem.crowded
+              ? l10n.sennitWebConnectCrowded
+              : l10n.sennitWebConnectUnreachable
         : switch (_failure) {
             null => null,
             PairingFailure.busy when _wait != null => l10n.sennitWebPairWait(
@@ -209,7 +326,7 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
             )
           else
             FilledButton(
-              onPressed: widget.onRetry,
+              onPressed: widget.isTrying ? null : _start,
               child: Text(l10n.settingsTryAgain),
             ),
         ],

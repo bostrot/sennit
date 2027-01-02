@@ -604,3 +604,17 @@ xcodebuild -project Runner.xcodeproj -target ShareExtension \
   equality is only promised for scalar extras, which is why the drain keys on
   `StagedShare.id` and never on comparing two decoded shares.
 - **No iOS device verification of any of it**, per ADR-002.
+
+## Sharing to-dos
+
+*Share* in a to-do opens `features/todo/todo_share_sheet.dart`, which shows the
+message word for word and lets the user tick more of the open to-dos into it.
+From there it goes to the share sheet above, through `shareOpenerProvider`, or
+to the system's share sheet; on Linux and in the browser it is copied instead.
+
+`services/todo/todo_message.dart` writes the text: a box, the title and the day
+per line. It never says which chat or message a to-do came from, how much work
+it is, or that the assistant wrote it; the sheet points out the last, because
+such a title can name somebody. The text goes out as it stands rather than as
+markdown. There is no `.ics` file: the one writer Sennit has makes events, not
+tasks.

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/data/demo_repository.dart';
 import 'package:weft/data/remote_chat_repository.dart';
+import 'package:weft/services/web/one_browser.dart';
 import 'package:weft/services/web/pairing_registry.dart';
 import 'package:weft/services/web/sennit_web_server.dart';
 import 'package:weft_remote/weft_remote.dart';
@@ -95,6 +96,7 @@ void main() {
   Future<(RemoteChatRepository, SecureLink)> connect(
     StaticKey browser, {
     String? token,
+    Map<String, RpcHandler> handlers = const {},
   }) async {
     final socket = _ClientSocket(await openSocket());
     final initiator = HandshakeInitiator(
@@ -114,8 +116,13 @@ void main() {
       }
       await rest.close();
     }());
-    final link = SecureLink(socket, session, incoming: rest.stream);
-    final repository = RemoteChatRepository(link);
+    final link = SecureLink(
+      socket,
+      session,
+      incoming: rest.stream,
+      mostInPieces: SecureLink.mostForPage,
+    );
+    final repository = RemoteChatRepository(link, handlers: handlers);
     await repository.connect();
     return (repository, link);
   }
@@ -299,6 +306,54 @@ void main() {
       );
       await toPhone.close();
     });
+  });
+
+  test('one key in two places is noted and nothing else happens', () async {
+    await server.stop();
+    final demo = DemoChatRepository(uploadTick: Duration.zero);
+    server = SennitWebServer(
+      bundle: bundle,
+      key: phoneKey,
+      registry: registry,
+      repository: () => demo,
+      deviceName: 'Test phone',
+      lan: false,
+      checkGap: const Duration(milliseconds: 20),
+    );
+    await server.start();
+    final browser = await StaticKey.generate();
+    registry.pair(browser.publicId, 'Chrome · macOS');
+
+    final storages = <String, String?>{};
+    Future<RemoteChatRepository> open(String place) async {
+      final (repository, _) = await connect(
+        browser,
+        handlers: BrowserNotes(
+          hasKey: () => true,
+          write: (note) => storages[place] = note,
+          read: () => storages[place],
+          tell: (_) {},
+        ).handlers,
+      );
+      return repository;
+    }
+
+    // Two tabs, and a page from before the question.
+    final open1 = [await open('here'), await open('here')];
+    final (old, _) = await connect(browser);
+    await Future<void>.delayed(const Duration(seconds: 4));
+    expect(registry.browsers.single.twoPlaces, isNull);
+
+    final told = server.changes
+        .where((_) => registry.browsers.single.twoPlaces != null)
+        .first;
+    final there = await open('there');
+    await told.timeout(const Duration(seconds: 10));
+    expect(server.sessions, hasLength(4));
+    expect(await there.watchChats().first, isNotEmpty);
+    for (final repository in [...open1, old, there]) {
+      await repository.dispose();
+    }
   });
 }
 

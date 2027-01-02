@@ -153,6 +153,19 @@ class _AuthGateState extends ConsumerState<AuthGate> {
         onRetry: () => ref.invalidate(sessionBootstrapProvider),
       );
     }
+    if (state.error case PhoneConnectionException(
+      problem: final problem &&
+          (PhoneConnectionProblem.crowded ||
+              PhoneConnectionProblem.unreachable),
+    )) {
+      // Tries again by itself, as above.
+      return ConnectPhoneScreen(
+        key: const ValueKey('connect'),
+        problem: problem,
+        isTrying: state.isLoading,
+        onRetry: () => ref.invalidate(remoteRepositoryProvider),
+      );
+    }
 
     return AnimatedSwitcher(
       duration: WeftMotion.normal,

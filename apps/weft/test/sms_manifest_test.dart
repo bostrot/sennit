@@ -110,6 +110,23 @@ void main() {
     }
   });
 
+  test('may see the other SMS apps, to learn which is the default', () {
+    // Android answers null for a default SMS app hidden from the one asking.
+    final queries = manifest.substring(
+      manifest.indexOf('<queries>'),
+      manifest.indexOf('</queries>'),
+    );
+    expect(
+      queries,
+      matches(
+        RegExp(
+          r'android\.intent\.action\.SENDTO"/>\s*'
+          r'<data android:scheme="smsto"/>',
+        ),
+      ),
+    );
+  });
+
   test('the send-status receiver is not exported', () {
     // Its only legitimate sender is this app's own PendingIntent. An exported
     // one lets any app on the device fake a delivery report.

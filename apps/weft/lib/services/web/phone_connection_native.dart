@@ -4,6 +4,9 @@ import '../../data/remote_chat_repository.dart';
 Future<RemoteChatRepository> connectToPhone() =>
     throw UnsupportedError('Only Sennit Web connects to a phone');
 
+/// Only a page in a browser sleeps and wakes.
+Stream<void> get pageWakes => const Stream.empty();
+
 /// Only the browser build has a pairing to forget.
 void forgetPhone() {}
 

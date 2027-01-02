@@ -146,6 +146,75 @@ void main() {
     },
   );
 
+  test('a long transfer over a slow line is a sign of life', () async {
+    final (b, p) = await handshake(admit: (_, _, _) async => true);
+    final sockets = _sockets();
+    // Every message takes its time, one after the other.
+    // ignore: close_sinks
+    final slow = StreamController<Object?>();
+    var arrives = Duration.zero;
+    sockets.browser.incoming.listen((message) {
+      if (message is List<int>) {
+        arrives += const Duration(milliseconds: 5) * (message.length ~/ 1024);
+      }
+      Timer(arrives, () => slow.add(message));
+    });
+    final large = 'x' * 300000;
+    RpcPeer(
+      SecureLink(sockets.phone, p)..inPieces = true,
+      handlers: {'large': (_) async => large, 'ping': (_) async => true},
+    );
+    final page = RpcPeer(
+      SecureLink(
+        sockets.browser,
+        b,
+        incoming: slow.stream,
+        mostInPieces: SecureLink.mostForPage,
+      ),
+    );
+    expect(await page.call('ping'), isTrue);
+    final transfer = page.call('large');
+    // All of it takes 1.5 s.
+    expect(
+      await page.isThere('ping', const Duration(milliseconds: 700)),
+      isTrue,
+    );
+    expect(await transfer, large);
+    expect(await page.call('ping'), isTrue);
+  });
+
+  test('pieces are taken only by an end that asks for them', () async {
+    final (b, p) = await handshake(admit: (_, _, _) async => true);
+    final sockets = _sockets();
+    final phoneLink = SecureLink(sockets.phone, p);
+    final got = phoneLink.incoming.toList();
+    sockets.browser.add('more');
+    expect(await got.timeout(const Duration(seconds: 2)), isEmpty);
+  });
+
+  test('a frame in pieces has a limit', () async {
+    const most = 100000;
+    Future<List<Map<String, Object?>>> gets(int size) async {
+      final (b, p) = await handshake(admit: (_, _, _) async => true);
+      final sockets = _sockets();
+      final page = SecureLink(sockets.browser, b, mostInPieces: most);
+      final got = <Map<String, Object?>>[];
+      var isOver = false;
+      page.incoming.listen(got.add, onDone: () => isOver = true);
+      final phone = SecureLink(sockets.phone, p)..inPieces = true;
+      // Each frame has the limit to itself.
+      for (var i = 0; i < 3; i++) {
+        phone.send({'t': 'x', 'd': 'x' * size});
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(isOver, size > most);
+      return got;
+    }
+
+    expect((await gets(90000)).where((f) => f['t'] == 'x'), hasLength(3));
+    expect((await gets(101000)).where((f) => f['t'] == 'x'), isEmpty);
+  });
+
   test('a link closes when a frame in flight is altered', () async {
     final (b, p) = await handshake(admit: (_, _, _) async => true);
     final sockets = _sockets();

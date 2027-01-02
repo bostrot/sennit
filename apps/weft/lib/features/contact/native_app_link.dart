@@ -1,5 +1,7 @@
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../data/direct_peer.dart' show isNamedByNetwork;
+
 /// Where [handle] can be opened in its network's own app, or null when there
 /// is no link for it.
 ///
@@ -8,10 +10,13 @@ import 'package:weft_domain/weft_domain.dart';
 /// app: the conversation with that number in WhatsApp, the profile in
 /// Discord. A network that can only be reached by a username Sennit never
 /// learns (Instagram, LinkedIn…) gets no link rather than a wrong one.
-Uri? nativeAppLink(NetworkHandle handle) {
+///
+/// Nor does an account that neither [ownId]'s own bridge nor this phone named:
+/// the link would open whoever its name says it is.
+Uri? nativeAppLink(NetworkHandle handle, {required String? ownId}) {
   final phone = handle.phoneE164;
   final digits = phone?.replaceAll(RegExp(r'[^0-9]'), '');
-  final id = handle.remoteId;
+  final id = isNamedByNetwork(handle, ownId: ownId) ? handle.remoteId : '';
   final numericId = RegExp(r'^[0-9]+$').hasMatch(id) ? id : null;
   switch (handle.network) {
     case ChatNetwork.whatsapp:

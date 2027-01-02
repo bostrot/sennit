@@ -15,6 +15,7 @@ import 'first_start.dart';
 import 'first_steps.dart';
 import 'lost_sign_in_providers.dart';
 import 'notification_providers.dart';
+import 'occasion_providers.dart';
 import 'providers.dart';
 import 'review_providers.dart';
 import 'session_providers.dart';
@@ -110,12 +111,16 @@ class Attention extends Notifier<AttentionCard?> {
       typing: typing,
       somethingElse:
           ref.read(signInNoteProvider) != null ||
+          ref.read(separatedChatsProvider).isNotEmpty ||
+          ref.read(nameMergesNoteProvider) ||
           ref.read(unlockWaitingProvider) ||
           ref.read(settingsOfferProvider) ||
           ref.read(archiveNoteCountProvider) > 0 ||
           // Answers what the user has just done, so it does not wait; but
           // while it is there, and for a week after, nothing else asks.
-          ref.read(firstStepsProvider) != null,
+          ref.read(firstStepsProvider) != null ||
+          // A greeting may be waiting for the answer.
+          ref.read(contactGreetingsToAskProvider).isNotEmpty,
       quietHours:
           (ref.read(notificationPolicyProvider).quietHours ??
                   defaultQuietHours())

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show sleep;
 import 'dart:isolate';
 import 'dart:ui' show IsolateNameServer;
 
@@ -105,6 +106,17 @@ void main() {
     });
   });
 
+  test('a holder deaf while its index is locked keeps its client', () async {
+    final up = ReceivePort();
+    final holder = await Isolate.spawn(_deafHolder, (up.sendPort, headless));
+    addTearDown(() => holder.kill(priority: Isolate.immediate));
+    await up.first;
+
+    final second = await claimHeadlessClient(() async {}, name: headless);
+    addTearDown(() => second?.close());
+    expect(second, isNull);
+  });
+
   test('a lease given up late does not unregister the newer holder', () async {
     final old = claimAppClient(name: app);
     final current = claimAppClient(name: app);
@@ -129,4 +141,13 @@ void main() {
     await releaseHeadlessStores(name: stores);
     expect(closed, isTrue);
   });
+}
+
+/// Holds the client and stays, but answers nothing for as long as opening a
+/// locked index takes.
+void _deafHolder((SendPort, String) start) {
+  final (up, name) = start;
+  serveHeadlessClient(() async {}, giveWay: () async => false, name: name);
+  up.send(null);
+  sleep(const Duration(seconds: 6));
 }

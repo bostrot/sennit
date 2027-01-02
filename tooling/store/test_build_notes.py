@@ -113,7 +113,7 @@ class AppStoreTextTest(unittest.TestCase):
                 mock.patch.object(promote, 'release_notes',
                                   lambda sha, version, flag: full_notes(version)), \
                 mock.patch('builtins.print'):
-            promote.appstore_apply('token', 'app', {}, candidate, [('whats_new',)])
+            promote.appstore_apply('token', 'app', {}, candidate, [('whats_new',)], {})
         self.assertEqual(sent, {l: self.text('1.0.53', l) for l in APPLE_LOCALES})
 
 
@@ -123,7 +123,8 @@ class BuildNotesTest(unittest.TestCase):
         with tempfile.NamedTemporaryFile('w', suffix='.txt', encoding='utf-8') as f, \
                 mock.patch.object(build_notes, 'asc_token', lambda: 'token'), \
                 mock.patch.object(build_notes, 'call',
-                                  return_value={'data': [{'id': '1', 'attributes': {}}]}) as call, \
+                                  return_value={'data': [{'id': '1', 'attributes': {
+                                      'bundleId': build_notes.PACKAGE}}]}) as call, \
                 mock.patch.object(build_notes, 'what_to_test') as test, \
                 mock.patch.object(build_notes, 'whats_new'), \
                 mock.patch('builtins.print'):

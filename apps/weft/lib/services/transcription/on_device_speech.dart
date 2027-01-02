@@ -57,3 +57,36 @@ OnDeviceSpeechPlan? onDeviceSpeechPlan({
     fallback: selected.languages == null ? null : bestWhisper(),
   );
 }
+
+/// The speech model to suggest to someone who speaks [languages]: Cohere Nano
+/// when it knows all of them, and otherwise Whisper Small, which knows nearly
+/// every language.
+ModelSpec recommendedSpeechModel({
+  required Iterable<String> languages,
+  required bool cohereRuntimeAvailable,
+}) {
+  const nano = ModelCatalog.cohereNano;
+  return cohereRuntimeAvailable && languages.every(nano.supportsLanguage)
+      ? nano
+      : ModelCatalog.whisperSmall;
+}
+
+/// The speech models the local models screen lists, [recommended] first.
+///
+/// Whisper Base is only there for someone who has it, or a part of it from a
+/// download that did not finish ([inUse] says so): the other two are more
+/// accurate. A build without the Cohere runtime (the web,
+/// a 32-bit phone) offers no model it could download and never run.
+List<ModelSpec> offeredSpeechModels({
+  required ModelSpec recommended,
+  required bool Function(ModelSpec spec) inUse,
+  required bool cohereRuntimeAvailable,
+}) => [
+  recommended,
+  for (final spec in ModelCatalog.withCapability(ModelCapability.speechToText))
+    if (spec.id != recommended.id &&
+        (spec.speechRuntime != SpeechRuntime.cohere ||
+            cohereRuntimeAvailable) &&
+        (spec.id != ModelCatalog.whisperBase.id || inUse(spec)))
+      spec,
+];

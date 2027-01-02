@@ -39,6 +39,12 @@ class DetectedBridge {
   final int roomCount;
 }
 
+/// Nothing was found because the server could not be asked, which says nothing
+/// about what it offers.
+class BridgeSearchFailed implements Exception {
+  const BridgeSearchFailed();
+}
+
 /// Networks that reach the account some other way than through a mautrix bot,
 /// and so have no bot account to look for.
 const _unbridgeable = {
@@ -65,6 +71,9 @@ const _unbridgeable = {
 /// Plain HTTP rather than the SDK's `getUserProfile`, which caches every answer
 /// for a day in the client database: these are guesses, most of them wrong, and
 /// a wrong guess should cost nothing and leave nothing behind.
+///
+/// Throws [BridgeSearchFailed] when none was found and a lookup went
+/// unanswered: that is not a server without bridges.
 Future<List<DetectedBridge>> probeBridgeBots({
   required Uri homeserver,
   required String ownUserId,
@@ -79,6 +88,7 @@ Future<List<DetectedBridge>> probeBridgeBots({
       .where((network) => !_unbridgeable.contains(network))
       .where((network) => !skip.contains(network));
 
+  var unanswered = false;
   final found = await Future.wait(
     candidates.map((network) async {
       final botUserId = '@${network.id}bot:$server';
@@ -95,19 +105,25 @@ Future<List<DetectedBridge>> probeBridgeBots({
             // Short: this is a background embellishment of a list the screen
             // has already drawn from the rooms.
             .timeout(const Duration(seconds: 10));
+        if (response.statusCode == 429 || response.statusCode >= 500) {
+          unanswered = true;
+        }
+        // No such account, or a server that will not answer for strangers.
         if (response.statusCode != 200) return null;
         if (jsonDecode(response.body) is! Map) return null;
         return DetectedBridge(network: network, botUserId: botUserId);
+      } on FormatException {
+        return null;
       } on Object {
-        // No such account, an unparsable answer, or a server that will not
-        // answer for strangers. Either way there is nothing to show, and
-        // nothing worth saying.
+        unanswered = true;
         return null;
       }
     }),
   );
 
-  return found.nonNulls.toList();
+  final bridges = found.nonNulls.toList();
+  if (bridges.isEmpty && unanswered) throw const BridgeSearchFailed();
+  return bridges;
 }
 
 /// Scans joined rooms for `m.bridge` / `uk.half-shot.bridge` state events and

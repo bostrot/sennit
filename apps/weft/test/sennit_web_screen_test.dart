@@ -119,6 +119,38 @@ void main() {
     expect(find.text('Pair a browser'), findsNWidgets(2));
   });
 
+  testWidgets('a browser open in two places, kept or unpaired', (tester) async {
+    final registry = PairingRegistry(stores.settings);
+    await pump(tester);
+    final note = find.textContaining('two places at once');
+    expect(note, findsNothing);
+
+    registry.noteTwoPlaces('browser-key');
+    // Coming back does not take it away.
+    registry.touch('browser-key');
+    await pump(tester);
+    serving.state = serving.state.copyWith(twoPlaces: true);
+    await tester.pumpAndSettle();
+    expect(note, findsOneWidget);
+
+    await tester.tap(find.text('That’s fine'));
+    await tester.pumpAndSettle();
+    expect(note, findsNothing);
+    expect(serving.state.twoPlaces, isFalse);
+    expect(registry.isPaired('browser-key'), isTrue);
+
+    registry.noteTwoPlaces('browser-key');
+    stores.settings.setString('any', 'thing');
+    ProviderScope.containerOf(
+      tester.element(find.byType(SennitWebScreen)),
+    ).read(settingsRevisionProvider.notifier).bump();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unpair browser'));
+    await tester.pumpAndSettle();
+    expect(find.text('Firefox · macOS'), findsNothing);
+    expect(registry.isPaired('browser-key'), isFalse);
+  });
+
   testWidgets('revoking a browser takes it off the list', (tester) async {
     await pump(tester);
 

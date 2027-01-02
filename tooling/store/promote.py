@@ -35,6 +35,12 @@ The build number is the commit count of main plus BUILD_OFFSET
 number, on the first-parent line of origin/main; the checkout needs the full
 history.
 
+Before it submits, the App Store version gets its description, keywords,
+promotional text and links from tooling/store/listings, with listings.py's
+code, in the languages the version already has; name, subtitle and screenshots
+stay. If that fails, nothing is submitted. A version in review or on sale is
+never changed.
+
 Without `--apply` it reads, prints exactly what it would do, and changes
 nothing. Play's would-be release is still checked by Play itself, in an
 edit that is validated and then deleted, never committed.
@@ -105,10 +111,13 @@ from zoneinfo import ZoneInfo
 
 from iap_products import (
     ASC, PACKAGE, PLAY, PRODUCT_ID, ApiError, asc_all, asc_token, call,
-    play_token,
+    own_app, play_token,
 )
 from build_notes import store_text
-from listings import LOCALES, WHATS_NEW, whats_new
+from listings import (
+    LOCALES, ON_SALE, WHATS_NEW, load as load_listings, report_differences,
+    set_version_texts, version_localizations, whats_new,
+)
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BERLIN = ZoneInfo('Europe/Berlin')
@@ -420,6 +429,7 @@ def appstore_plan(candidate, versions, now, max_age_hours):
         ('attach_build', candidate.build),
         ('release_after_approval',),
         ('whats_new' if live else 'no_whats_new_on_first_version',),
+        ('listing_texts',),
         ('export_compliance',),
         ('submit_for_review',),
     ]
@@ -875,10 +885,7 @@ def play_audit(token, base, tracks):
 
 def appstore(apply, audit, now, max_age_hours):
     token = asc_token()
-    apps = call('GET', f'{ASC}/v1/apps?filter[bundleId]={PACKAGE}', token)['data']
-    if not apps:
-        raise ApiError(f'no app with bundle id {PACKAGE}')
-    app = apps[0]['id']
+    app = own_app(call('GET', f'{ASC}/v1/apps?filter[bundleId]={PACKAGE}', token)['data'])
 
     builds = appstore_builds(token, app)
     usable = [b for b in builds if b['state'] == 'VALID' and not b['expired']]
@@ -915,16 +922,34 @@ def appstore(apply, audit, now, max_age_hours):
         log('appstore', f'were {newest["version"]} ({newest["build"]}) eligible: {plan.reason}'
                         + ''.join(f'; {describe(step)}' for step in plan.steps))
     log('appstore', decision.reason)
+    # Read and checked before the first write: a text that does not fit its
+    # store field stops the run with nothing changed.
+    listings = checked_listings() if decision.promote or not apply else None
     if decision.promote:
         for step in decision.steps:
             log('appstore', f'{"" if apply else "would "}{describe(step)}')
         if apply:
-            appstore_apply(token, app, best, candidate, decision.steps)
+            appstore_apply(token, app, best, candidate, decision.steps, listings)
         else:
-            appstore_preview(token, app, best, candidate, decision.steps)
+            appstore_preview(token, app, best, candidate, decision.steps, versions, listings)
+    if not apply:
+        on_sale = version_on_sale(versions)
+        if on_sale:
+            report_differences(on_sale[0], f'{on_sale[1]} on sale', listings, token)
     if audit:
         appstore_audit(token, app, versions)
     return decision
+
+
+def checked_listings():
+    try:
+        return load_listings()
+    except SystemExit as error:
+        raise ApiError(f'nothing changed, nothing submitted: {error}') from None
+
+
+def version_on_sale(versions):
+    return next((v for v in versions if v[2] in ON_SALE), None)
 
 
 def describe(step):
@@ -938,6 +963,8 @@ def describe(step):
         'whats_new': lambda: 'set "What\'s New" (en-US) from release_notes.py',
         'no_whats_new_on_first_version': lambda: 'leave "What\'s New" empty: Apple has none '
                                                  'for an app\'s first version',
+        'listing_texts': lambda: 'set description, keywords, promotional text and links '
+                                 'from tooling/store/listings',
         'export_compliance': lambda: 'answer export compliance as the last answered build was',
         'submit_for_review': lambda: 'submit for App Review',
     }[kind]()
@@ -1019,7 +1046,14 @@ def check_declaration(declaration):
     return declaration['id']
 
 
-def appstore_preview(token, app, best, candidate, steps):
+def appstore_preview(token, app, best, candidate, steps, versions, listings):
+    kind, vid = steps[0][:2]
+    if kind == 'create_version':
+        # A new version starts as a copy of the one on sale.
+        vid = (version_on_sale(versions) or [None])[0]
+    if vid:
+        log('appstore', '  fields that would change on the version:')
+        set_version_texts(version_localizations(vid, token), listings, token, apply=False)
     source, answer, declaration = compliance_source(token, app)
     if best['encryption'] is not None:
         log('appstore', f'  export compliance already answered on build {best["build"]}')
@@ -1048,7 +1082,7 @@ def appstore_whats_new(version, locale, notes):
     return store_text(text) or WHATS_NEW[language]
 
 
-def appstore_apply(token, app, best, candidate, steps):
+def appstore_apply(token, app, best, candidate, steps, listings):
     version_id = None
     for step in steps:
         kind = step[0]
@@ -1082,6 +1116,13 @@ def appstore_apply(token, app, best, candidate, steps):
                 call('PATCH', f'{ASC}/v1/appStoreVersionLocalizations/{loc["id"]}', token,
                      body={'data': {'type': 'appStoreVersionLocalizations', 'id': loc['id'],
                                     'attributes': {'whatsNew': text}}})
+        elif kind == 'listing_texts':
+            try:
+                localizations = version_localizations(version_id, token)
+                set_version_texts(localizations, listings, token, apply=True)
+            except (ApiError, KeyError, TypeError, OSError) as error:
+                raise ApiError('setting the store texts failed, nothing submitted: '
+                               f'{error}') from None
         elif kind == 'export_compliance' and best['encryption'] is None:
             source, answer, declaration = compliance_source(token, app)
             if source is None:

@@ -180,7 +180,8 @@ class SecretStore {
   /// finds an item asked for with the options it was written with.
   ///
   /// A damaged entry reads as none: the database it opened cannot be read by
-  /// anyone any more, and the answer to that is a new one.
+  /// anyone any more, and the answer to that is a new one. The user is signed
+  /// out by it, so the entry has to stay damaged for a few seconds first.
   Future<String?> readMatrixDatabaseKey() async {
     try {
       final key = await _tellDamaged(
@@ -190,6 +191,7 @@ class SecretStore {
           iOptions: _afterFirstUnlock,
           mOptions: _afterFirstUnlockMac,
         ),
+        pause: const Duration(seconds: 1),
       );
       if (key == null) await checkMacKeychain(_storage);
       return key;
@@ -238,22 +240,31 @@ class SecretStore {
   /// .containsKey] and decrypts in the app itself, so a failure left over is
   /// the entry's. Elsewhere a locked keychain can know an entry and not give
   /// it out.
+  ///
+  /// The plugin tries to open the keychain on every call until it does, so one
+  /// that was busy for the read can be open for [FlutterSecureStorage
+  /// .containsKey] a moment later. Hence the entry is read again, twice, with
+  /// [pause] in between, before it counts as damaged.
   Future<String?> _tellDamaged(
     String key,
-    Future<String?> Function() read,
-  ) async {
-    try {
-      return await read();
-    } on PlatformException {
-      if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) rethrow;
-      var there = false;
+    Future<String?> Function() read, {
+    Duration pause = Duration.zero,
+  }) async {
+    for (var left = 2; ; left--) {
       try {
-        there = await _storage.containsKey(key: key);
-      } on Object {
-        // Not open at all: the first error is the answer.
+        return await read();
+      } on PlatformException {
+        if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) rethrow;
+        var there = false;
+        try {
+          there = await _storage.containsKey(key: key);
+        } on Object {
+          // Not open at all: the first error is the answer.
+        }
+        if (!there) rethrow;
       }
-      if (!there) rethrow;
-      throw SecretDamaged(key);
+      if (left == 0) throw SecretDamaged(key);
+      if (pause > Duration.zero) await Future<void>.delayed(pause);
     }
   }
 
@@ -675,6 +686,44 @@ abstract final class WeftSettings {
   /// device.
   static const String archiveNoteClosed = 'inbox.archive_note_closed';
 
+  /// The chats taken out of a contact again that the user has yet to read
+  /// about; see `SeparatedChats`. This device's own.
+  static const String separatedChats = 'rooms.separated';
+
+  /// The pairs taken apart whose chats this device has already tidied up
+  /// after; see `SeparatedChats`.
+  static const String separatedDone = 'rooms.separated_done';
+
+  /// The pairs this device took apart whose nickname, broadcast lists and
+  /// greetings it has yet to look at; see `SeparatedChats`.
+  static const String separatedOwn = 'rooms.separated_own';
+
+  /// One row for each pair taken apart, by pair key: which of the two left the
+  /// contact. Synced, and says that its nickname, broadcast lists and greetings
+  /// were seen to, so no other device does that again.
+  static const String separatedPrefix = 'merge.separated.';
+
+  /// One row for each pair merged by itself whose numbers are in one entry of
+  /// an address book, by pair key. Synced: a device without that address book
+  /// would take them for merged by name alone.
+  static const String oneContactPrefix = 'merge.one_contact.';
+
+  /// What people were called when the user first answered them, by room, as
+  /// far as the homeserver was asked.
+  static const String firstNames = 'rooms.first_names';
+
+  /// Whether the note about contacts merged by name alone was put away.
+  /// Synced, so it is shown once and not once on every device.
+  static const String nameMergesClosed = 'inbox.name_merges_closed';
+
+  /// The rooms taken out of a contact that the messages to send later have
+  /// yet to be held back from.
+  static const String separatedHeld = 'rooms.separated_held';
+
+  /// The rooms put back into a contact again, whose messages to send later
+  /// have yet to be let go.
+  static const String separatedReleased = 'rooms.separated_released';
+
   /// The connected accounts whose sign-in the network ended, what each bridge
   /// last said, and which the user was told about. This device's own.
   static const String lostSignIns = 'bridges.lost_sign_ins';
@@ -781,6 +830,10 @@ abstract final class WeftSettings {
   static const String attentionWhatsNewMs = 'attention.whats_new_ms';
   static const String attentionCard = 'attention.card';
 
+  /// When somebody was last asked what stopped them from connecting a
+  /// messenger, and about which ones; see `ConnectQuestionLog`.
+  static const String attentionConnectQuestion = 'attention.connect_question';
+
   /// Whether features not used yet are pointed out now and then, and one row
   /// per tip that was, see `TipLog`. Synced, so a tip answered on one device
   /// does not come on the next.
@@ -816,6 +869,13 @@ abstract final class WeftSettings {
   /// number matches, instead of whatever the network calls them. Off by
   /// default: reading contacts is a permission the user grants knowingly.
   static const String useDeviceContactNames = 'contacts.use_device_names';
+
+  /// Whether people whose birthday is out of the address book are greeted
+  /// automatically too: `{yes: […], no: […]}`, each a digest of a contact and
+  /// their birthday. Whoever is in neither is asked about, and not greeted
+  /// automatically until then. Not synced: every device asks about the address
+  /// book it reads.
+  static const String contactGreetings = 'contacts.greetings';
 
   /// Whether bridge status broadcasts (WhatsApp statuses) show as story
   /// rings above the inbox instead of as the broadcast group chat.

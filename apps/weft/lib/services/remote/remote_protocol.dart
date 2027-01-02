@@ -10,6 +10,9 @@ abstract final class RemoteMethods {
   static const String stateEvent = 'state';
 
   static const String hello = 'hello';
+
+  /// Asked by a page that woke up, to hear whether the phone is still there.
+  static const String ping = 'ping';
   static const String timelineOpen = 'timeline.open';
   static const String timelineMore = 'timeline.more';
   static const String timelineClose = 'timeline.close';
@@ -84,6 +87,11 @@ abstract final class RemoteMethods {
   /// phone: `{rows: {key: value}}`, with a null value removing one. See
   /// `isNowAnswerRow` for which rows it takes.
   static const String nowSave = 'now.save';
+
+  /// Asked by the phone, answered by the page: leave this note in the
+  /// browser's storage, and whether it is there. See `OneBrowserCheck`.
+  static const String noteLeave = 'note.leave';
+  static const String noteFind = 'note.find';
 }
 
 /// Error codes beyond [RemoteException]'s own, mapped back to the exception
@@ -112,9 +120,7 @@ MergeDecision decisionFromJson(Map<String, Object?> j) => MergeDecision(
   verdict: j['verdict'] == MergeVerdict.merged.name
       ? MergeVerdict.merged
       : MergeVerdict.rejected,
-  source: j['source'] == MergeDecisionSource.auto.name
-      ? MergeDecisionSource.auto
-      : MergeDecisionSource.user,
+  source: MergeDecisionSource.fromName(j['source'] as String?),
   decidedAt: DateTime.fromMillisecondsSinceEpoch(j['at']! as int, isUtc: true),
 );
 

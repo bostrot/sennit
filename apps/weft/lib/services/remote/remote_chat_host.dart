@@ -25,13 +25,13 @@ import 'remote_protocol.dart';
 class RemoteChatHost {
   RemoteChatHost(
     this._repo,
-    RemoteLink link, {
+    this._link, {
     Map<String, RpcHandler> extraHandlers = const {},
     Map<String, String> Function()? settings,
     Map<String, int> Function()? countedUnread,
   }) : _settings = settings,
        _countedUnread = countedUnread {
-    _peer = RpcPeer(link, handlers: {..._handlers(), ...extraHandlers});
+    _peer = RpcPeer(_link, handlers: {..._handlers(), ...extraHandlers});
     _chats = _repo.watchChats().listen((chats) {
       _lastChats = chats;
       _schedulePush();
@@ -46,6 +46,7 @@ class RemoteChatHost {
   }
 
   final ChatRepository _repo;
+  final RemoteLink _link;
   final Map<String, String> Function()? _settings;
   final Map<String, String> _sentSettings = {};
 
@@ -71,6 +72,10 @@ class RemoteChatHost {
   bool _disposed = false;
 
   Future<void> get done => _peer.done;
+
+  /// Asks the page something. An older page answers with an error.
+  Future<Object?> ask(String method, Map<String, Object?> params) =>
+      _peer.call(method, params);
 
   /// Pushes whatever changed outside the chat stream — a setting, a pairing.
   void refresh() => _schedulePush();
@@ -279,8 +284,13 @@ class RemoteChatHost {
         });
 
     return {
-      RemoteMethods.hello: (_) async {
+      RemoteMethods.ping: (_) async => true,
+      RemoteMethods.hello: (p) async {
         _ready = true;
+        // A page from before 1.0.54 would not put them together again.
+        if (p['pieces'] == true) {
+          if (_link case final SecureLink link) link.inPieces = true;
+        }
         // A browser reconnecting starts from nothing; so does this.
         _sentChats.clear();
         _sentOrder = const [];

@@ -24,7 +24,7 @@ import sys
 import time
 import urllib.parse
 
-from iap_products import ASC, PACKAGE, ApiError, asc_token, call
+from iap_products import ASC, PACKAGE, ApiError, asc_token, call, own_app
 
 # Long enough for App Store Connect to register an upload; it is usually
 # under five minutes.
@@ -182,10 +182,8 @@ def main(argv):
         print('dry run: nothing changed')
         return
     try:
-        apps = call('GET', f'{ASC}/v1/apps?filter[bundleId]={PACKAGE}', asc_token())['data']
-        if not apps:
-            raise ApiError(f'no app with bundle id {PACKAGE}')
-        app = apps[0]['id']
+        app = own_app(
+            call('GET', f'{ASC}/v1/apps?filter[bundleId]={PACKAGE}', asc_token())['data'])
         what_to_test(find_build(app, version, build), notes)
         whats_new(app, version, notes)
     except (ApiError, KeyError) as error:

@@ -7,34 +7,49 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' show sha1;
 import 'package:weft_remote/weft_remote.dart' show FrameSocket;
 
-/// The places for connections that are not known yet.
+/// The places for open connections.
 ///
-/// When they are all taken, the connection that has waited longest makes room
-/// for the new one: among those from the same address when that has its share,
-/// otherwise among those from the address with the most.
+/// Those that are kept stay. When all places are taken, one of the others
+/// makes room for a new connection, the one that has waited longest: among
+/// those from the same address when that has its share, otherwise among those
+/// from the address with the most.
 class Places<T extends Object> {
-  Places({required this.most, required this.mostFrom});
+  Places({required this.most, required this.mostFrom, int? mostKept})
+    : mostKept = mostKept ?? most - 1,
+      assert(mostKept == null || mostKept < most);
 
-  /// In all, and from one address.
+  /// In all.
   final int most;
+
+  /// From one address, without those that are kept.
   final int mostFrom;
 
+  /// So many are kept. The rest is always there for new ones.
+  final int mostKept;
+
   final Map<T, String> _taken = {};
+  final Set<T> _kept = {};
+
+  int get length => _taken.length;
+
+  /// Whether no more can be kept.
+  bool get isFull => _kept.length >= mostKept;
 
   /// Gives [one] a place. Returns the connection that made room, to be ended.
   T? take(T one, String from) {
     final counts = <String, int>{};
-    for (final address in _taken.values) {
-      counts[address] = (counts[address] ?? 0) + 1;
+    for (final MapEntry(key: other, value: address) in _taken.entries) {
+      if (!_kept.contains(other)) counts[address] = (counts[address] ?? 0) + 1;
     }
+    T longest(bool Function(String address) isFrom) => _taken.keys.firstWhere(
+      (other) => !_kept.contains(other) && isFrom(_taken[other]!),
+    );
     T? leaves;
     if ((counts[from] ?? 0) >= mostFrom) {
-      leaves = _taken.keys.firstWhere((other) => _taken[other] == from);
+      leaves = longest((address) => address == from);
     } else if (_taken.length >= most) {
       final fullest = counts.values.reduce(max);
-      leaves = _taken.keys.firstWhere(
-        (other) => counts[_taken[other]] == fullest,
-      );
+      leaves = longest((address) => counts[address] == fullest);
     }
     _taken
       ..remove(leaves)
@@ -42,9 +57,21 @@ class Places<T extends Object> {
     return leaves;
   }
 
-  bool has(T one) => _taken.containsKey(one);
+  /// [one] stays from here on. False when it has no place, or too many are
+  /// kept already.
+  bool keep(T one) {
+    if (_kept.contains(one)) return true;
+    if (isFull || !_taken.containsKey(one)) return false;
+    return _kept.add(one);
+  }
 
-  void leave(T one) => _taken.remove(one);
+  /// [one] is about to end, and makes room before all others.
+  void release(T one) => _kept.remove(one);
+
+  void leave(T one) {
+    _taken.remove(one);
+    _kept.remove(one);
+  }
 }
 
 /// Takes the connections for a web server, and limits them from the start:
@@ -56,52 +83,56 @@ class LimitedListener extends StreamView<Socket> implements ServerSocket {
     Object address,
     int port, {
     required int limit,
-    required Places<LimitedSocket> places,
+    required Places<Object> places,
   }) async {
     final server = await ServerSocket.bind(address, port);
     final open = <String, LimitedSocket>{};
     final connections = server.expand<Socket>((socket) {
-      final String from;
-      final String id;
-      try {
-        from = socket.remoteAddress.address;
-        id = '$from:${socket.remotePort}';
-      } on SocketException {
-        // Gone already.
-        socket.destroy();
-        return const [];
-      }
       // Closed by the web server.
       // ignore: close_sinks
       late final LimitedSocket limited;
-      limited = LimitedSocket(
-        socket,
-        limit,
-        onEnd: () {
-          places.leave(limited);
-          if (identical(open[id], limited)) open.remove(id);
-        },
-      );
-      open[id] = limited;
-      places.take(limited, from)?.destroy();
+      try {
+        limited = LimitedSocket(
+          socket,
+          limit,
+          onEnd: () {
+            places.leave(limited);
+            if (identical(open[limited._id], limited)) open.remove(limited._id);
+          },
+        );
+      } on Object {
+        // Gone already. Some systems say so with an OSError, which is no
+        // SocketException.
+        socket.destroy();
+        return const [];
+      }
+      open[limited._id] = limited;
+      switch (places.take(limited, limited.remoteAddress.address)) {
+        case final LimitedSocket other:
+          other.destroy();
+        case final FrameSocket other:
+          unawaited(other.close());
+      }
       return [limited];
     });
-    return LimitedListener._(server, connections, open).._places = places;
+    return LimitedListener._(server, connections, open);
   }
 
   final ServerSocket _server;
   final Map<String, LimitedSocket> _open;
-  late final Places<LimitedSocket> _places;
 
-  /// The connection [request] came over, which becomes a WebSocket: it gives
-  /// its place back and is counted as a whole from here on.
-  LimitedSocket upgrade(HttpRequest request) {
-    final info = request.connectionInfo!;
-    final connection =
-        _open['${info.remoteAddress.address}:${info.remotePort}']!;
-    _places.leave(connection);
-    return connection.._isCountedAsWhole = true;
+  /// The connection [request] came over, or null when it has ended.
+  LimitedSocket? connectionOf(HttpRequest request) {
+    final info = request.connectionInfo;
+    return info == null
+        ? null
+        : _open['${info.remoteAddress.address}:${info.remotePort}'];
   }
+
+  /// The connection [request] came over, which becomes a WebSocket: it keeps
+  /// its place, and what it sends is counted as a whole from here on.
+  LimitedSocket upgrade(HttpRequest request) =>
+      connectionOf(request)!.._isCountedAsWhole = true;
 
   @override
   InternetAddress get address => _server.address;
@@ -114,7 +145,14 @@ class LimitedListener extends StreamView<Socket> implements ServerSocket {
 /// A connection that ends once more than [limit] bytes came in: for one
 /// request, or once it is a WebSocket in all, until [lift] is called.
 class LimitedSocket extends StreamView<Uint8List> implements Socket {
+  /// Throws when [socket] has ended already.
   factory LimitedSocket(Socket socket, int limit, {void Function()? onEnd}) {
+    final ends = (
+      address: socket.address,
+      port: socket.port,
+      remoteAddress: socket.remoteAddress,
+      remotePort: socket.remotePort,
+    );
     // Closed by whoever uses the connection.
     // ignore: close_sinks
     late final LimitedSocket limited;
@@ -122,6 +160,7 @@ class LimitedSocket extends StreamView<Uint8List> implements Socket {
       StreamTransformer<Uint8List, Uint8List>.fromHandlers(
         handleData: (data, sink) {
           limited._seen += data.length;
+          limited.onSign?.call();
           if (!limited._isLifted && limited._seen > limit) {
             limited.destroy();
             sink.close();
@@ -131,7 +170,7 @@ class LimitedSocket extends StreamView<Uint8List> implements Socket {
         },
       ),
     );
-    limited = LimitedSocket._(socket, incoming, onEnd);
+    limited = LimitedSocket._(socket, incoming, ends, onEnd);
     unawaited(
       socket.done.then<void>(
         (_) => onEnd?.call(),
@@ -141,13 +180,31 @@ class LimitedSocket extends StreamView<Uint8List> implements Socket {
     return limited;
   }
 
-  LimitedSocket._(this._socket, super.incoming, this._onEnd);
+  LimitedSocket._(this._socket, super.incoming, this._ends, this._onEnd);
 
   final Socket _socket;
+
+  /// Read once: a connection that has ended has no addresses any more.
+  final ({
+    InternetAddress address,
+    int port,
+    InternetAddress remoteAddress,
+    int remotePort,
+  })
+  _ends;
+  String get _id => '${remoteAddress.address}:$remotePort';
+
   final void Function()? _onEnd;
   int _seen = 0;
   bool _isCountedAsWhole = false;
   bool _isLifted = false;
+
+  /// Whether the network has not taken all that was sent.
+  bool get isBehind => _isBehind;
+  bool _isBehind = false;
+
+  /// Called when something came in, and when [isBehind] changes.
+  void Function()? onSign;
 
   /// The browser proved who it is: no limit from here on.
   void lift() => _isLifted = true;
@@ -162,13 +219,13 @@ class LimitedSocket extends StreamView<Uint8List> implements Socket {
   @override
   set encoding(Encoding value) => _socket.encoding = value;
   @override
-  InternetAddress get address => _socket.address;
+  InternetAddress get address => _ends.address;
   @override
-  InternetAddress get remoteAddress => _socket.remoteAddress;
+  InternetAddress get remoteAddress => _ends.remoteAddress;
   @override
-  int get port => _socket.port;
+  int get port => _ends.port;
   @override
-  int get remotePort => _socket.remotePort;
+  int get remotePort => _ends.remotePort;
   @override
   Future<void> get done => _socket.done;
   @override
@@ -183,7 +240,33 @@ class LimitedSocket extends StreamView<Uint8List> implements Socket {
   @override
   Future<void> addStream(Stream<List<int>> stream) {
     _answers();
-    return _socket.addStream(stream);
+    return _socket.addStream(_isCountedAsWhole ? _watched(stream) : stream);
+  }
+
+  /// [stream], noticing when the socket holds it up: it does as long as the
+  /// network has not taken what came before.
+  Stream<List<int>> _watched(Stream<List<int>> stream) {
+    late final StreamSubscription<List<int>> from;
+    // Closed when [stream] is over.
+    // ignore: close_sinks
+    late final StreamController<List<int>> to;
+    void hold({required bool isBehind}) {
+      isBehind ? from.pause() : from.resume();
+      _isBehind = isBehind;
+      onSign?.call();
+    }
+
+    return (to = StreamController(
+      sync: true,
+      onListen: () => from = stream.listen(
+        to.add,
+        onError: to.addError,
+        onDone: () => unawaited(to.close()),
+      ),
+      onPause: () => hold(isBehind: true),
+      onResume: () => hold(isBehind: false),
+      onCancel: () => from.cancel(),
+    )).stream;
   }
 
   @override
@@ -206,8 +289,15 @@ class LimitedSocket extends StreamView<Uint8List> implements Socket {
   }
 
   @override
-  bool setOption(SocketOption option, bool enabled) =>
-      _socket.setOption(option, enabled);
+  bool setOption(SocketOption option, bool enabled) {
+    try {
+      return _socket.setOption(option, enabled);
+    } on Object {
+      // Ended in the meantime; whoever reads from it finds out.
+      return false;
+    }
+  }
+
   @override
   Uint8List getRawOption(RawSocketOption option) =>
       _socket.getRawOption(option);
@@ -258,15 +348,27 @@ class LimitedWebSocket implements FrameSocket {
   @override
   Stream<Object?> get incoming => _socket;
 
+  /// Asks the browser whether it is still there once nothing came from it for
+  /// [every], and ends the connection when nothing comes for as long again.
+  ///
+  /// The browser answers by itself, also for a page that is quiet or in the
+  /// background. The question waits behind what was sent before it, so none is
+  /// asked while a slow line still has something to take.
+  void watch(Duration every) {
+    void look() => _socket.pingInterval = connection.isBehind ? null : every;
+    connection.onSign = look;
+    look();
+  }
+
   @override
   void add(Object frame) {
     if (_socket.readyState == WebSocket.open) _socket.add(frame);
   }
 
   @override
-  Future<void> close() {
+  Future<void> close([int? code]) {
     // The last message has this long to arrive.
     Timer(const Duration(seconds: 2), connection.destroy);
-    return _socket.close();
+    return _socket.close(code);
   }
 }

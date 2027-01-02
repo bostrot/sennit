@@ -12,6 +12,11 @@
 /// tool/ci_local.sh --check            # the workflows and this file agree
 /// ```
 ///
+/// A step passed only when it ran to its end with code 0, and says so in a
+/// file: a `docker exec` that is stopped by a signal exits 0 while its command
+/// runs on. A stopped run fails, and only a run that got through everything
+/// records its commit as passed.
+///
 /// Nothing here repeats a command. The steps are read out of the workflow
 /// files (and the composite actions they use) and run as they are, in their
 /// order, with their `working-directory`, `env` and matrix. A job CI runs in a
@@ -23,6 +28,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:yaml/yaml.dart';
@@ -56,6 +62,9 @@ const _plan = <String, Map<String, String?>>{
     'build':
         'a release build of the Linux app, only for Linux or dependency '
         'changes',
+  },
+  '.github/workflows/speech_windows.yml': {
+    'test': 'builds the speech runtime with Visual Studio, on Windows',
   },
   '.github/workflows/perf.yml': {
     'frame-budgets':
@@ -117,7 +126,22 @@ final _expression = RegExp(r'\$\{\{\s*(.+?)\s*\}\}');
 
 final String _root = Directory.current.path;
 
+/// The signal that stopped this run, once one has.
+ProcessSignal? _stoppedBy;
+
+/// The container this run has up, and the `docker run` that starts it.
+String? _upContainer;
+Future<ProcessResult>? _starting;
+
+/// Labels naming the run a container belongs to, so that a later run can tell
+/// whether that run is gone (`kill -9` leaves no chance to clean up).
+const _pidLabel = 'sennit.ci-local.pid';
+const _startLabel = 'sennit.ci-local.start';
+const _hostLabel = 'sennit.ci-local.host';
+
 Future<void> main(List<String> args) async {
+  // Success is said at the very end, never by falling out of here.
+  exitCode = 1;
   final check = args.contains('--check');
   final list = args.contains('--list');
   final failFast = args.contains('--fail-fast');
@@ -142,6 +166,7 @@ Future<void> main(List<String> args) async {
   }
   if (check) {
     stdout.writeln('ci_local: plan matches the workflows (Flutter $pinned).');
+    exitCode = 0;
     return;
   }
   if (only != null) {
@@ -153,9 +178,9 @@ Future<void> main(List<String> args) async {
     }
   }
 
-  final github = _GitHub();
-  final done = <String>{};
+  // Every part is listed from the start, so that one which never ran shows.
   final results = <String, String>{};
+  final parts = <(String, YamlMap, YamlMap, Map<String, Object>)>[];
   for (final MapEntry(key: path, value: jobs) in _plan.entries) {
     final workflow = _load(path);
     for (final MapEntry(key: id, value: ciOnly) in jobs.entries) {
@@ -174,25 +199,164 @@ Future<void> main(List<String> args) async {
           results[name] = job['container'] == null ? 'runs' : 'runs in Docker';
           continue;
         }
-        _banner(name);
-        final failed = await _Run(
-          workflow: workflow,
-          job: job,
-          matrix: matrix,
-          github: github,
-          done: done,
-          updateGoldens: updateGoldens,
-        ).run();
-        results[name] = failed == null ? 'passed' : 'FAILED at "$failed"';
-        if (failed != null && failFast) {
-          _report(results);
-          exit(1);
-        }
+        results[name] = 'not run';
+        parts.add((name, workflow, job, matrix));
       }
     }
   }
+  if (list) {
+    _report(results);
+    exitCode = 0;
+    return;
+  }
+
+  // Only a run of everything, on a clean tree that stayed as it was, counts.
+  final commit = args.isEmpty || (args.length == 1 && failFast)
+      ? _cleanHead()
+      : null;
+  final signals = _watchSignals(results);
+  if (parts.any((p) => p.$3['container'] != null)) await _removeLeftovers();
+
+  final github = _GitHub();
+  final done = <String>{};
+  for (final (name, workflow, job, matrix) in parts) {
+    await _unlessStopped();
+    _banner(name);
+    results[name] = 'did not finish';
+    final failed = await _Run(
+      workflow: workflow,
+      job: job,
+      matrix: matrix,
+      github: github,
+      done: done,
+      updateGoldens: updateGoldens,
+    ).run();
+    await _unlessStopped();
+    results[name] = failed == null ? 'passed' : 'FAILED at "$failed"';
+    if (failed != null && failFast) break;
+  }
+
+  // A signal that arrived together with the last step's end is seen first.
+  await Future<void>.delayed(const Duration(milliseconds: 200));
+  await _unlessStopped();
   _report(results);
-  if (results.values.any((r) => r.startsWith('FAILED'))) exit(1);
+  final passed = results.values.every(
+    (r) => r == 'passed' || r.startsWith('CI only'),
+  );
+  if (passed && commit != null && _cleanHead() == commit) _record(commit);
+  for (final subscription in signals) {
+    await subscription.cancel();
+  }
+  exitCode = passed ? 0 : 1;
+}
+
+/// The commit checked out, when the tree has nothing on top of it.
+String? _cleanHead() =>
+    _git(['status', '--porcelain']) == '' ? _git(['rev-parse', 'HEAD']) : null;
+
+/// Remembers that [commit] passed, for the pre-push hook.
+void _record(String commit) {
+  final common = Directory(_git(['rev-parse', '--git-common-dir'])!);
+  File('${common.absolute.path}/ci-local/$commit').createSync(recursive: true);
+}
+
+/// On a signal: stops what is running, removes the container and fails.
+List<StreamSubscription<ProcessSignal>> _watchSignals(
+  Map<String, String> results,
+) => [
+  for (final (signal, number) in [
+    (ProcessSignal.sighup, 1),
+    (ProcessSignal.sigint, 2),
+    (ProcessSignal.sigterm, 15),
+  ])
+    signal.watch().listen((_) async {
+      if (_stoppedBy != null) return;
+      _stoppedBy = signal;
+      // Whoever read the output may be gone with the signal; go on anyway.
+      try {
+        await _starting;
+        if (_upContainer != null) {
+          await Process.run('docker', ['rm', '-f', _upContainer!]);
+        }
+        await _killTree(pid, andRoot: false);
+        _report({
+          for (final MapEntry(:key, :value) in results.entries)
+            key: value == 'did not finish' ? 'STOPPED' : value,
+        });
+        stdout.writeln('ci_local: stopped by $signal; this run did not pass.');
+        await stdout.flush();
+      } finally {
+        exit(128 + number);
+      }
+    }),
+];
+
+/// Never returns in a stopped run: the signal handler ends the process, and
+/// nothing new may start or be called passed meanwhile.
+Future<void> _unlessStopped() async {
+  if (_stoppedBy != null) await Completer<void>().future;
+}
+
+/// When process [id] started, as [processes] lists it, or null if it is not
+/// there. Linux counts from boot, which no clock change moves.
+String? _startOf(int id, Map<int, String> processes) {
+  if (!processes.containsKey(id)) return null;
+  if (!Platform.isLinux) return processes[id];
+  try {
+    final stat = File('/proc/$id/stat').readAsStringSync();
+    return stat.substring(stat.lastIndexOf(')') + 2).split(' ')[19];
+  } on FileSystemException {
+    return null;
+  }
+}
+
+/// Every process and its start time, or null when `ps` did not say for sure.
+Map<int, String>? _processes() {
+  final ps = Process.runSync(
+    'ps',
+    ['-A', '-o', 'pid=', '-o', 'lstart='],
+    environment: {'LC_ALL': 'C', 'TZ': 'UTC'},
+  );
+  if (ps.exitCode != 0) return null;
+  final out = <int, String>{};
+  for (final line in '${ps.stdout}'.trim().split('\n')) {
+    final match = RegExp(r'^\s*(\d+)\s+(.*\S)').firstMatch(line);
+    if (match != null) out[int.parse(match[1]!)] = match[2]!;
+  }
+  return out.containsKey(pid) ? out : null;
+}
+
+/// Removes the containers of runs that are dead for certain: labelled by this
+/// host, and their process is gone or its id now belongs to a later one.
+/// Anything without the labels stays.
+Future<void> _removeLeftovers() async {
+  final listed = await Process.run('docker', [
+    'ps',
+    '-a',
+    '--filter',
+    'label=$_pidLabel',
+    '--format',
+    '{{.Names}}\t{{.Label "$_pidLabel"}}\t{{.Label "$_startLabel"}}\t'
+        '{{.Label "$_hostLabel"}}',
+  ]);
+  if (listed.exitCode != 0) return;
+  for (final line in const LineSplitter().convert('${listed.stdout}')) {
+    final fields = line.split('\t');
+    if (fields.length != 4 || !fields[0].startsWith('ci-local-')) continue;
+    final [name, id, start, host] = fields;
+    final owner = int.tryParse(id);
+    // Listed after the container: a run that started meanwhile is in it.
+    final processes = _processes();
+    if (owner == null ||
+        start.isEmpty ||
+        host != Platform.localHostname ||
+        processes == null ||
+        _startOf(owner, processes) == start) {
+      continue;
+    }
+    stdout.writeln('ci_local: removing $name, left by a run that is gone.');
+    await Process.run('docker', ['rm', '-f', name]);
+  }
 }
 
 /// Everything that would make a local run differ from CI's.
@@ -288,7 +452,7 @@ class _Run {
 
   late final String? _image = job['container'] as String?;
   String? _container;
-  List<StreamSubscription<ProcessSignal>> _signals = [];
+  int _steps = 0;
   late final Directory _state = Directory.systemTemp.createTempSync('ci_local');
 
   /// Where the tree is, as a step sees it.
@@ -338,6 +502,8 @@ class _Run {
       }
       return null;
     } finally {
+      // In a stopped run the signal handler cleans up, and nothing else.
+      await _unlessStopped();
       if (_container != null) await _stop();
       _state.deleteSync(recursive: true);
       setupLock?.closeSync();
@@ -483,6 +649,8 @@ class _Run {
   Future<int> _exec(_Step step, Map<String, String> env) async {
     String quote(String s) => "'${s.replaceAll("'", r"'\''")}'";
     final dir = step.dir == null ? _workspace : '$_workspace/${step.dir}';
+    // Its own name for every step, so that no earlier one can answer for it.
+    final end = 'end${_steps++}';
     // What the runner does around every step: GITHUB_PATH and GITHUB_ENV
     // carry what earlier steps (setup-flutter) added.
     final prelude = [
@@ -493,30 +661,48 @@ class _Run {
       r'while IFS= read -r p; do [ -n "$p" ] && PATH="$p:$PATH"; done < "$GITHUB_PATH"',
       r'set -a; . "$GITHUB_ENV"; set +a',
       'cd ${quote(dir)}',
-      'exec bash --noprofile --norc ${step.flags} $_stateDir/step.sh',
+      'bash --noprofile --norc ${step.flags} $_stateDir/step.sh',
+      // Written only when the step got to its end.
+      r'code=$?',
+      'echo "\$code" > $_stateDir/$end',
+      r'exit "$code"',
     ].join('\n');
     File('${_state.path}/prelude.sh').writeAsStringSync(prelude);
     File('${_state.path}/step.sh').writeAsStringSync(step.run);
 
     final container = _container;
+    final int code;
     if (container == null) {
-      return _inherit('bash', [
+      code = await _inherit('bash', [
         '--noprofile',
         '--norc',
         '${_state.path}/prelude.sh',
       ]);
+    } else {
+      for (final name in ['prelude.sh', 'step.sh']) {
+        await _docker([
+          'cp',
+          '${_state.path}/$name',
+          '$container:/tmp/ci/$name',
+        ]);
+      }
+      code = await _inherit('docker', [
+        'exec',
+        container,
+        'bash',
+        '--noprofile',
+        '--norc',
+        '/tmp/ci/prelude.sh',
+      ]);
     }
-    for (final name in ['prelude.sh', 'step.sh']) {
-      await _docker(['cp', '${_state.path}/$name', '$container:/tmp/ci/$name']);
-    }
-    return _inherit('docker', [
-      'exec',
-      container,
-      'bash',
-      '--noprofile',
-      '--norc',
-      '/tmp/ci/prelude.sh',
-    ]);
+    await _unlessStopped();
+    if (code != 0) return code;
+    final said = container == null
+        ? _read(File('${_state.path}/$end'))
+        : '${(await Process.run('docker', ['exec', container, 'cat', '/tmp/ci/$end'])).stdout}';
+    if (said.trim() == '0') return 0;
+    stderr.writeln('ci_local: this step did not run to its end.');
+    return 1;
   }
 
   /// Starts the job's container and copies the tree into it, as the runner's
@@ -526,12 +712,20 @@ class _Run {
         ? 'linux/arm64'
         : 'linux/amd64';
     final name = 'ci-local-$pid-${DateTime.now().millisecondsSinceEpoch}';
-    final started = await Process.run('docker', [
+    await _unlessStopped();
+    _upContainer = name;
+    final starting = _starting = Process.run('docker', [
       'run',
       '-d',
       '--rm',
       '--name',
       name,
+      '--label',
+      '$_pidLabel=$pid',
+      '--label',
+      '$_startLabel=${_startOf(pid, _processes() ?? const {}) ?? ''}',
+      '--label',
+      '$_hostLabel=${Platform.localHostname}',
       '--platform',
       platform,
       // Flutter names a temporary file after the pid of the `flutter` call
@@ -551,7 +745,10 @@ class _Run {
       'sleep',
       'infinity',
     ]);
+    final started = await starting;
+    await _unlessStopped();
     if (started.exitCode != 0) {
+      await Process.run('docker', ['rm', '-f', name]);
       stderr.writeln(
         'ci_local: CI runs this job in $_image, so it runs in Docker here '
         'too, and Docker could not start it. Is Docker (or OrbStack) '
@@ -560,14 +757,6 @@ class _Run {
       exit(1);
     }
     _container = name;
-    // An interrupted run must not leave its container behind.
-    _signals = [
-      for (final signal in [ProcessSignal.sigint, ProcessSignal.sigterm])
-        signal.watch().listen((_) async {
-          await _stop();
-          exit(130);
-        }),
-    ];
     await _docker([
       'exec',
       name,
@@ -643,9 +832,6 @@ class _Run {
   Future<void> _stop() async {
     final name = _container!;
     _container = null;
-    for (final subscription in _signals) {
-      await subscription.cancel();
-    }
     try {
       await _pipe(
         [
@@ -663,6 +849,7 @@ class _Run {
       );
     } finally {
       await Process.run('docker', ['rm', '-f', name]);
+      _upContainer = null;
     }
   }
 }
@@ -743,6 +930,8 @@ class _GitHub {
   }
 }
 
+String _read(File file) => file.existsSync() ? file.readAsStringSync() : '';
+
 String? _git(List<String> args) {
   final result = Process.runSync('git', args);
   return result.exitCode == 0 ? '${result.stdout}'.trim() : null;
@@ -751,6 +940,7 @@ String? _git(List<String> args) {
 /// Runs [executable] with this terminal and returns its exit code; 124, as
 /// `timeout` does, when it was still running after [_stepLimit].
 Future<int> _inherit(String executable, List<String> args) async {
+  await _unlessStopped();
   final process = await Process.start(
     executable,
     args,
@@ -770,9 +960,10 @@ Future<int> _inherit(String executable, List<String> args) async {
   );
 }
 
-/// Kills [root] and everything it started, each by its own id. What a
-/// container still runs goes with the container.
-Future<void> _killTree(int root) async {
+/// Kills everything [root] started, and unless [andRoot] is false [root]
+/// itself, each by its own id. What a container still runs goes with the
+/// container.
+Future<void> _killTree(int root, {bool andRoot = true}) async {
   final children = <int, List<int>>{};
   final ps = await Process.run('ps', ['-A', '-o', 'pid=', '-o', 'ppid=']);
   for (final line in '${ps.stdout}'.trim().split('\n')) {
@@ -783,7 +974,7 @@ Future<void> _killTree(int root) async {
   for (var i = 0; i < tree.length; i++) {
     tree.addAll(children[tree[i]] ?? const []);
   }
-  for (final id in tree) {
+  for (final id in andRoot ? tree : tree.skip(1)) {
     Process.killPid(id, ProcessSignal.sigkill);
   }
 }
@@ -791,6 +982,7 @@ Future<void> _killTree(int root) async {
 Future<void> _docker(List<String> args) async {
   final result = await Process.run('docker', args);
   if (result.exitCode != 0) {
+    await _unlessStopped();
     throw StateError('docker ${args.join(' ')}: ${result.stderr}');
   }
 }
@@ -906,6 +1098,7 @@ Future<void> _pipe(List<String> from, List<String> to) async {
   await source.stdout.pipe(sink.stdin);
   final codes = await Future.wait([source.exitCode, sink.exitCode]);
   if (codes.any((c) => c != 0)) {
+    await _unlessStopped();
     throw StateError('${from.join(' ')} | ${to.join(' ')} failed');
   }
 }

@@ -56,6 +56,9 @@ final Int64List kCallVibrationPattern = Int64List.fromList(const [
 /// arrive on.
 const String kBackgroundChannelId = 'weft.background';
 
+/// The channel of notifications about messages that wait for the user.
+const String kOutgoingChannelId = 'weft.outgoing';
+
 /// Channel for reply reminders — "you read this and have not answered".
 ///
 /// Its own channel rather than the network's, so a user who finds the nudges

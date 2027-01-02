@@ -10,6 +10,7 @@ class PairedBrowser {
     required this.name,
     required this.pairedAt,
     this.lastSeen,
+    this.twoPlaces,
   });
 
   /// Its static public key, base64url — what the handshake authenticates.
@@ -18,14 +19,32 @@ class PairedBrowser {
   final DateTime pairedAt;
   final DateTime? lastSeen;
 
-  PairedBrowser seen(DateTime at) =>
-      PairedBrowser(key: key, name: name, pairedAt: pairedAt, lastSeen: at);
+  /// When it was last connected from two places at once, until the user has
+  /// taken note of it.
+  final DateTime? twoPlaces;
+
+  PairedBrowser seen(DateTime at) => PairedBrowser(
+    key: key,
+    name: name,
+    pairedAt: pairedAt,
+    lastSeen: at,
+    twoPlaces: twoPlaces,
+  );
+
+  PairedBrowser inTwoPlaces(DateTime? at) => PairedBrowser(
+    key: key,
+    name: name,
+    pairedAt: pairedAt,
+    lastSeen: lastSeen,
+    twoPlaces: at,
+  );
 
   Map<String, Object?> toJson() => {
     'key': key,
     'name': name,
     'paired': pairedAt.millisecondsSinceEpoch,
     'seen': ?lastSeen?.millisecondsSinceEpoch,
+    'twoPlaces': ?twoPlaces?.millisecondsSinceEpoch,
   };
 
   static PairedBrowser? fromJson(Object? raw) {
@@ -39,6 +58,9 @@ class PairedBrowser {
       pairedAt: DateTime.fromMillisecondsSinceEpoch(paired),
       lastSeen: raw['seen'] is int
           ? DateTime.fromMillisecondsSinceEpoch(raw['seen']! as int)
+          : null,
+      twoPlaces: raw['twoPlaces'] is int
+          ? DateTime.fromMillisecondsSinceEpoch(raw['twoPlaces']! as int)
           : null,
     );
   }
@@ -141,6 +163,15 @@ class PairingRegistry {
   void touch(String key) =>
       _save([for (final b in browsers) b.key == key ? b.seen(_now()) : b]);
 
+  /// The browser was connected from two places at once.
+  void noteTwoPlaces(String key) => _save([
+    for (final b in browsers) b.key == key ? b.inTwoPlaces(_now()) : b,
+  ]);
+
+  /// The user has taken note of it.
+  void clearTwoPlaces(String key) =>
+      _save([for (final b in browsers) b.key == key ? b.inTwoPlaces(null) : b]);
+
   void revoke(String key) => _save([
     for (final b in browsers)
       if (b.key != key) b,
@@ -181,6 +212,7 @@ class PairingGuard {
   final DateTime Function() _now;
   final Map<String, ({int times, DateTime until})> _waiting = {};
   int _inARow = 0;
+  int _wrongPicks = 0;
   DateTime? _last;
   List<({String address, DateTime at})> _starts = [];
 
@@ -220,7 +252,11 @@ class PairingGuard {
     if (_inARow >= mostInARow) {
       final all = last.add(pauseForAll);
       if (all.isAfter(until)) until = all;
-      _forAll(all.isAfter(now) ? all.difference(now) : null);
+      // Wrong picks on this phone make browsers wait too, but they are not
+      // many requests.
+      if (_inARow - _wrongPicks >= mostInARow) {
+        _forAll(all.isAfter(now) ? all.difference(now) : null);
+      }
     }
     return until.isAfter(now) ? until.difference(now) : null;
   }
@@ -238,7 +274,9 @@ class PairingGuard {
     return pause;
   }
 
-  void failed(String address) {
+  /// A question came to nothing; [wrongPick] when the user picked a number,
+  /// just not the right one.
+  void failed(String address, {bool wrongPick = false}) {
     final now = _now();
     final times = (_waiting[address]?.times ?? 0) + 1;
     _waiting[address] = (
@@ -246,6 +284,7 @@ class PairingGuard {
       until: now.add(pauses[min(times, pauses.length) - 1]),
     );
     _inARow++;
+    if (wrongPick) _wrongPicks++;
     _last = now;
   }
 
@@ -253,6 +292,7 @@ class PairingGuard {
     _waiting.clear();
     _starts.clear();
     _inARow = 0;
+    _wrongPicks = 0;
     _last = null;
     _heldUp = null;
   }

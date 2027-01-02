@@ -8,6 +8,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/ai_features.dart';
+import '../../app/contact_greetings_question.dart';
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../app/occasion_providers.dart';
@@ -173,6 +174,7 @@ class OccasionsScreen extends ConsumerWidget {
                   );
                 },
               ),
+              const ContactGreetingsQuestion(),
               const Divider(height: WeftSpace.xl),
               _Header(
                 title: l10n.occasionsHolidaysTitle,

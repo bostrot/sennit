@@ -18,6 +18,7 @@
     "See docs/TRANSLATING.md."
   ],
   "de": {
+    "todoSendHeading": "Sennit's German says 'To-dos' too.",
     "mediaQualityStandard": "'Standard' is the German word too.",
     "aiSourceServerStatus": "'Server' is the German word; only the host varies.",
     "autoReplyAudienceLabel": "Same word as contactLabels: Sennit's German keeps 'Label'.",
@@ -70,6 +71,7 @@
     "companionAskChat": "Same word as settingsSectionChats, singular."
   },
   "es": {
+    "contactGreetingsNo": "'No' is Spanish.",
     "scheduledChats": "'chat' and 'chats' are the Spanish words too.",
     "appLockAfterMinutes": "'min' is the usual Spanish abbreviation for minutes.",
     "composerPickerStickers": "Same word as messageKindSticker: Spanish messengers say 'Stickers'.",

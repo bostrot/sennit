@@ -14,11 +14,20 @@ import 'model_transport.dart';
 enum ModelPhase { notInstalled, downloading, installed, failed }
 
 class ModelState {
-  const ModelState({required this.phase, this.receivedBytes = 0, this.error});
+  const ModelState({
+    required this.phase,
+    this.receivedBytes = 0,
+    this.error,
+    this.isPartial = false,
+  });
 
   final ModelPhase phase;
   final int receivedBytes;
   final String? error;
+
+  /// Whether a download that did not finish left something on the device.
+  /// Installing again goes on from there, and deleting frees the space.
+  final bool isPartial;
 }
 
 /// Downloads, tracks and removes on-device models.
@@ -60,17 +69,30 @@ class ModelInstaller {
 
   /// Checks the disk and settles each model's state. Call once at screen open.
   Future<void> refresh() async {
-    for (final spec in [...ModelCatalog.all, ...ModelCatalog.chat]) {
+    for (final spec in ModelCatalog.all) {
       if (stateOf(spec).phase == ModelPhase.downloading) continue;
-      _set(
-        spec.id,
-        ModelState(
-          phase: await isInstalled(spec)
-              ? ModelPhase.installed
-              : ModelPhase.notInstalled,
-        ),
-      );
+      if (await isInstalled(spec)) {
+        _set(spec.id, const ModelState(phase: ModelPhase.installed));
+      } else {
+        await _setMissing(spec, ModelPhase.notInstalled);
+      }
     }
+  }
+
+  /// Settles [spec], which is not installed, and says whether some of it is
+  /// on the device.
+  Future<void> _setMissing(
+    ModelSpec spec,
+    ModelPhase phase, {
+    String? error,
+  }) async {
+    final folder = await directoryFor(spec);
+    final isPartial =
+        folder.existsSync() &&
+        folder.listSync().any(
+          (entry) => entry is File && entry.lengthSync() > 0,
+        );
+    _set(spec.id, ModelState(phase: phase, error: error, isPartial: isPartial));
   }
 
   /// Marker written once every file has landed.
@@ -110,6 +132,8 @@ class ModelInstaller {
       for (final file in spec.files) {
         final target = await fileFor(spec, file.name);
         if (target.existsSync() && target.lengthSync() >= file.sizeBytes) {
+          // All there, but the app may have been closed before the check.
+          await _verify(file, target);
           completedBytes += file.sizeBytes;
           _set(
             spec.id,
@@ -123,7 +147,7 @@ class ModelInstaller {
 
         final base = completedBytes;
         await _transport.download(
-          url: Uri.parse(file.url),
+          url: spec.urlOf(file),
           target: target,
           expectedBytes: file.sizeBytes,
           displayName: spec.displayName,
@@ -147,28 +171,26 @@ class ModelInstaller {
       _set(spec.id, const ModelState(phase: ModelPhase.installed));
     } on DownloadCancelled {
       // Partial files stay on disk deliberately: installing again resumes.
-      _set(spec.id, const ModelState(phase: ModelPhase.notInstalled));
+      await _setMissing(spec, ModelPhase.notInstalled);
     } on _ChecksumMismatch {
       // No text of its own: the card says the download failed, in the
       // reader's language, and installing again starts from zero.
-      _set(spec.id, const ModelState(phase: ModelPhase.failed));
+      await _setMissing(spec, ModelPhase.failed);
     } on DownloadFailure catch (e) {
-      _set(spec.id, ModelState(phase: ModelPhase.failed, error: e.message));
+      await _setMissing(spec, ModelPhase.failed, error: e.message);
     } on Exception catch (e) {
-      _set(spec.id, ModelState(phase: ModelPhase.failed, error: '$e'));
+      await _setMissing(spec, ModelPhase.failed, error: '$e');
     }
   }
 
   /// Checks a finished file against its pinned digest. A mismatch deletes
   /// it, so installing again starts over rather than resuming a bad file.
   Future<void> _verify(ModelFile file, File target) async {
-    final expected = file.sha256;
-    if (expected == null) return;
     final path = target.path;
     final actual = await Isolate.run(
       () async => (await sha256.bind(File(path).openRead()).first).toString(),
     );
-    if (actual == expected) return;
+    if (actual == file.sha256) return;
     await target.delete();
     throw const _ChecksumMismatch();
   }

@@ -20,7 +20,7 @@
 "NSRemindersFullAccessUsageDescription" = "Sennit mantiene tus tareas en una lista de la app Recordatorios y recoge lo que marcas, cambias o añades allí. Nunca lee ni cambia tus otras listas.";
 "NSRemindersUsageDescription" = "Sennit mantiene tus tareas en una lista de la app Recordatorios y recoge lo que marcas, cambias o añades allí. Nunca lee ni cambia tus otras listas.";
 "NSFaceIDUsageDescription" = "Sennit usa Face ID para desbloquear la app cuando activas el bloqueo de la app.";
-"NSContactsUsageDescription" = "Sennit muestra los nombres de tu agenda en lugar de los que les asignan las redes de mensajería. Los contactos se comparan en este dispositivo y nunca se suben.";
+"NSContactsUsageDescription" = "Sennit muestra los nombres y cumpleaños de tu agenda para las personas con las que chateas. Los contactos se comparan en este dispositivo y nunca se suben.";
 "NSMicrophoneUsageDescription" = "Sennit necesita el micrófono para que puedas hablar en una llamada de voz o de vídeo.";
 "NSSiriUsageDescription" = "Siri puede leerte en voz alta los mensajes nuevos y enviar las respuestas que dictes. Si las vistas previas de mensajes están desactivadas, Siri solo dice quién escribió.";
 "SennitPushNewMessage" = "Nuevo mensaje";
