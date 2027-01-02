@@ -29,35 +29,39 @@ void main() {
   }) async {
     final stores = WeftStores.inMemory();
     addTearDown(stores.dispose);
-    await pumpWeft(
-      tester,
-      ProviderScope(
-        overrides: [
-          inboxLayoutProvider.overrideWithValue(inboxLayoutOf(WeftDesign.bold)),
-          aiComposerStateProvider.overrideWithValue(AiComposerState.ready),
-          aiComposerChipsProvider.overrideWithValue(true),
-          replyDrafterProvider.overrideWithValue(_Drafter()),
-        ],
-        child: child,
-      ),
-      size: const Size(390, 844),
-      mode: mode,
-      design: WeftDesign.bold,
-      variant: variant,
-      repository: repository,
-      stores: stores,
-    );
-    // The pictures are decoded off the test's clock.
-    for (var i = 0; i < 3; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    await withShadows(() async {
+      await pumpWeft(
+        tester,
+        ProviderScope(
+          overrides: [
+            inboxLayoutProvider.overrideWithValue(
+              inboxLayoutOf(WeftDesign.bold),
+            ),
+            aiComposerStateProvider.overrideWithValue(AiComposerState.ready),
+            aiComposerChipsProvider.overrideWithValue(true),
+            replyDrafterProvider.overrideWithValue(_Drafter()),
+          ],
+          child: child,
+        ),
+        size: const Size(390, 844),
+        mode: mode,
+        design: WeftDesign.bold,
+        variant: variant,
+        repository: repository,
+        stores: stores,
       );
-      await tester.pumpAndSettle();
-    }
-    await expectLater(
-      find.byType(MaterialApp).first,
-      matchesGoldenFile('design_bold_$name.png'),
-    );
+      // The pictures are decoded off the test's clock.
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pumpAndSettle();
+      }
+      await expectLater(
+        find.byType(MaterialApp).first,
+        matchesGoldenFile('design_bold_$name.png'),
+      );
+    });
   }
 
   for (final mode in [WeftThemeMode.light, WeftThemeMode.dark]) {

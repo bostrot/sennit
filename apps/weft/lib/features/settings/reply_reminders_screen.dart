@@ -41,7 +41,9 @@ class ReplyRemindersScreen extends ConsumerWidget {
       appBar: WeftAppBar(title: Text(context.l10n.replyRemindersTitle)),
       body: WeftReadingPane(
         child: SettingsList(
-          padding: const EdgeInsets.all(WeftSpace.lg),
+          padding:
+              const EdgeInsets.all(WeftSpace.lg) +
+              EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
           children: [
             SwitchListTile(
               title: Text(context.l10n.replyRemindersEnableTitle),

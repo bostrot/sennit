@@ -777,7 +777,11 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
             )
           : WeftReadingPane(
               child: ListView(
-                padding: const EdgeInsets.all(WeftSpace.lg),
+                padding:
+                    const EdgeInsets.all(WeftSpace.lg) +
+                    EdgeInsets.only(
+                      bottom: MediaQuery.paddingOf(context).bottom,
+                    ),
                 children: _content(networks),
               ),
             ),

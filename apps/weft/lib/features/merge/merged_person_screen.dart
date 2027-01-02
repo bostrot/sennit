@@ -55,7 +55,9 @@ class MergedPersonScreen extends ConsumerWidget {
       body: WeftReadingPane(
         maxWidth: 640,
         child: ListView(
-          padding: const EdgeInsets.all(WeftSpace.lg),
+          padding:
+              const EdgeInsets.all(WeftSpace.lg) +
+              EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
           children: [
             MergeCard(
               tone: tone,

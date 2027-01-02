@@ -223,6 +223,9 @@ class MonthGridState extends ConsumerState<MonthGrid> {
   late DateTime _month;
   double _rowHeight = 0;
 
+  /// How much of the view's bottom a bar lies over.
+  double _covered = 0;
+
   /// The month in view.
   DateTime get month => _month;
 
@@ -248,7 +251,8 @@ class MonthGridState extends ConsumerState<MonthGrid> {
   void _followScroll() {
     if (_rowHeight <= 0 || !_scroll.hasClients) return;
     final position = _scroll.position;
-    final middle = position.pixels + position.viewportDimension / 2;
+    final middle =
+        position.pixels + (position.viewportDimension - _covered) / 2;
     final week = _week((middle / _rowHeight).floor());
     final thursday = DateTime(week.year, week.month, week.day + 3);
     final month = DateTime(thursday.year, thursday.month);
@@ -296,11 +300,12 @@ class MonthGridState extends ConsumerState<MonthGrid> {
         Expanded(
           child: LayoutBuilder(
             builder: (context, box) {
-              // Six weeks fill the screen, so every month fits whole; a short
-              // window keeps rows tall enough for a few events.
+              // Six weeks fill the screen above a bar, so every month fits
+              // whole; a short window keeps rows tall enough for a few events.
+              _covered = MediaQuery.paddingOf(context).bottom;
               _rowHeight = math.max(
                 MediaQuery.textScalerOf(context).scale(96),
-                box.maxHeight / 6,
+                (box.maxHeight - _covered) / 6,
               );
               return CustomScrollView(
                 controller: _scroll,

@@ -398,8 +398,11 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
                       ),
                     ),
                 ],
-                const SliverPadding(
-                  padding: EdgeInsets.only(bottom: WeftSpace.md),
+                // Clear of the bar that floats over the page.
+                SliverPadding(
+                  padding: EdgeInsets.only(
+                    bottom: WeftSpace.md + MediaQuery.paddingOf(context).bottom,
+                  ),
                 ),
               ],
             );

@@ -518,7 +518,9 @@ class _NothingMerged extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.all(WeftSpace.xl),
+      padding:
+          const EdgeInsets.all(WeftSpace.xl) +
+          EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 340),
         child: Column(

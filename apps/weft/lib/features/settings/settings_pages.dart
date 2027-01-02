@@ -75,7 +75,9 @@ class SettingsPageScreen extends ConsumerWidget {
       appBar: WeftAppBar(title: Text(page.title(context.l10n))),
       body: WeftReadingPane(
         child: SettingsList(
-          padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
+          padding: EdgeInsets.only(
+            bottom: WeftSpace.xxl + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             for (final group in rows.groups)
               if (group.isNotEmpty) ...[

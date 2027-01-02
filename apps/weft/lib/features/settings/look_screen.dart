@@ -39,7 +39,9 @@ class LookScreen extends ConsumerWidget {
       appBar: WeftAppBar(title: Text(l10n.settingsLookTitle)),
       body: WeftReadingPane(
         child: SettingsList(
-          padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
+          padding: EdgeInsets.only(
+            bottom: WeftSpace.xxl + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             if (WeftDesign.offered.length > 1) ...[
               SettingsGroupTitle(l10n.appearanceDesign),

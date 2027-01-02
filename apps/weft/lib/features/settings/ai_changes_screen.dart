@@ -32,7 +32,11 @@ class AiChangesScreen extends ConsumerWidget {
             )
           : WeftReadingPane(
               child: ListView.separated(
-                padding: const EdgeInsets.all(WeftSpace.lg),
+                padding:
+                    const EdgeInsets.all(WeftSpace.lg) +
+                    EdgeInsets.only(
+                      bottom: MediaQuery.paddingOf(context).bottom,
+                    ),
                 itemCount: changes.length,
                 separatorBuilder: (_, _) => const Divider(height: WeftSpace.xl),
                 itemBuilder: (context, i) {
