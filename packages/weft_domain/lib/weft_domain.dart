@@ -30,3 +30,4 @@ export 'src/request.dart';
 export 'src/retention.dart';
 export 'src/send_failure.dart';
 export 'src/thread.dart';
+export 'src/unread_line.dart';

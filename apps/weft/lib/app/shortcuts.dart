@@ -1184,7 +1184,7 @@ class _WeftShortcutsState extends ConsumerState<WeftShortcuts> {
     final chat = chats[next];
     if (chat.id == current) return;
     ref.read(selectedChatProvider.notifier).select(chat.id);
-    ref.read(chatRepositoryProvider).markRead(chat.id);
+    _readOpened(chat.id);
   }
 
   /// Opens the nearest conversation past the current one, in [delta]'s
@@ -1194,7 +1194,15 @@ class _WeftShortcutsState extends ConsumerState<WeftShortcuts> {
     final next = _unreadNeighbour(delta);
     if (next == null) return;
     ref.read(selectedChatProvider.notifier).select(next.id);
-    ref.read(chatRepositoryProvider).markRead(next.id);
+    _readOpened(next.id);
+  }
+
+  /// Marks the chat just selected read, once its screen can still find out
+  /// what was new in it.
+  void _readOpened(String chatId) {
+    final repository = ref.read(chatRepositoryProvider);
+    ref.read(openingReadPointsProvider).remember(repository, chatId);
+    repository.markRead(chatId);
   }
 
   Chat? _unreadNeighbour(int delta) {

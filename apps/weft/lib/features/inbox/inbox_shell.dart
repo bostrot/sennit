@@ -595,7 +595,10 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
 
     void open(Chat chat) {
       ref.read(selectedChatProvider.notifier).select(chat.id);
-      ref.read(chatRepositoryProvider).markRead(chat.id);
+      final repository = ref.read(chatRepositoryProvider);
+      // Before the badge goes: the chat draws its "new messages" line there.
+      ref.read(openingReadPointsProvider).remember(repository, chat.id);
+      repository.markRead(chat.id);
       if (!wide) unawaited(pushChat(Navigator.of(context), chat.id));
     }
 

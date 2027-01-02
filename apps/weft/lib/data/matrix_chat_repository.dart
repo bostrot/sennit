@@ -56,6 +56,7 @@ import 'send_order.dart';
 import 'send_queue_source.dart';
 import 'sms_chat_repository.dart';
 import 'thread_activity.dart';
+import 'read_points.dart';
 import 'thread_reader.dart';
 import 'timely_sender.dart';
 import '../services/contacts/separated_chats.dart';
@@ -106,6 +107,7 @@ class MatrixChatRepository
         SendOrder,
         TimelySender,
         ThreadReader,
+        ReadPointReader,
         FirstSyncState,
         RoomJoiner,
         PersonBlocker,
@@ -2559,6 +2561,50 @@ class MatrixChatRepository
       ));
     }
     return markers;
+  }
+
+  @override
+  List<RoomRead> readPoints(String chatId) => [
+    for (final source in _chatById[chatId]?.sources ?? const <ChatSource>[])
+      if (source.network == ChatNetwork.sms)
+        // The phone keeps a count and no place.
+        RoomRead(
+          source.roomId,
+          waiting:
+              _sms?.chats
+                  .where((leg) => leg.id == source.roomId)
+                  .firstOrNull
+                  ?.unreadCount ??
+              0,
+        )
+      else if (_client.getRoomById(source.roomId) case final room?)
+        _roomRead(room),
+  ];
+
+  RoomRead _roomRead(sdk.Room room) {
+    EventPoint? point(String? eventId, [DateTime? at]) =>
+        eventId == null || eventId.isEmpty
+        ? null
+        : (eventId: eventId, at: _threads.eventAt(room.id, eventId) ?? at);
+
+    final state = room.receiptState;
+    final global = state.global.latestOwnReceipt;
+    final main = state.mainThread?.latestOwnReceipt;
+    return RoomRead(
+      room.id,
+      unreadFrom: point(markedUnreadFrom(room)),
+      readTo: [
+        ?point(global?.eventId, _receiptAt(room, global)),
+        ?point(main?.eventId, _receiptAt(room, main)),
+        // Ahead of the receipts until the server has echoed this session's.
+        ?point(_readUpTo[room.id]),
+      ],
+      // The server's own number rather than the badge's, which says one for
+      // any room marked unread by hand.
+      waiting: room.markedUnread || !_isReadLocally(room, room.lastEvent)
+          ? room.notificationCount
+          : 0,
+    );
   }
 
   /// The address book the user opted into; see [setDeviceContacts].
@@ -5862,7 +5908,7 @@ class MatrixChatRepository
       _readUpTo.remove(room.id);
       _unreadFrom.remove(room.id);
       try {
-        await room.markUnread(true);
+        await _flagUnread(room);
       } on Object catch (error) {
         debugPrint('weft: ${source.roomId} could not be marked unread: $error');
       }
@@ -5873,7 +5919,8 @@ class MatrixChatRepository
   /// The fully-read marker goes back to [before] — never the public receipt,
   /// which servers only move forward and bridges relay as read ticks — so
   /// another client draws its "new messages" line where the user asked. The
-  /// unread flag is what this app and the inbox go by; [count] is its badge.
+  /// unread flag is what this app and the inbox go by, and where this app's
+  /// line gets its place from; [count] is its badge.
   @override
   Future<void> markUnreadFrom(
     String chatId,
@@ -5896,11 +5943,35 @@ class MatrixChatRepository
       }
     }
     try {
-      await room.markUnread(true);
+      await _flagUnread(room, from: eventId);
     } on Object catch (error) {
       debugPrint('weft: $roomId could not be marked unread: $error');
     }
     _scheduleRebuild();
+  }
+
+  /// Sets [room]'s unread flag, saying [from] which message if the user chose
+  /// one. The flag carries it so that it survives a restart, reaches the
+  /// user's other devices, and goes when the flag does.
+  Future<void> _flagUnread(sdk.Room room, {String? from}) async {
+    // [sdk.Room.markUnread] knows no more than the flag, and leaves one that
+    // is set as it is. It also throws for a room that cannot be marked.
+    if (room.membership != sdk.Membership.join ||
+        from == null && markedUnreadFrom(room) == null) {
+      return room.markUnread(true);
+    }
+    final content = {'unread': true, kMarkedUnreadFromKey: ?from};
+    // Here and in the database at once, as the SDK does it too: the request
+    // can fail, and a restart must not forget it. Sync brings it again.
+    final flag = sdk.BasicEvent(type: kMarkedUnreadType, content: content);
+    room.roomAccountData[kMarkedUnreadType] = flag;
+    await _client.database.storeRoomAccountData(room.id, flag);
+    await _client.setAccountDataPerRoom(
+      _client.userID!,
+      room.id,
+      kMarkedUnreadType,
+      content,
+    );
   }
 
   @override
@@ -8543,6 +8614,23 @@ String handleFingerprint(NetworkHandle handle) => jsonEncode([
   handle.avatarDHash,
   handle.unifiedContactId,
 ]);
+
+/// The account data a room's unread flag is in, MSC2867's.
+const String kMarkedUnreadType = 'm.marked_unread';
+
+/// Names, in a room's unread flag, the message the user marked it unread from.
+const String kMarkedUnreadFromKey = 'com.bostrot.weft.unread_from';
+
+/// The message [room] is marked unread from, or null for one that is not
+/// marked, or marked as a whole.
+///
+/// The fully-read marker cannot say: marking the whole room leaves it alone,
+/// and a client that sends receipts only leaves it far behind.
+String? markedUnreadFrom(sdk.Room room) => room.markedUnread
+    ? room.roomAccountData[kMarkedUnreadType]?.content.tryGet<String>(
+        kMarkedUnreadFromKey,
+      )
+    : null;
 
 /// A room's badge, from the three facts that decide it.
 ///

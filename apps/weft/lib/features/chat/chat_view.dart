@@ -75,6 +75,7 @@ import '../../data/chat_repository.dart';
 import '../../data/first_sync.dart';
 import '../../data/link_preview_sender.dart';
 import '../../data/people_directory.dart';
+import '../../data/read_points.dart';
 import '../../data/thread_reader.dart';
 import '../../services/now/chat_topics.dart' show kChatTopicsFrom;
 import '../../services/account/account_deletion.dart' show ownUserIdProvider;
@@ -148,6 +149,7 @@ import 'edit_history_sheet.dart';
 import 'emoji_picker_sheet.dart';
 import 'history_footer.dart';
 import 'jump_to_date.dart';
+import 'jump_to_latest_button.dart';
 import 'media_gallery.dart';
 import 'media_viewer.dart';
 import 'membership_lines.dart';
@@ -363,6 +365,24 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   /// depth the reader had scrolled the previous one to.
   bool _startAtNewest = false;
 
+  /// Where this visit's "new messages" line goes, from the read points as
+  /// they were before opening moved them. Null in a thread, and where nothing
+  /// is known to be read.
+  UnreadLine? _unreadLine;
+
+  /// The line's place in the list, to scroll to and to tell when it is seen.
+  final _unreadLineKey = GlobalKey();
+
+  /// Whether the line is further up than the reader has been this visit,
+  /// which is when a button leads there.
+  final _unreadLineAbove = ValueNotifier<bool>(false);
+
+  /// Set once the line has been on screen: the way to it is known.
+  bool _unreadLineSeen = false;
+
+  /// Held rather than read in [dispose], like [_drafts].
+  late final OpeningReadPoints _openingReadPoints;
+
   /// Set when the chat cannot be opened at all; rendered instead of a timeline.
   String? _unavailable;
 
@@ -539,6 +559,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   void initState() {
     super.initState();
     _openChats = ref.read(openChatsProvider);
+    _openingReadPoints = ref.read(openingReadPointsProvider);
     _mediaWindows = ref.read(mediaWindowsProvider);
     _composerHandle = ref.read(composerHandleProvider)
       ..register(this, composerFocus, chatId: () => _chatId);
@@ -850,6 +871,10 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     );
     messageKeys.clear();
     highlightEventId = null;
+    _unreadLine = null;
+    _unreadLineSeen = false;
+    _unreadLineAbove.value = false;
+    _openingReadPoints.forget(oldWidget.chatId);
     _lens.choose(ChatLens.all, const []);
     _startAtNewest = true;
     // The composer's text and what it was answering belong to the chat that
@@ -885,6 +910,8 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     _latestHandle.release(this);
     _prefill.removeListener(_takePrefill);
     _reportOnScreen(null);
+    _openingReadPoints.forget(widget.chatId);
+    _unreadLineAbove.dispose();
     // The photos and documents this chat lifted into windows of their own go
     // with it: they were opened to be looked at beside it.
     unawaited(_mediaWindows.closeFor(this));
@@ -943,6 +970,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     final repository = ref.read(chatRepositoryProvider);
     _timelineRepository = repository;
     _reportOnScreen(chatId);
+    // Before the first wait, and once a visit: a reopening after a merge or a
+    // new key finds the chat already read.
+    if (_unreadLine == null && widget.threadRootId == null) {
+      final points = _openingReadPoints.take(repository, chatId);
+      if (points.isNotEmpty) _unreadLine = UnreadLine(points);
+    }
     try {
       _timelineEpoch = repository.timelineEpoch;
       var timeline = await _timelineFrom(repository, chatId);
@@ -1342,11 +1375,11 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
 
   /// A message the lens leaves out is shown among all of them.
   @override
-  void showEvent(String eventId, {bool hold = false}) {
+  void showEvent(String eventId, {bool hold = false, GlobalKey? at}) {
     if (!drawnMessages.any((m) => m.eventId == eventId)) {
       _lens.choose(ChatLens.all, const []);
     }
-    super.showEvent(eventId, hold: hold);
+    super.showEvent(eventId, hold: hold, at: at);
   }
 
   /// Loads history until [eventId] is visible, then scrolls to and highlights
@@ -1355,6 +1388,82 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   Future<void> _jumpTo(String eventId, {int maxRounds = 40}) async {
     if (!await loadUntil(eventId, maxRounds: maxRounds)) return;
     showEvent(eventId);
+  }
+
+  @override
+  void onScrolled() {
+    super.onScrolled();
+    _placeUnreadLine();
+  }
+
+  /// Decides [_unreadLineAbove] from what the last frame drew.
+  void _placeUnreadLine() {
+    final line = _unreadLine;
+    if (line == null || _unreadLineSeen || widget.preview) return;
+    if (!threadScroll.hasClients) return;
+    if (!_mayLoadUnreadLine(line) && _unreadLineReached(line)) {
+      _unreadLineSeen = true;
+    }
+    _unreadLineAbove.value =
+        !_unreadLineSeen &&
+        (line.oldestUnread != null || _mayLoadUnreadLine(line)) &&
+        // Less than a screen of messages has nowhere to go.
+        threadScroll.position.maxScrollExtent > 0;
+  }
+
+  bool _mayLoadUnreadLine(UnreadLine line) =>
+      line.isFurtherBack && (_timeline?.hasMoreHistory ?? false);
+
+  /// Whether the line, or the first message where all there is is new, is on
+  /// screen or below it.
+  bool _unreadLineReached(UnreadLine line) {
+    final target = line.oldestUnread;
+    if (target == null) return false;
+    final context =
+        _unreadLineKey.currentContext ?? messageKeys[target]?.currentContext;
+    final drawn = context?.findRenderObject();
+    if (context != null && drawn is RenderBox && drawn.attached) {
+      final list = threadScroll.position.context.storageContext
+          .findRenderObject();
+      if (list is! RenderBox) return false;
+      final top = drawn.localToGlobal(Offset.zero, ancestor: list).dy;
+      return top >= ChatInsets.of(context).top;
+    }
+    // Not built: a jump back in time may have passed it.
+    final at = drawnMessages.indexWhere((m) => m.eventId == target);
+    return at >= 0 &&
+        drawnMessages
+            .skip(at + 1)
+            .any((m) => messageKeys[m.eventId]?.currentContext != null);
+  }
+
+  /// Scrolls up to the line, loading what is missing up to it.
+  Future<void> _jumpToUnread() async {
+    final timeline = _timeline;
+    final line = _unreadLine;
+    if (timeline == null || line == null) return;
+    bool gone() => !mounted || !identical(timeline, _timeline);
+    var rounds = 0;
+    while (_mayLoadUnreadLine(line) && rounds++ < 40) {
+      final next = await _olderPage(timeline);
+      if (gone() || next == null) return;
+      setState(() => _view = next);
+      _indexNewMessages(next.messages);
+      // The line is placed while the list is built.
+      await WidgetsBinding.instance.endOfFrame;
+      if (gone()) return;
+    }
+    // As far as a tap goes. A message that has not turned up by now is most
+    // likely gone, and the button must not go on looking for it.
+    if (_mayLoadUnreadLine(line)) line.giveUp();
+    // Without a line, all there is is new: its first message, then.
+    final target = line.eventId ?? line.oldestUnread;
+    // Still further back after all that: the button stays, to go on.
+    if (!_mayLoadUnreadLine(line)) {
+      _unreadLineSeen = true;
+      _unreadLineAbove.value = false;
+    }
+    if (target != null) showEvent(target, at: _unreadLineKey);
   }
 
   /// Backfills until [eventId] is among the loaded messages, and says whether
@@ -3153,6 +3262,22 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     // the run's newest row.
     final deletedRuns = _deletedRunsFor(visible, grouping);
     final rowIndex = _rowIndexFor(visible);
+    _unreadLine?.follow(shown, loaded: _view.messages);
+    final firstUnread = _unreadLine?.eventId;
+    final unreadAt = firstUnread == null ? null : rowIndex.indexOf(firstUnread);
+    bool folded(int i) =>
+        galleries.hidden.contains(i) ||
+        memberships.hidden.contains(i) ||
+        deletedRuns.hidden.contains(i);
+    // The row that draws message [i]: its own, or the one it is folded into.
+    int drawnBy(int i) {
+      while (i > 0 && folded(i)) {
+        i--;
+      }
+      return i;
+    }
+
+    final unreadRow = unreadAt == null ? null : drawnBy(unreadAt);
 
     // After the frame rather than during it: an announcement is a platform call
     // and a build is not the place to make one, and the message being announced
@@ -3161,6 +3286,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       if (!mounted) return;
       announceIncoming(_view.messages, merged: chat.isMerged);
       countArrivals(visible);
+      _placeUnreadLine();
     });
 
     // Absent while the key store is being read, which is the honest default: a
@@ -3267,6 +3393,10 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                   return false;
                 },
                 child: messageList(
+                  jumpUp: JumpToNewButton(
+                    visible: _unreadLineAbove,
+                    onPressed: () => unawaited(_jumpToUnread()),
+                  ),
                   indexOfKey: (key) {
                     final i = rowIndex.indexOf(key);
                     return i == null ? null : 1 + uploads.length + i;
@@ -3304,9 +3434,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                     if (i == visible.length) {
                       return _historyFooter(chat);
                     }
-                    if (galleries.hidden.contains(i) ||
-                        memberships.hidden.contains(i) ||
-                        deletedRuns.hidden.contains(i)) {
+                    if (folded(i)) {
                       // Empty, but keyed: a reply chip that jumps to
                       // one of the album's photos still lands on it.
                       return KeyedSubtree(
@@ -3374,6 +3502,8 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                                 date: message.timestamp,
                                 onTap: () => jumpToDate(message.timestamp),
                               ),
+                            if (i == unreadRow)
+                              NewMessagesDivider(key: _unreadLineKey),
                             if (chat.isMerged &&
                                 NetworkChangeLine.belongs(
                                   context,
@@ -3638,12 +3768,14 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                                   // Not after a folded line either:
                                   // the bubble below it starts afresh.
                                   groupedWithPrevious:
+                                      i != unreadRow &&
                                       !deletedRuns.runs.containsKey(
                                         olderIndex,
                                       ) &&
                                       groupsWith(message, older),
                                   groupedWithNext:
                                       i > 0 &&
+                                      drawnBy(i - 1) != unreadRow &&
                                       !deletedRuns.runs.containsKey(i - 1) &&
                                       !needsDayDivider(
                                         visible[i - 1],

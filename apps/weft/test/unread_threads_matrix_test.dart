@@ -4,9 +4,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft/app/thread_attention.dart';
 import 'package:weft/data/matrix_chat_repository.dart';
+import 'package:weft/data/sms_chat_repository.dart';
+import 'package:weft/services/sms/sms_platform.dart';
+import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_notify/weft_notify.dart';
+import 'package:weft_sms/weft_sms.dart' show PhoneNumberParser;
 import 'package:weft_store/weft_store.dart';
+
+import 'support/sms_fixtures.dart';
 
 /// Unread threads, as the Matrix repository keeps them across every room.
 ///
@@ -167,10 +173,11 @@ void main() {
     );
   }
 
-  Future<void> start() async {
+  Future<void> start({SmsChatRepository? sms}) async {
     repository = MatrixChatRepository(
       _OfflineSession(client),
       settings: settings,
+      sms: sms,
     );
     await settle();
     repository.debugRebuild();
@@ -295,6 +302,135 @@ void main() {
     await repository.markMainTimelineRead(chatId, keepFlagged: true);
     repository.debugRebuild();
     expect(repository.chatForRoom(forumId)!.unreadCount, 0);
+  });
+
+  test('the read point is the receipt, then what this session read', () async {
+    final room = group(forumId);
+    await start();
+    await arrive(message(room, r'$a', 'hello', at(9)));
+    readRoom(room, r'$a', at(9, 30));
+    await arrive(message(room, r'$b', 'anyone?', at(10)));
+    repository.debugRebuild();
+    final chatId = repository.chatForRoom(forumId)!.id;
+
+    // When the message was sent, not when it was read.
+    expect(repository.readPoints(chatId), [
+      RoomRead(forumId, readTo: [(eventId: r'$a', at: at(9))]),
+    ]);
+
+    await repository.markRead(chatId);
+    expect(
+      repository.readPoints(chatId).single.readTo,
+      contains((eventId: r'$b', at: at(10))),
+    );
+  });
+
+  test('marking unread from a message is remembered, for the line', () async {
+    final room = group(forumId);
+    await start();
+    await arrive(message(room, r'$a', 'hello', at(9)));
+    await arrive(message(room, r'$b', 'anyone?', at(10)));
+    readRoom(room, r'$b', at(10, 30));
+    repository.debugRebuild();
+    final chatId = repository.chatForRoom(forumId)!.id;
+
+    await repository.markUnreadFrom(chatId, forumId, r'$b', before: r'$a');
+    expect(repository.readPoints(chatId).single.unreadFrom, (
+      eventId: r'$b',
+      at: at(10),
+    ));
+
+    // After a restart too, and for a message nothing here remembers.
+    await repository.markUnreadFrom(chatId, forumId, r'$old');
+    await repository.dispose();
+    await start();
+    expect(repository.readPoints(chatId).single.unreadFrom, (
+      eventId: r'$old',
+      at: null,
+    ));
+
+    // Marked again, as a whole: no message of its own any more.
+    await repository.markUnread(chatId);
+    expect(room.markedUnread, isTrue);
+    expect(repository.readPoints(chatId).single.unreadFrom, isNull);
+  });
+
+  test(
+    'marking unread offline is in the database for the next start',
+    () async {
+      final room = group(forumId);
+      await client.database.storeRoomUpdate(
+        forumId,
+        sdk.JoinedRoomUpdate(),
+        null,
+        client,
+      );
+      await start();
+      await arrive(message(room, r'$a', 'hello', at(9)));
+      repository.debugRebuild();
+      final chatId = repository.chatForRoom(forumId)!.id;
+      // This client has no server to reach, so the request fails.
+      await repository.markUnreadFrom(chatId, forumId, r'$a');
+
+      final stored = await client.database.getSingleRoom(client, forumId);
+      expect(markedUnreadFrom(stored!), r'$a');
+
+      await repository.markUnread(chatId);
+      final whole = await client.database.getSingleRoom(client, forumId);
+      expect(whole!.markedUnread, isTrue);
+      expect(markedUnreadFrom(whole), isNull);
+    },
+  );
+
+  test('a chat marked unread as a whole goes by the receipt', () async {
+    final room = group(forumId);
+    await start();
+    await arrive(message(room, r'$a', 'hello', at(9)));
+    await arrive(message(room, r'$b', 'anyone?', at(10)));
+    readRoom(room, r'$b', at(10, 30));
+    // Left behind by a client that only sends receipts.
+    room.roomAccountData['m.fully_read'] = sdk.BasicEvent(
+      type: 'm.fully_read',
+      content: {'event_id': r'$a'},
+    );
+    repository.debugRebuild();
+    final chatId = repository.chatForRoom(forumId)!.id;
+    await repository.markUnread(chatId);
+
+    expect(room.markedUnread, isTrue);
+    expect(repository.readPoints(chatId), [
+      RoomRead(forumId, readTo: [(eventId: r'$b', at: at(10))]),
+    ]);
+  });
+
+  test('a room never read says how many messages wait in it', () async {
+    final room = group(forumId);
+    await start();
+    await arrive(message(room, r'$a', 'hello', at(9)));
+    await arrive(message(room, r'$b', 'anyone?', at(10)));
+    room.notificationCount = 2;
+    repository.debugRebuild();
+    final chatId = repository.chatForRoom(forumId)!.id;
+    expect(repository.readPoints(chatId), [
+      const RoomRead(forumId, waiting: 2),
+    ]);
+  });
+
+  test('a text message thread says how many messages wait in it', () async {
+    final platform = FakeSmsChannel()
+      ..threads = [smsThreadRow(id: '7', title: 'Anna', unreadCount: 3)];
+    final gateway = SmsPlatform(channel: platform.channel);
+    final sms = SmsChatRepository(
+      gateway: gateway,
+      parser: const PhoneNumberParser(defaultCountryCode: '44'),
+    );
+    addTearDown(platform.dispose);
+    addTearDown(gateway.dispose);
+    await sms.start();
+    await start(sms: sms);
+
+    final chatId = sms.chats.single.id;
+    expect(repository.readPoints(chatId), [RoomRead(chatId, waiting: 3)]);
   });
 
   test('marking the whole chat read clears its threads too', () async {
