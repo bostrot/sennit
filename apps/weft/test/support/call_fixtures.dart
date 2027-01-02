@@ -116,8 +116,8 @@ const IceConfiguration turnAvailable = IceConfiguration(
 /// What a self-hosted Synapse with no `turn_uris` answers, and the sentence the
 /// SDK swallows.
 const String kNoRelayWarning =
-    'Your homeserver provides no call relay. Calls may only work on the same '
-    'network.';
+    'Your homeserver provides no call relay, so this call will only connect if '
+    'you are both on the same network.';
 
 const IceConfiguration turnMissing = IceConfiguration(
   availability: TurnAvailability.notConfigured,

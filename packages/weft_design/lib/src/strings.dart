@@ -49,6 +49,7 @@ class WeftDesignStrings {
     this.mentioned = 'mentions you',
     this.onNetwork = _englishOnNetwork,
     this.spoiler = spoilerFallbackText,
+    this.eventBody = _asWritten,
   });
 
   /// Screen-reader hint for the long-press that starts multi-select.
@@ -126,6 +127,10 @@ class WeftDesignStrings {
   /// already replaced with [spoilerFallbackText] there.
   final String spoiler;
 
+  /// The text of an event line, which the app may have in the reader's
+  /// language.
+  final String Function(String body) eventBody;
+
   /// Readable English, for a component with no scope above it.
   static const WeftDesignStrings english = WeftDesignStrings(
     selectHint: 'select',
@@ -172,6 +177,8 @@ String _englishDelivery(DeliveryState? state) => switch (state) {
   DeliveryState.failed => 'Not sent',
   null => '',
 };
+
+String _asWritten(String body) => body;
 
 String _englishKind(MessageKind kind) => switch (kind) {
   MessageKind.image => 'Photo',

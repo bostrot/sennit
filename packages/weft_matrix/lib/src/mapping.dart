@@ -1341,11 +1341,17 @@ int? _durationMs(Map<String, Object?> content) {
   return null;
 }
 
+/// The bodies of the call lines. The app puts them in the reader's language
+/// where it draws them.
+const String callStartedBody = '📞 Call started';
+const String callEndedBody = '📞 Call ended';
+const String callDeclinedBody = '📞 Call declined';
+
 /// The call events worth a bubble, and what that bubble says.
 const Map<String, String> _callEventBodies = {
-  sdk.EventTypes.CallInvite: '📞 Call started',
-  sdk.EventTypes.CallHangup: '📞 Call ended',
-  sdk.EventTypes.CallReject: '📞 Call declined',
+  sdk.EventTypes.CallInvite: callStartedBody,
+  sdk.EventTypes.CallHangup: callEndedBody,
+  sdk.EventTypes.CallReject: callDeclinedBody,
 };
 
 /// The name on a vote or an answer to an invitation.

@@ -708,7 +708,7 @@ class _ChatTileState extends State<ChatTile> {
       MessageKind.location => kind('📍'),
       MessageKind.sticker => words.messageKind(last.kind),
       MessageKind.poll => _pollPreview(words, last),
-      MessageKind.event => _ownWords(words, last),
+      MessageKind.event => words.eventBody(_ownWords(words, last)),
       MessageKind.text => _ownWords(words, last),
     };
   }

@@ -20951,5 +20951,70 @@
   "@connectStoppedThanks": {
     "description": "After an answer to connectStoppedTitle was tapped. The answer stands below it.",
     "maxLength": 48
+  },
+  "appearanceTheme": "Theme",
+  "@appearanceTheme": {
+    "description": "Heading over the light/dark choice in the appearance sheet.",
+    "maxLength": 24
+  },
+  "appearanceThemeAuto": "Auto",
+  "@appearanceThemeAuto": {
+    "description": "Theme segment: follow the system. Very short.",
+    "maxLength": 14
+  },
+  "appearanceThemeLight": "Light",
+  "@appearanceThemeLight": {
+    "description": "Theme segment: light. Very short.",
+    "maxLength": 14
+  },
+  "appearanceThemeDark": "Dark",
+  "@appearanceThemeDark": {
+    "description": "Theme segment: dark. Very short.",
+    "maxLength": 14
+  },
+  "appearanceAccent": "Accent",
+  "@appearanceAccent": {
+    "description": "Heading over the highlight colour swatches.",
+    "maxLength": 24
+  },
+  "appearanceDensity": "Density",
+  "@appearanceDensity": {
+    "description": "Heading over the slider for how tightly rows are packed.",
+    "maxLength": 24
+  },
+  "appearanceDensityCompact": "Compact",
+  "@appearanceDensityCompact": {
+    "description": "Density slider value: rows close together.",
+    "maxLength": 20
+  },
+  "appearanceDensityComfortable": "Comfortable",
+  "@appearanceDensityComfortable": {
+    "description": "Density slider value: rows with more room.",
+    "maxLength": 20
+  },
+  "appearanceDensityDefault": "Default",
+  "@appearanceDensityDefault": {
+    "description": "Density slider value: the standard spacing.",
+    "maxLength": 20
+  },
+  "callRelayNone": "Your homeserver provides no call relay, so this call will only connect if you are both on the same network.",
+  "@callRelayNone": {
+    "description": "Warning on the call screen: the homeserver offers no TURN relay.",
+    "maxLength": 200
+  },
+  "callRelaySignedOut": "Your session has expired, so Sennit could not get the relay details this call needs.",
+  "@callRelaySignedOut": {
+    "description": "Warning on the call screen: relay details need a valid sign-in.",
+    "maxLength": 200
+  },
+  "callRelayUnreachable": "Sennit could not get call relay details from your homeserver, so this call may not connect.",
+  "@callRelayUnreachable": {
+    "description": "Warning on the call screen: asking the homeserver for relay details failed.",
+    "maxLength": 200
+  },
+  "callStatusStarted": "Call started",
+  "@callStatusStarted": {
+    "description": "Line in a conversation and the chat list when someone placed a call.",
+    "maxLength": 40
   }
 }

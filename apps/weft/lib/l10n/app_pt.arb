@@ -3657,5 +3657,18 @@
   "connectStoppedError": "Travou ou mostrou um erro",
   "connectStoppedTrust": "Não sabia quem pode ler minhas conversas",
   "connectStoppedNote": "Enviado de forma anônima: sua resposta e “{network}”.",
-  "connectStoppedThanks": "Obrigado por contar"
+  "connectStoppedThanks": "Obrigado por contar",
+  "appearanceTheme": "Tema",
+  "appearanceThemeAuto": "Automático",
+  "appearanceThemeLight": "Claro",
+  "appearanceThemeDark": "Escuro",
+  "appearanceAccent": "Cor de destaque",
+  "appearanceDensity": "Densidade",
+  "appearanceDensityCompact": "Compacta",
+  "appearanceDensityComfortable": "Confortável",
+  "appearanceDensityDefault": "Padrão",
+  "callRelayNone": "Seu homeserver não oferece retransmissão de chamadas, então a chamada só será conectada se vocês estiverem na mesma rede.",
+  "callRelaySignedOut": "Sua sessão expirou, então o Sennit não conseguiu obter os dados de retransmissão desta chamada.",
+  "callRelayUnreachable": "O Sennit não conseguiu obter os dados de retransmissão do seu homeserver; a chamada pode não ser conectada.",
+  "callStatusStarted": "Chamada iniciada"
 }

@@ -22,6 +22,8 @@ import 'package:weft_call/weft_call.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_notify/weft_notify.dart';
+import 'package:weft_matrix/weft_matrix.dart'
+    show callDeclinedBody, callEndedBody, callStartedBody;
 import 'package:weft_richtext/weft_richtext.dart' show spoilerFallback;
 import 'package:weft_search/weft_search.dart';
 
@@ -50,6 +52,15 @@ extension WeftDomainLabels on AppL10n {
     MessageKind.poll => messageKindPoll,
     MessageKind.event => messageKindEvent,
     MessageKind.text => messageKindText,
+  };
+
+  /// [body] of an event line in the reader's language, when it is one of the
+  /// call lines; anything else as it is.
+  String eventBody(String body) => switch (body) {
+    callStartedBody => '📞 $callStatusStarted',
+    callEndedBody => '📞 $callStatusEnded',
+    callDeclinedBody => '📞 $callEndDeclined',
+    _ => body,
   };
 
   /// A message's delivery state in words.

@@ -1214,7 +1214,13 @@ class MessageBubble extends ConsumerWidget {
                                 children: [
                                   MessageTextScale(
                                     child: RichTextView.message(
-                                      message: message,
+                                      message: message.kind == MessageKind.event
+                                          ? message.copyWith(
+                                              body: context.l10n.eventBody(
+                                                message.body,
+                                              ),
+                                            )
+                                          : message,
                                       baseStyle:
                                           context.text.bodyMedium?.copyWith(
                                             fontSize: emojiCount > 0

@@ -3656,5 +3656,18 @@
   "connectStoppedError": "توقّف أو ظهر خطأ",
   "connectStoppedTrust": "لم أعرف من يمكنه قراءة محادثاتي",
   "connectStoppedNote": "يُرسل دون هوية: إجابتك و«{network}».",
-  "connectStoppedThanks": "شكرًا لإخبارنا"
+  "connectStoppedThanks": "شكرًا لإخبارنا",
+  "appearanceTheme": "السمة",
+  "appearanceThemeAuto": "تلقائي",
+  "appearanceThemeLight": "فاتحة",
+  "appearanceThemeDark": "داكنة",
+  "appearanceAccent": "لون التمييز",
+  "appearanceDensity": "الكثافة",
+  "appearanceDensityCompact": "مضغوطة",
+  "appearanceDensityComfortable": "مريحة",
+  "appearanceDensityDefault": "افتراضية",
+  "callRelayNone": "لا يوفّر خادمك (homeserver) ترحيلًا للمكالمات، لذا لن تتصل هذه المكالمة إلا إذا كنتما على الشبكة نفسها.",
+  "callRelaySignedOut": "انتهت صلاحية جلستك، لذا تعذّر على Sennit الحصول على بيانات الترحيل اللازمة لهذه المكالمة.",
+  "callRelayUnreachable": "تعذّر على Sennit الحصول على بيانات ترحيل المكالمات من خادمك، وقد لا تتصل هذه المكالمة.",
+  "callStatusStarted": "بدأت المكالمة"
 }
