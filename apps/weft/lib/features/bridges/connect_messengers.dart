@@ -8,6 +8,7 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 
 import '../../app/billing_providers.dart';
+import '../../app/bridge_state_providers.dart';
 import '../../app/first_steps.dart' show runsOnPhone;
 import '../../app/localisation.dart';
 import 'bridge_browser_sign_in.dart' show browserSignInAvailable;
@@ -41,13 +42,13 @@ final messengerOffersProvider =
       }
 
       final rooms = ref.read(detectedBridgesProvider);
-      final (published, bots, invited) = await (
+      final invitedTo = _invited(ref);
+      final (published, bots) = await (
         ref.read(bridgeEndpointsProvider.future),
         look(
           ref.read(bridgeBotProbeProvider)({for (final b in rooms) b.network}),
           const <DetectedBridge>[],
         ),
-        _invited(ref),
       ).wait;
       var urls = _byNetwork(published);
       // A bot nobody published was most likely just added, after the copy here
@@ -64,6 +65,11 @@ final messengerOffersProvider =
         for (final bridge in [...bots, ...rooms])
           if (bridge.network != ChatNetwork.unknown) bridge.network: bridge,
       };
+      // Asked of another server, which may be slow: only waited for when
+      // something on offer depends on it.
+      final invited = found.keys.any(kInviteOnlyNetworks.contains)
+          ? await invitedTo
+          : const <ChatNetwork>{};
       final offers = [
         for (final bridge in found.values)
           if (!kInviteOnlyNetworks.contains(bridge.network) ||
@@ -109,8 +115,13 @@ class ConnectMessengers extends ConsumerStatefulWidget {
 }
 
 class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
+  /// What each messenger's bridge answered here. No entry: not known yet.
   final Map<ChatNetwork, List<BridgeLogin>> _logins = {};
+
+  /// The messengers whose bridge failed, or has not answered in time.
+  final Set<ChatNetwork> _failed = {};
   final Set<ChatNetwork> _asked = {};
+  final Set<Timer> _waiting = {};
 
   /// The messenger whose row asks what stopped the person.
   ChatNetwork? _question;
@@ -127,24 +138,50 @@ class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
     }
   }
 
-  /// Whether [offer] is connected already. Silent when that cannot be told:
-  /// its button then says "Connect", and the sign-in says what is wrong.
+  @override
+  void dispose() {
+    for (final timer in _waiting) {
+      timer.cancel();
+    }
+    super.dispose();
+  }
+
+  /// Asks whether [offer] is connected already.
   Future<void> _check(MessengerOffer offer) async {
+    final network = offer.bridge.network;
     final backend = _backend(offer);
-    if (backend == null) return;
+    if (backend == null) {
+      setState(() => _failed.add(network));
+      return;
+    }
+    setState(() => _failed.remove(network));
+    final patience = Timer(kBridgeStatusPatience, () {
+      setState(() {
+        _logins.remove(network);
+        _failed.add(network);
+      });
+    });
+    _waiting.add(patience);
     try {
       final whoami = await backend.whoami();
       final logins = whoami.logins;
       if (!mounted) return;
       // The chat list then knows what is on its way.
-      ref
-          .read(signedOutNetworksProvider.notifier)
-          .record(offer.bridge.network, whoami);
-      setState(() => _logins[offer.bridge.network] = logins);
+      ref.read(signedOutNetworksProvider.notifier).record(network, whoami);
+      setState(() {
+        _logins[network] = logins;
+        _failed.remove(network);
+      });
       if (logins.isNotEmpty) widget.onConnected();
-    } on BridgeException {
-      // Left as it is.
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _logins.remove(network);
+        _failed.add(network);
+      });
     } finally {
+      patience.cancel();
+      _waiting.remove(patience);
       backend.dispose();
     }
   }
@@ -173,6 +210,18 @@ class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
     )) {
       setState(() => _question = network);
     }
+  }
+
+  _OfferState _stateOf(ChatNetwork network) {
+    if (_logins[network] case final logins?) {
+      return logins.isEmpty ? _OfferState.open : _OfferState.connected;
+    }
+    if (_failed.contains(network)) return _OfferState.failed;
+    return switch (ref.watch(lastKnownStatesProvider)?.of(network.id)) {
+      null => _OfferState.checking,
+      BridgeWhoami(logins: []) => _OfferState.wasOpen,
+      _ => _OfferState.connected,
+    };
   }
 
   Future<void> _all() async {
@@ -237,8 +286,9 @@ class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
           for (final offer in list.take(ConnectMessengers.shown)) ...[
             _OfferRow(
               network: offer.bridge.network,
-              connected: _logins[offer.bridge.network]?.isNotEmpty ?? false,
+              state: _stateOf(offer.bridge.network),
               onConnect: () => unawaited(_connect(offer)),
+              onRetry: () => unawaited(_check(offer)),
             ),
             if (_question == offer.bridge.network)
               ConnectQuestion(
@@ -259,43 +309,61 @@ class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
   }
 }
 
+/// What is known of one offered messenger. Only [open], an answer given now,
+/// has the Connect button.
+enum _OfferState { checking, wasOpen, failed, open, connected }
+
 class _OfferRow extends StatelessWidget {
   const _OfferRow({
     required this.network,
-    required this.connected,
+    required this.state,
     required this.onConnect,
+    required this.onRetry,
   });
 
   final ChatNetwork network;
-  final bool connected;
+  final _OfferState state;
   final VoidCallback onConnect;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final large = MediaQuery.textScalerOf(context).scale(10) > 14;
-    final needs = connectNeeds(
-      l10n,
-      network,
-      onPhone: runsOnPhone,
-      browser: browserSignInAvailable,
-    );
-    final state = connected
-        ? _Connected(l10n.firstMessengersConnected)
-        : Semantics(
-            label: l10n.firstMessengersConnectTo(network.label),
-            button: true,
-            excludeSemantics: true,
-            onTap: onConnect,
-            child: FilledButton.tonal(
-              style: FilledButton.styleFrom(
-                backgroundColor: context.colors.primary.withValues(alpha: 0.12),
-                foregroundColor: context.colors.primary,
-              ),
-              onPressed: onConnect,
-              child: Text(l10n.bridgesConnect),
-            ),
-          );
+    final line = switch (state) {
+      _OfferState.checking => l10n.bridgesStatusChecking,
+      _OfferState.wasOpen => l10n.bridgesStatusNotConnected,
+      _OfferState.failed => l10n.bridgesStatusOffline,
+      _OfferState.open => connectNeeds(
+        l10n,
+        network,
+        onPhone: runsOnPhone,
+        browser: browserSignInAvailable,
+      ),
+      _OfferState.connected => null,
+    };
+    final action = switch (state) {
+      _OfferState.checking || _OfferState.wasOpen => null,
+      _OfferState.connected => _Connected(l10n.firstMessengersConnected),
+      _OfferState.failed => OutlinedButton(
+        onPressed: onRetry,
+        child: Text(l10n.settingsTryAgain),
+      ),
+      _OfferState.open => Semantics(
+        label: l10n.firstMessengersConnectTo(network.label),
+        button: true,
+        excludeSemantics: true,
+        onTap: onConnect,
+        child: FilledButton.tonal(
+          style: FilledButton.styleFrom(
+            backgroundColor: context.colors.primary.withValues(alpha: 0.12),
+            foregroundColor: context.colors.primary,
+          ),
+          onPressed: onConnect,
+          child: Text(l10n.bridgesConnect),
+        ),
+      ),
+    };
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: WeftSpace.md,
@@ -310,19 +378,19 @@ class _OfferRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(network.label, style: context.text.bodyLarge),
-                if (needs != null && !connected)
+                if (line != null)
                   Text(
-                    needs,
+                    line,
                     style: context.text.bodyMedium?.copyWith(
                       color: context.colors.onSurfaceVariant,
                     ),
                   ),
                 // Under the name once the two do not fit beside each other.
-                if (large) state,
+                if (large) ?action,
               ],
             ),
           ),
-          if (!large) ...[const SizedBox(width: WeftSpace.sm), state],
+          if (!large) ...[const SizedBox(width: WeftSpace.sm), ?action],
         ],
       ),
     );

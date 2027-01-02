@@ -7949,6 +7949,10 @@
       }
     }
   },
+  "bridgesStatusChecking": "Checking…",
+  "@bridgesStatusChecking": {
+    "description": "Quiet line under a messenger's name while its bridge has not yet answered whether it is connected. Keep under ~24 chars."
+  },
   "bridgesStatusOffline": "Not responding right now",
   "@bridgesStatusOffline": {
     "description": "Status line when the server-side service for this messenger is not responding."

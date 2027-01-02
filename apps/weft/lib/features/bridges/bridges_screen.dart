@@ -11,6 +11,7 @@ import 'package:weft_store/weft_store.dart';
 import '../../app/a11y.dart';
 import '../../app/billing_providers.dart';
 import '../../app/bridge_endpoints.dart';
+import '../../app/bridge_state_providers.dart';
 import '../../app/first_start_page.dart';
 import '../../app/first_steps.dart' show runsOnPhone;
 import '../../app/l10n_labels.dart';
@@ -66,10 +67,18 @@ void _saveBridges(SettingsStore settings, List<_StoredBridge> bridges) {
   });
 }
 
+/// How long a bridge may take to answer before its row says so and offers to
+/// try again. An answer that still comes after it counts.
+const kBridgeStatusPatience = Duration(seconds: 20);
+
 /// What one network's row knows about its connection.
+///
+/// [confirmed] when [whoami] is what the bridge answered here; otherwise it is
+/// at most the last known state, and nothing is offered on the strength of it.
 typedef _NetworkStatus = ({
   BridgeWhoami? whoami,
-  BridgeException? error,
+  bool confirmed,
+  bool failed,
   bool checking,
 });
 
@@ -110,8 +119,21 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
 
   bool _refreshing = false;
 
+  /// The newest check of each row; an older one that answers later is dropped.
+  final Map<String, int> _checks = {};
+  final Set<Timer> _waiting = {};
+
+  /// The hand-added bridges that have answered since the screen opened.
+  final Set<String> _answered = {};
+
+  /// Whether the look for messengers has taken longer than it should.
+  bool _slow = false;
+
   /// Whether the look for messengers begun on open is still running.
   bool _searching = true;
+
+  /// Counts the looks for bridges; only the latest one is taken.
+  int _looks = 0;
 
   /// Whether the last look could not ask the server.
   bool _searchFailed = false;
@@ -127,6 +149,11 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
   void initState() {
     super.initState();
     _bridges = _loadBridges(ref.read(storesProvider).settings);
+    final known = ref.read(lastKnownStatesProvider);
+    for (final bridge in _bridges) {
+      _health[bridge.id] = known?.of(bridge.id);
+    }
+    _wait(() => setState(() => _slow = true));
     _detect();
     _probeAll();
     unawaited(_discover());
@@ -147,6 +174,10 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
           if (added.isEmpty) return;
           setState(() {});
           for (final found in added) {
+            // While the server is still being asked which bridges have an
+            // API, only one with its address known can be asked rightly; the
+            // others are asked when the look is through.
+            if (_searching && !_endpoints.containsKey(found.key)) continue;
             unawaited(_check(found));
           }
         });
@@ -154,6 +185,22 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     } on Object {
       // No heartbeat, no retries — the single detect above already ran.
     }
+  }
+
+  @override
+  void dispose() {
+    for (final timer in _waiting) {
+      timer.cancel();
+    }
+    super.dispose();
+  }
+
+  /// Runs [late] unless the returned timer is cancelled within
+  /// [kBridgeStatusPatience].
+  Timer _wait(VoidCallback late) {
+    final timer = Timer(kBridgeStatusPatience, late);
+    _waiting.add(timer);
+    return timer;
   }
 
   /// What the server already runs, from m.bridge state in joined rooms.
@@ -215,25 +262,56 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
   /// Failures are silent — a server that will not answer profile lookups for
   /// strangers, or publishes no bridges, is not an error to report.
   Future<void> _discover({bool fresh = false}) async {
+    // A later look takes over: Try again while this one hangs.
+    final turn = ++_looks;
     var failed = false;
     Future<T> look<T>(Future<T> answer, T none) async {
       try {
         return await answer;
-      } on BridgeSearchFailed {
+      } on Object {
         failed = true;
         return none;
       }
     }
 
-    Future<Map<String, Uri>> lookAfresh() =>
-        look(ref.read(freshBridgeEndpointsProvider.future), const {});
+    Future<Map<String, Uri>> lookAfresh() => look(
+      ref.read(freshBridgeEndpointsProvider.future),
+      const <String, Uri>{},
+    );
     final endpoints = fresh
         ? lookAfresh()
-        : ref.read(bridgeEndpointsProvider.future);
+        : look(ref.read(bridgeEndpointsProvider.future), const <String, Uri>{});
     final probed = look(_probeBots(), const <DetectedBridge>[]);
     final invitedTo = _invitedNetworks();
-    var (found, bots, invited) = await (endpoints, probed, invitedTo).wait;
-    if (!mounted) return;
+    // A messenger whose API is published is asked as soon as that list is in,
+    // without waiting for the bots or for the licence server.
+    final asked = <String>{};
+    unawaited(
+      endpoints.then((published) {
+        if (!mounted || turn != _looks || published.isEmpty) return;
+        setState(() {
+          _endpoints = _byKey({
+            for (final MapEntry(:key, :value) in published.entries)
+              if (!kInviteOnlyNetworks.contains(
+                ChatNetwork.fromBridgeProtocol(key),
+              ))
+                key: value,
+          });
+        });
+        for (final network in _networks) {
+          if (!_endpoints.containsKey(network.key)) continue;
+          asked.add(network.key);
+          unawaited(_check(network));
+        }
+      }, onError: (_) {}),
+    );
+    var (found, bots) = await (endpoints, probed).wait;
+    final inviteOnly = [
+      ...found.keys.map(ChatNetwork.fromBridgeProtocol),
+      ...bots.map((bot) => bot.network),
+    ].any(kInviteOnlyNetworks.contains);
+    final invited = inviteOnly ? await invitedTo : const <ChatNetwork>{};
+    if (!mounted || turn != _looks) return;
     // An invite-only bridge the server runs is offered only to an account it
     // was opened to. One the account already uses shows up through its rooms
     // instead, which this leaves alone.
@@ -260,7 +338,7 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
             ? bots.isEmpty && _networks.isEmpty
             : bots.any((bot) => !published.contains(bot.key)))) {
       final fresh = await lookAfresh();
-      if (!mounted) return;
+      if (!mounted || turn != _looks) return;
       if (fresh.isNotEmpty) {
         found = {
           for (final MapEntry(:key, :value) in fresh.entries)
@@ -271,20 +349,24 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     }
     if (fresh && found.isNotEmpty) ref.invalidate(bridgeEndpointsProvider);
     setState(() {
-      if (found.isNotEmpty || !fresh) {
-        _endpoints = {
-          for (final MapEntry(:key, :value) in found.entries)
-            if (_endpointBridge(key) case final bridge?)
-              bridge.key: (found: bridge, url: value),
-        };
-      }
+      if (found.isNotEmpty || !fresh) _endpoints = _byKey(found);
       if (bots.isNotEmpty || !fresh) _probed = bots;
       _searching = false;
       _searchFailed = failed;
       _detect();
     });
-    await Future.wait(_networks.map(_check));
+    await Future.wait(
+      _networks.where((network) => !asked.contains(network.key)).map(_check),
+    );
   }
+
+  Map<String, ({DetectedBridge found, Uri url})> _byKey(
+    Map<String, Uri> published,
+  ) => {
+    for (final MapEntry(:key, :value) in published.entries)
+      if (_endpointBridge(key) case final bridge?)
+        bridge.key: (found: bridge, url: value),
+  };
 
   /// The bridge a well-known key names: a network Sennit knows, or one
   /// under its own name.
@@ -324,38 +406,81 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     }
   }
 
+  /// What [found]'s row goes by: this visit's answer, or until there is one
+  /// what was last known.
+  _NetworkStatus? _statusOf(DetectedBridge found) {
+    if (_status[found.key] case final status?) return status;
+    final known = ref.read(lastKnownStatesProvider)?.of(found.key);
+    if (known == null) return null;
+    return (whoami: known, confirmed: false, failed: false, checking: false);
+  }
+
   /// Asks one network whether it is connected, and as whom.
   Future<void> _check(DetectedBridge found) async {
     final backend = _backendFor(found);
-    if (backend == null) return;
-    final previous = _status[found.key];
+    if (backend == null && kDemoMode) return;
+    final turn = _checks[found.key] = (_checks[found.key] ?? 0) + 1;
+    final previous = _statusOf(found);
+    final failure = (
+      whoami: previous?.whoami,
+      confirmed: false,
+      failed: true,
+      checking: false,
+    );
+    if (backend == null) {
+      // Nothing to ask with: only said once there was a way in to use.
+      if (found.botUserId != null || _endpoints.containsKey(found.key)) {
+        setState(() => _status[found.key] = failure);
+      }
+      return;
+    }
     setState(() {
       _status[found.key] = (
         whoami: previous?.whoami,
-        error: null,
+        confirmed: previous?.confirmed ?? false,
+        failed: false,
         checking: true,
       );
     });
+    final patience = _wait(() {
+      if (_checks[found.key] != turn) return;
+      setState(() => _status[found.key] = failure);
+      announce(context, '${found.label}: ${context.l10n.bridgesStatusOffline}');
+    });
     _NetworkStatus result;
     try {
-      result = (whoami: await backend.whoami(), error: null, checking: false);
-    } on BridgeException catch (e) {
-      result = (whoami: null, error: e, checking: false);
+      final whoami = await backend.whoami();
+      // With the server's list unread, a bot nobody has a chat with says
+      // nothing about a sign-in made through the API.
+      result =
+          _searchFailed &&
+              whoami.logins.isEmpty &&
+              !_endpoints.containsKey(found.key)
+          ? failure
+          : (whoami: whoami, confirmed: true, failed: false, checking: false);
+    } on Object {
+      result = failure;
     } finally {
+      patience.cancel();
+      _waiting.remove(patience);
       backend.dispose();
     }
-    if (!mounted) return;
+    if (!mounted || _checks[found.key] != turn) return;
     setState(() => _status[found.key] = result);
     // The chats on this network, and the inbox's menu, read the same answer.
-    if (result.whoami case final whoami? when found.bridge == null) {
-      ref
-          .read(signedOutNetworksProvider.notifier)
-          .record(found.network, whoami);
+    if (result.confirmed) {
+      if (found.bridge == null) {
+        ref
+            .read(signedOutNetworksProvider.notifier)
+            .record(found.network, result.whoami!);
+      } else {
+        ref.read(lastKnownStatesProvider)?.save(found.key, result.whoami!);
+      }
     }
     if (found.bridge == null) {
       ref
           .read(failingBridgesProvider.notifier)
-          .mark(found.network, failing: result.error != null);
+          .mark(found.network, failing: result.failed);
     }
     // A check finishing is a spinner giving way to a sentence, in a row that
     // may be well off screen — and this screen exists to answer "is it
@@ -485,11 +610,8 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     );
   }
 
-  Future<void> _probeAll() async {
-    for (final bridge in _bridges) {
-      await _probe(bridge);
-    }
-  }
+  // All at once: one that does not answer holds up no other.
+  Future<void> _probeAll() => Future.wait(_bridges.map(_probe));
 
   Future<void> _refresh() async {
     if (_refreshing) return;
@@ -503,30 +625,52 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
 
   Future<void> _probe(_StoredBridge bridge) async {
     final name = ChatNetwork.fromId(bridge.networkId).label;
-    final client = _clientFor(bridge);
+    BridgeLoginBackend? client;
+    try {
+      client = ref.read(bridgeBackendFactoryProvider)(
+        ChatNetwork.fromId(bridge.networkId),
+        provisioningUrl: Uri.parse(bridge.url),
+      );
+    } on Object {
+      client = null;
+    }
+    if (client == null) return;
+    setState(() => _errors.remove(bridge.id));
+    final patience = _wait(() {
+      setState(() {
+        _answered.remove(bridge.id);
+        _errors[bridge.id] = context.l10n.bridgesStatusOffline;
+      });
+    });
     try {
       final whoami = await client.whoami();
       if (!mounted) return;
       setState(() {
         _health[bridge.id] = whoami;
+        _answered.add(bridge.id);
         _errors.remove(bridge.id);
       });
+      ref.read(lastKnownStatesProvider)?.save(bridge.id, whoami);
       announce(
         context,
         '${whoami.networkName ?? name}: ${_reachedLabel(whoami)}',
       );
-    } on BridgeException catch (e) {
+    } on Object catch (e) {
       if (!mounted) return;
       // The bridge's own sentence when it sent one — it is specific and
       // already in whatever language the bridge speaks — and Sennit's
       // translated one for a status code the bridge said nothing about.
-      final reason = context.l10n.bridgeFailure(e) ?? e.message;
+      final reason = e is BridgeException
+          ? context.l10n.bridgeFailure(e) ?? e.message
+          : context.l10n.bridgesStatusOffline;
       setState(() {
-        _health[bridge.id] = null;
+        _answered.remove(bridge.id);
         _errors[bridge.id] = reason;
       });
       announce(context, context.l10n.bridgesUnreachable(name, reason));
     } finally {
+      patience.cancel();
+      _waiting.remove(patience);
       client.dispose();
     }
   }
@@ -787,7 +931,7 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
   /// Whether [found] belongs to the ones in use, over those on offer: an
   /// account is on it, or was, and its chats are here.
   bool _inUse(DetectedBridge found) {
-    final whoami = _status[found.key]?.whoami;
+    final whoami = _statusOf(found)?.whoami;
     return whoami == null ? found.roomCount > 0 : whoami.logins.isNotEmpty;
   }
 
@@ -809,12 +953,15 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
       found: found,
       bridge: _bridgeOf(found),
       imageHeaders: ref.watch(mediaHeadersProvider),
-      status: _status[found.key],
+      status: _statusOf(found),
       canConnect: found.botUserId != null || _endpoints.containsKey(found.key),
+      searching: _searching && !_slow,
+      searchFailed: _searchFailed || (_searching && _slow),
       onConnect: () => _connect(found),
       onReconnect: (login) => _connect(found, relogin: login),
       onDisconnect: (login) => _disconnect(found, login),
-      onRetry: () => _check(found),
+      // A look that failed is what has to be tried again.
+      onRetry: () => _searchFailed || _searching ? _refresh() : _check(found),
       onOpenChat: found.botUserId == null
           ? null
           : () => _openBotChat(found.botUserId!),
@@ -889,7 +1036,9 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
         _BridgeCard(
           bridge: bridge,
           whoami: _health[bridge.id],
+          confirmed: _answered.contains(bridge.id),
           error: _errors[bridge.id],
+          onRetry: () => _probe(bridge),
           onLogin: () => _startLogin(bridge),
           onReconnect: (login) => _startLogin(bridge, relogin: login),
           onRemove: () => _removeBridge(bridge),
@@ -923,14 +1072,9 @@ Future<void> showBridgePrivacy(BuildContext context, WidgetRef ref) =>
 
 /// The sentence under a network's name.
 String _statusLine(AppL10n l10n, DetectedBridge found, _NetworkStatus? status) {
-  if (status == null) {
-    return found.roomCount > 0
-        ? l10n.bridgesStatusChats(found.roomCount)
-        : l10n.bridgesStatusNotConnected;
-  }
-  if (status.error != null) return l10n.bridgesStatusOffline;
-  final whoami = status.whoami;
-  if (whoami == null) return l10n.bridgeFlowConnecting;
+  if (status?.failed ?? false) return l10n.bridgesStatusOffline;
+  final whoami = status?.whoami;
+  if (whoami == null) return l10n.bridgesStatusChecking;
   if (whoami.logins.isEmpty) return l10n.bridgesStatusNotConnected;
   return [
     for (final login in whoami.logins) _loginLine(l10n, found.label, login),
@@ -1141,6 +1285,8 @@ class _NetworkRow extends StatelessWidget {
     required this.found,
     required this.status,
     required this.canConnect,
+    required this.searching,
+    required this.searchFailed,
     required this.onConnect,
     required this.onReconnect,
     required this.onDisconnect,
@@ -1160,6 +1306,10 @@ class _NetworkRow extends StatelessWidget {
 
   /// Whether there is any way in at all: a bot to talk to or an API.
   final bool canConnect;
+
+  /// Whether the server is still being asked what it offers, or could not be.
+  final bool searching;
+  final bool searchFailed;
   final VoidCallback onConnect;
   final ValueChanged<BridgeLogin> onReconnect;
   final ValueChanged<BridgeLogin> onDisconnect;
@@ -1174,41 +1324,57 @@ class _NetworkRow extends StatelessWidget {
     final logins = status?.whoami?.logins ?? const <BridgeLogin>[];
     final broken = logins.where((l) => l.state.needsAttention).firstOrNull;
     final checking = status?.checking ?? false;
-    final failed = status?.error != null;
+    // The demo has no bridge to ask, and draws what its rooms say.
+    final confirmed = kDemoMode || (status?.confirmed ?? false);
+    // No way in, and nothing left that could turn one up.
+    final noWayIn = !canConnect && !searching && !searchFailed;
+    final failed =
+        (status?.failed ?? false) ||
+        (!canConnect && searchFailed) ||
+        (searchFailed && !checking && status?.confirmed != true);
 
     // Beside each other a name and a button no longer fit in large text.
     final large = MediaQuery.textScalerOf(context).scale(10) > 14;
 
     // What it takes to connect says more than that it is not connected.
-    final idle = !failed && logins.isEmpty && (canConnect || status != null);
-    final line =
-        (idle && (status?.whoami != null || found.roomCount == 0)
-            ? connectNeeds(
-                l10n,
-                found.network,
-                onPhone: runsOnPhone,
-                browser: browserSignInAvailable,
-              )
-            : null) ??
-        _statusLine(l10n, found, status);
+    final idle = !failed && confirmed && logins.isEmpty;
+    final String line;
+    if (failed) {
+      line = l10n.bridgesStatusOffline;
+    } else if (status == null && (noWayIn || kDemoMode)) {
+      line = found.roomCount > 0
+          ? l10n.bridgesStatusChats(found.roomCount)
+          : l10n.bridgesStatusNotConnected;
+    } else {
+      line =
+          (idle && (status?.whoami != null || found.roomCount == 0)
+              ? connectNeeds(
+                  l10n,
+                  found.network,
+                  onPhone: runsOnPhone,
+                  browser: browserSignInAvailable,
+                )
+              : null) ??
+          _statusLine(l10n, found, status);
+    }
 
     final openApp = logins.any((l) => l.phoneAway)
         ? networkAppOpener(context, found.network)
         : null;
 
     final Widget? primary;
-    if (!canConnect) {
-      primary = OutlinedButton(
-        onPressed: onAddUrl,
-        child: Text(l10n.bridgesAddManually),
-      );
-    } else if (checking && status?.whoami == null) {
-      primary = null;
-    } else if (failed) {
+    if (failed) {
       primary = OutlinedButton(
         onPressed: onRetry,
         child: Text(l10n.settingsTryAgain),
       );
+    } else if (noWayIn) {
+      primary = OutlinedButton(
+        onPressed: onAddUrl,
+        child: Text(l10n.bridgesAddManually),
+      );
+    } else if (!confirmed || !canConnect) {
+      primary = null;
     } else if (broken != null) {
       primary = FilledButton(
         onPressed: () => onReconnect(broken),
@@ -1236,12 +1402,12 @@ class _NetworkRow extends StatelessWidget {
     }
 
     final menu = <PopupMenuEntry<void>>[
-      if (canConnect && logins.isNotEmpty)
+      if (canConnect && confirmed && logins.isNotEmpty)
         PopupMenuItem(
           onTap: onConnect,
           child: Text(l10n.bridgesAddAnotherAccount),
         ),
-      for (final login in logins)
+      for (final login in confirmed ? logins : const <BridgeLogin>[])
         PopupMenuItem(
           onTap: () => onDisconnect(login),
           child: Text(
@@ -1251,7 +1417,8 @@ class _NetworkRow extends StatelessWidget {
           ),
         ),
       if (onOpenChat != null) ...[
-        if (logins.isNotEmpty || canConnect) const PopupMenuDivider(),
+        if (confirmed && (logins.isNotEmpty || canConnect))
+          const PopupMenuDivider(),
         PopupMenuItem(
           onTap: onOpenChat,
           child: Text(l10n.bridgesAdvancedOpenChat(name)),
@@ -1428,7 +1595,9 @@ class _BridgeCard extends StatelessWidget {
   const _BridgeCard({
     required this.bridge,
     required this.whoami,
+    required this.confirmed,
     required this.error,
+    required this.onRetry,
     required this.onLogin,
     required this.onReconnect,
     required this.onRemove,
@@ -1437,7 +1606,11 @@ class _BridgeCard extends StatelessWidget {
 
   final _StoredBridge bridge;
   final BridgeWhoami? whoami;
+
+  /// Whether [whoami] was answered here, rather than last known.
+  final bool confirmed;
   final String? error;
+  final VoidCallback onRetry;
   final VoidCallback onLogin;
   final ValueChanged<BridgeLogin> onReconnect;
   final VoidCallback onRemove;
@@ -1533,7 +1706,11 @@ class _BridgeCard extends StatelessWidget {
             else if (whoami == null)
               Semantics(
                 label: context.l10n.bridgesChecking(network.label),
-                child: const LinearProgressIndicator(minHeight: 2),
+                excludeSemantics: true,
+                child: Text(
+                  context.l10n.bridgesStatusChecking,
+                  style: context.text.bodySmall,
+                ),
               )
             else if (whoami!.logins.isEmpty)
               Text(
@@ -1579,37 +1756,47 @@ class _BridgeCard extends StatelessWidget {
                       // Three accounts on one bridge is three buttons reading
                       // "Sign out", and signing out of the wrong one costs a
                       // full re-pairing.
-                      if (login.state.needsAttention)
+                      if (confirmed && login.state.needsAttention)
                         TextButton(
                           onPressed: () => onReconnect(login),
                           child: Text(context.l10n.bridgesReconnect),
                         ),
-                      NamedButton(
-                        label: context.l10n.bridgesSignOutOf(login.label),
-                        onPressed: () => onLogout(login),
-                        child: TextButton(
+                      if (confirmed)
+                        NamedButton(
+                          label: context.l10n.bridgesSignOutOf(login.label),
                           onPressed: () => onLogout(login),
-                          child: Text(context.l10n.bridgesDisconnect),
+                          child: TextButton(
+                            onPressed: () => onLogout(login),
+                            child: Text(context.l10n.bridgesDisconnect),
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
             const SizedBox(height: WeftSpace.sm),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: FilledButton.tonalIcon(
-                onPressed: error != null ? null : onLogin,
-                // `login_rounded` is one of the two arrows in this app that
-                // Material does not mirror for itself — see [WeftMirroredIcon].
-                icon: const WeftMirroredIcon(Icons.login_rounded, size: 18),
-                label: Text(
-                  (whoami?.logins.isEmpty ?? true)
-                      ? context.l10n.loginSignIn
-                      : context.l10n.bridgesAddAnotherAccount,
+            if (error != null)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: OutlinedButton(
+                  onPressed: onRetry,
+                  child: Text(context.l10n.settingsTryAgain),
+                ),
+              )
+            else if (confirmed)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: FilledButton.tonalIcon(
+                  onPressed: onLogin,
+                  // `login_rounded` is one of the two arrows in this app that
+                  // Material does not mirror for itself — see [WeftMirroredIcon].
+                  icon: const WeftMirroredIcon(Icons.login_rounded, size: 18),
+                  label: Text(
+                    (whoami?.logins.isEmpty ?? true)
+                        ? context.l10n.loginSignIn
+                        : context.l10n.bridgesAddAnotherAccount,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),

@@ -1358,6 +1358,7 @@
   "bridgesStatusConnecting": "{account} : connexion…",
   "bridgesStatusNotConnected": "Non connecté",
   "bridgesStatusChats": "{count, plural, =1{1 discussion} other{{count} discussions}}",
+  "bridgesStatusChecking": "Vérification…",
   "bridgesStatusOffline": "Ne répond pas pour le moment",
   "bridgesConnect": "Connecter",
   "bridgesReconnect": "Reconnecter",

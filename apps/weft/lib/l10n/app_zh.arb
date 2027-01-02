@@ -1359,6 +1359,7 @@
   "bridgesStatusConnecting": "{account}：正在连接…",
   "bridgesStatusNotConnected": "未连接",
   "bridgesStatusChats": "{count, plural, other{{count} 个聊天}}",
+  "bridgesStatusChecking": "正在检查…",
   "bridgesStatusOffline": "暂时没有响应",
   "bridgesConnect": "连接",
   "bridgesReconnect": "重新连接",

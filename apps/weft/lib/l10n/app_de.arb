@@ -1358,6 +1358,7 @@
   "bridgesStatusConnecting": "{account}: verbindet …",
   "bridgesStatusNotConnected": "Nicht verbunden",
   "bridgesStatusChats": "{count, plural, =1{1 Chat} other{{count} Chats}}",
+  "bridgesStatusChecking": "Wird geprüft…",
   "bridgesStatusOffline": "Antwortet gerade nicht",
   "bridgesConnect": "Verbinden",
   "bridgesReconnect": "Neu verbinden",
