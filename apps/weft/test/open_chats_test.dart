@@ -42,6 +42,35 @@ void main() {
     expect(chats.isOpen('a'), isTrue);
   });
 
+  test('a chat under the app lock is not being read', () {
+    var locked = false;
+    final told = <Set<String>>[];
+    final chats = OpenChats(
+      isForeground: () => true,
+      isLocked: () => locked,
+      onChanged: told.add,
+    )..enter('a');
+    expect(chats.isOpen('a'), isTrue);
+
+    locked = true;
+    chats.lockChanged();
+    expect(chats.isOpen('a'), isFalse);
+
+    // A notification tapped at the PIN screen opens its chat under the lock.
+    chats.enter('b');
+    expect(chats.isOpen('b'), isFalse);
+
+    locked = false;
+    chats.lockChanged();
+    expect(chats.isOpen('a'), isTrue);
+    expect(chats.isOpen('b'), isTrue);
+    expect(told, [
+      {'a'},
+      <String>{},
+      {'a', 'b'},
+    ]);
+  });
+
   test('leaving a chat that was never entered does nothing', () {
     final chats = OpenChats(isForeground: () => true)..leave('a');
     expect(chats.isOpen('a'), isFalse);
