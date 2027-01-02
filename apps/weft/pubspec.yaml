@@ -314,8 +314,8 @@ msix_config:
   os_min_version: 10.0.17763.0
   capabilities: internetClient,privateNetworkClientServer,microphone,webcam,location
   languages: en-us,de-de,zh-hans,hi-in,es-es,ar-sa,fr-fr,pt-br
-  # The GUID notification_service.dart registers; without it in the manifest a
+  # storeToastGuid in notification_service.dart; without it in the manifest a
   # click on a notification does not reach a packaged app.
   toast_activator:
-    clsid: b7f2b2e6-3a4a-4c1e-9f0e-6c9f2b1d5a10
+    clsid: 8d62ba90-b155-4f2a-84ab-807cb80e6885
     display_name: Sennit

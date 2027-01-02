@@ -203,6 +203,20 @@ abstract interface class NotificationSink {
 /// [NotificationSink.shownEvents].
 typedef ShownEvent = ({String roomId, String eventId});
 
+/// The COM class Windows calls when a notification is clicked. Fixed, because
+/// a toast posted by one run must still open a later one.
+const zipToastGuid = 'b7f2b2e6-3a4a-4c1e-9f0e-6c9f2b1d5a10';
+
+/// The Store package declares its own (pubspec.yaml, msix_config). With one
+/// GUID for both, a click on the zip's notification starts the installed
+/// package as a second app on the same data.
+const storeToastGuid = '8d62ba90-b155-4f2a-84ab-807cb80e6885';
+
+String windowsToastGuid(String executable) =>
+    executable.toLowerCase().contains(r'\windowsapps\')
+    ? storeToastGuid
+    : zipToastGuid;
+
 /// [NotificationSink] over `flutter_local_notifications`.
 class LocalNotificationSink implements NotificationSink {
   LocalNotificationSink({FlutterLocalNotificationsPlugin? plugin})
@@ -244,14 +258,10 @@ class LocalNotificationSink implements NotificationSink {
           notificationCategories: weftDarwinCategories(),
         ),
         linux: const LinuxInitializationSettings(defaultActionName: 'Open'),
-        windows: const WindowsInitializationSettings(
+        windows: WindowsInitializationSettings(
           appName: 'Sennit',
           appUserModelId: 'com.bostrot.weft',
-          // Identifies the COM activation callback. Fixed, because Windows
-          // matches a toast's activation against the GUID that posted it: a
-          // regenerated one would orphan every notification already in the
-          // action centre.
-          guid: 'b7f2b2e6-3a4a-4c1e-9f0e-6c9f2b1d5a10',
+          guid: windowsToastGuid(Platform.resolvedExecutable),
         ),
       ),
       onDidReceiveNotificationResponse: (response) {
