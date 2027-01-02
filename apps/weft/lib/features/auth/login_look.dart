@@ -161,10 +161,14 @@ class LoginWelcome extends StatelessWidget {
     super.key,
     required this.onCreate,
     required this.onSignIn,
+    this.onLook,
   });
 
   final VoidCallback onCreate;
   final VoidCallback onSignIn;
+
+  /// Opens the sample chats; null where there are none.
+  final VoidCallback? onLook;
 
   @override
   Widget build(BuildContext context) {
@@ -206,6 +210,13 @@ class LoginWelcome extends StatelessWidget {
           child: Text(l10n.loginSignIn, textAlign: TextAlign.center),
         ),
       ],
+      foot: onLook == null
+          ? null
+          : TextButton(
+              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              onPressed: onLook,
+              child: Text(l10n.sampleChatsOpen, textAlign: TextAlign.center),
+            ),
     );
   }
 }

@@ -150,6 +150,13 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- Links go through `MainActivity` and `WeftIntents`. Flutter's own
+                 way gives them to the navigator too, which has no named routes
+                 and throws. -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"
+              />
             <!-- No MAIN/LAUNCHER filter here: the launcher entry is one of the
                  `activity-alias`es below, so the app icon can be switched. -->
             <!-- Custom scheme: weft://chat/<id> etc. Works with no domain

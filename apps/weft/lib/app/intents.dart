@@ -54,6 +54,15 @@ sealed class WeftLink {
   /// Returns null for anything unrecognised — an unknown link must not crash
   /// the router, because links arrive from outside the app's control.
   static WeftLink? parse(String url) {
+    try {
+      return _parse(url);
+    } on FormatException {
+      // Escapes that are not text, `%FF` for one.
+      return null;
+    }
+  }
+
+  static WeftLink? _parse(String url) {
     final uri = Uri.tryParse(url.trim());
     if (uri == null) return null;
 
@@ -349,6 +358,8 @@ class SharedPayload {
     this.uris = const [],
     this.targetChatId,
     this.formatted,
+    this.capturedAt,
+    this.ownsFiles = false,
   });
 
   final String? text;
@@ -383,6 +394,29 @@ class SharedPayload {
   /// Guessing would send someone's photo to the wrong person, so an
   /// unresolvable target is the same as no target.
   final String? targetChatId;
+
+  /// When it was shared, for a share that is read later than that.
+  final DateTime? capturedAt;
+
+  /// Whether [uris] are copies that Sennit made for this share. Never so for
+  /// what an intent brings: another app can name any path there.
+  final bool ownsFiles;
+
+  /// Removes Sennit's own copies, of a share that is thrown away unopened.
+  Future<void> discard() async {
+    if (!ownsFiles) return;
+    for (final uri in uris) {
+      final path = WeftIntents._localPath(uri);
+      if (path == null) continue;
+      await WeftIntents._discardStaged(path);
+      try {
+        // Its folder was made for this share. Only goes when empty.
+        await File(path).parent.delete();
+      } on FileSystemException {
+        // Another file of the same share is still in it.
+      }
+    }
+  }
 
   bool get isEmpty => (text == null || text!.trim().isEmpty) && uris.isEmpty;
 

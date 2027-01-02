@@ -595,6 +595,9 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     );
   }
 
+  /// Whether what opens from here covers the whole window.
+  bool get useRootNavigator => true;
+
   /// The message in a view where a *part* of it can be selected and copied —
   /// long-press on the bubble acts on the whole message, so partial copy
   /// lives here.
@@ -602,6 +605,7 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     final text = messageDocument(message).plainText;
     await showDialog<void>(
       context: context,
+      useRootNavigator: useRootNavigator,
       builder: (context) => AlertDialog(
         title: Text(context.l10n.messageActionSelectText),
         content: SingleChildScrollView(

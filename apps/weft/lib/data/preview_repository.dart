@@ -7,57 +7,64 @@ import 'demo_repository.dart';
 /// chat list before there are any real ones.
 class PreviewChatRepository extends DemoChatRepository {
   PreviewChatRepository(AppL10n l10n, DateTime now)
-    : _chats = [
-        _chat(
-          0,
-          'Mia',
-          ChatNetwork.whatsapp,
-          l10n.previewChatMeet,
-          now,
-          4,
-          unread: 2,
-        ),
-        _chat(
-          1,
-          l10n.previewChatChoir,
-          ChatNetwork.signal,
-          l10n.previewChatSheets,
-          now,
-          26,
-          unread: 1,
-          group: true,
-        ),
-        _chat(2, 'Jonas', ChatNetwork.telegram, l10n.previewChatFits, now, 71),
-        _chat(
-          3,
-          'Clara',
-          ChatNetwork.whatsapp,
-          l10n.previewChatPhotos,
-          now,
-          95,
-        ),
-        _chat(
-          4,
-          l10n.previewChatBooks,
-          ChatNetwork.signal,
-          l10n.previewChatNextBook,
-          now,
-          180,
-          group: true,
-        ),
-        _chat(
-          5,
-          'Noah',
-          ChatNetwork.instagram,
-          l10n.previewChatDinner,
-          now,
-          300,
-        ),
-        _chat(6, 'Lena', ChatNetwork.matrix, l10n.previewChatCall, now, 1500),
-      ],
-      super(uploadTick: Duration.zero);
-
-  final List<Chat> _chats;
+    : super(
+        uploadTick: Duration.zero,
+        chats: [
+          _chat(
+            0,
+            'Mia',
+            ChatNetwork.whatsapp,
+            l10n.previewChatMeet,
+            now,
+            4,
+            unread: 2,
+          ),
+          _chat(
+            1,
+            l10n.previewChatChoir,
+            ChatNetwork.signal,
+            l10n.previewChatSheets,
+            now,
+            26,
+            unread: 1,
+            group: true,
+          ),
+          _chat(
+            2,
+            'Jonas',
+            ChatNetwork.telegram,
+            l10n.previewChatFits,
+            now,
+            71,
+          ),
+          _chat(
+            3,
+            'Clara',
+            ChatNetwork.whatsapp,
+            l10n.previewChatPhotos,
+            now,
+            95,
+          ),
+          _chat(
+            4,
+            l10n.previewChatBooks,
+            ChatNetwork.signal,
+            l10n.previewChatNextBook,
+            now,
+            180,
+            group: true,
+          ),
+          _chat(
+            5,
+            'Noah',
+            ChatNetwork.instagram,
+            l10n.previewChatDinner,
+            now,
+            300,
+          ),
+          _chat(6, 'Lena', ChatNetwork.matrix, l10n.previewChatCall, now, 1500),
+        ],
+      );
 
   static Chat _chat(
     int index,
@@ -101,13 +108,6 @@ class PreviewChatRepository extends DemoChatRepository {
 
   @override
   List<ChatNetwork> get availableNetworks => [
-    ...{for (final chat in _chats) ...chat.networks},
+    ...{for (final chat in heldChats) ...chat.networks},
   ];
-
-  @override
-  Stream<List<Chat>> watchChats() => Stream.value(_chats);
-
-  @override
-  Chat? chatForRoom(String roomId) =>
-      _chats.where((chat) => chat.id == roomId).firstOrNull;
 }

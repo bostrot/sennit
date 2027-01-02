@@ -100,6 +100,9 @@ class _TargetChatViewState extends ConsumerState<TargetChatView>
   List<WeftMessage> get loadedMessages => _target.messages;
 
   @override
+  bool get useRootNavigator => !_target.panelsInside;
+
+  @override
   Object? get threadIdentity => _target.id;
 
   @override
@@ -142,7 +145,11 @@ class _TargetChatViewState extends ConsumerState<TargetChatView>
   }
 
   Future<void> _openPicker(BuildContext anchor) async {
-    final emoji = await showEmojiPickerSheet(context, anchorContext: anchor);
+    final emoji = await showEmojiPickerSheet(
+      context,
+      anchorContext: anchor,
+      useRootNavigator: useRootNavigator,
+    );
     if (emoji != null && mounted) insertIntoComposer(emoji);
   }
 
@@ -164,6 +171,7 @@ class _TargetChatViewState extends ConsumerState<TargetChatView>
             message: message,
             canReply: _canSend,
             only: only,
+            useRootNavigator: useRootNavigator,
           );
     if (choice == null || !mounted) return;
     switch (choice.action) {
@@ -330,6 +338,9 @@ class _TargetChatViewState extends ConsumerState<TargetChatView>
               date: message.timestamp,
               onTap: () => unawaited(jumpToDate(message.timestamp)),
             ),
+          if (_target.showNetworks &&
+              NetworkChangeLine.belongs(context, message, older))
+            NetworkChangeLine(network: message.network),
           custom ??
               SwipeToReply(
                 enabled: _canSend,
@@ -338,9 +349,10 @@ class _TargetChatViewState extends ConsumerState<TargetChatView>
                 child: MessageBubble(
                   message: message,
                   onDevice: true,
-                  showNetwork: false,
+                  showNetwork: _target.showNetworks,
+                  showSender: _target.isGroup,
                   previousAt: older?.timestamp,
-                  senderAvatar: _target.avatar,
+                  senderAvatar: _target.isGroup ? null : _target.avatar,
                   // Nothing groups across a row that is no bubble.
                   groupedWithPrevious:
                       older != null &&
@@ -366,7 +378,7 @@ class _TargetChatViewState extends ConsumerState<TargetChatView>
                       : null,
                   onHover: (inside) => hoverOn(message, inside: inside),
                   onJumpToReply: _jumpToReply,
-                  onTapLink: openLink,
+                  onTapLink: _target.opensLinks ? openLink : null,
                 ),
               ),
         ],
