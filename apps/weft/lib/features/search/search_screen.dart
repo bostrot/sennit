@@ -584,6 +584,7 @@ class _ChatResultTile extends ConsumerWidget {
           imageHeaders: headers,
           size: 40,
           networks: chat.networks,
+          bridge: chat.soleBridge,
         ),
         title: Text(chat.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: switch (note) {

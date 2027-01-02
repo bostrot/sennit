@@ -20,9 +20,17 @@ class ReplyChip extends StatelessWidget {
     required this.own,
     this.onTap,
     this.compact = false,
+    this.bridge,
+    this.imageHeaders,
   });
 
   final ReplyPreview preview;
+
+  /// The quoted message's bridge, when Weft has no network for it.
+  final BridgeIdentity? bridge;
+
+  /// Sent with the request for its picture.
+  final Map<String, String>? imageHeaders;
 
   /// Whether the chip sits inside the user's own bubble, which decides which
   /// text colour it has to stay readable against.
@@ -85,7 +93,7 @@ class ReplyChip extends StatelessWidget {
             ? l10n.replyChipToYou
             : l10n.chatReplyingTo(title),
         if (preview.network != null && !preview.isStub)
-          l10n.replyChipOnNetwork(preview.network!.label),
+          l10n.replyChipOnNetwork(bridge?.name ?? preview.network!.label),
         body,
       ]),
       // Four dp short of the guideline on a one-line quote, and the chip is
@@ -124,7 +132,12 @@ class ReplyChip extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (preview.network != null) ...[
-                          NetworkGlyph(network: preview.network!, size: 11),
+                          NetworkGlyph(
+                            network: preview.network!,
+                            bridge: bridge,
+                            imageHeaders: imageHeaders,
+                            size: 11,
+                          ),
                           const SizedBox(width: WeftSpace.xs),
                         ],
                         Flexible(

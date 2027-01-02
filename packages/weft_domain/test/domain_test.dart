@@ -243,6 +243,28 @@ void main() {
       expect(textLimitFor(ChatNetwork.simplex), 3800);
     });
 
+    test('Steam by its network id and bridge repository', () {
+      for (final raw in [
+        'steam',
+        'Steam',
+        'matrix-steam-bridge',
+        'github.com/jasonlaguidice/matrix-steam-bridge',
+        'go.shadowdrake.org/steam',
+      ]) {
+        expect(
+          ChatNetwork.fromBridgeProtocol(raw),
+          ChatNetwork.steam,
+          reason: raw,
+        );
+      }
+      expect(ChatNetwork.steam.allowsAutoMerge, isFalse);
+      expect(ChatNetwork.steam.supportsEdits, isFalse);
+      expect(ChatNetwork.steam.isExperimental, isFalse);
+      expect(textLimitFor(ChatNetwork.steam), 4096);
+      // 17 digits that are no phone number.
+      expect(phoneFromRemoteId(ChatNetwork.steam, '76561190000000001'), isNull);
+    });
+
     test('unknown protocols still surface rather than throwing', () {
       expect(
         ChatNetwork.fromBridgeProtocol('fancynewapp'),
@@ -267,6 +289,19 @@ void main() {
         );
       }
       expect(BridgeIdentity.fromProtocol(''), isNull);
+    });
+
+    test('keeps a name from outside to one short line of plain text', () {
+      String name(String raw) =>
+          BridgeIdentity.fromProtocol('meshcore', displayName: raw)!.name;
+
+      expect(name(' Mesh\u202ECore\u2067 \n\tradio\u0007 '), 'MeshCore radio');
+      expect(name('\u200E\u202B'), 'Meshcore');
+      final long = name('a' * 80);
+      expect(long.runes, hasLength(BridgeIdentity.maxNameLength));
+      expect(long, endsWith('…'));
+      // The joiners some scripts and emoji are written with stay.
+      expect(name('a\u200Db\u200Cc'), 'a\u200Db\u200Cc');
     });
 
     test('goes by its own name, or its protocol when it gives none', () {

@@ -192,6 +192,7 @@ class _ChatPickerState extends ConsumerState<ChatPicker> {
                             imageUrl: chat.avatarUrl,
                             imageHeaders: headers,
                             networks: chat.networks,
+                            bridge: chat.soleBridge,
                             size: 40,
                           ),
                           title: Text(

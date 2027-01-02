@@ -412,6 +412,7 @@ class _MemberTile extends ConsumerWidget {
         imageUrl: chat?.avatarUrl,
         imageHeaders: ref.watch(mediaHeadersProvider),
         networks: chat?.networks ?? const [],
+        bridge: chat?.soleBridge,
         size: 40,
       ),
       title: Text(name),

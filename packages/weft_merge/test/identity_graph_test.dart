@@ -314,6 +314,34 @@ void main() {
       );
     });
 
+    test('a Steam nickname never merges on its own, only by hand', () {
+      final graph = IdentityGraph(
+        handles: [
+          handle('wa', ChatNetwork.whatsapp, displayName: 'Mira Falk'),
+          handle('dc', ChatNetwork.discord, displayName: 'Mira Falk'),
+          handle('copy', ChatNetwork.steam, displayName: 'Mira Falk'),
+          handle('friend', ChatNetwork.steam, displayName: 'xX_Fox_Xx'),
+        ],
+        scorer: const MergeScorer(
+          config: MergeScoringConfig(autoMergeOnIdentitySignal: true),
+        ),
+        idFactory: counterIds(),
+      );
+
+      graph.applyAutoMerges();
+      expect(graph.contactIdOf('wa'), graph.contactIdOf('dc'));
+      expect(graph.contactIdOf('copy'), isNot(graph.contactIdOf('wa')));
+
+      graph.merge('wa', 'friend');
+      graph.applyAutoMerges();
+      expect(graph.contactIdOf('friend'), graph.contactIdOf('dc'));
+      expect(
+        graph.contactIdOf('copy'),
+        isNot(graph.contactIdOf('wa')),
+        reason: 'linking the real friend does not pull the look-alike in',
+      );
+    });
+
     test('a middle name on one side only merges on its own', () {
       // The owner's call (item 101): "Joanne Trenkel" on WhatsApp and
       // "Joanne Kristina Trenkel" on Telegram are one person.

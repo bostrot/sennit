@@ -50,7 +50,7 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/features/merge/merge_screen.dart` | 339 | `'\u2066$address\u2069'` | a Matrix address, kept left to right. |
 | `apps/weft/lib/features/merge/name_merge_chat.dart` | 64 | `'\u2066@$username\u2069'` | a user name, kept left to right. |
 | `apps/weft/lib/features/merge/name_merge_chat.dart` | 74 | `'${_day(last.timestamp, ref.watch(clockProvider)())} · ${messageLine(context, last)}'` | a date and the message's own words. |
-| `apps/weft/lib/features/search/search_screen.dart` | 730 | `'${context.l10n.searchIndexingPaused(pending)}\n$reason'` | the second line is the endpoint's own error. |
+| `apps/weft/lib/features/search/search_screen.dart` | 731 | `'${context.l10n.searchIndexingPaused(pending)}\n$reason'` | the second line is the endpoint's own error. |
 | `apps/weft/lib/features/settings/endpoints_screen.dart` | 63 | `'${_settings.getInt('search.embedding_dimensions') ?? 1536}'` | a number in a text field. |
 | `apps/weft/lib/features/settings/mcp_screen.dart` | 332 | `'$entry'` | a machine-readable audit line; its screen-reader label is translated. |
 | `apps/weft/lib/features/settings/pro_screen.dart` | 775 | `'BRAID-XXXXX-XXXXX-XXXXX-XXXXX'` | the shape of a licence key, not prose. |

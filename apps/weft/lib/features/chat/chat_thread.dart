@@ -334,7 +334,11 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// own — a send the user just made is not news to them.
   ///
   /// [messages] is newest-first, matching the reversed list.
-  void announceIncoming(List<WeftMessage> messages, {bool merged = false}) {
+  void announceIncoming(
+    List<WeftMessage> messages, {
+    bool merged = false,
+    Chat? chat,
+  }) {
     final newest = messages.firstOrNull;
     if (newest == null) return;
 
@@ -351,7 +355,11 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       context,
       semanticsSentence([
         context.l10n.chatNewMessageFrom(newest.senderName),
-        if (merged) context.l10n.chatOnNetwork(newest.network.label),
+        if (merged)
+          context.l10n.chatOnNetwork(
+            chat?.entryFor(newest.network, roomId: newest.roomId).label ??
+                newest.network.label,
+          ),
         body,
       ]),
     );

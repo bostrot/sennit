@@ -340,6 +340,40 @@ void main() {
     });
   });
 
+  group('Steam', () {
+    const flows = [
+      BridgeLoginFlow(id: 'password', name: 'Username/Password'),
+      BridgeLoginFlow(id: 'qr', name: 'QR Code'),
+    ];
+
+    testWidgets('signs in with the QR code, approved in the app', (
+      tester,
+    ) async {
+      final approved = Completer<LoginStep>();
+      final bridge = _FakeBridge([
+        _display('qr_display', 'qr', 'https://steam.example/q/1/2'),
+        approved,
+      ]);
+      await _pump(tester, bridge, ChatNetwork.steam, flows: flows);
+      if (bridge.calls.length == 1) {
+        await tester.tap(find.text('Scan a QR code'));
+      }
+      await _settle(tester);
+
+      expect(bridge.calls, contains('start qr'));
+      expect(find.text('Scan this code with Steam'), findsOneWidget);
+      expect(
+        find.text('The code renews itself — just keep this screen open.'),
+        findsNothing,
+        reason: 'the bridge gives one code per attempt',
+      );
+
+      approved.complete(_complete);
+      await _settle(tester);
+      expect(find.text('Steam is connected'), findsOneWidget);
+    });
+  });
+
   group('WhatsApp', () {
     testWidgets('leads with the QR code and offers the pairing code', (
       tester,

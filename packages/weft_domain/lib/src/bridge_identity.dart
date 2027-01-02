@@ -22,12 +22,37 @@ class BridgeIdentity {
   }) {
     final id = ChatNetwork.protocolKey(raw);
     if (id.isEmpty) return null;
-    final name = displayName?.trim() ?? '';
-    return BridgeIdentity(
-      id: id,
-      name: name.isNotEmpty ? name : id[0].toUpperCase() + id.substring(1),
-      avatarUrl: avatarUrl,
-    );
+    var name = _plain(displayName);
+    if (name.isEmpty) name = _plain(id[0].toUpperCase() + id.substring(1));
+    if (name.isEmpty) return null;
+    return BridgeIdentity(id: id, name: name, avatarUrl: avatarUrl);
+  }
+
+  /// The longest name kept, so that a bridge cannot push the member count or
+  /// the last-seen time off the line naming it.
+  static const int maxNameLength = 24;
+
+  /// Line breaks and tabs, which a name on one line has as a space.
+  static final RegExp _breaks = RegExp(r'[\t-\r\x85\u2028\u2029]');
+
+  /// Control characters, the ones that turn the writing direction and the
+  /// invisible ones. The joiners some scripts and emoji need stay.
+  static final RegExp _hidden = RegExp(
+    r'[\x00-\x1f\x7f-\x9f\xad\u061c\u180e\u200b\u200e\u200f'
+    r'\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]',
+  );
+
+  /// [raw] as one harmless line: a bridge's name is text from outside.
+  static String _plain(String? raw) {
+    final name = (raw ?? '')
+        .replaceAll(_breaks, ' ')
+        .replaceAll(_hidden, '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    final runes = name.runes;
+    if (runes.length <= maxNameLength) return name;
+    final cut = String.fromCharCodes(runes.take(maxNameLength - 1));
+    return '${cut.trimRight()}…';
   }
 
   /// The protocol, as [ChatNetwork.protocolKey] reads it; what tells two

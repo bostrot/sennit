@@ -305,6 +305,24 @@ class Chat {
     return [for (final n in known) InboxNetwork(n), ...bridges];
   }
 
+  /// What to call [network] in this chat, and which picture it has: the
+  /// bridge of the leg in [roomId], or else of the leg a send on [network]
+  /// takes, when Weft has no network for it.
+  InboxNetwork entryFor(ChatNetwork network, {String? roomId}) {
+    final leg =
+        sources.firstWhereOrNull(
+          (s) => s.roomId == roomId && s.network == network,
+        ) ??
+        sourceFor(network);
+    return leg?.inboxNetwork ?? InboxNetwork(network);
+  }
+
+  /// The bridge behind this chat when it is the only thing carrying it.
+  BridgeIdentity? get soleBridge => switch (inboxNetworks) {
+    [final only] => only.bridge,
+    _ => null,
+  };
+
   /// Which network an outgoing message rides.
   ///
   /// An explicit user choice always wins. Otherwise it defaults to the network

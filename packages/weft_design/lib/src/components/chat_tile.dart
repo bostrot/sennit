@@ -233,6 +233,7 @@ class _ChatTileState extends State<ChatTile> {
                       imageUrl: chat.avatarUrl,
                       imageHeaders: widget.avatarHeaders,
                       networks: chat.networks,
+                      bridge: chat.soleBridge,
                       online: widget.online,
                       size: avatarSize,
                     ),

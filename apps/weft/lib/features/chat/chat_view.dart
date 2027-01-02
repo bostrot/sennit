@@ -2082,6 +2082,16 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     return room != null && room != message.roomId;
   }
 
+  /// The bridge of the message [message] quotes, when Weft has no network
+  /// for it.
+  BridgeIdentity? _quotedBridge(Chat chat, WeftMessage message) {
+    final preview = _replyPreviewFor(message);
+    final network = preview?.network;
+    return network == null
+        ? null
+        : chat.entryFor(network, roomId: preview!.roomId).bridge;
+  }
+
   /// The reply chip's target, resolved across every loaded leg.
   ///
   /// [WeftMessage.replyPreview] is filled by the mapper only for a target in
@@ -2964,7 +2974,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         await repository.react(_chatId, message.eventId, key);
       } on ReactionRejectedException catch (rejected) {
         debugPrint('weft: reaction refused: $rejected');
-        showMessage(l10n.reactionRejectedByNetwork(rejected.network.label));
+        showMessage(
+          l10n.reactionRejectedByNetwork(
+            _currentChat()?.entryFor(rejected.network).label ??
+                rejected.network.label,
+          ),
+        );
       }
     });
   }
@@ -3309,7 +3324,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     // has to be on screen by the time a reader goes looking for it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      announceIncoming(_view.messages, merged: chat.isMerged);
+      announceIncoming(_view.messages, merged: chat.isMerged, chat: chat);
       countArrivals(visible);
       _placeUnreadLine();
     });
@@ -3535,7 +3550,16 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                                   message,
                                   older,
                                 ))
-                              NetworkChangeLine(network: message.network),
+                              NetworkChangeLine(
+                                network: message.network,
+                                bridge: chat
+                                    .entryFor(
+                                      message.network,
+                                      roomId: message.roomId,
+                                    )
+                                    .bridge,
+                                imageHeaders: ref.watch(mediaHeadersProvider),
+                              ),
                             for (final hole in HistoryHoleLine.between(
                               _view.holes,
                               message,
@@ -3577,6 +3601,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                                 ),
                                 child: MessageBubble(
                                   message: message,
+                                  bridge: chat
+                                      .entryFor(
+                                        message.network,
+                                        roomId: message.roomId,
+                                      )
+                                      .bridge,
                                   waiting: message.eventId == question,
                                   conversation: () => _view.messages,
                                   delivery: delivery,
@@ -3590,6 +3620,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                                     receiptsEnabled: receiptsEnabled,
                                   ),
                                   replyPreview: _replyPreviewFor(message),
+                                  replyBridge: _quotedBridge(chat, message),
                                   content: gallery == null
                                       ? null
                                       : MediaGallery(
@@ -4575,8 +4606,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
           : context.l10n.attachSourcePollUnavailable(
               network == null
                   ? ChatNetwork.unknown.label
-                  : chat.sourceFor(network)?.inboxNetwork.label ??
-                        network.label,
+                  : chat.entryFor(network).label,
             ),
       paperless: ref.read(paperlessProvider) != null,
       emojiAndStickers: emojiAndStickers,
@@ -5752,6 +5782,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
       imageUrl: chat.avatarUrl,
       imageHeaders: ref.watch(mediaHeadersProvider),
       networks: chat.networks,
+      bridge: chat.soleBridge,
       // The dot, not only the word. "· online" in 11pt under a name is true
       // and unreadable; the mark on the face is the one every messenger uses
       // and the one anyone actually notices.
@@ -5782,7 +5813,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     (_, true) when !mac && context.design.bar.countsNetworks => (
       text: _withOnline(
         context,
-        context.l10n.chatNetworkCount(chat.networks.length),
+        context.l10n.chatNetworkCount(chat.inboxNetworks.length),
         online: online,
       ),
       color: online ? context.palette.online : context.colors.onSurfaceVariant,
@@ -5792,7 +5823,9 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
       text: _withOnline(
         context,
         context.l10n.chatMergedNetworks(
-          chat.networks.map((n) => n.label).join(context.l10n.listSeparator),
+          chat.inboxNetworks
+              .map((n) => n.label)
+              .join(context.l10n.listSeparator),
         ),
         online: online,
       ),
@@ -5954,7 +5987,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// included, the bridge's bot not — once the server has said.
   String _networkLine(BuildContext context) {
     if (chat.isNoteToSelf) return context.l10n.noteToSelfOnlyYou;
-    final network = chat.networks.firstOrNull?.label ?? '';
+    final network = chat.inboxNetworks.firstOrNull?.label ?? '';
     final peers = chat.participantCount;
     if (!chat.isGroup || peers == null) return network;
     return context.l10n.chatGroupSubtitle(network, peers + 1);

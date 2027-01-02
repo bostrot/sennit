@@ -46,6 +46,33 @@ void main() {
     );
   });
 
+  test('Steam: the QR code leads, the password is folded away', () {
+    // As matrix-steam-bridge 1.5.0 lists its flows.
+    final offered = loginMethodsFor(ChatNetwork.steam, const [
+      BridgeLoginFlow(
+        id: 'password',
+        name: 'Username/Password',
+        description: 'Log in with your Steam username and password',
+      ),
+      BridgeLoginFlow(
+        id: 'qr',
+        name: 'QR Code',
+        description: 'Log in by scanning a QR code with your Steam mobile app',
+      ),
+    ]);
+    expect(
+      [for (final m in offered) (m.flow.id, m.kind, m.advanced)],
+      [
+        ('qr', LoginMethodKind.qr, false),
+        ('password', LoginMethodKind.password, true),
+      ],
+    );
+    expect(
+      connectNeeds(l10n, ChatNetwork.steam, onPhone: false, browser: true),
+      l10n.connectNeedsScan,
+    );
+  });
+
   group('on a phone', () {
     List<(String, bool, bool, bool)> onPhone(
       ChatNetwork network,
@@ -110,6 +137,13 @@ void main() {
         ]);
       },
     );
+
+    test('Steam: the QR leads, the password is beside it', () {
+      expect(onPhone(ChatNetwork.steam, ['password', 'qr']), [
+        ('qr', false, true, false),
+        ('password', false, false, false),
+      ]);
+    });
 
     test('the QR says it needs another device', () {
       final qr = loginMethodsFor(ChatNetwork.whatsapp, const [
