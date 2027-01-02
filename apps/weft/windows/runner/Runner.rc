@@ -90,9 +90,9 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.bostrot" "\0"
-            VALUE "FileDescription", "weft" "\0"
+            VALUE "FileDescription", "Sennit" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "weft" "\0"
+            VALUE "InternalName", "Sennit" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.bostrot. All rights reserved." "\0"
             VALUE "OriginalFilename", "weft.exe" "\0"
             VALUE "ProductName", "weft" "\0"

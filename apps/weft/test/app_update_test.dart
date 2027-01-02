@@ -264,6 +264,8 @@ void main() {
     test('stores own the update; only downloads are fetched', () {
       expect(InstallSource.playStore.storeManaged, isTrue);
       expect(InstallSource.otherStore.storeManaged, isTrue);
+      expect(InstallSource.msix.storeManaged, isTrue);
+      expect(InstallSource.msix.downloads, isFalse);
       expect(InstallSource.githubApk.storeManaged, isFalse);
       expect(InstallSource.homebrew.storeManaged, isFalse);
       expect(InstallSource.homebrew.downloads, isFalse);

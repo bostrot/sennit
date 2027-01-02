@@ -3656,5 +3656,19 @@
   "connectStoppedError": "यह अटक गया या गड़बड़ी दिखी",
   "connectStoppedTrust": "पक्का नहीं था कि मेरी चैट कौन पढ़ सकता है",
   "connectStoppedNote": "गुमनाम भेजा जाता है: आपका जवाब और “{network}”।",
-  "connectStoppedThanks": "बताने के लिए धन्यवाद"
+  "connectStoppedThanks": "बताने के लिए धन्यवाद",
+  "appearanceTheme": "थीम",
+  "appearanceThemeAuto": "ऑटो",
+  "appearanceThemeLight": "हल्का",
+  "appearanceThemeDark": "गहरा",
+  "appearanceAccent": "एक्सेंट रंग",
+  "appearanceDensity": "घनत्व",
+  "appearanceDensityCompact": "सघन",
+  "appearanceDensityComfortable": "खुला",
+  "appearanceDensityDefault": "डिफ़ॉल्ट",
+  "callRelayNone": "आपका homeserver कोई कॉल रिले नहीं देता, इसलिए यह कॉल तभी जुड़ेगी जब आप दोनों एक ही नेटवर्क पर हों।",
+  "callRelaySignedOut": "आपका सत्र समाप्त हो गया है, इसलिए Sennit इस कॉल के लिए ज़रूरी रिले जानकारी नहीं ले सका।",
+  "callRelayUnreachable": "Sennit आपके homeserver से कॉल रिले जानकारी नहीं ले सका, इसलिए हो सकता है कि कॉल न जुड़े।",
+  "callStatusStarted": "कॉल शुरू हुई",
+  "voiceNoMicrophone": "कोई काम करने वाला माइक्रोफ़ोन नहीं मिला।"
 }

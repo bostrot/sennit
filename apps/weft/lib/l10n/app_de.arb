@@ -3656,5 +3656,19 @@
   "connectStoppedError": "Es hing oder zeigte einen Fehler",
   "connectStoppedTrust": "Ich war unsicher, wer meine Chats lesen kann",
   "connectStoppedNote": "Wird anonym gesendet: deine Antwort und „{network}“.",
-  "connectStoppedThanks": "Danke für deine Antwort"
+  "connectStoppedThanks": "Danke für deine Antwort",
+  "appearanceTheme": "Farbschema",
+  "appearanceThemeAuto": "System",
+  "appearanceThemeLight": "Hell",
+  "appearanceThemeDark": "Dunkel",
+  "appearanceAccent": "Akzentfarbe",
+  "appearanceDensity": "Dichte",
+  "appearanceDensityCompact": "Kompakt",
+  "appearanceDensityComfortable": "Großzügig",
+  "appearanceDensityDefault": "Standard",
+  "callRelayNone": "Dein Homeserver bietet kein Anruf-Relay. Der Anruf klappt nur, wenn ihr beide im selben Netzwerk seid.",
+  "callRelaySignedOut": "Deine Sitzung ist abgelaufen, daher konnte Sennit die Relay-Daten für diesen Anruf nicht abrufen.",
+  "callRelayUnreachable": "Sennit konnte keine Relay-Daten von deinem Homeserver abrufen. Der Anruf kommt vielleicht nicht zustande.",
+  "callStatusStarted": "Anruf gestartet",
+  "voiceNoMicrophone": "Kein funktionierendes Mikrofon gefunden."
 }

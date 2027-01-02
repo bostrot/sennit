@@ -203,6 +203,42 @@ abstract interface class NotificationSink {
 /// [NotificationSink.shownEvents].
 typedef ShownEvent = ({String roomId, String eventId});
 
+/// The COM class Windows calls when a notification is clicked. Fixed, because
+/// a toast posted by one run must still open a later one.
+const zipToastGuid = 'b7f2b2e6-3a4a-4c1e-9f0e-6c9f2b1d5a10';
+
+/// The Store package declares its own (pubspec.yaml, msix_config). With one
+/// GUID for both, a click on the zip's notification starts the installed
+/// package as a second app on the same data.
+const storeToastGuid = '8d62ba90-b155-4f2a-84ab-807cb80e6885';
+
+String windowsToastGuid(String executable) =>
+    executable.toLowerCase().contains(r'\windowsapps\')
+    ? storeToastGuid
+    : zipToastGuid;
+
+/// Tells Windows what to start when a notification is clicked and the zip copy
+/// is not running. The plugin registers the notification's COM class only while
+/// the app runs; the Store package declares its own in the manifest.
+Future<void> registerToastLaunch(
+  String executable, {
+  Future<ProcessResult> Function(String, List<String>) run = Process.run,
+}) async {
+  if (windowsToastGuid(executable) != zipToastGuid) return;
+  try {
+    await run('reg', [
+      'add',
+      'HKCU\\Software\\Classes\\CLSID\\{$zipToastGuid}\\LocalServer32',
+      '/ve',
+      '/d',
+      '"$executable" -ToastActivated',
+      '/f',
+    ]);
+  } on ProcessException catch (error) {
+    debugPrint('weft: could not register the notification launcher: $error');
+  }
+}
+
 /// [NotificationSink] over `flutter_local_notifications`.
 class LocalNotificationSink implements NotificationSink {
   LocalNotificationSink({FlutterLocalNotificationsPlugin? plugin})
@@ -244,14 +280,10 @@ class LocalNotificationSink implements NotificationSink {
           notificationCategories: weftDarwinCategories(),
         ),
         linux: const LinuxInitializationSettings(defaultActionName: 'Open'),
-        windows: const WindowsInitializationSettings(
+        windows: WindowsInitializationSettings(
           appName: 'Sennit',
           appUserModelId: 'com.bostrot.weft',
-          // Identifies the COM activation callback. Fixed, because Windows
-          // matches a toast's activation against the GUID that posted it: a
-          // regenerated one would orphan every notification already in the
-          // action centre.
-          guid: 'b7f2b2e6-3a4a-4c1e-9f0e-6c9f2b1d5a10',
+          guid: windowsToastGuid(Platform.resolvedExecutable),
         ),
       ),
       onDidReceiveNotificationResponse: (response) {
@@ -268,6 +300,10 @@ class LocalNotificationSink implements NotificationSink {
           ? runBackgroundNotificationAction
           : null,
     );
+
+    if (Platform.isWindows) {
+      await registerToastLaunch(Platform.resolvedExecutable);
+    }
 
     final android = _plugin
         .resolvePlatformSpecificImplementation<
@@ -476,9 +512,12 @@ class LocalNotificationSink implements NotificationSink {
     if (response == null) return null;
     final payload = NotificationPayload.decode(response.payload);
     if (payload == null) return null;
+    // Windows reports a click on the notification itself as an action named
+    // after its payload.
+    final actionId = response.actionId;
     return NotificationActivation(
       payload: payload,
-      actionId: response.actionId,
+      actionId: actionId == response.payload ? null : actionId,
       input: response.input,
     );
   }

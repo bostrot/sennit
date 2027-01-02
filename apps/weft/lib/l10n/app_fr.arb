@@ -3656,5 +3656,19 @@
   "connectStoppedError": "Ça s’est bloqué ou il y a eu une erreur",
   "connectStoppedTrust": "Je ne savais pas qui peut lire mes discussions",
   "connectStoppedNote": "Envoyé anonymement : ta réponse et « {network} ».",
-  "connectStoppedThanks": "Merci de ta réponse"
+  "connectStoppedThanks": "Merci de ta réponse",
+  "appearanceTheme": "Thème",
+  "appearanceThemeAuto": "Automatique",
+  "appearanceThemeLight": "Clair",
+  "appearanceThemeDark": "Sombre",
+  "appearanceAccent": "Couleur d’accent",
+  "appearanceDensity": "Densité",
+  "appearanceDensityCompact": "Compacte",
+  "appearanceDensityComfortable": "Aérée",
+  "appearanceDensityDefault": "Par défaut",
+  "callRelayNone": "Votre homeserver ne propose pas de relais d’appel : l’appel n’aboutira que si vous êtes tous deux sur le même réseau.",
+  "callRelaySignedOut": "Votre session a expiré : Sennit n’a pas pu obtenir les informations de relais nécessaires à cet appel.",
+  "callRelayUnreachable": "Sennit n’a pas pu obtenir les informations de relais de votre homeserver : l’appel risque de ne pas aboutir.",
+  "callStatusStarted": "Appel lancé",
+  "voiceNoMicrophone": "Aucun microphone fonctionnel trouvé."
 }

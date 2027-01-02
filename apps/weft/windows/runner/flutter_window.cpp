@@ -3,6 +3,7 @@
 #include <flutter/standard_method_codec.h>
 
 #include <optional>
+#include <vector>
 
 #include <desktop_multi_window/desktop_multi_window_plugin.h>
 #include <file_selector_windows/file_selector_windows.h>
@@ -129,7 +130,34 @@ void FlutterWindow::RegisterPrivacyChannel() {
       });
 }
 
+namespace {
+
+BOOL CALLBACK CollectMediaWindow(HWND window, LPARAM windows) {
+  wchar_t name[64] = {};
+  GetClassNameW(window, name, 64);
+  if (wcscmp(name, L"FLUTTER_MULTI_WINDOW_WIN32_WINDOW") == 0) {
+    reinterpret_cast<std::vector<HWND>*>(windows)->push_back(window);
+  }
+  return TRUE;
+}
+
+// Closes the media windows still open (desktop_multi_window's window class).
+// Their engines would otherwise only be taken down as the process exits, when
+// the threads they wait for are already gone.
+void CloseMediaWindows() {
+  std::vector<HWND> windows;
+  EnumThreadWindows(GetCurrentThreadId(), CollectMediaWindow,
+                    reinterpret_cast<LPARAM>(&windows));
+  for (HWND window : windows) {
+    DestroyWindow(window);
+  }
+}
+
+}  // namespace
+
 void FlutterWindow::OnDestroy() {
+  // Before the main engine, which the closing windows still report to.
+  CloseMediaWindows();
   if (g_shield_hook) {
     UnhookWinEvent(g_shield_hook);
     g_shield_hook = nullptr;

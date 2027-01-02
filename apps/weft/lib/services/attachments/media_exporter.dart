@@ -9,6 +9,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart' as sharing;
 import 'package:weft_attachments/weft_attachments.dart';
 
@@ -116,6 +117,22 @@ String saveFailureLogLine(Object error, SaveFailure reason) {
   return 'weft: saving an attachment failed (${reason.name}): $kind';
 }
 
+/// Where the save dialog opens. Windows starts it in the process's working
+/// directory, which is System32 for the Store package; the other desktops
+/// remember the last folder themselves, so they get null.
+@visibleForTesting
+Future<String?> saveDialogFolder({
+  Future<Directory?> Function() downloads = getDownloadsDirectory,
+}) async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.windows) return null;
+  try {
+    return (await downloads())?.path;
+  } on Exception catch (error) {
+    debugPrint('weft: no Downloads folder: ${error.runtimeType}');
+    return null;
+  }
+}
+
 /// The real one: a save dialog on desktop, Downloads on Android, the Files
 /// export sheet on iOS, and `share_plus` for Share everywhere.
 class PlatformMediaExporter implements MediaExporter {
@@ -144,6 +161,7 @@ class PlatformMediaExporter implements MediaExporter {
 
     final location = await getSaveLocation(
       suggestedName: suggestedName,
+      initialDirectory: await saveDialogFolder(),
       // The extension the file actually has, offered as the one filter, so the
       // dialog does not quietly append `.txt` to a photo on Windows.
       acceptedTypeGroups: _typeGroupsFor(suggestedName),

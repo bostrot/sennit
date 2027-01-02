@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_call/weft_call.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_matrix/weft_matrix.dart' show TurnAvailability;
 
 import '../../app/a11y.dart';
 import '../../app/call_providers.dart';
@@ -443,7 +444,13 @@ class _ConnectionNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final session = state.session;
-    final warning = state.warning;
+    final warning = switch (state.ice?.availability) {
+      _ when state.warning == null => null,
+      TurnAvailability.notConfigured => context.l10n.callRelayNone,
+      TurnAvailability.unauthorised => context.l10n.callRelaySignedOut,
+      TurnAvailability.unreachable => context.l10n.callRelayUnreachable,
+      _ => state.warning,
+    };
 
     if (state.reconnecting) {
       return _Note(

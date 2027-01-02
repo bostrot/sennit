@@ -488,3 +488,25 @@ in clean Ubuntu and Fedora containers. `linux_build.yml` does the same on pull
 requests that touch the Linux app or its dependencies. When the FFmpeg version
 on the runner changes, the first check names it; update the list there, the
 README and `install.sh` together.
+
+### Microsoft Store
+
+The `windows` job also packs the zip's build into an unsigned MSIX, kept as the
+run's `microsoft-store` artifact and not attached to the GitHub release. The
+Store signs it after upload. Submitting it in Partner Center is done by hand.
+
+The step runs only once these repository variables are set, each copied from
+Partner Center, Product identity, after the name is reserved:
+
+| Variable | Partner Center field |
+| --- | --- |
+| `MS_STORE_IDENTITY_NAME` | Package/Identity/Name |
+| `MS_STORE_PUBLISHER` | Package/Identity/Publisher (`CN=…`) |
+| `MS_STORE_PUBLISHER_DISPLAY_NAME` | Package/Properties/PublisherDisplayName |
+| `MS_STORE_DISPLAY_NAME` | the reserved app name |
+
+A failing package step does not fail the release, so look for the artifact
+before a submission. A manual run of the Release workflow builds it without
+publishing anything. The packaging settings are `msix_config` in
+`apps/weft/pubspec.yaml`. The app sees that it runs from `WindowsApps` and
+leaves updates to the Store.

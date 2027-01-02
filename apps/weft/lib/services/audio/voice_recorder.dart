@@ -16,6 +16,11 @@ class VoiceRecording {
   final int durationMs;
 }
 
+/// There is no microphone to record from.
+class NoMicrophoneException implements Exception {
+  const NoMicrophoneException();
+}
+
 /// Records one voice note at a time.
 ///
 /// Thin on purpose: the composer owns the *state machine* (idle → recording →
@@ -43,6 +48,12 @@ class VoiceRecorder {
   /// rather than sitting in a recording state that records nothing.
   Future<bool> start() async {
     if (!await _recorder.hasPermission()) return false;
+    // Windows grants permission whether or not anything can hear, and then
+    // records nothing. Throws [NoMicrophoneException] there.
+    if (defaultTargetPlatform == TargetPlatform.windows &&
+        (await _recorder.listInputDevices()).isEmpty) {
+      throw const NoMicrophoneException();
+    }
 
     // Opus-in-ogg where the platform can encode it: it is what every other
     // Matrix client sends and expects, and what the bridges transcode best.

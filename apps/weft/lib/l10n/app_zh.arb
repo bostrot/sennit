@@ -3657,5 +3657,19 @@
   "connectStoppedError": "卡住了或显示错误",
   "connectStoppedTrust": "不确定谁能看到我的聊天",
   "connectStoppedNote": "匿名发送：你的回答和“{network}”。",
-  "connectStoppedThanks": "感谢你的回答"
+  "connectStoppedThanks": "感谢你的回答",
+  "appearanceTheme": "主题",
+  "appearanceThemeAuto": "自动",
+  "appearanceThemeLight": "浅色",
+  "appearanceThemeDark": "深色",
+  "appearanceAccent": "强调色",
+  "appearanceDensity": "密度",
+  "appearanceDensityCompact": "紧凑",
+  "appearanceDensityComfortable": "宽松",
+  "appearanceDensityDefault": "默认",
+  "callRelayNone": "你的 homeserver 不提供通话中继，只有双方在同一网络时才能接通。",
+  "callRelaySignedOut": "你的会话已过期，Sennit 无法获取此次通话所需的中继信息。",
+  "callRelayUnreachable": "Sennit 无法从你的 homeserver 获取通话中继信息，此次通话可能无法接通。",
+  "callStatusStarted": "通话已开始",
+  "voiceNoMicrophone": "未找到可用的麦克风。"
 }

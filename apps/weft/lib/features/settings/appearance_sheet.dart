@@ -97,7 +97,7 @@ class _AppearanceSheet extends ConsumerWidget {
                 const SizedBox(height: WeftSpace.xl),
               ],
 
-              _SheetHeading('Theme'),
+              _SheetHeading(context.l10n.appearanceTheme),
               const SizedBox(height: WeftSpace.sm),
               // Wrapped, and glyph-only where the labels do not fit. Four
               // labelled segments need about 460 points; in a 420-point panel
@@ -113,7 +113,9 @@ class _AppearanceSheet extends ConsumerWidget {
                   return SegmentedButton<WeftThemeMode>(
                     showSelectedIcon: false,
                     segments: [
-                      for (final (mode, icon, label) in _themeSegments)
+                      for (final (mode, icon, label) in _themeSegments(
+                        context.l10n,
+                      ))
                         ButtonSegment(
                           value: mode,
                           icon: Icon(icon, size: context.isDesktop ? 15 : 18),
@@ -137,7 +139,7 @@ class _AppearanceSheet extends ConsumerWidget {
               ),
               const SizedBox(height: WeftSpace.xl),
 
-              _SheetHeading('Accent'),
+              _SheetHeading(context.l10n.appearanceAccent),
               const SizedBox(height: WeftSpace.md),
               Wrap(
                 spacing: WeftSpace.md,
@@ -214,18 +216,19 @@ class _AppearanceSheet extends ConsumerWidget {
               ),
               const SizedBox(height: WeftSpace.lg),
 
-              _SheetHeading('Density'),
+              _SheetHeading(context.l10n.appearanceDensity),
               Slider(
                 value: appearance.densityScale,
                 min: -2,
                 max: 2,
                 divisions: 4,
-                label: _densityLabel(appearance.densityScale),
+                label: _densityLabel(context.l10n, appearance.densityScale),
                 // Without this a reader hears "minus two" through "two", which
                 // are not the units the setting is in — the human words exist
                 // already and lived only in the visual value indicator, the one
                 // place a reader cannot go.
-                semanticFormatterCallback: _densityLabel,
+                semanticFormatterCallback: (scale) =>
+                    _densityLabel(context.l10n, scale),
                 onChanged: notifier.setDensity,
               ),
               const SizedBox(height: WeftSpace.lg),
@@ -564,10 +567,15 @@ class TextSizePreview extends StatelessWidget {
   }
 }
 
-const _themeSegments = [
-  (WeftThemeMode.system, Icons.brightness_auto_rounded, 'Auto'),
-  (WeftThemeMode.light, Icons.light_mode_rounded, 'Light'),
-  (WeftThemeMode.dark, Icons.dark_mode_rounded, 'Dark'),
+List<(WeftThemeMode, IconData, String)> _themeSegments(AppL10n l10n) => [
+  (
+    WeftThemeMode.system,
+    Icons.brightness_auto_rounded,
+    l10n.appearanceThemeAuto,
+  ),
+  (WeftThemeMode.light, Icons.light_mode_rounded, l10n.appearanceThemeLight),
+  (WeftThemeMode.dark, Icons.dark_mode_rounded, l10n.appearanceThemeDark),
+  // A display technology's name, the same in every language.
   (WeftThemeMode.amoled, Icons.contrast_rounded, 'AMOLED'),
 ];
 
@@ -580,7 +588,8 @@ bool _themeLabelsFit(BuildContext context, double width) {
       : context.text.labelLarge;
   final scaler = MediaQuery.textScalerOf(context);
   var widest = 0.0;
-  for (final (_, _, label) in _themeSegments) {
+  final segments = _themeSegments(context.l10n);
+  for (final (_, _, label) in segments) {
     final painter = TextPainter(
       text: TextSpan(text: label, style: style),
       textDirection: Directionality.of(context),
@@ -595,14 +604,14 @@ bool _themeLabelsFit(BuildContext context, double width) {
   // The icon's own gap is 8 in Material's segmented button, plus a hairline
   // border between segments.
   final segment = padding + icon + 8 + widest + 1;
-  return segment * _themeSegments.length <= width;
+  return segment * segments.length <= width;
 }
 
 /// The three words the density slider is actually in.
-String _densityLabel(double scale) => switch (scale) {
-  <= -1 => 'Compact',
-  >= 1 => 'Comfortable',
-  _ => 'Default',
+String _densityLabel(AppL10n l10n, double scale) => switch (scale) {
+  <= -1 => l10n.appearanceDensityCompact,
+  >= 1 => l10n.appearanceDensityComfortable,
+  _ => l10n.appearanceDensityDefault,
 };
 
 /// A group label inside the sheet, reachable by heading navigation.

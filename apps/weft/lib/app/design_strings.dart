@@ -26,6 +26,7 @@ WeftDesignStrings weftDesignStringsFrom(AppL10n l10n) => WeftDesignStrings(
   noMessagesYet: l10n.chatTileNoMessages,
   messageDeleted: l10n.chatMessageDeleted,
   messageKind: l10n.messageKind,
+  eventBody: l10n.eventBody,
   reply: l10n.chatTileReply,
   reacted: ({required own, required emoji, message}) => message == null
       ? l10n.chatTileReacted(own ? 'own' : 'other', emoji)
