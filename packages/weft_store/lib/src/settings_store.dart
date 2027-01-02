@@ -777,6 +777,9 @@ abstract final class WeftSettings {
   /// far as the homeserver was asked.
   static const String firstNames = 'rooms.first_names';
 
+  /// The rooms another room took the place of, by id; see `RoomHistory`.
+  static const String replacedRooms = 'rooms.replaced';
+
   /// Whether the note about contacts merged by name alone was put away.
   /// Synced, so it is shown once and not once on every device.
   static const String nameMergesClosed = 'inbox.name_merges_closed';

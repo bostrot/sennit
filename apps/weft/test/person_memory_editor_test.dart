@@ -56,7 +56,7 @@ void main() {
       MemoryEditor.chat(
         chat: chat,
         people: const [_person],
-        loadMessages: (_) async => const [],
+        loadMessages: (_, {since}) async => const [],
       ),
       size: size,
       stores: stores,
@@ -89,6 +89,72 @@ void main() {
       bookOf(tester).noteFor(_person.keys),
       'Calls me Ricky\n- Du, never Sie',
     );
+  });
+
+  testWidgets('says so where a fact is not used, for want of its chat', (
+    tester,
+  ) async {
+    MemoryBook learned(Set<String>? rooms) => MemoryBook.empty
+        .applyLearning(
+          const MemoryUpdate(adds: [MemoryAddition('Has a dog')]),
+          chatKeys: _person.keys,
+          people: const [_person],
+          numbered: const [],
+          rooms: rooms,
+          now: DateTime(2026, 12, 1),
+        )
+        .book;
+    final hint = find.text(en.personMemoryUnplaced(en.personMemoryLearn));
+    final line = find.textContaining(en.personMemoryUnknownChat);
+    await pumpEditor(tester, book: learned(null));
+    expect(find.text('Has a dog'), findsOneWidget);
+    expect(hint, findsOneWidget);
+    expect(line, findsOneWidget);
+    // The user makes it theirs.
+    await tester.tap(find.byTooltip(en.personMemoryPin));
+    await tester.pump();
+    expect(hint, findsNothing);
+    expect(line, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await pumpEditor(tester, book: learned({_anna.id}));
+    expect(find.text('Has a dog'), findsOneWidget);
+    expect(hint, findsNothing);
+    expect(line, findsNothing);
+  });
+
+  testWidgets('a pin from before is used after one tap', (tester) async {
+    await pumpEditor(
+      tester,
+      book: MemoryBook(
+        learned: {
+          _person.keys.single: [
+            LearnedFact('Has a dog', at: DateTime(2026, 12), pinned: true),
+          ],
+        },
+      ),
+    );
+    final line = find.textContaining(en.personMemoryUnknownChat);
+    final button = find.text(en.personMemoryUseAnyway);
+    expect(line, findsOneWidget);
+    expect(find.text(en.personMemoryLearnedHint), findsOneWidget);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pump();
+    expect(line, findsNothing);
+    expect(button, findsNothing);
+    expect(find.byTooltip(en.personMemoryUnpin), findsOneWidget);
+    expect(bookOf(tester).learned[_person.keys.single]!.single.byUser, isTrue);
+  });
+
+  testWidgets('a fact out of an old backup shows no made-up day', (
+    tester,
+  ) async {
+    await pumpEditor(
+      tester,
+      book: MemoryBook.fromArchive({_person.keys.single: '- Has a dog'}),
+    );
+    expect(find.text('Has a dog'), findsOneWidget);
+    expect(find.textContaining('1970'), findsNothing);
   });
 
   /// Another device's memory, as device sync files it here.

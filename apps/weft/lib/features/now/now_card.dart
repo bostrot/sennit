@@ -68,7 +68,7 @@ class NowQuestionCard extends ConsumerWidget {
   /// The suggested answers, or where they stand.
   final NowHelp help;
 
-  /// The user's own words from another chat. Given with the card or not at
+  /// The user's own words to the same person. Given with the card or not at
   /// all: coming later it would push the buttons away.
   final NowFound? found;
 

@@ -136,6 +136,83 @@ void main() {
     );
     expect(log[room.id]!.message!.eventId, r'$anna');
   });
+
+  group('since when something is open', () {
+    late RoomActivityLog log;
+    setUp(() => log = RoomActivityLog());
+
+    DateTime at(int minute) => now.add(_minute * minute);
+    void theirs(int minute, {bool live = true}) => log.noteTurn(
+      room.id,
+      message('\$t$minute', at(minute)),
+      own: false,
+      live: live,
+    );
+    void mine(int minute, {sdk.EventStatus status = sdk.EventStatus.synced}) =>
+        log.noteTurn(
+          room.id,
+          message('\$m$minute', at(minute), sender: own, status: status),
+          own: true,
+          live: true,
+        );
+
+    test('the first thing after the last answer', () {
+      theirs(1);
+      expect(log.openSince(room.id), isNull, reason: 'no answer known');
+      mine(2);
+      theirs(3);
+      expect(log.openSince(room.id), at(3));
+      theirs(4);
+      expect(log.openSince(room.id), at(3));
+      theirs(5);
+      // No longer the last one's time, however many there are.
+      expect(log.openSince(room.id)!.isBefore(at(5)), isTrue);
+      mine(6);
+      theirs(7);
+      expect(log.openSince(room.id), at(7));
+    });
+
+    test('read back from the cache, newest first', () {
+      theirs(5, live: false);
+      theirs(4, live: false);
+      mine(3);
+      theirs(2, live: false);
+      expect(log.openSince(room.id), at(4));
+    });
+
+    test('not known after a gap, or for one that came late', () {
+      mine(1);
+      theirs(2);
+      log.forgetTurns(room.id);
+      expect(log.openSince(room.id), isNull);
+      theirs(3);
+      expect(log.openSince(room.id), isNull);
+
+      mine(5);
+      // Sent before the answer, seen after it.
+      theirs(4);
+      theirs(6);
+      expect(log.openSince(room.id), isNull);
+    });
+
+    test('a message still going out is no answer', () {
+      theirs(1);
+      mine(2, status: sdk.EventStatus.error);
+      theirs(3);
+      expect(log.openSince(room.id), isNull);
+    });
+
+    test('is kept over a restart', () {
+      mine(1);
+      theirs(2);
+      final json = log[room.id]!.toJson();
+      expect(RoomActivity.fromJson(json).toJson(), json);
+      expect(RoomActivity.fromJson(json).turns.map((t) => t.own), [
+        true,
+        false,
+      ]);
+    });
+  });
 }
 
 const _minute = Duration(minutes: 1);

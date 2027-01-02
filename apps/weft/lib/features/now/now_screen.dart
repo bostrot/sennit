@@ -62,7 +62,7 @@ class _Round extends ConsumerStatefulWidget {
 }
 
 class _RoundState extends ConsumerState<_Round> {
-  /// How long a card waits for what the user wrote elsewhere. The index on
+  /// How long a card waits for what the user told them before. The index on
   /// this device answers sooner; past this the card comes without.
   static const Duration _patience = Duration(milliseconds: 400);
 
@@ -97,8 +97,9 @@ class _RoundState extends ConsumerState<_Round> {
     if (front.id == _shown?.id && event == _shown?.lastMessage?.eventId) {
       _shown = front;
       _help = help;
-      // Taken back when the chat it is from is kept from AI meanwhile.
-      if (lookup.hasValue && lookup.value == null) _found = null;
+      // Taken back when it no longer holds: the chat is kept from AI
+      // meanwhile, or whoever it was written to is not in it any more.
+      if (lookup.hasValue && lookup.value != _found) _found = null;
       return;
     }
     if (lookup.isLoading && _late != event) {
@@ -222,8 +223,8 @@ class _RoundState extends ConsumerState<_Round> {
     );
   }
 
-  static ({String chatId, String question}) _about(Chat chat) =>
-      (chatId: chat.id, question: chat.lastMessage!.searchableText);
+  static ({String chatId, String message}) _about(Chat chat) =>
+      (chatId: chat.id, message: chat.lastMessage!.searchableText);
 }
 
 /// How many are left, how long that takes, and how far the user is.

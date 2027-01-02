@@ -12431,13 +12431,13 @@
   "@personMemoryUseTemplate": {
     "description": "Button that fills an empty note with the suggested headings. Keep under ~24 chars."
   },
-  "personMemoryOnNotice": "Only on this device. Every AI feature uses it.",
+  "personMemoryOnNotice": "Kept on this device, and on your others if sync includes notes. Every AI feature uses it.",
   "@personMemoryOnNotice": {
-    "description": "Notice above the note when personal memory is on. About 50 chars."
+    "description": "Notice above the note when personal memory is on: where the notes are kept, true with and without device sync. About 90 chars."
   },
-  "personMemoryOffNotice": "Only on this device. Nothing is sent while personal memory is off.",
+  "personMemoryOffNotice": "Kept on this device, and on your others if sync includes notes. AI gets nothing while personal memory is off.",
   "@personMemoryOffNotice": {
-    "description": "Notice above the note when personal memory is off. About 70 chars."
+    "description": "Notice above the note when personal memory is off: where the notes are kept, true with and without device sync. About 110 chars."
   },
   "personMemoryLearn": "Learn now",
   "@personMemoryLearn": {
@@ -12535,7 +12535,7 @@
   "@personMemorySettingsSubtitle": {
     "description": "Subtitle of the personal memory row in AI settings. About 60 chars."
   },
-  "personMemoryExplainer": "Remembers what matters in your chats so AI replies sound like you. Stays on this device.",
+  "personMemoryExplainer": "Remembers what matters in your chats so AI replies sound like you.",
   "@personMemoryExplainer": {
     "description": "One- or two-line intro at the top of the personal memory settings screen. Must stay short: details are behind the Learn more button. At most ~130 chars."
   },
@@ -12555,13 +12555,13 @@
   "@personMemoryEncryptedSubtitle": {
     "description": "Subtitle of the learn-from-encrypted-chats switch. About 45 chars."
   },
-  "personMemoryStoredTitle": "Only on this device",
+  "personMemoryStoredTitle": "On this device",
   "@personMemoryStoredTitle": {
     "description": "Row title saying where the notes are kept. Keep under ~30 chars."
   },
-  "personMemoryStoredBody": "{count, plural, =0{No notes yet. Notes are not synced to other devices.} =1{1 note. Notes are not synced to other devices.} other{{count} notes. Notes are not synced to other devices.}}",
+  "personMemoryStoredBody": "{count, plural, =0{No notes yet.} =1{1 note.} other{{count} notes.}}",
   "@personMemoryStoredBody": {
-    "description": "Row subtitle: how many notes are kept, and that notes are not synced. About 80 chars.",
+    "description": "Row subtitle: how many notes are kept. About 40 chars.",
     "placeholders": {
       "count": {
         "type": "int",
@@ -12614,7 +12614,7 @@
   "@personMemoryDetailsTitle": {
     "description": "Title of the dialog with the full explanation of personal memory."
   },
-  "personMemoryDetails": "Each person has one memory, used in every chat with them on every network: name, relationship, birthday, formal or casual, and the plans and topics you talk about. Each group has its own: plans, topics, the tone used there.\n\nWith automatic learning on, Sennit reads an active chat again after about 30 new messages, or once a day, while the app is open. It sends up to the last {count} messages to your AI model and updates the memory itself: it adds new facts, rewrites changed ones and drops stale ones. Things that only last a while, like an appointment or a trip, are kept with their date and go once it has passed, leaving at most a short note such as “Had a dentist appointment on 27 Nov” for a month. Passing things like “I’m in the car” are not kept. Each learned fact shows when it was learned. Edit, pin or delete it, or undo the last update; AI never changes a fact you edited or pinned.\n\nIt also learns how you write in each chat (language, length, emojis) and how the other person writes. Reply suggestions, quick messages and auto-replies are then written in your style, with a few of your recent messages in that chat as examples.\n\nWith personal memory on, every AI feature (reply suggestions, quick messages, auto-replies, to-dos and calendar titles) sends a shortened memory of the chat and its people with its request.\n\nMemory is stored only on this device, encrypted in the system keychain, not synced, included in backups and deleted with your account. Turn personal memory off and nothing is sent.",
+  "personMemoryDetails": "Each person has one memory, used in every chat with them on every network: name, relationship, birthday, formal or casual, and the plans and topics you talk about. Each group has its own: plans, topics, the tone used there.\n\nWith automatic learning on, Sennit reads an active chat again after about 30 new messages, or once a day, while the app is open. It sends up to the last {count} messages to your AI model and updates the memory itself: it adds new facts, rewrites changed ones and drops stale ones. Things that only last a while, like an appointment or a trip, are kept with their date and go once it has passed, leaving at most a short note such as “Had a dentist appointment on 27 Nov” for a month. Passing things like “I’m in the car” are not kept. Each learned fact shows when it was learned. Edit, pin or delete it, or undo the last update; AI never changes a fact you edited or pinned.\n\nIt also learns how you write in each chat (language, length, emojis) and how the other person writes. Reply suggestions, quick messages and auto-replies are then written in your style, with a few of your recent messages in that chat as examples.\n\nWith personal memory on, every AI feature (reply suggestions, quick messages, auto-replies, to-dos and calendar titles) sends a shortened memory of the chat and its people with its request. Suggested replies only use what was learned in that same chat, your notes and facts you pinned. All automatic replies, in private chats and in groups, only use what was learned in that same chat and your notes.\n\nMemory is stored on this device, encrypted in the system keychain, included in backups and deleted with your account. Your other devices get it only if device sync is set to “Include API keys and person notes”. Turn personal memory off and nothing is sent.",
   "@personMemoryDetails": {
     "description": "The full explanation of personal memory, in a dialog behind Learn more: the two kinds of memory, how and when automatic learning runs, what is sent where, what is stored where. {count} is the most recent messages a learning pass sends, which depends on the AI model's context window.",
     "placeholders": {
@@ -12637,9 +12637,32 @@
   "@personMemoryLearnedTitle": {
     "description": "Heading over the facts the AI learned on its own."
   },
-  "personMemoryLearnedHint": "AI never changes a fact you edit or pin.",
+  "personMemoryUnknownChat": "Not known where this was learned, so not used",
+  "@personMemoryUnknownChat": {
+    "description": "Small text under one learned fact on a memory screen, after the day it was learned: it is from an older version, Sennit does not know in which chat it was learned, and no AI feature uses it. At most two lines."
+  },
+  "personMemoryUnplaced": "Sennit doesn’t know which chat some of these facts were learned in, so AI doesn’t use them. “{button}” reads further back to find them again. You can also pin the ones to use.",
+  "@personMemoryUnplaced": {
+    "description": "Small text under the Learn now button on a chat's memory screen, shown while it has facts from an older version. {button} is that button's label. At most three lines.",
+    "placeholders": {
+      "button": {
+        "type": "String",
+        "description": "The label of the button, personMemoryLearn.",
+        "example": "Learn now"
+      }
+    }
+  },
+  "groupMemoryLearnedHint": "AI never changes a fact you edit or pin. A pinned fact is used only in this group.",
+  "@groupMemoryLearnedHint": {
+    "description": "Line under the heading of the learned facts on a group's memory page: what editing and pinning a fact does. About 90 chars."
+  },
+  "personMemoryUseAnyway": "Use it anyway",
+  "@personMemoryUseAnyway": {
+    "description": "Small button under a learned fact the user pinned or edited in an older version, below personMemoryUnknownChat: lets AI use it from now on, although it is not known where it was learned. Keep under ~25 chars."
+  },
+  "personMemoryLearnedHint": "AI never changes a fact you edit or pin. Suggestions use a pinned fact in every private chat with this person.",
   "@personMemoryLearnedHint": {
-    "description": "Line under that heading. About 45 chars."
+    "description": "Line under that heading on a person's page: what editing and pinning a fact does, and where a pinned one is used. About 120 chars."
   },
   "personMemoryStyleTitle": "Writing style",
   "@personMemoryStyleTitle": {
@@ -18475,12 +18498,12 @@
   },
   "nowFound": "You wrote this in “{chat}”, {date}",
   "@nowFound": {
-    "description": "On the start tab, over the user’s own words from another chat that may answer the question. Says where they are from. Short.",
+    "description": "On the start tab, over the user’s own earlier words to the same person that may answer the question. Says where they are from. Short.",
     "placeholders": {
       "chat": {
         "type": "String",
-        "description": "Another chat’s name.",
-        "example": "Sofia"
+        "description": "The chat’s name.",
+        "example": "Nora"
       },
       "date": {
         "type": "String",

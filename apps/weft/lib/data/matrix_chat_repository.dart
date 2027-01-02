@@ -49,6 +49,7 @@ import 'link_preview_sender.dart';
 import 'own_reactions.dart';
 import 'peer_presence.dart';
 import 'people_directory.dart';
+import 'room_history.dart';
 import 'person_blocker.dart';
 import 'profile_lookups.dart';
 import 'room_activity.dart';
@@ -116,6 +117,7 @@ class MatrixChatRepository
         GroupPhotoEditor,
         DeviceContactFinder,
         PeopleDirectory,
+        RoomHistory,
         MissingMediaSource,
         MessengerPlaceSource,
         NoteToSelfOpener {
@@ -183,6 +185,9 @@ class MatrixChatRepository
     _rebuild();
     _noteMoved(synced: false);
     _syncSub = _session.client.onSync.stream.listen((update) {
+      for (final MapEntry(:key, :value) in {...?update.rooms?.join}.entries) {
+        if (value.timeline?.limited ?? false) _activity.forgetTurns(key);
+      }
       _forgetStalePeers(update);
       _scheduleRebuild();
       unawaited(_checkArchive());
@@ -193,7 +198,9 @@ class MatrixChatRepository
     );
     _syncStatusSub = _session.client.onSyncStatus.stream.listen(_onSyncStatus);
     _activitySubs = [
-      _session.client.onTimelineEvent.stream.listen(_onActivityEvent),
+      _session.client.onTimelineEvent.stream.listen(
+        (event) => _onActivityEvent(event, live: true),
+      ),
       _session.client.onHistoryEvent.stream.listen(_onActivityEvent),
     ];
     unawaited(_seedActivity());
@@ -7356,6 +7363,7 @@ class MatrixChatRepository
       _filed = filed;
       _handlesDirty = true;
     }
+    _noteReplacedRooms(handles.values);
     for (final handle in handles.values) {
       _graph.upsertHandle(handle);
       // Written to SQLite only when something actually changed: the graph
@@ -7378,6 +7386,70 @@ class MatrixChatRepository
       _persistHandle(handle);
     }
   }
+
+  @override
+  Map<String, String> get replacedRooms => _replacedRooms;
+
+  late Map<String, String> _replacedRooms = Map.unmodifiable({
+    for (final MapEntry(:key, :value)
+        in (_settings?.getJson(WeftSettings.replacedRooms) ?? const {}).entries)
+      if (value is String) key: value,
+  });
+
+  /// Notes the rooms that another one took the place of. Asked before the
+  /// graph is told of [handles], while it still has the room each of them had.
+  void _noteReplacedRooms(Iterable<NetworkHandle> handles) {
+    // Until the first sync is over, a room can be missing that is only late.
+    if (receivingFirstSync) return;
+    final found = <String, String>{};
+    for (final handle in handles) {
+      final was = _graph.handleFor(handle.id)?.roomId;
+      final now = handle.roomId;
+      if (was == null || now == null || was == now) continue;
+      final old = _client.getRoomById(was);
+      // With both there, these are two chats with one person.
+      if (old == null ||
+          old.membership == sdk.Membership.leave ||
+          _successorOf(old) == now) {
+        found[was] = now;
+      }
+    }
+    for (final room in _client.rooms) {
+      final next = _successorOf(room);
+      if (next == null || _replacedRooms[room.id] == next) continue;
+      final successor = _client.getRoomById(next);
+      if (successor == null || _peerOf(room) != _peerOf(successor)) continue;
+      // Both have to say so: anybody can make a room that claims to follow
+      // another, and in a chat with one person so can they.
+      final before = successor
+          .getState(sdk.EventTypes.RoomCreate)
+          ?.content
+          .tryGetMap<String, Object?>('predecessor')?['room_id'];
+      if (before == room.id) found[room.id] = next;
+    }
+    if (found.entries.every((e) => _replacedRooms[e.key] == e.value)) return;
+    final all = {..._replacedRooms, ...found};
+    // Straight to the room that is there now, however often it changed.
+    String last(String room) {
+      final seen = {room};
+      var at = room;
+      while (all[at] != null && seen.add(all[at]!)) {
+        at = all[at]!;
+      }
+      return at;
+    }
+
+    _replacedRooms = Map.unmodifiable({
+      for (final room in all.keys)
+        if (last(room) != room) room: last(room),
+    });
+    _settings?.setJson(WeftSettings.replacedRooms, _replacedRooms);
+  }
+
+  static String? _successorOf(sdk.Room room) => room
+      .getState(sdk.EventTypes.RoomTombstone)
+      ?.content
+      .tryGet<String>('replacement_room');
 
   /// The handle as [IdentityStore.upsertHandle] would store it — which is the
   /// handle plus whichever contact the graph currently puts it in.
@@ -7897,13 +7969,16 @@ class MatrixChatRepository
     return reaction.isAfter(message) ? reaction : message;
   }
 
-  void _onActivityEvent(sdk.Event event) {
+  void _onActivityEvent(sdk.Event event, {bool live = false}) {
     _noteThreadEvent(event);
     final room = event.room;
     if (event.type == sdk.EventTypes.Redaction) {
       final redacts = event.redacts ?? event.content.tryGet<String>('redacts');
       final activity = _activity[room.id];
       if (redacts == null || activity == null) return;
+      if (activity.turns.any((t) => t.own && t.id == redacts)) {
+        _activity.forgetTurns(room.id);
+      }
       if (activity.reaction?.eventId == redacts) {
         // A withdrawn reaction is not something that happened. What the row
         // shows is whatever was newest before it, read again from the cache
@@ -7918,6 +7993,12 @@ class MatrixChatRepository
       }
       return;
     }
+    _activity.noteTurn(
+      room.id,
+      event,
+      own: isOwnSender(event.senderId),
+      live: live,
+    );
     if (_activity.record(room.id, event)) _loadReactionTargetOf(room);
   }
 
@@ -7958,6 +8039,7 @@ class MatrixChatRepository
     }
     var changed = false;
     for (final event in events) {
+      _activity.noteTurn(room.id, event, own: isOwnSender(event.senderId));
       changed |= _activity.record(room.id, event);
     }
     _activity.markScanned(room.id);
@@ -8159,6 +8241,7 @@ class MatrixChatRepository
       request: _requestStateOf(room),
       participantCount: _peerCountOf(room),
       reactedUpTo: _ownReactions.reactedUpTo(room.id),
+      openSince: _activity.openSince(room.id),
       unreadMention: unread > 0 && _mentionsUser(room, preview),
       canMentionEveryone:
           isGroup &&
@@ -8567,6 +8650,7 @@ class MatrixChatRepository
                 (newest, at) =>
                     newest == null || at.isAfter(newest) ? at : newest,
               ),
+          openSince: Chat.openSinceAcross(legs),
           preferredSendNetwork: _sendNetworks[mergedId],
         ),
       );

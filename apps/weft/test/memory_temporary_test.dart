@@ -279,29 +279,43 @@ void main() {
       );
     });
 
-    test('a backup leaves temporary facts out', () {
-      expect(
-        book.notesWithLearned['handle:wa-anna'],
-        '- Works at the post office',
-      );
+    test('a backup keeps their day, and none of them as a note', () {
+      expect(book.toArchive['handle:wa-anna'], isNull);
+      final back = MemoryBook.fromArchive(book.toArchive);
+      expect(back.learnedFor(_annaKeys), book.learnedFor(_annaKeys));
     });
   });
 
   group('sorting what was learned before', () {
+    const from = [
+      ['!anna:example.org'],
+    ];
     final old = MemoryBook(
       learned: {
         'handle:wa-anna': [
-          LearnedFact('Works at the post office', at: DateTime(2026, 11, 2)),
-          LearnedFact('Has the dentist tomorrow', at: DateTime(2026, 11, 20)),
-          LearnedFact('Flies to Lisbon on Friday', at: DateTime(2026, 11, 24)),
-          LearnedFact('Is in the car', at: DateTime(2026, 11, 25)),
+          LearnedFact(
+            'Works at the post office',
+            at: DateTime(2026, 11, 2),
+            from: from,
+          ),
+          LearnedFact(
+            'Has the dentist tomorrow',
+            at: DateTime(2026, 11, 20),
+            from: from,
+          ),
+          LearnedFact(
+            'Flies to Lisbon on Friday',
+            at: DateTime(2026, 11, 24),
+            from: from,
+          ),
+          LearnedFact('Is in the car', at: DateTime(2026, 11, 25), from: from),
           LearnedFact(
             'Calls me Ricky',
             at: DateTime(2026, 11, 3),
             pinned: true,
           ),
           LearnedFact('Writes short', at: DateTime(2026, 11, 3), style: true),
-          LearnedFact('Likes jazz', at: DateTime(2026, 11, 4)),
+          LearnedFact('Likes jazz', at: DateTime(2026, 11, 4), from: from),
         ],
       },
     );

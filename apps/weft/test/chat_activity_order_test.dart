@@ -352,6 +352,47 @@ void main() {
     expect(chat.lastActivity!.redacted, isTrue);
   });
 
+  test(
+    'what is open since my last answer, and not known after a gap',
+    () async {
+      final a = dm(client, roomAnna, anna);
+      await arrive(
+        message(a, r'$q', 'are you there?', at(9)),
+        asLastEvent: true,
+      );
+      await start();
+      DateTime? open() {
+        repository.debugRebuild();
+        return repository.chatForRoom(roomAnna)!.openSince;
+      }
+
+      expect(open(), isNull, reason: 'no answer of mine is known');
+      await arrive(
+        message(a, r'$mine', 'happy new year', at(10), sender: me),
+        asLastEvent: true,
+      );
+      await arrive(message(a, r'$t1', 'you too!', at(11)), asLastEvent: true);
+      expect(open(), at(11));
+      await arrive(message(a, r'$t2', 'and thanks', at(12)), asLastEvent: true);
+      expect(open(), at(11));
+
+      client.onSync.add(
+        sdk.SyncUpdate(
+          nextBatch: 'n',
+          rooms: sdk.RoomsUpdate(
+            join: {
+              roomAnna: sdk.JoinedRoomUpdate(
+                timeline: sdk.TimelineUpdate(limited: true, prevBatch: 'p'),
+              ),
+            },
+          ),
+        ),
+      );
+      await settle();
+      expect(open(), isNull);
+    },
+  );
+
   test('a merged chat moves for a reaction on any of its legs', () async {
     final a = dm(client, roomAnna, anna);
     final s = dm(client, roomAnnaSignal, annaSignal);

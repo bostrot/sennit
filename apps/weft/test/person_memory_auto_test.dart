@@ -312,9 +312,19 @@ void main() {
         'My sister\n\n- Birthday 3 June\n- Formal: Sie',
       );
       expect(MemoryBook.empty.memoryFor(_annaKeys), isEmpty);
+      expect(book.toArchive['handle:wa-anna'], 'My sister');
       expect(
-        book.notesWithLearned['handle:wa-anna'],
+        MemoryBook.fromArchive(book.toArchive).memoryFor(_annaKeys),
         book.memoryFor(_annaKeys),
+      );
+      // An older archive has them in the note, and one that cannot be read
+      // still gives the notes.
+      expect(
+        MemoryBook.fromArchive(const {
+          'handle:wa-anna': 'My sister\n\n- Formal: Sie',
+          kArchivedFactsKey: '{',
+        }).memoryFor(_annaKeys),
+        'My sister\n\n- Formal: Sie',
       );
     });
 

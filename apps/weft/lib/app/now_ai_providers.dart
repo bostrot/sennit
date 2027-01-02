@@ -230,6 +230,9 @@ Iterable<String> _idsOf(Chat chat) => [
   for (final source in chat.sources) source.roomId,
 ];
 
+/// The rooms [chat] is made of, as one value to compare.
+String _roomsOf(Chat chat) => (chat.roomIds.toList()..sort()).join(' ');
+
 /// How many unread messages make a group a busy one.
 const int kNowBusyGroup = 8;
 
@@ -303,8 +306,10 @@ class NowAssistNotifier extends Notifier<NowAssist> {
   bool updateShouldNotify(NowAssist previous, NowAssist next) =>
       previous != next;
 
+  /// With the rooms: an answer written while somebody else was merged into the
+  /// chat is not one for whoever is left.
   static String _key(Chat chat) =>
-      'reply ${chat.id} ${chat.lastMessage!.eventId}';
+      'reply ${chat.id} ${_roomsOf(chat)} ${chat.lastMessage!.eventId}';
 
   /// Asks for suggestions about [chat]'s message, where that waits for a tap.
   void suggest(Chat chat) {
@@ -438,42 +443,48 @@ void answerGoodToKnow(WidgetRef ref, {required bool on}) {
   ref.read(settingsRevisionProvider.notifier).bump();
 }
 
-/// What the user wrote elsewhere that may answer [question], or null. Looked
-/// up on this device alone; see [findOwnWords].
+/// What the user already told the same person that may answer [message], or
+/// null. Looked up on this device alone; see [findOwnWords].
+///
+/// Only the rooms this chat is made of now, so also a chat that was merged
+/// with it, and no longer one that was taken out again. Never another chat.
 ///
 /// Part of the suggested replies: without them, or for a chat kept from AI,
 /// there is none.
 final nowFoundProvider = FutureProvider.autoDispose
-    .family<NowFound?, ({String chatId, String question})>((ref, about) async {
+    .family<NowFound?, ({String chatId, String message})>((ref, about) async {
       final kept = ref.watch(nowKeptFromAiProvider);
       if (!ref.watch(aiComposerChipsProvider)) return null;
       final repository = ref.watch(chatRepositoryProvider);
+      // Asked again when chats are merged or taken apart.
+      ref.watch(
+        chatsProvider.select((chats) {
+          final chat = ChatContent.find(chats.value, about.chatId)?.chat;
+          return chat == null ? null : (_roomsOf(chat), chat.title);
+        }),
+      );
       final chats = ref.read(chatsProvider).value ?? const [];
       final own = ChatContent.find(chats, about.chatId)?.chat;
       if (own == null || kept(_idsOf(own))) return null;
-      final here = _idsOf(own).toSet();
+      final here = own.roomIds.toSet();
       final hidden = ref.read(hiddenFromAllProvider);
       final me = ref.read(ownUserIdProvider);
       try {
         final engine = ref.read(searchEngineProvider);
         return await findOwnWords(
-          about.question,
+          about.message,
+          chatIds: _idsOf(own).toSet(),
+          chatTitle: own.title,
           search: engine.search,
           isOwn: repository is MatrixChatRepository
               ? repository.isOwnSender
               : (sender) => sender == me,
-          allowed: (message) {
-            // Filed under what the chat was then; asked about what it is now.
-            final chat = repository.chatForRoom(message.roomId);
-            final ids = {
-              message.chatId,
-              message.roomId,
-              if (chat != null) ..._idsOf(chat),
-            };
-            return !kept(ids) &&
-                !ids.any(here.contains) &&
-                !hidden.contains(message.network);
-          },
+          // By its room: the chat it is filed under may be one that somebody
+          // else was merged into at the time.
+          allowed: (message) =>
+              here.contains(message.roomId) &&
+              !kept([message.chatId]) &&
+              !hidden.contains(message.network),
           now: ref.read(clockProvider)(),
         );
       } on Object catch (error) {

@@ -9,9 +9,11 @@ import 'package:weft_matrix/weft_matrix.dart' show MatrixNotificationSession;
 import 'package:weft_merge/weft_merge.dart' show IdentityGraph, MergedTimeline;
 import 'package:weft_store/weft_store.dart';
 
+import '../data/room_history.dart';
 import '../services/ai/auto_reply_service.dart' show AutoReplyEndpoint;
 import '../services/ai/conversation_context.dart' show kAiContextMessages;
-import '../services/ai/event_title.dart' show recentConversationTranscript;
+import '../services/ai/event_title.dart'
+    show messageWords, recentConversationTranscript, transcriptLength;
 import '../services/ai/voice_transcripts.dart';
 import '../services/ai/memory_learner.dart';
 import '../services/ai/person_memory.dart';
@@ -167,6 +169,8 @@ class PersonMemoryNotifier extends Notifier<MemoryBook> {
     required List<MemoryPerson> people,
     required List<NumberedFact> numbered,
     List<String>? ownStyleKeys,
+    Set<String>? rooms,
+    Set<String>? read,
     DateTime? now,
   }) {
     final result = state.applyLearning(
@@ -175,6 +179,8 @@ class PersonMemoryNotifier extends Notifier<MemoryBook> {
       people: people,
       numbered: numbered,
       ownStyleKeys: ownStyleKeys,
+      rooms: rooms,
+      read: read,
       now: now ?? DateTime.now(),
     );
     final changed = result.added + result.updated + result.dropped;
@@ -196,6 +202,13 @@ class PersonMemoryNotifier extends Notifier<MemoryBook> {
     Iterable<({List<String> chatKeys, List<String> personKeys})> chats,
   ) {
     final next = state.mergeDirectChats(chats);
+    if (!identical(next, state)) _publish(next);
+  }
+
+  /// What came from a room that was [replaced] carried over to the new one,
+  /// see [MemoryBook.withRoomsReplaced].
+  void replaceRooms(Map<String, String> replaced) {
+    final next = state.withRoomsReplaced(replaced);
     if (!identical(next, state)) _publish(next);
   }
 
@@ -322,38 +335,122 @@ List<MemoryPerson> memoryPeopleFor(
 ///
 /// A direct chat's is one memory, its person's — with whatever is still
 /// filed under the chat's rooms, until that is folded in.
+///
+/// [AiMemory.here] is the part a suggestion may use: only what was learned
+/// from the rooms [chat] is made of now, and the user's own notes and pins.
+/// Of a group's people it has only what was learned in the group itself, not
+/// their notes or pins, which are of the chat with each of them. The usual
+/// style is in it only when the user checked it, and for a group when they
+/// wrote it: a model made it from other chats, with their typical phrases.
+///
+/// [AiMemory.learnedHere] is the part for a reply nobody reads before it is
+/// sent: no pins either, only what was learned from these rooms, a style
+/// too, and the user's notes.
+///
+/// What nobody knows the chat of is in no part, see [LearnedFact.tellable].
 AiMemory? aiMemoryFrom(
-  MemoryBook book,
+  MemoryBook memory,
   Chat chat,
   List<MemoryPerson> people, {
   Iterable<WeftMessage> ownMessages = const [],
 }) {
+  final book = memory.tellable;
   final chatKeys = chatMemoryKeys(chat);
-  final examples = ownStyleExamples(ownMessages);
+  final rooms = chat.roomIds.toSet();
   final direct = chat.isGroup ? null : people.firstOrNull;
-  final memory = AiMemory(
-    chat: book.memoryFor([...?direct?.keys, ...chatKeys]),
-    about: direct?.name,
-    people: [
-      if (direct == null)
-        for (final person in people)
-          if (book.memoryFor(person.keys) case final note when note.isNotEmpty)
-            (name: person.name, note: note),
-    ],
-    style: AiStyle(
-      mine: book.styleFor(chatKeys)?.text ?? '',
-      usual: book.styleFor(const [kOwnStyleKey])?.text ?? '',
-      habits: measureWritingHabits(examples)?.describe() ?? '',
-      examples: examples,
-      theirs: [
-        for (final person in people)
-          if (book.styleFor(person.keys) case final style?)
-            (name: person.name, style: style.text),
+  AiMemory build({
+    required bool only,
+    bool pins = true,
+    AiMemory? here,
+    AiMemory? learnedHere,
+  }) {
+    final examples = ownStyleExamples([
+      for (final m in ownMessages)
+        if (!only || rooms.contains(m.roomId)) m,
+    ]);
+    final usual = pins
+        ? book.styleFor(const [kOwnStyleKey])
+        : book.styleFor(
+            const [kOwnStyleKey],
+            rooms: rooms,
+            only: true,
+            pins: false,
+          );
+    final mayUse =
+        !only ||
+        !pins ||
+        (usual != null &&
+            (chat.isGroup
+                ? (usual.byUser && usual.edited) || usual.learnedIn(rooms)
+                : usual.byUser));
+    return AiMemory(
+      chat: book.memoryFor(
+        [...?direct?.keys, ...chatKeys],
+        rooms: rooms,
+        only: only,
+        pins: pins,
+      ),
+      about: direct?.name,
+      people: [
+        if (direct == null)
+          for (final person in people)
+            if (only
+                    ? _learnedHere(book, person.keys, rooms)
+                    : book.memoryFor(person.keys)
+                case final note when note.isNotEmpty)
+              (name: person.name, note: note),
       ],
-    ),
+      style: AiStyle(
+        mine:
+            book
+                .styleFor(chatKeys, rooms: rooms, only: only, pins: pins)
+                ?.text ??
+            '',
+        usual: mayUse ? usual?.text ?? '' : '',
+        habits: measureWritingHabits(examples)?.describe() ?? '',
+        examples: examples,
+        theirs: [
+          for (final person in people)
+            if (only && direct == null
+                    ? _styleLearnedHere(book, person.keys, rooms)
+                    : book.styleFor(
+                        person.keys,
+                        rooms: rooms,
+                        only: only,
+                        pins: pins,
+                      )
+                case final style?)
+              (name: person.name, style: style.text),
+        ],
+      ),
+      here: here,
+      learnedHere: learnedHere,
+    );
+  }
+
+  final told = build(
+    only: false,
+    here: build(only: true),
+    learnedHere: build(only: true, pins: false),
   );
-  return memory.isEmpty ? null : memory;
+  return told.isEmpty ? null : told;
 }
+
+/// What was learned about the person under [keys] in a group made of [rooms],
+/// and nothing they said elsewhere.
+String _learnedHere(MemoryBook book, List<String> keys, Set<String> rooms) => [
+  for (final f in book.learnedFor(keys, rooms: rooms, only: true))
+    if (!f.style && f.learnedIn(rooms)) '- ${f.text}',
+].join('\n');
+
+LearnedFact? _styleLearnedHere(
+  MemoryBook book,
+  List<String> keys,
+  Set<String> rooms,
+) => book
+    .learnedFor(keys, rooms: rooms, only: true)
+    .where((f) => f.style && f.learnedIn(rooms))
+    .lastOrNull;
 
 /// The user's messages seen per chat this run, for the reply chips on a
 /// notification, which arrive with little of the conversation. See
@@ -372,6 +469,7 @@ final ownMessageCacheProvider = Provider<OwnMessageCache>(
 /// The user's own messages in [recent], with those seen earlier this run, are
 /// the examples of how they write — minus an encrypted chat's while learning
 /// from those is off: older messages are more than the feature itself sends.
+/// Nor any from a room that was merged into the chat and is out of it again.
 final aiMemoryForPromptProvider =
     Provider<AiMemory? Function(Chat chat, Iterable<WeftMessage> recent)>((
       ref,
@@ -380,14 +478,18 @@ final aiMemoryForPromptProvider =
         final settings = ref.read(personMemorySettingsProvider);
         if (!settings.useInAi) return null;
         final graph = ref.read(chatRepositoryProvider).identityGraph;
+        final rooms = chat.roomIds.toSet();
         return aiMemoryFrom(
           ref.read(personMemoryProvider),
           chat,
           memoryPeopleFor(graph, chat, recent),
-          ownMessages: ref.read(ownMessageCacheProvider).remember(chat.id, [
-            for (final m in recent)
-              if (settings.mayLearnFrom(encrypted: m.encrypted)) m,
-          ]),
+          ownMessages: ref
+              .read(ownMessageCacheProvider)
+              .remember(chat.id, [
+                for (final m in recent)
+                  if (settings.mayLearnFrom(encrypted: m.encrypted)) m,
+              ])
+              .where((m) => rooms.contains(m.roomId)),
         );
       };
     });
@@ -444,20 +546,34 @@ typedef PersonFactsResult = ({
 /// The time cap is for a chat on a slow homeserver: "Learn from chat" should
 /// read what it could fetch in a few seconds rather than keep the user
 /// waiting for the five-hundredth message.
+///
+/// With [since], [wanted] of them from before that day, and [most] in all.
 Future<List<WeftMessage>> loadHistoryForAi(
   MergedTimeline timeline,
   int wanted, {
+  DateTime? since,
+  int? most,
   Duration patience = const Duration(seconds: 10),
 }) async {
   final stop = DateTime.now().add(patience);
   var messages = timeline.view().messages;
-  while (messages.length < wanted &&
+  bool enough() {
+    if (since == null) return messages.length >= wanted;
+    return messages.length >= (most ?? wanted) ||
+        messages.where((m) => m.timestamp.isBefore(since)).length >= wanted;
+  }
+
+  while (!enough() &&
       timeline.hasMoreHistory &&
       DateTime.now().isBefore(stop)) {
     try {
       // A page can hold nothing to show; [stop] is what ends this.
       await timeline
-          .loadMore(count: (wanted - messages.length).clamp(30, 100))
+          .loadMore(
+            count: since == null
+                ? (wanted - messages.length).clamp(30, 100)
+                : 100,
+          )
           .timeout(stop.difference(DateTime.now()));
     } on Object catch (error) {
       debugPrint('weft: learn facts: history stopped: ${error.runtimeType}');
@@ -467,6 +583,138 @@ Future<List<WeftMessage>> loadHistoryForAi(
   }
   return messages;
 }
+
+/// The most requests one tap on "Learn now" makes.
+const int kLearnNowPasses = 6;
+
+/// How long "Learn now" loads history for when it looks for old facts.
+const Duration kLearnNowPatience = Duration(seconds: 40);
+
+/// [messages] in parts that each fit one learning request, oldest first: the
+/// newest, and those before it back to what the facts from [learnedOn] were
+/// learned from — [maxMessages] before the first of those days. Without any,
+/// everything in one part, which is cut to the newest that fit.
+///
+/// At most [kLearnNowPasses]. Where that is not enough for all, the newest
+/// part and those that end on such a day, then the ones after them.
+List<List<WeftMessage>> learningParts(
+  List<WeftMessage> messages, {
+  required int maxMessages,
+  required int maxChars,
+  List<DateTime> learnedOn = const [],
+}) {
+  if (learnedOn.isEmpty || messages.isEmpty) return [messages];
+  final days = [...learnedOn]..sort();
+
+  /// How many messages were there on [day].
+  int until(DateTime day) {
+    final i = messages.indexWhere((m) => !m.timestamp.isBefore(day));
+    return i < 0 ? messages.length : i;
+  }
+
+  final first = math.max(0, until(days.first) - maxMessages);
+  final parts = <({int start, int end})>[];
+  var end = messages.length;
+  while (end > first) {
+    var start = end;
+    var chars = 0;
+    while (start > first && end - start < maxMessages) {
+      final m = messages[start - 1];
+      chars += transcriptLength(m);
+      // The line that says which day it was, where another one starts.
+      if (start == end ||
+          messages[start].timestamp.toLocal().day !=
+              m.timestamp.toLocal().day) {
+        chars += 32;
+      }
+      if (chars > maxChars && start < end) break;
+      start--;
+    }
+    parts.add((start: start, end: end));
+    end = start;
+  }
+  if (parts.isEmpty) return [messages];
+  final wanted = {
+    0,
+    for (final day in days.reversed)
+      parts.indexWhere((p) => p.start < math.max(1, until(day))),
+    for (var i = 0; i < parts.length; i++) i,
+  }.where((i) => i >= 0).take(kLearnNowPasses).toList()..sort();
+  return [
+    for (final i in wanted.reversed)
+      messages.sublist(parts[i].start, parts[i].end),
+  ];
+}
+
+/// "Learn now": [learnPersonFacts] over what [load] brings, and where the
+/// chat has facts nobody knows the room of, further back, to where they were
+/// learned. Only when the user asks for it, since each part is a request.
+///
+/// The older parts only add: what they say of a plan or an address may be out
+/// of date. The newest comes last, and may correct them.
+Future<PersonFactsResult> learnNow({
+  required PersonMemorySettings settings,
+  required AutoReplyEndpoint? endpoint,
+  required PersonMemoryNotifier memory,
+  required Chat chat,
+  required List<MemoryPerson> people,
+  required LoadHistory load,
+  VoiceTranscripts? voices,
+  LlmClient? client,
+}) async {
+  final room = endpoint?.budget.forFeature(AiFeature.learnFacts);
+  final wanted = room?.maxMessages ?? kAiContextMessages;
+  final keys = chat.isGroup
+      ? chatMemoryKeys(chat)
+      : people.firstOrNull?.keys ?? chatMemoryKeys(chat);
+  final learnedOn = {for (final f in memory.book.unplacedFor(keys)) f.at};
+  final messages = await load(
+    wanted,
+    since: learnedOn.fold<DateTime?>(
+      null,
+      (a, b) => a == null || b.isBefore(a) ? b : a,
+    ),
+  );
+  final parts = learningParts(
+    messages,
+    maxMessages: wanted,
+    maxChars: room?.transcriptChars ?? 1 << 30,
+    learnedOn: [...learnedOn],
+  );
+  var changed = 0;
+  PersonFactsResult? last;
+  for (final part in parts) {
+    last = await learnPersonFacts(
+      settings: settings,
+      endpoint: endpoint,
+      memory: memory,
+      chat: chat,
+      people: people,
+      messages: part,
+      client: client,
+      voices: voices,
+      older: !identical(part, parts.last),
+    );
+    changed += last.changed;
+    final goOn = switch (last.outcome) {
+      PersonFactsOutcome.learned ||
+      PersonFactsOutcome.nothingNew ||
+      PersonFactsOutcome.nothingToSend ||
+      // This part is; another may not be.
+      PersonFactsOutcome.encrypted ||
+      PersonFactsOutcome.unreadable => true,
+      _ => false,
+    };
+    if (!goOn) break;
+  }
+  return changed == 0
+      ? last!
+      : (outcome: PersonFactsOutcome.learned, changed: changed, status: null);
+}
+
+/// Loads a chat's history, see [loadHistoryForAi].
+typedef LoadHistory =
+    Future<List<WeftMessage>> Function(int wanted, {DateTime? since});
 
 /// Asks the model what to change in what is remembered about [chat] from its
 /// [messages], and writes the answer into the chat's and its [people]'s
@@ -481,6 +729,8 @@ Future<List<WeftMessage>> loadHistoryForAi(
 /// (which is also the Pro gate). How much of the conversation goes is the
 /// model's: its window's share for learning (see `LlmBudget`), up to hundreds
 /// of messages on a big one.
+///
+/// [older] messages than the chat's newest only add facts.
 Future<PersonFactsResult> learnPersonFacts({
   required PersonMemorySettings settings,
   required AutoReplyEndpoint? endpoint,
@@ -493,6 +743,7 @@ Future<PersonFactsResult> learnPersonFacts({
   Future<void>? cancel,
   DateTime? now,
   bool background = false,
+  bool older = false,
 }) async {
   PersonFactsResult done(
     PersonFactsOutcome outcome, {
@@ -530,7 +781,19 @@ Future<PersonFactsResult> learnPersonFacts({
   if (direct != null) memory.fold(roomKeys, direct.keys);
   final book = memory.book;
   final memoryChars = endpoint.budget.memoryChars;
-  final numbered = book.numberedFacts(keys, people, maxChars: memoryChars);
+  // The rooms it is made of now, and those of what is read here: what is
+  // learned is used only in a chat that has them.
+  final rooms = chat.roomIds.toSet();
+  final read = {
+    for (final m in recent)
+      if (messageWords(m) != null) m.roomId,
+  };
+  final numbered = book.numberedFacts(
+    keys,
+    people,
+    maxChars: memoryChars,
+    rooms: rooms,
+  );
   final style = styleLearningFor(book, chat, people, recent);
   Object? failure;
   final update = await requestMemoryUpdate(
@@ -540,7 +803,13 @@ Future<PersonFactsResult> learnPersonFacts({
     transcript: transcript,
     chatTitle: chat.title,
     people: [for (final p in people) p.name],
-    fixed: fixedMemoryText(book, keys, people, maxChars: memoryChars),
+    fixed: fixedMemoryText(
+      book,
+      keys,
+      people,
+      maxChars: memoryChars,
+      rooms: rooms,
+    ),
     numbered: numbered,
     style: style,
     today: now ?? DateTime.now(),
@@ -574,13 +843,15 @@ Future<PersonFactsResult> learnPersonFacts({
   }
   final changed = memory.learn(
     // A profile only for someone who wrote enough here to have one.
-    update.withStyles(style.mayLearn),
+    older ? MemoryUpdate(adds: update.adds) : update.withStyles(style.mayLearn),
     chatKeys: keys,
     people: people,
     // Numbered against the book as it was sent; an edit made meanwhile is
     // found by its text, or the change to it is skipped.
     numbered: numbered,
     ownStyleKeys: roomKeys,
+    rooms: rooms,
+    read: read,
     now: now,
   );
   debugPrint(
@@ -598,6 +869,11 @@ Future<PersonFactsResult> learnPersonFacts({
 ///
 /// In a direct chat the person is whoever is not the user; in a group, the
 /// sender of that name.
+///
+/// Only profiles from the rooms of [chat] are told, so that none of the
+/// phrases of another chat gets into this one's. The usual style is of all
+/// chats: unless the user checked it, or it came from this chat alone, it
+/// stays as it is.
 StyleLearning styleLearningFor(
   MemoryBook book,
   Chat chat,
@@ -618,12 +894,27 @@ StyleLearning styleLearningFor(
     );
     if (habits.isNotEmpty) theirHabits[person.name] = habits;
   }
+  final rooms = chat.roomIds.toSet();
+  // One from nobody knows where is neither shown nor in the way of a new one.
+  final usual = book.tellable.styleFor(const [kOwnStyleKey]);
+  final kept = usual != null && !usual.learnedIn(rooms);
   return StyleLearning(
-    mine: book.styleFor(chatMemoryKeys(chat))?.text ?? '',
-    usual: book.styleFor(const [kOwnStyleKey])?.text ?? '',
+    mine:
+        book
+            .styleFor(
+              chatMemoryKeys(chat),
+              rooms: rooms,
+              only: true,
+              pins: false,
+            )
+            ?.text ??
+        '',
+    usual: kept ? '' : usual?.text ?? '',
+    usualKept: kept,
     theirs: {
       for (final person in people)
-        if (book.styleFor(person.keys) case final style?)
+        if (book.styleFor(person.keys, rooms: rooms, only: true, pins: false)
+            case final style?)
           person.name: style.text,
     },
     myHabits: habitsOf((m) => m.isOwn),
@@ -634,19 +925,25 @@ StyleLearning styleLearningFor(
 /// What the user wrote and pinned about the chat under [chatKeys] and its
 /// [people], for the learning prompt to leave alone: the notes and the pinned
 /// facts, each cut to a share of [maxChars].
+///
+/// Given the chat's [rooms], no fact that was not learned there: repeated by
+/// the model, it would pass for learned in this chat. For a group, no note on
+/// its people either.
 String fixedMemoryText(
   MemoryBook book,
   List<String> chatKeys,
   List<MemoryPerson> people, {
   required int maxChars,
+  Set<String>? rooms,
 }) {
-  String fixed(List<String> keys, int chars) {
+  String fixed(List<String> keys, int chars, {bool hereOnly = false}) {
     final pinned = [
-      for (final f in book.learnedFor(keys))
-        if (f.pinned) '- ${f.text}',
+      for (final f in book.learnedFor(keys, rooms: rooms))
+        if (f.pinned && (rooms == null ? f.tellable : f.learnedIn(rooms)))
+          '- ${f.text}',
     ];
     final text = [
-      book.noteFor(keys),
+      if (!hereOnly) book.noteFor(keys),
       if (pinned.isNotEmpty) pinned.join('\n'),
     ].where((t) => t.isNotEmpty).join('\n');
     return trimPersonMemory(text, maxChars: chars);
@@ -668,8 +965,12 @@ String fixedMemoryText(
           ? 'About this group:\n$chat'
           : 'About ${direct.name}:\n$chat',
     for (final p in others)
-      if (fixed(p.keys, math.max(160, share ~/ others.length)) case final note
-          when note.isNotEmpty)
+      if (fixed(
+            p.keys,
+            math.max(160, share ~/ others.length),
+            hereOnly: rooms != null,
+          )
+          case final note when note.isNotEmpty)
         'About ${p.name}:\n$note',
   ];
   return parts.join('\n\n');
@@ -797,9 +1098,11 @@ class MemoryHousekeeper {
     required PersonMemoryNotifier Function() memory,
     required bool Function() mayAsk,
     required AutoReplyEndpoint? Function() endpoint,
+    Map<String, String> Function()? replacedRooms,
     ValueListenable<bool>? foreground,
     DateTime Function()? now,
   }) : _memory = memory,
+       _replacedRooms = replacedRooms,
        _mayAsk = mayAsk,
        _endpoint = endpoint,
        _foreground = foreground,
@@ -808,9 +1111,11 @@ class MemoryHousekeeper {
   final PersonMemoryNotifier Function() _memory;
   final bool Function() _mayAsk;
   final AutoReplyEndpoint? Function() _endpoint;
+  final Map<String, String> Function()? _replacedRooms;
   final ValueListenable<bool>? _foreground;
   final DateTime Function() _now;
 
+  Map<String, String> _carriedOver = const {};
   Timer? _ticker;
   bool _sorting = false;
   bool _started = false;
@@ -844,11 +1149,13 @@ class MemoryHousekeeper {
   void directChatsKnown(
     List<({List<String> chatKeys, List<String> personKeys})> chats,
   ) {
-    if (_disposed || _merged) return;
+    if (_disposed) return;
     if (!_started) {
       _waiting = chats;
       return;
     }
+    _carryOver();
+    if (_merged) return;
     _waiting = null;
     _merged = true;
     try {
@@ -856,6 +1163,14 @@ class MemoryHousekeeper {
     } on Object catch (error) {
       debugPrint('weft: memory merge failed: ${error.runtimeType}');
     }
+  }
+
+  /// What was learned in a room that was replaced since, for the new one.
+  void _carryOver() {
+    final replaced = _replacedRooms?.call() ?? const {};
+    if (mapEquals(replaced, _carriedOver)) return;
+    _carriedOver = replaced;
+    _memory().replaceRooms(replaced);
   }
 
   /// Lets what has passed go, then sorts what was never sorted.
@@ -905,6 +1220,10 @@ final memoryHousekeeperProvider = Provider<MemoryHousekeeper?>((ref) {
     memory: () => ref.read(personMemoryProvider.notifier),
     mayAsk: () => ref.read(personMemorySettingsProvider).learnsAutomatically,
     endpoint: () => ref.read(autoReplyEndpointProvider),
+    replacedRooms: () => switch (ref.read(chatRepositoryProvider)) {
+      final RoomHistory rooms => rooms.replacedRooms,
+      _ => const {},
+    },
     foreground: ref.watch(appInForegroundProvider),
   );
   ref.listen(chatsProvider, (_, next) {
